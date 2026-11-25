@@ -164,7 +164,75 @@ def test_dod_успех_выполнено(monkeypatch):
     monkeypatch.setattr(dept_tasks, "обновить_подзадачу", _обнов)
     monkeypatch.setattr(supervisor.audit_store, "record", _rec)
     итог = asyncio.run(supervisor.проверить_подзадачу(под))
-    assert итог["статус"] == "выполнено" 
+    assert итог["статус"] == "выполнено"
+
+
+def test_подзадача_везёт_текст_задачи_и_адресность_предмета(monkeypatch):
+    """Живой цикл 25.11: user_context был пуст — исполнитель не знал ЗАДАЧУ, только структуру
+    предмета; «клиент» не совпадал с полями записей, и data_scope молча не фильтровал ничего."""
+    from server import dept_tasks, supervisor
+
+    исп = {"id": "исп.v2", "family": "finance", "version": 2, "status": "deployed",
+           "graph": {"nodes": [{"kind": "skill", "skill": "mail-triage"}]}}
+
+    async def _list_for(audit_id=None, limit=100, archived=False):
+        return [{k: v for k, v in исп.items() if k != "graph"}]
+
+    async def _get_agent(aid):
+        return исп
+
+    async def _задача(tid):
+        return {"id": tid, "отдел": "finance", "создал": "начальник",
+                "текст": "Сверь расхождения по клиенту за октябрь", "предмет": {}}
+
+    payloadы: list = []
+
+    async def _enqueue(*, agent_id, actor, payload, **kw):
+        payloadы.append(payload)
+        return {"id": "job-1", "status": "queued"}
+
+    class _Шина:
+        async def publish_request(self, job, trace):
+            pass
+
+    async def _обнов(sid, **поля):
+        return поля
+
+    monkeypatch.setattr(supervisor.agent_store, "list_for", _list_for)
+    monkeypatch.setattr(supervisor.agent_store, "get", _get_agent)
+    monkeypatch.setattr(dept_tasks, "задача", _задача)
+    monkeypatch.setattr(supervisor.run_queue, "enqueue", _enqueue)
+    monkeypatch.setattr(supervisor.run_bus, "bus", lambda: _Шина())
+    monkeypatch.setattr(dept_tasks, "обновить_подзадачу", _обнов)
+
+    под = {"id": "sub-1", "task_id": "task-1", "вид": "Диагностика учёта", "навык": "mail-triage"}
+    итог = asyncio.run(supervisor.запустить_подзадачу(
+        "finance", "task-1", под, {"клиент": "Пилот Север", "период": "2026-10"}, "начальник"))
+    assert итог["статус"] == "в очереди"
+    п = payloadы[0]
+    assert "Сверь расхождения по клиенту за октябрь" in п["user_context"], "текст задачи доезжает"
+    assert "Пилот Север" in п["user_context"] and "2026-10" in п["user_context"]
+    assert "Диагностика учёта" in п["user_context"], "вид результата доезжает"
+    дс = п["data_scope"]
+    assert дс["клиент"] == "Пилот Север"
+    assert дс["Организация"] == "Пилот Север" and дс["Контрагент"] == "Пилот Север", \
+        "разговорное имя отдела приведено к полям записей"
+
+
+def test_период_сужает_выборку_по_полям_дат():
+    from server.runner import _apply_scope
+    строки = [
+        {"Док": "a", "Дата": "2026-10-05", "Сумма": 1},
+        {"Док": "b", "Дата": "25.08.2026", "Сумма": 2},      # чужой месяц, точечный формат
+        {"Док": "c", "Сумма": 3},                             # справочник без дат — не отсекаем
+    ]
+    итого = _apply_scope(строки, {"период": "2026-10"})
+    assert [р["Док"] for р in итого] == ["a", "c"], "октябрь остался, август ушёл, справочник цел"
+    # период не похож на YYYY-MM — не фильтруем, а не угадываем
+    assert _apply_scope(строки, {"период": "октябрь"}) == строки
+    # прежняя семантика не тронута: совпадение по имени поля
+    assert _apply_scope([{"Организация": "Ромашка"}, {"Организация": "Другая"}],
+                        {"организация": "ромашка"}) == [{"Организация": "Ромашка"}]
 
 
 def test_ручки_отдела_гейты(monkeypatch):

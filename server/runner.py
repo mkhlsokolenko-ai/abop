@@ -471,25 +471,49 @@ def _missing_upstream(inputs: dict | None, produced: dict) -> list[str]:
     return out
 
 
+def _год_месяц(v: str) -> str:
+    """«2026-08-25» → «2026-08»; «25.08.2026» → «2026-08»; прочее — пусто (не похоже на дату)."""
+    s = str(v or "").strip()
+    if len(s) >= 7 and s[4] == "-" and s[:4].isdigit() and s[5:7].isdigit():
+        return s[:7]
+    if len(s) >= 10 and s[2] == "." and s[5] == "." and s[6:10].isdigit():
+        return s[6:10] + "-" + s[3:5]
+    return ""
+
+
 def _apply_scope(rows: list, scope: dict) -> list:
     """Сузить выборку до предмета работы (проект, контрагент, договор).
 
     Предмет приходит из слота навыка: {поле: значение}. Запись остаётся, если совпадает хотя бы по
     одному полю предмета, ИЛИ если ни одного из этих полей у неё нет (справочники и карточки самого
     предмета не должны отсекаться). Без этого агент получает данные всех проектов сразу и смешивает их.
+
+    Особый ключ «период» (YYYY-MM) сужает по любому полю-дате («Дата», «Дата_док», «период»):
+    запись остаётся, если её год-месяц совпадает. Полей-дат у записи нет — не отсекаем
+    (справочники). Живой цикл 25.11: предмет «период: 2026-10» молча не фильтровал ничего,
+    прогон брал снапшот чужого месяца.
     """
     if not scope or not rows:
         return rows
     keys = {str(k).lower(): str(v).strip().lower() for k, v in scope.items() if str(v or "").strip()}
     if not keys:
         return rows
+    период = keys.pop("период", "")
+    if период and not (len(период) == 7 and период[:4].isdigit() and период[5:7].isdigit()):
+        период = ""   # не похоже на YYYY-MM — не фильтруем, а не угадываем
     out = []
     for r in rows:
         if not isinstance(r, dict):
             continue
         low = {str(k).lower(): str(v).strip().lower() for k, v in r.items() if not isinstance(v, (dict, list))}
         common = [k for k in keys if k in low]
-        if not common or any(low[k] == keys[k] for k in common):
+        ok = not common or any(low[k] == keys[k] for k in common)
+        if ok and период:
+            гмы = [гм for k in ("дата", "дата_док", "дата_документа", "date", "период")
+                   if k in low for гм in [_год_месяц(low[k])] if гм]
+            if гмы and not any(гм == период for гм in гмы):
+                ok = False
+        if ok:
             out.append(r)
     return out
 
