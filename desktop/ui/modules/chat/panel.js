@@ -464,13 +464,14 @@ export async function mount(root, ctx) {
             : (meta.chain_suggest ? chainSuggestHTML(meta.chain_suggest)
             : (meta.clarify ? clarifyHTML(meta.clarify)
             : (meta.decision ? decisionHTML(meta.decision)
+            : (meta.noexec ? noexecHTML(meta.noexec, idx)
             : (meta.slot_fail ? slotFailHTML(meta.slot_fail)
             : (meta.slot_ask ? slotCardHTML(meta.slot_ask)
             : (meta.slot_picked ? slotPickedHTML(meta.slot_picked)
             : (meta.work_hint ? workHintHTML(meta.work_hint, m.content, idx)
-            : (meta.notice ? noticeHTML(meta.notice, m.content) : md(m.content)))))))))))));
+            : (meta.notice ? noticeHTML(meta.notice, m.content) : md(m.content))))))))))))));
     const cost = meta.model ? `<span style="margin-left:4px;font-family:var(--mono);font-size:11px;color:var(--ink-3)">${esc(meta.model)} · ${meta.cost_rub ?? 0} ₽</span>` : "";
-    const isCard = !!(meta.run_agent || meta.pipeline_result || meta.chain_suggest || meta.assemble || meta.decision || meta.clarify || meta.notice || meta.cancelled || meta.work_hint || meta.slot_fail);
+    const isCard = !!(meta.run_agent || meta.pipeline_result || meta.chain_suggest || meta.assemble || meta.decision || meta.clarify || meta.notice || meta.cancelled || meta.work_hint || meta.slot_fail || meta.noexec);
     const acts = mine
       ? `<button type="button" data-edit="${idx}" class="msgact">${icon("pencil")} изменить</button>`
       : `<button type="button" data-copy="${idx}" class="msgact">${icon("copy")} копировать</button>${meta.decision || meta.chain_suggest || meta.assemble || meta.notice || meta.cancelled || meta.work_hint || meta.slot_fail ? "" : `<button type="button" data-regen="${idx}" class="msgact">${icon("refresh")} ещё раз</button>`}${cost}`;
@@ -709,9 +710,8 @@ export async function mount(root, ctx) {
     // «Дописать задачу» возвращает исходную фразу в поле ввода — человек дополняет её, а не набирает заново.
     $("col").querySelectorAll(".clDraft").forEach((b) => b.onclick = () => {
       const t = $("inp"); if (!t) return;
-      // Возвращаем задачу С КОМАНДОЙ: подбор идёт только по /work, и без неё дописанный текст уехал
-      // бы в обычную переписку — человек бы решил, что подбор сломался.
-      t.value = "/work " + String(b.dataset.t || "").replace(/^\/[ \t]*(work|задача|агент)\s*/i, "") + " "; t.focus();
+      // Поток нативный: любое сообщение само идёт к оркестратору — команду дописывать не нужно.
+      t.value = String(b.dataset.t || "").replace(/^\/[ \t]*(work|задача|агент)\s*/i, "") + " "; t.focus();
       try { t.setSelectionRange(t.value.length, t.value.length); } catch { /* не критично */ }
     });
     $("col").querySelectorAll(".clChat").forEach((b) => b.onclick = () => sendPrompt(b.dataset.t));
@@ -784,6 +784,11 @@ export async function mount(root, ctx) {
     $("col").querySelectorAll(".chainRun").forEach((b) => b.onclick = () => { const i = +b.dataset.i; const m = messages[i]; if (m && m.meta && m.meta.chain_suggest) saveAndRunChain(m.meta.chain_suggest); });
     $("col").querySelectorAll(".asmRun").forEach((b) => b.onclick = () => { const m = messages[+b.dataset.i]; if (m && m.meta && m.meta.assemble) buildAndRunPlan(m.meta.assemble); });
     $("col").querySelectorAll(".asmChat").forEach((b) => b.onclick = () => { const m = messages[+b.dataset.i]; if (m && m.meta && m.meta.assemble) sendPrompt(m.meta.assemble.task); });
+    // Карточка «исполнителя нет»: три честных выхода — запустить похожего, провести документы
+    // в первичку (вложения не доходят до расчёта) или продолжить переписку текстом.
+    $("col").querySelectorAll(".nxAgent").forEach((b) => b.onclick = () => { const m = messages[+b.dataset.i]; const nx = m && m.meta && m.meta.noexec; runAbopAgentDeliver(b.dataset.id, b.dataset.name || b.dataset.id, (nx && nx.text) || "", ""); });
+    $("col").querySelectorAll(".nxChat").forEach((b) => b.onclick = () => { const m = messages[+b.dataset.i]; const nx = m && m.meta && m.meta.noexec; if (nx) sendPrompt(nx.text); });
+    $("col").querySelectorAll(".nxOcr").forEach((b) => b.onclick = () => ctx.open("ocr"));
     $("col").querySelectorAll(".cardNo").forEach((b) => b.onclick = () => {
       const i = +b.dataset.i, m = messages[i], mt = (m && m.meta) || {};
       cancelCard(i, mt.chain_suggest ? "Сборка цепочки отменена" : mt.assemble ? "Сборка агента отменена"
@@ -822,7 +827,7 @@ export async function mount(root, ctx) {
   }
   function boardTaskText(r) {
     const head = skillName(r.key);
-    return "/work по факту \u00ab" + head + "\u00bb \u2014 " + String(boardVal(r.value) || "").replace(/\s+/g, " ").slice(0, 300);
+    return "по факту \u00ab" + head + "\u00bb \u2014 " + String(boardVal(r.value) || "").replace(/\s+/g, " ").slice(0, 300);
   }
   async function loadBoard(silent) {
     try {
@@ -1391,23 +1396,21 @@ export async function mount(root, ctx) {
     // Раньше подбор отключался на формулировках длиннее 240 знаков — то есть ровно там, где человек
     // подробно описал задачу. Длина больше не отменяет подбор; вставленный по хоткею фрагмент —
     // по-прежнему работа в чате, а не команда агенту.
-    // Подбор исполнителя и сборка — ТОЛЬКО по команде. Прежде решение принималось на каждое
-    // сообщение: человек писал уточнение, а чат вместо ответа предлагал собрать агента — и потокового
-    // ответа не было вовсе, потому что вместо него приходила карточка. Обычная переписка должна
-    // оставаться перепиской.
+    // ПОТОК НАТИВНЫЙ (28.11): каждое сообщение сначала спрашивает оркестратора — карточка
+    // (готовый агент / сборка / уточнение / «исполнителя нет») появляется сама, запуск всегда
+    // остаётся за человеком. Прежде поток делила команда /work: без неё просьба «сверь акты»
+    // уходила в свободный ответ, и модель «сличала суммы глазами» (13.11) — теперь карточка
+    // показывается вместо молчаливого угадывания, а переписка остаётся перепиской, когда
+    // оркестратор не уверен. Пороги уверенности — на сервере (orchestrator.decide).
     // «Отдай отчёт» — это действие, а не вопрос модели: берём последний прогон этого разговора и
     // отдаём его отчёт. Прежде такая просьба уходила в переписку, и модель выдумывала путь к файлу.
     try {
       if (/^\/[ \t]*(report|отчёт|отчет)\b/i.test(v)) { очистить(); await reportLastRun(); return; }
-      const work = v.match(/^\/[ \t]*(work|задача|агент)\b\s*/i);
-      if (work) {
-        const task = v.slice(work[0].length).trim();
-        if (!task) { await note("После /work напишите задачу — например: `/work сверь дорожную карту с отчётами подрядчиков`.", { notice: { icon: "🛠" } }); render(); return; }
-        очистить();
-        await decideAndOffer(task);
-        return;
-      }
-      await sendPrompt(v, очистить);     // поле освобождается, когда переписка приняла сообщение
+      // Легаси: /work когда-то было единственной дверью к подбору — просто снимаем префикс,
+      // сообщение дальше идёт общим нативным путём.
+      const задача = v.replace(/^\/[ \t]*(work|задача|агент)\b\s*/i, "").trim();
+      if (!задача) { await note("Опишите задачу сразу в сообщении — исполнитель подберётся сам, карточкой.", { notice: { icon: "🛠" } }); render(); return; }
+      await routeMessage(задача, очистить);
     } catch (e) {
       // Не ушло — набранное остаётся у человека, а на экране называется причина. Раньше поле
       // очищалось до запроса, и при сбое текст пропадал молча.
@@ -1427,7 +1430,7 @@ export async function mount(root, ctx) {
       }
     }
     if (!rid) {
-      await note("В этом разговоре ещё не было прогонов — отчёт собирать не из чего. Запустите агента: `/work <задача>`.", { notice: { icon: "📄" } });
+      await note("В этом разговоре ещё не было прогонов — отчёт собирать не из чего. Опишите задачу сообщением: карточка запуска появится сама.", { notice: { icon: "📄" } });
       render(); return;
     }
     await note(`Собираю отчёт прогона ${rid}${who ? " · агент «" + who + "»" : ""}…`, { notice: { icon: "📄" } });
@@ -1440,9 +1443,59 @@ export async function mount(root, ctx) {
     render(); scrollDown(true);
   }
 
+  // ── нативный маршрут сообщения (28.11): оркестратор решает ДО свободного ответа ──────────
+  // Карточка показывается, только когда он уверен (готовый агент с покрытием плана / сборка),
+  // когда задача первая и не хватает предметов (карточка уточнения), или когда задача-действие
+  // упёрлась в «исполнителя нет». Всё остальное — потоковая переписка: уточнения в разговоре
+  // не должны превращаться в карточки (беда 04.10, из-за которой родилась команда /work).
+  // Запуск — всегда кнопка на карточке, автоматического запуска нет.
+  async function routeMessage(text, очистить) {
+    const d = await decide(text);
+    if (d) {
+      if (d.kind === "agent" && d.agent_id) {
+        const top = { id: d.agent_id, name: d.agent_name, score: (d.facts || {})["подбор_агента"] };
+        await decisionCard(text, [top].concat(d.alternatives || []), d);
+        очистить(); return;
+      }
+      if (d.kind === "build" && (d.skills || []).length) { await assembleCard(text, decisionToPlan(d)); очистить(); return; }
+      const why = (d.why || []).join(" · ");
+      const уже_был_разговор = messages.some((m) => m.role === "user");
+      if (d.kind === "ask" && (d.questions || []).length && !уже_был_разговор) {
+        await clarifyCard(text, { "вопросы": d.questions, "почему": d["итог"] || "",
+                                  "кандидаты": (d.facts || {})["догадка"] || [] });
+        очистить(); return;
+      }
+      if (/исполнителя под такую задачу в каталоге нет/i.test(why)) {
+        await noExecutorCard(text, why, d); очистить(); return;
+      }
+    }
+    await sendPrompt(text, очистить);   // не уверен или оркестратора нет — переписка не блокируется
+  }
+
+  // Карточка «исполнителя нет»: прежде задача-действие молча проваливалась в свободный ответ
+  // (модель отвечала «расхождений нет», не проверяя чисел — разбор 27.11). Теперь честная
+  // карточка: почему нет, кто был рядом, что делать с вложениями — и выход в переписку.
+  async function noExecutorCard(text, why, d) {
+    await ensureThread(text.slice(0, 50));
+    await note("исполнителя под задачу нет", { noexec: { text, why, alt: (d && d.alt_agent) || {} } });
+    render(); scrollDown(true);
+  }
+  function noexecHTML(nx, i) {
+    return `<div class="dcard">
+      <div class="dcard-top"><span class="dcard-kicker">исполнителя под задачу нет</span>${cardCloseHTML(i, "карточка подбора")}</div>
+      <div class="dcard-quote">${esc(String(nx.text).slice(0, 200))}</div>
+      <div class="dcard-why"><span>${esc(String(nx.why || "").slice(0, 400))}</span></div>
+      ${(nx.alt && nx.alt.id) ? `<div class="dcard-note">рядом был агент «${esc(nx.alt.name)}» (${Math.round((nx.alt.score || 0) * 100)}%) — закрывает задачу не целиком: ${esc((nx.alt.covers || []).map((x) => skillName(x) || x).join(", ")) || "пересекается по словам"}</div>` : ""}
+      ${kbFiles.length ? `<div class="dcard-warn">Вложения доходят только до переписки: чтобы расчёт шёл по документам, проведите их в первичку (Распознать).</div>` : ""}
+      <div class="dcard-acts">
+        ${(nx.alt && nx.alt.id) ? `<button type="button" class="btn sm nxAgent" data-i="${i}" data-id="${esc(nx.alt.id)}" data-name="${esc(nx.alt.name)}">Запустить «${esc(nx.alt.name)}»</button>` : ""}
+        ${kbFiles.length ? `<button type="button" class="btn sm nxOcr">Провести документы в первичку</button>` : ""}
+        <button type="button" class="btn sm nxChat" data-i="${i}">Ответить в чате текстом</button>
+      </div></div>`;
+  }
+
   // Подбор исполнителя по задаче: решение оркестратора, а при его отсутствии — прежний путь.
-  // Вызывается ТОЛЬКО по команде /work: иначе каждое уточнение в переписке превращалось в
-  // предложение собрать агента, а потокового ответа человек не видел вовсе.
+  // Легаси-вход: карточка «модель предложила команду» и старые ответы с /work.
   async function decideAndOffer(task) {
     const d = await decide(task);
     if (d) {
@@ -2109,9 +2162,9 @@ export async function mount(root, ctx) {
       _pasteBefore = el.value;
     }
   };
-  // Команда видна там, где человек печатает: правило «подбор только по /work» надо объявить, иначе
+  // Подсказка там, где человек печатает: поток нативный, команда для подбора не нужна — о ней и не говорим.
   // оно выглядит как «подбор перестал работать».
-  try { $("inp").placeholder = "Опишите задачу или спросите · /work — подобрать агента · /report — отчёт прогона"; } catch { /* не критично */ }
+  try { $("inp").placeholder = "Опишите задачу или спросите · агент подберётся сам · /report — отчёт прогона"; } catch { /* не критично */ }
   $("inp").oninput = () => { clearTimeout(_sugTimer); _sugTimer = setTimeout(() => { renderAgentSuggest($("inp").value); remember(LS_DRAFT, $("inp").value); }, 280); };
   setBusy(false);
   render(); renderTools();            // первый экран сразу: шаблоны + живой композер
