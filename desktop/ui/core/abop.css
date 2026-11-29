@@ -868,3 +868,7 @@ body { background: #060a12; margin: 0; }
 .stg.new { color: var(--ink-3); }
 .stg.mid { color: var(--accent-ink, var(--accent)); border-color: var(--accent); }
 .stg.chk { color: var(--warn-ink, var(--warn)); border-color: var(--warn); }
+
+/* ── Диспетчер-строка попытки (3.1а/FR-5): task·disp — фенсинг виден, не спрятан ── */
+.disp-line { font-family: var(--font-mono); font-size: 10px; color: var(--ink-3);
+  font-variant-numeric: tabular-nums; }

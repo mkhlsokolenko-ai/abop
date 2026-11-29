@@ -1112,6 +1112,10 @@ export async function mount(root, ctx) {
                 <b style="font-size:12.5px;color:var(--ink);flex:1;min-width:0">${esc(п["вид"] || "")}</b>
                 ${п["попытка"] != null ? `<span style="font-size:10.5px;color:var(--ink-3)">попытка: ${esc(String(п["попытка"]))}</span>` : ""}
               </div>
+              <div class="disp-line" title="Фенсинг попыток (FR-5): завершение засчитывается только парой задача+попытка; устаревший повтор — в журнал разногласий">
+                task ${esc(з.id)} · disp ${esc(String(п["прогон"] || "—"))}${п["попытка"] != null ? " · попытка " + esc(String(п["попытка"])) : ""}
+                ${String(п["статус"] || "") === "выполнено" ? " · DoD ok" : ""}
+              </div>
               ${крит.length ? `<div style="font-size:11px;color:var(--ink-2);line-height:1.5">DoD: ${крит.map((кр) => esc(String(кр))).join(" · ")}</div>` : ""}
               ${(п["причины"] || []).length ? `<div style="font-size:11px;color:var(--ink-3)">${esc((п["причины"] || []).join(" · "))}</div>` : ""}
               ${["возврат", "эскалация"].includes(String(п["статус"])) ? `<div><button type="button" class="btn sm subretry" data-tid="${esc(з.id)}" data-sid="${esc(п.id)}" ${busyЗ === п.id ? "disabled" : ""} title="Вернуть в очередь — если попытки остались; иначе эскалация остаётся честной">Повторить</button></div>` : ""}
