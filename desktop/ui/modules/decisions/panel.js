@@ -33,6 +33,8 @@ export async function mount(root, ctx) {
   // сервер по объявленным весам, а не панель — иначе два экрана считали бы «важное» по-разному.
   let группы = [], порядок = "", почемуБезПорядка = "", незнакомыеФакторы = [];
   let раскрытаГруппа = "", всеНаходки = false;
+  // 2.3б: фильтр реестра по стадии петли (чип на группе — кнопка фильтра)
+  let стадияФ = "";
   // Вкладки секций (мокап decisions.tsx): внешние действия · реестр находок · очередь первички.
   let вкладка = "";
   // Третий поток раздела: поля первички ниже порога. Вопрос человеку здесь третий и по смыслу:
@@ -244,6 +246,7 @@ export async function mount(root, ctx) {
         <span class="grp-title">${esc(г["название"] || г["код"])}</span>
         <span class="tag" title="Серьёзность: ${esc(г["серьёзность"] || "—")}">${esc(г["серьёзность"] || "")}</span>
         <span class="grp-sum">${esc(части)}</span>
+        <button type="button" class="stg stg-${г["стадия"] === "способ выбран" ? "mid" : (г["стадия"] === "проверить" ? "chk" : "new")}" data-st="${esc(г["стадия"] || "новая")}" title="Петля доведения · клик — фильтр по стадии">${esc(г["стадия"] || "новая")}</button>
         <span class="grp-chev">${раскрыта ? "▾" : "▸"}</span>
       </button>
       ${раскрыта ? `<div class="grp-body">
@@ -551,7 +554,8 @@ export async function mount(root, ctx) {
         <span class="tag">${закрытых} ${склонение(закрытых, "находка", "находки", "находок")}</span>
       </div>
       ${origin("Группа — это одна ПРИЧИНА, а не список похожих строк: решение по ней применяется ко всем её находкам сразу, и в журнал пишется каждая. Поштучный разбор остаётся за «Раскрыть».")}
-      ${группы.map(группаСтрокой).join("")}
+      ${стадияФ ? `<div class="filters"><button class="chip on" data-st-clear>стадия: ${esc(стадияФ)} ✕</button></div>` : ""}
+      ${группы.filter((г) => !стадияФ || (г["стадия"] || "новая") === стадияФ).map(группаСтрокой).join("")}
       ${сводка["отложено"] ? origin(`Отложено: ${сводка["отложено"]}`
         + (сводка["отсрочка_истекла"] ? ` · срок отсрочки прошёл у ${сводка["отсрочка_истекла"]} — они снова требуют вас` : "")
         + ". Отложенное не исчезает из счёта: это работа, которую решили сделать позже.") : ""}
@@ -650,6 +654,12 @@ export async function mount(root, ctx) {
     root.querySelectorAll("[data-no]").forEach((b) => b.onclick = () => решить(b.dataset.no, "reject"));
     root.querySelectorAll("[data-fy]").forEach((b) => b.onclick = () => решитьНаходку(b.dataset.fy, "подтверждено", b.dataset.fsp || ""));
     root.querySelectorAll("[data-fp]").forEach((b) => b.onclick = () => отложить([b.dataset.fp]));
+    root.querySelectorAll(".stg[data-st]").forEach((б) => б.onclick = (e) => {
+      e.stopPropagation();
+      стадияФ = стадияФ === б.dataset.st ? "" : б.dataset.st;
+      render();
+    });
+    root.querySelectorAll("[data-st-clear]").forEach((б) => б.onclick = () => { стадияФ = ""; render(); });
     root.querySelectorAll("[data-gy]").forEach((b) => b.onclick = () => решитьПакетом(идыГруппы(b.dataset.gy), "подтверждено"));
     root.querySelectorAll("[data-gn]").forEach((b) => b.onclick = () => решитьПакетом(идыГруппы(b.dataset.gn), "отклонено"));
     root.querySelectorAll("[data-gp]").forEach((b) => b.onclick = () => отложить(идыГруппы(b.dataset.gp)));
