@@ -856,3 +856,8 @@ body { background: #060a12; margin: 0; }
 /* «Куда ушли» (6.1б, FR-7): полоса и подписи провайдеров — классы, не инлайны */
 .money-bar { display: flex; height: 8px; border-radius: 6px; overflow: hidden; border: 1px solid var(--line); }
 .money-legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; }
+
+/* ⏳-метка ближайшего срока заявки (1.3б, FR-3): рядом со счётчиком чата в рейле */
+.rail-due { font-family: var(--font-mono); font-size: 9.5px; font-variant-numeric: tabular-nums;
+  color: var(--text-3); margin-left: 5px; white-space: nowrap; }
+.rail-due.hot { color: var(--danger-ink, var(--danger)); }

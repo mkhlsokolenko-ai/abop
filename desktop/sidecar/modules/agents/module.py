@@ -375,6 +375,12 @@ def run_report(run_id: str, body: ReportIn | None = None):
     return {"ok": True, "path": str(p), "bytes": len(data)}
 
 
+@router.get("/approvals")
+def approvals():
+    """Открытые заявки со сроком (FR-3): ⏳-бейдж чата и строки дедлайна в очереди.
+    Старый сервер ручки не знает — пустой список, не ошибка."""
+    return {"заявки": abop.approvals()}
+
 @router.get("/hitl")
 def hitl_queue():
     """Очередь HITL-подтверждений (действия наружу ждут человека)."""

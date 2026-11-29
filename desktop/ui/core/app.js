@@ -663,8 +663,16 @@ function railBtn(m, on) {
     .filter(Boolean).join(" · ");
   let badge = "", aria = label;
   if (m.id === "chat" && hitlCount) {
-    badge = `<span class="rail-badge hot" title="Ждут вашего решения">${hitlCount > 99 ? "99+" : hitlCount}</span>`;
-    aria = `${label}, ждут решения: ${hitlCount}`;
+    // 1.3б: срок ближайшей заявки — тремя шансами заметить (строка → цвет → извещение);
+    // здесь второй: цветная метка рядом со счётчиком
+    let срок = "";
+    if (ближнийСрок) {
+      const мин = Math.max(0, Math.round((ближнийСрок.getTime() - Date.now()) / 60000));
+      const ч = Math.floor(мин / 60);
+      срок = `<span class="rail-due${мин < 60 ? " hot" : ""}" title="Ближайший срок заявки">⏳${мин < 60 ? мин + "м" : Math.round(мин / 60) + "ч" + (ч ? "" : "")}</span>`;
+    }
+    badge = `<span class="rail-badge hot" title="Ждут вашего решения">${hitlCount > 99 ? "99+" : hitlCount}</span>${срок}`;
+    aria = `${label}, ждут решения: ${hitlCount}${ближнийСрок ? ", ближайший срок " + ближнийСрок.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }) : ""}`;
   } else if (m.id === "decisions" && работа) {
     badge = `<span class="rail-badge" title="${esc(изЧего)}">${работа > 99 ? "99+" : работа}</span>`;
     aria = `${label}, ${изЧего}`;
@@ -1291,9 +1299,21 @@ async function boot() {
   document.addEventListener("visibilitychange", () => { if (!document.hidden) recheckLink(); });
   // Очередь подтверждений опрашивает ядро, а не панель чата: иначе счётчик замирал, стоило уйти
   // в другой раздел, и человек не видел, что письмо или задача ждут решения.
+  let ближнийСрок = "";
   const pollHitl = async () => {
     try { const q = await api("/api/modules/agents/hitl"); setHitlCount(Array.isArray(q) ? q.length : 0); }
     catch { /* офлайн покажет светофор, счётчик оставляем прежним */ }
+    // 1.3б (допрос): к счётчику чата — ближайший дедлайн открытой заявки (⏳47м),
+    // цвет деградирует (<1 ч — красный). Пусто/недоступно — строки нет.
+    try {
+      const з = await api("/api/modules/agents/approvals");
+      const сроки = ((з || {})["заявки"] || [])
+        .map((x) => Date.parse(x.expires_at || "") || 0).filter((x) => x > Date.now());
+      if (сроки.length) {
+        ближнийСрок = new Date(Math.min(...сроки));
+        renderNav();
+      } else if (ближнийСрок) { ближнийСрок = ""; renderNav(); }
+    } catch { /* ручки нет на старом сайдкаре */ }
   };
   // Находки и поля опрашиваются ядром по той же причине, что подтверждения: счётчик не должен
   // замирать, стоило уйти в другой раздел. Старый сайдкар ручки полей не знает — тогда остаётся

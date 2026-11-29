@@ -522,6 +522,16 @@ def del_trigger(agent_id: str, trigger_id: str) -> dict:
                 + urllib.request.quote(trigger_id), timeout=60)
 
 
+def approvals() -> list:
+    """Открытые заявки со сроком (FR-3, ADR-087): чип ⏳ и строки дедлайна.
+    Старый сервер ручки не знает — пустой список, не ошибка."""
+    try:
+        р = _req("GET", "/api/approvals", timeout=15)
+        return (р or {}).get("заявки") or []
+    except Exception:  # noqa: BLE001
+        return []
+
+
 def hitl_queue() -> list:
     r = _req("GET", "/api/hitl/queue", timeout=20)
     return (r or {}).get("queue", []) if isinstance(r, dict) else (r or [])
