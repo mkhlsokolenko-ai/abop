@@ -23,7 +23,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from cli import ape
 
-from .. import dataplane_records as dr
+from .. import audit_store, dataplane_records as dr
 from .. import observability as obs
 from ..deps import user
 
@@ -114,4 +114,55 @@ async def fields_quality(organisation: str = "", u: dict = Depends(user)) -> dic
     """
     итог = ape.качество_полей(organisation)
     итог["ступени"] = ape.ступени_первички(organisation)
+    return итог
+
+
+# ── FR-15 (ADR-093): вход актов из чата в первичку ──────────────────────────────────────────
+@router.post("/api/pervichka/intake")
+async def intake_from_chat(body: dict, u: dict = Depends(user)) -> dict:
+    """Принять документ из чата в конвейер первички: файл (base64) → папка приёма → шаг 0.
+
+    Мост закрывает разрыв «файл в чате ≠ документ в данных» (разбор 27.11): вложение жило
+    только в контексте переписки, и сверка не могла его увидеть. Здесь файл кладётся в папку
+    приёма с отражением источника «чат» и запускается шаг 0 того же конвейера, что и ЭДО/
+    почта/папка: тип определят правила (шаг 1), поля — якоря (шаг 2), дубль отсечёт хеш
+    содержимого. Права — как у «Решений»: оператор своего отдела (can_approve).
+    """
+    import base64 as _b64
+    import re as _re
+    имя = str((body or {}).get("имя") or "").strip() or "вложение.pdf"
+    имя = _re.sub(r"[^0-9A-Za-zА-Яа-я._-]", "_", имя)[:120]
+    данные = str((body or {}).get("data_b64") or "").strip()
+    организация = str((body or {}).get("организация") or "").strip()
+    if not данные:
+        raise HTTPException(422, "нужен data_b64 — содержимое файла")
+    if not (u.get("can_approve", True)):
+        raise HTTPException(403, "вход первички — оператору отдела и выше")
+    try:
+        raw = _b64.b64decode(данные, validate=False)
+    except Exception as ex:  # noqa: BLE001
+        raise HTTPException(422, f"base64 не разобран: {type(ex).__name__}")
+    if not raw:
+        raise HTTPException(422, "файл пуст")
+    if len(raw) > 25 * 1024 * 1024:
+        raise HTTPException(413, "файл больше 25 МБ — несите через ЭДО/почту")
+
+    # Папка приёма чата — та же, что у почтового моста: источник = «чат», не «папка»
+    import os as _os
+    папка = _os.getenv("ABOP_CHAT_INTAKE_DIR", "/app/inbox/chat")
+    _os.makedirs(папка, exist_ok=True)
+    import time as _t
+    путь = _os.path.join(папка, "%s_%s" % (_t.strftime("%Y%m%dT%H%M%S"), имя))
+    with open(путь, "wb") as f:
+        f.write(raw)
+    await audit_store.record(u.get("name") or u.get("sub") or "dev", "pervichka.intake.chat",
+                             имя, {"байт": len(raw), "организация": организация,
+                                   "кого_прислали": str((body or {}).get("кем_прислано") or "")[:80]})
+
+    # Шаг 0 тем же адаптером inbox: факты о файле + дедуп по хешу. Прогон рецепта не трогаем —
+    # конвейер заказчика гоняет свои рецепты по расписанию; наш файл подхватит их следующим тиком.
+    итог = {"принято": True, "файл": имя, "папка": папка, "байт": len(raw),
+            "следующий_шаг": "конвейер первички возьмёт файл ближайшим прогоном рецепта "
+                             "(тип по правилам, поля по якорям, дедуп по хешу содержимого)"}
+    obs.log_event("info", "pervichka.intake.chat", file=имя, bytes=len(raw), org=организация)
     return итог

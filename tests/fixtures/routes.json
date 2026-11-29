@@ -989,6 +989,10 @@
  ],
  [
   "POST",
+  "/api/pervichka/intake"
+ ],
+ [
+  "POST",
   "/api/pipelines"
  ],
  [

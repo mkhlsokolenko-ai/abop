@@ -788,7 +788,32 @@ export async function mount(root, ctx) {
     // в первичку (вложения не доходят до расчёта) или продолжить переписку текстом.
     $("col").querySelectorAll(".nxAgent").forEach((b) => b.onclick = () => { const m = messages[+b.dataset.i]; const nx = m && m.meta && m.meta.noexec; runAbopAgentDeliver(b.dataset.id, b.dataset.name || b.dataset.id, (nx && nx.text) || "", ""); });
     $("col").querySelectorAll(".nxChat").forEach((b) => b.onclick = () => { const m = messages[+b.dataset.i]; const nx = m && m.meta && m.meta.noexec; if (nx) sendPrompt(nx.text); });
-    $("col").querySelectorAll(".nxOcr").forEach((b) => b.onclick = () => ctx.open("ocr"));
+    // FR-15: вложения треда → конвейер первички. Файл берем из вложений (kbFiles);
+    // содержимое тянем через сайдкар: у него уже есть base64 из attach-file.
+    $("col").querySelectorAll(".nxOcr").forEach((b) => b.onclick = async () => {
+      b.disabled = true; const t = b.textContent; b.textContent = "…";
+      let принято = 0, отказ = "";
+      try {
+        const файлы = await api(M + "/threads/" + cur.id + "/files");
+        for (const ф of (файлы || [])) {
+          try {
+            const сод = await api(M + "/threads/" + cur.id + "/files/" + encodeURIComponent(ф.id) + "/raw");
+            if (!сод || !сод.data_b64) { отказ = (ф.name || "файл") + ": нет содержимого"; continue; }
+            const р = await api(M + "/threads/" + cur.id + "/intake-pervichka",
+              { method: "POST", body: JSON.stringify({ name: ф.name || "вложение", data_b64: сод.data_b64 }) });
+            if (р && (р.принято || р.ok)) принято++;
+            else отказ = (р && (р.error || р.почему)) || "конвейер не принял";
+          } catch (e) { отказ = (ф.name || "файл") + ": " + humanError(e); }
+        }
+      } catch (e) { отказ = humanError(e); }
+      b.disabled = false; b.textContent = t;
+      if (принято) {
+        toast("В первичку проведено: " + принято,
+              "Тип определят правила, поля — якоря; сверка увидит данные ближайшим прогоном", "fr15");
+        b.closest(".dcard-warn") && (b.closest(".dcard").querySelector(".dcard-warn").textContent =
+          "Вложения проведены в первичку — данные дойдут до расчёта; запускайте сверку заново.");
+      } else toast("Не проведено", отказ || "вложения не найдены", "fr15");
+    });
     $("col").querySelectorAll(".cardNo").forEach((b) => b.onclick = () => {
       const i = +b.dataset.i, m = messages[i], mt = (m && m.meta) || {};
       cancelCard(i, mt.chain_suggest ? "Сборка цепочки отменена" : mt.assemble ? "Сборка агента отменена"
@@ -1497,7 +1522,7 @@ export async function mount(root, ctx) {
       ${kbFiles.length ? `<div class="dcard-warn">Вложения доходят только до переписки: чтобы расчёт шёл по документам, проведите их в первичку (Распознать).</div>` : ""}
       <div class="dcard-acts">
         ${(nx.alt && nx.alt.id) ? `<button type="button" class="btn sm nxAgent" data-i="${i}" data-id="${esc(nx.alt.id)}" data-name="${esc(nx.alt.name)}">Запустить «${esc(nx.alt.name)}»</button>` : ""}
-        ${kbFiles.length ? `<button type="button" class="btn sm nxOcr">Провести документы в первичку</button>` : ""}
+        ${kbFiles.length ? `<button type="button" class="btn sm nxOcr" data-i="${i}">Провести вложения в первичку (${kbFiles.length})</button>` : ""}
         <button type="button" class="btn sm nxChat" data-i="${i}">Ответить в чате текстом</button>
       </div></div>`;
   }

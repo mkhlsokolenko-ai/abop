@@ -15,10 +15,10 @@ import re
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
-from ... import auth, db
+from ... import auth, config, db
 from ... import abop_client as abop
 from . import store
 
@@ -621,6 +621,35 @@ def _extract_text(name: str, raw: bytes) -> str:
     return raw.decode("utf-8", "replace").strip()
 
 
+@router.get("/threads/{thread_id}/files/{att_id}/raw")
+def file_raw(thread_id: int, att_id: int):
+    """FR-15: исходный бинарь вложения (base64) — для проведения в первичку.
+    Нет кэша (старое вложение до FR-15) — честный 404 с словами, не пустышка."""
+    import os as _os, base64 as _b64
+    кат = str(config.DATA_DIR / "attachments")
+    if _os.path.isdir(кат):
+        for имя in _os.listdir(кат):
+            if имя.startswith(str(att_id) + "_"):
+                with open(_os.path.join(кат, имя), "rb") as f:
+                    return {"id": att_id, "name": имя.split("_", 1)[1], "data_b64": _b64.b64encode(f.read()).decode()}
+    return JSONResponse({"error": "оригинал не сохранён (вложение прикреплено до FR-15) — "
+                                  "прикрепите файл заново", "status": 404}, status_code=404)
+
+
+@router.post("/threads/{thread_id}/intake-pervichka")
+def intake_pervichka(thread_id: int, body: AttachFileIn):
+    """FR-15: вложение чата — в конвейер первички (мост «файл в чате ≠ документ в данных»).
+    Файл уходит на ABOP /api/pervichka/intake; тип определят правила, поля — якоря.
+    Возвращает что принял конвейер — карточка в чате показывает это словами."""
+    try:
+        р = abop._req("POST", "/api/pervichka/intake", {
+            "имя": body.name, "data_b64": body.data_b64,
+            "организация": str(getattr(body, "организация", "") or "")}, timeout=60)
+        return р
+    except abop.AbopError as e:
+        return {"ok": False, "error": e.detail, "status": e.status}
+
+
 @router.post("/threads/{thread_id}/attach-file")
 def attach_file(thread_id: int, body: AttachFileIn) -> dict:
     """Прикрепить БИНАРНЫЙ файл (pdf/docx/xlsx): сайдкар извлекает текст и кладёт его в КОНТЕКСТ
@@ -642,7 +671,21 @@ def attach_file(thread_id: int, body: AttachFileIn) -> dict:
     aid = db.run("INSERT INTO attachments(thread_id,name,chars,chunks,content,scope,created_at) "
                  "VALUES(?,?,?,?,?,?,?)",
                  (thread_id, body.name, len(text), 0, text, store.область(), db.now()))
-    return {"ok": True, "id": aid, "indexed": 0, "name": body.name, "chars": len(text)}
+    # FR-15: оригинал — в файл-кэш сайдкара. Конвейеру первички нужен ИСХОДНЫЙ файл
+    # (тип по правилам, поля по якорям, хеш-дедуп), а не извлечённый текст: текст —
+    # это уже интерпретация, повторная интерпретация интерпретации теряет документ.
+    import os as _os, re as _re
+    try:
+        кат = str(config.DATA_DIR / "attachments")
+        _os.makedirs(кат, exist_ok=True)
+        без_опасного = _re.sub(r"[^0-9A-Za-zА-Яа-я._-]", "_", body.name)[:100]
+        путь = _os.path.join(кат, f"{aid}_{без_опасного}")
+        with open(путь, "wb") as f:
+            f.write(raw)
+    except Exception:  # noqa: BLE001 — кэш не критичен: контекст уже записан
+        путь = ""
+    return {"ok": True, "id": aid, "indexed": 0, "name": body.name, "chars": len(text),
+            "raw_cached": bool(путь)}
 
 
 @router.get("/threads/{thread_id}/files")
