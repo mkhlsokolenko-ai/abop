@@ -42,7 +42,7 @@ def test_создание_идемпотентно():
     assert a["approval_id"] == b["approval_id"], "одному заданию — одна открытая заявка"
 
 
-def test_просрочка_отменяет_подзадачу_и_не_трогает_действие():
+def test_просрочка_отменяет_подзадачу_и_не_трогает_действие(monkeypatch):
     """Истёкшая заявка: подзадача отменена с причиной, действие осталось заблокировано
     (в причине сказано прямо), новая заявка — возможна."""
     from server import approval_store, dept_tasks
@@ -55,8 +55,10 @@ def test_просрочка_отменяет_подзадачу_и_не_трог
     async def _rec(*a, **kw):
         pass
 
-    dept_tasks.обновить_подзадачу = _обнов          # type: ignore[assignment]
-    approval_store.audit_store.record = _rec        # type: ignore[assignment]
+    # monkeypatch, не прямое присваивание: иначе мок утекает в соседние тесты набора
+    # (поймано полным прогоном: tenancy/orchestrator падали только после approvals)
+    monkeypatch.setattr(dept_tasks, "обновить_подзадачу", _обнов)
+    monkeypatch.setattr(approval_store.audit_store, "record", _rec)
     з = asyncio.run(approval_store.создать(job_id="job-3", subtask_id="sub-3",
                                            kind="subtask", subject="y", кем="т", ttl=1))
     import time as _t

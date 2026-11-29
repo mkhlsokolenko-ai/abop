@@ -141,6 +141,10 @@
  ],
  [
   "GET",
+  "/api/approvals"
+ ],
+ [
+  "GET",
   "/api/audit/{fid}/ncr"
  ],
  [
@@ -729,6 +733,10 @@
  ],
  [
   "POST",
+  "/api/approvals/{aid}/answer"
+ ],
+ [
+  "POST",
   "/api/audit/ncr/{ncr_id}/close"
  ],
  [
@@ -858,10 +866,6 @@
  [
   "POST",
   "/api/departments/{fid}/autonomy"
- ],
- [
-  "PUT",
-  "/api/departments/{fid}/budget"
  ],
  [
   "POST",
@@ -1114,5 +1118,9 @@
  [
   "PUT",
   "/api/data/rules/{rid}"
+ ],
+ [
+  "PUT",
+  "/api/departments/{fid}/budget"
  ]
 ]

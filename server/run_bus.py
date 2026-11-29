@@ -359,16 +359,28 @@ async def publish_command(system: str, ctype: str, payload: dict | None, *, acto
     return {"ok": ok, "topic": system_topics(system)[1], "command": cmd}
 
 
-async def worker_loop(worker_id: str, handler) -> None:
+async def worker_loop(worker_id: str, handler, *, on_done=None, on_error=None, on_await=None) -> None:
     """Воркер поверх run_queue: при KafkaBus сначала ждёт сигнал, но всегда умеет опросить PG сам
-    (задания, положенные до старта брокера или при его сбое, не теряются). Ошибки → DLQ."""
+    (задания, положенные до старта брокера или при его сбое, не теряются). Ошибки → DLQ.
+    Колбэки событий пробрасываются наверх (FR-2): обёртка добавляет публикацию в шину,
+    не съедая подписчиков вроде событийной DoD-проверки супервайзера."""
     b = bus()
 
-    async def _on_done(job, out):
+    async def _done(job, out):
         await b.publish_result(job, out)
+        if on_done:
+            try:
+                await on_done(job, out)
+            except Exception:  # noqa: BLE001 — подписчик не роняет воркера
+                pass
 
-    async def _on_error(job, error):
+    async def _error(job, error):
         await b.publish_result(job, None, error=error)
+        if on_error:
+            try:
+                await on_error(job, error)
+            except Exception:  # noqa: BLE001
+                pass
 
     global _HINT_TASK
     if b.kind == "kafka" and _HINT_TASK is None:
@@ -382,4 +394,4 @@ async def worker_loop(worker_id: str, handler) -> None:
                 except Exception:  # noqa: BLE001
                     await asyncio.sleep(1)
         _HINT_TASK = asyncio.create_task(_hinting())
-    await run_queue.worker_loop(worker_id, handler, on_done=_on_done, on_error=_on_error)
+    await run_queue.worker_loop(worker_id, handler, on_done=_done, on_error=_error, on_await=on_await)
