@@ -329,3 +329,30 @@ async def budget_set(fid: str, body: dict, u: dict = Depends(user)) -> dict:
     итог = await budget_store.задать_лимит(fid, руб, actor)
     await audit_store.record(actor, "dept.budget.set", fid, {"лимит_руб": итог})
     return {"ok": True, "отдел": fid, "лимит_руб": итог}
+
+
+# ── FR-3 (ADR-087): заявки подтверждения со сроком ──────────────────────────────────────────
+@router.get("/api/approvals")
+async def approvals_list(u: dict = Depends(user)) -> dict:
+    """Открытые заявки: срок, предмет, подзадача. Первый экран «нужен человек» читает
+    отсюда; истёкшие не возвращаются — их судьбу (отмена подзадачи) уже решил подметальщик."""
+    if not (u.get("level") in ("manager", "support", "admin") or "*" == u.get("department")):
+        raise HTTPException(403, "заявки видит руководитель отдела и выше")
+    from .. import approval_store
+    return {"заявки": await approval_store.список(True)}
+
+
+@router.post("/api/approvals/{aid}/answer")
+async def approvals_answer(aid: str, body: dict, u: dict = Depends(user)) -> dict:
+    """Ответить на заявку. Первый ответ побеждает: дубль (второй канал, повторный клик)
+    получает честный отказ «уже решено», а не второй исход."""
+    if not (u.get("level") in ("manager", "support", "admin") or "*" == u.get("department")):
+        raise HTTPException(403, "решение за руководителем отдела и выше")
+    ответ = str((body or {}).get("ответ") or "")
+    from .. import approval_store
+    итог = await approval_store.ответить(aid, ответ, u.get("name") or u.get("sub") or "dev")
+    if итог is None:
+        return {"решено": False, "почему": "заявка уже закрыта — первый ответ побеждает (FR-3)"}
+    await audit_store.record(u.get("name") or "dev", "approval.answer", aid,
+                             {"исход": итог.get("answer"), "подзадача": итог.get("subtask_id")})
+    return {"решено": True, **итог}

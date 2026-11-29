@@ -31,7 +31,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "cli"))
 import ape  # noqa: E402
 
 from . import budget_store
-from . import access, admin_store, agent_store, arbiter, assembly, audit_store, backlog_store, blackboard, dept_tasks, planner, cachebus, channel_tokens, charts, clients, compute, contract_store, cost_estimate, dataplane_store, decisions, delivery as delivery_mod, dlq_store, families_store, lexicon, matrix_store, ncr_store, nlu, finding_store, findings, hitl_store, identity_store, ingress, langfuse_trace, layout_store, observability as obs, bpmn_import, dataplane_records, mcp_server, personal_kb, pipeline_store, process_deploy, process_store, rbac_map, reglament_store, chat_store, orchestrator, report_compose, report_store, choice_store, doclink, rules_store, run_cache_store, run_parts_store, run_store, runner, safety, pipeline_graph, schema_store, skill_contract, skill_store, skill_templates, skill_tools, slava, systems_store, trigger_store, triggers, run_bus, run_queue, userdata_store  # noqa: E402
+from . import access, admin_store, agent_store, arbiter, assembly, audit_store, backlog_store, blackboard, dept_tasks, planner, cachebus, channel_tokens, charts, clients, compute, contract_store, cost_estimate, dataplane_store, decisions, delivery as delivery_mod, dlq_store, families_store, lexicon, matrix_store, ncr_store, nlu, finding_store, findings, hitl_store, identity_store, ingress, langfuse_trace, layout_store, observability as obs, bpmn_import, dataplane_records, mcp_server, personal_kb, pipeline_store, process_deploy, process_store, rbac_map, reglament_store, chat_store, orchestrator, report_compose, report_store, choice_store, doclink, rules_store, run_cache_store, run_parts_store, run_store, runner, safety, pipeline_graph, schema_store, skill_contract, skill_store, skill_templates, skill_tools, slava, systems_store, trigger_store, triggers, run_bus, run_queue, supervisor, userdata_store  # noqa: E402
 from .config import settings  # noqa: E402
 from .vectors import cosine as _cosine  # noqa: E402
 from .nlu import nlu_config  # noqa: E402  (пороги подбора переехали к разбору фразы)
@@ -523,6 +523,9 @@ async def _startup() -> None:
     await matrix_store.init()
     await ncr_store.init()
     await dept_tasks.init()
+    # FR-3 (ADR-087): заявки подтверждения со сроком и единственным ответом.
+    from . import approval_store
+    await approval_store.init()
     # Посев догоняет состав из кода: навык, добавленный в семью позже, иначе не попадёт в
     # конструктор агентов никогда — его просто не предложат выбрать.
     _fam_sync = await families_store.seed_from_code(ape.AGENT_FAMILIES, BIZ_FAMILIES)
@@ -601,7 +604,11 @@ async def _startup() -> None:
     _одиночные = РОЛЬ in ("all", "api")
     if _исполняем:
         for _wi in range(run_queue.WORKERS):
-            _asyncio.create_task(run_bus.worker_loop(f"{os.getenv('HOSTNAME', 'api')}-w{_wi}", _handle_job))
+            # FR-2 (ADR-086): события завершения/провала/остановки на HITL кормят событийную
+            # DoD-проверку супервайзера — ленивое чтение карточки больше не единственный движатель статусов.
+            _asyncio.create_task(run_bus.worker_loop(f"{os.getenv('HOSTNAME', 'api')}-w{_wi}", _handle_job,
+                                   on_done=supervisor.событие_завершения, on_error=supervisor.событие_завершения,
+                                   on_await=supervisor.событие_ожидания))
     if _одиночные:
         _asyncio.create_task(run_queue.gauges_loop())   # глубина очереди/RSS/ожидание → Prometheus/Grafana
         # Неотправленные черновики живут 30 дней и убираются сами (PRD, решение 2): иначе «Результаты»
@@ -610,6 +617,9 @@ async def _startup() -> None:
         # Срок решения: по истечении — запись в журнал и расцепление цепочки, но НЕ отправка.
         # Молчание не согласие на необратимое; смертью цепочки оно тоже не бывает (ADR-062).
         _asyncio.create_task(decisions.сроки_loop())
+        # FR-2: страховка событийной подписки (перезапуск, сбой) + FR-3: просрочка заявок.
+        _asyncio.create_task(supervisor.dod_sweep_loop())
+        _asyncio.create_task(approval_store.убрать_просроченные())
     obs.log_event("info", "run_queue.started", role=РОЛЬ,
                   workers=run_queue.WORKERS if _исполняем else 0,
                   bus=run_bus.describe().get("bus"))

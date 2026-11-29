@@ -161,6 +161,38 @@ async def подзадачи(task_id: str) -> list[dict]:
     return [_row(r, cols) for r in rows]
 
 
+async def подзадачи_по_прогону(job_id: str) -> list[dict]:
+    """Подзадачи, исполнение которых сидит в этом задании очереди. Нужно событийной
+    DoD-проверке (FR-2): завершение джоба должно найти свою подзадачу без опроса журналов."""
+    if not _has_pg():
+        return [dict(x) for x in _MEM_S.get("s", []) if x.get("прогон") == job_id]
+    from .db import _conn
+    cols = ("id", "task_id", "вид", "критерии", "навык", "агент", "прогон", "попытка", "статус",
+            "причины", "created_at")
+    async with _conn() as conn:
+        cur = await conn.execute(
+            "SELECT id,task_id,вид,критерии,навык,агент,прогон,попытка,статус,причины,created_at "
+            "FROM dept_subtasks WHERE прогон=%s ORDER BY id", (job_id,))
+        rows = await cur.fetchall()
+    return [_row(r, cols) for r in rows]
+
+
+async def висячие() -> list[dict]:
+    """Подзадачи в работе: их статусы может двигать только факт — завершение задания,
+    эскалация или срок. Читает подметальщик FR-2 (страховка пропущенных событий)."""
+    if not _has_pg():
+        return [dict(x) for x in _MEM_S.get("s", [])
+                if x.get("статус") in ("в очереди", "возврат") and x.get("прогон")]
+    from .db import _conn
+    cols = ("id", "task_id", "прогон", "статус")
+    async with _conn() as conn:
+        cur = await conn.execute(
+            "SELECT id,task_id,прогон,статус FROM dept_subtasks "
+            "WHERE статус IN ('в очереди','возврат') AND прогон IS NOT NULL AND прогон<>''")
+        rows = await cur.fetchall()
+    return [_row(r, cols) for r in rows]
+
+
 async def задачи_отдела(отдел: str, limit: int = 50) -> list[dict]:
     if not _has_pg():
         return [dict(x) for x in reversed(_MEM_T.get("t", [])) if x["отдел"] == отдел][:limit]

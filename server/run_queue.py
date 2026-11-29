@@ -554,9 +554,12 @@ def public(job: dict, position_: int = 0) -> dict:
                          "run": cp.get("run")} if cp else None}
 
 
-async def worker_loop(worker_id: str, handler, *, on_done=None, on_error=None) -> None:
+async def worker_loop(worker_id: str, handler, *, on_done=None, on_error=None, on_await=None) -> None:
     """Вечный цикл воркера. handler(job) → {"run_id"?, "checkpoint"?} | {"await_hitl": checkpoint}.
-    Не падает на ошибках задания; таймаут, heartbeat и отмена — здесь."""
+    Не падает на ошибках задания; таймаут, heartbeat и отмена — здесь.
+    on_done/on_error/on_await — события завершения/финального провала/остановки на HITL:
+    супервайзер отдела подписывается на них событийной DoD-проверкой (FR-2, ADR-086) вместо
+    опроса журнала."""
     import logging
     log = logging.getLogger("abop.run_queue")
     idle = 0.0
@@ -600,6 +603,11 @@ async def worker_loop(worker_id: str, handler, *, on_done=None, on_error=None) -
                 if out.get("await_hitl"):
                     await await_hitl(job["id"], out["await_hitl"])
                     obs.inc("abop_run_jobs_total", status="awaiting_hitl")
+                    if on_await:
+                        try:
+                            await on_await(job, out)
+                        except Exception:  # noqa: BLE001 — подписчик не роняет воркера
+                            pass
                 else:
                     await finish(job["id"], out.get("run_id"), out.get("checkpoint"))
                     obs.inc("abop_run_jobs_total", status="done")

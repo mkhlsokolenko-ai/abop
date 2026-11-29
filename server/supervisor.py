@@ -249,3 +249,55 @@ async def возобновить(под: dict, отдел: str, предмет: 
                                             причины=под.get("причины") or ["попытки исчерпаны"])
         return {"статус": "эскалация"}
     return await запустить_подзадачу(отдел, под["task_id"], под, предмет, actor)
+
+
+# ── FR-2 (ADR-086): событийная DoD-проверка вместо ленивого чтения ──────────────────────────
+# Прежде статус подзадачи двигался только когда человек открывал карточку задачи
+# (ленивое «проверить при чтении»): задание завершалось ночью — а подзадача до утра
+# висела «в очереди», и aggregate/пульт врали. Теперь воркер сообщает о завершении,
+# финальном провале и остановке на HITL — супервайзер проверяет DoD сразу; подметальщик
+# раз в минуту подбирает пропущенное (перезапуск узла, сбой подписчика) — это и есть
+# durable-inbox из PRD, только без отдельного брокера: источник правды — Postgres.
+
+async def событие_завершения(job: dict, _out: dict | None = None) -> None:
+    """Джоб дошёл до done/failed (или финально сломался) — проверить его подзадачи сейчас."""
+    job_id = str((job or {}).get("id") or "")
+    if not job_id:
+        return
+    for под in await dept_tasks.подзадачи_по_прогону(job_id):
+        if под.get("статус") in ("в очереди", "возврат"):
+            try:
+                await проверить_подзадачу(под)
+            except Exception:  # noqa: BLE001 — одна подзадача не роняет событие
+                import logging
+                logging.getLogger("abop.supervisor").exception("DoD по событию: %s", под.get("id"))
+
+
+async def событие_ожидания(job: dict, _out: dict | None = None) -> None:
+    """Джоб встал на HITL — у его подзадачи появляется заявка со сроком (FR-3, ADR-087):
+    без времени жизни такая заявка висела бы вечно, а подзадача — вместе с ней."""
+    from . import approval_store
+    job_id = str((job or {}).get("id") or "")
+    if not job_id:
+        return
+    for под in await dept_tasks.подзадачи_по_прогону(job_id):
+        await approval_store.создать(
+            job_id=job_id, subtask_id=str(под.get("id") or ""), kind="subtask",
+            subject=(под.get("вид") or "подзадача") + " — ждёт подтверждения",
+            кем="супервайзер")
+
+
+async def dod_sweep_loop(период: int = 60) -> None:  # pragma: no cover — фоновый цикл
+    """Страховка событийной подписки: подзадачи в работе, чьи задания уже завершены,
+    досматриваются здесь. Переживает рестарт узла: источник — таблицы, не память."""
+    import asyncio as _asyncio
+    while True:
+        try:
+            for под in await dept_tasks.висячие():
+                j = await run_queue.get(str(под.get("прогон") or ""))
+                if j and j.get("status") in ("done", "failed"):
+                    await событие_завершения({"id": под["прогон"]})
+        except Exception:  # noqa: BLE001 — цикл не умирает
+            import logging
+            logging.getLogger("abop.supervisor").exception("DoD-подметальщик")
+        await _asyncio.sleep(период)
