@@ -848,3 +848,11 @@ body { background: #060a12; margin: 0; }
   --r-md: var(--r3); --r-sm: var(--r2); --r-lg: var(--r4); --r-xs: var(--r1);
   --row-h: 44px; --pad-card: 12px; --pad-card-2: 16px; --gap-group: 16px; --gap-item: 8px;
 }
+
+/* ── Полоса очередей отделов (2.1г, FR-1/ADR-092): счётчики «нужен человек» без клика ── */
+.dept-strip { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 0 20px 8px; }
+.dept-strip .origin { margin-left: 2px; }
+
+/* «Куда ушли» (6.1б, FR-7): полоса и подписи провайдеров — классы, не инлайны */
+.money-bar { display: flex; height: 8px; border-radius: 6px; overflow: hidden; border: 1px solid var(--line); }
+.money-legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; }

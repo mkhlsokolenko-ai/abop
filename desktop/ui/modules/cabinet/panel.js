@@ -212,9 +212,8 @@ export async function mount(root, ctx) {
     const модели = ((уход || {})["по_моделям"] || []).slice(0, 4);
     return `<div class="tile" style="max-width:560px">
       <span class="lbl">куда ушли · за сутки</span>
-      <div style="display:flex;height:8px;border-radius:6px;overflow:hidden;border:1px solid var(--line)">
-        <div style="width:${100 - доля}%;background:var(--ok)"></div><div style="width:${доля}%;background:var(--warn)"></div></div>
-      <div style="display:flex;gap:12px;flex-wrap:wrap;font-size:12px">
+      <div class="money-bar"><i style="width:${100 - доля}%;background:var(--ok)"></i><i style="width:${доля}%;background:var(--warn)"></i></div>
+      <div class="money-legend">
         <span><span class="dot dot-ok"></span> свой бокс · ${esc(String(Number(з["всего_руб"]) - Number(з["уход_руб"] || 0)))} ₽</span>
         ${Number(з["уход_руб"] || 0) > 0 ? `<span><span class="dot dot-warn"></span> платный резерв · ${esc(String(з["уход_руб"]))} ₽ · ${доля}%</span>` : ""}
       </div>

@@ -586,7 +586,7 @@ export async function mount(root, ctx) {
       ${err ? `<div class="empty"><p style="color:var(--danger)">${esc(err)}</p></div>` : ""}
       ${loading && !данные ? `<div class="skel" style="height:44px;margin:14px 20px"></div>` : ""}
       ${борд && борд["нужен_человек"] && Object.keys(борд["нужен_человек"]["по_отделам"] || {}).length ? `
-      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:0 20px 8px">
+      <div class="dept-strip">
         <span class="lbl">очереди отделов:</span>
         ${Object.entries(борд["нужен_человек"]["по_отделам"]).map(([отд, n]) =>
           `<span class="chip" title="Ждут человека в отделе ${esc(отд)}">${esc(отд)} · ${n}</span>`).join("")}
