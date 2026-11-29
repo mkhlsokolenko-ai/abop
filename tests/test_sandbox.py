@@ -67,3 +67,29 @@ def test_ошибка_исполнения_данными():
                     класс = токен
                     break
     assert класс == "ZeroDivisionError", f"класс ошибки потерян: {класс}"
+
+
+def test_runner_путь_наблюдение_при_недоступности(monkeypatch):
+    """Прод-путь: ABOP_SANDBOX_RUNNER задан — идём по HTTP. Runner недоступен =
+    наблюдение SandboxUnavailable, а не падение прогона (контракт один)."""
+    from server import sandbox
+    monkeypatch.setattr(sandbox, "ENABLED", True)
+    monkeypatch.setattr(sandbox, "RUNNER", "http://127.0.0.1:9/v1")  # заведомо мёртвый порт
+
+    class _Err(Exception):
+        pass
+
+    import httpx as _h
+
+    async def _мёртвый(*a, **kw):
+        raise _Err("connection refused")
+
+    class _C:
+        def __init__(self, *a, **kw): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): return False
+        async def post(self, *a, **kw): return await _мёртвый()
+
+    monkeypatch.setattr(_h, "AsyncClient", _C)
+    out = asyncio.run(sandbox.исполнить("print(1)"))
+    assert out["error_class"] == "SandboxUnavailable" and "runner" in out["traceback"].lower()

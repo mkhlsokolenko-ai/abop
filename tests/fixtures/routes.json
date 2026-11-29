@@ -293,6 +293,10 @@
  ],
  [
   "GET",
+  "/api/events/stream"
+ ],
+ [
+  "GET",
   "/api/families"
  ],
  [

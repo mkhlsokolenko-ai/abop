@@ -10,7 +10,9 @@ from __future__ import annotations
 import contextvars
 import json
 import logging
+import asyncio
 import time
+import weakref
 import uuid
 from collections import defaultdict
 
@@ -117,7 +119,23 @@ if not _log.handlers:
     _log.propagate = False
 
 
+# Подписчики SSE-ленты (ADR-092): веб-консоль видит события вживую без Grafana.
+# Слабые ссылки — умершее соединение не держится и не роняет источник.
+_SUBS: "weakref.WeakSet[asyncio.Queue]" = weakref.WeakSet()
+
+
+def подписаться() -> "asyncio.Queue":
+    q = asyncio.Queue(maxsize=200)
+    _SUBS.add(q)
+    return q
+
+
 def log_event(level: str, event: str, **fields) -> None:
-    rec = {"ts": round(time.time(), 3), "trace_id": current_trace_id(), "event": event}
+    rec = {"ts": round(time.time(), 3), "trace_id": current_trace_id(), "event": event, "level": level}
     rec.update({k: v for k, v in fields.items() if v is not None})
     _log.log(getattr(logging, level.upper(), logging.INFO), json.dumps(rec, ensure_ascii=False))
+    for q in list(_SUBS):   # доставляем вживую; переполнение = пропускаем (лента не backlog)
+        try:
+            q.put_nowait(rec)
+        except Exception:  # noqa: BLE001 — подписчик отстал — его право
+            pass

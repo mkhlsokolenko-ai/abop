@@ -1,0 +1,5 @@
+# Образ песочницы: pandas/numpy/openpyxl предзагружены (python:3.11-slim их не имеет).
+# Сборка на сервере: docker build -f Dockerfile.sandbox -t abop-sandbox:latest .
+FROM python:3.11-slim
+RUN pip install --no-cache-dir pandas numpy openpyxl
+WORKDIR /work

@@ -20,6 +20,10 @@ import tempfile
 import time
 
 ENABLED = os.getenv("ABOP_SANDBOX", "0").strip().lower() not in ("0", "", "нет", "off", "false")
+# Прод: HTTP-runner (ADR-090) — API-контейнер не получает docker-socket. Пусто →
+# локальный docker (dev/тесты). Секрет общий: ABOP_RUNNER_KEY.
+RUNNER = os.getenv("ABOP_SANDBOX_RUNNER", "").strip().rstrip("/")
+RUNNER_KEY = os.getenv("ABOP_RUNNER_KEY", "")
 IMAGE = os.getenv("ABOP_SANDBOX_IMAGE", "python:3.11-slim")
 MEM = os.getenv("ABOP_SANDBOX_MEM", "512m")
 CPUS = os.getenv("ABOP_SANDBOX_CPUS", "1")
@@ -56,6 +60,24 @@ async def исполнить(код: str, *, файлы: dict[str, str] | None =
         return {"error_class": "SandboxDisabled",
                 "traceback": "песочница не включена (ABOP_SANDBOX); whitelisted-расчёты — тул compute",
                 "exit_code": 511, "секунд": 0}
+    # Прод-путь: HTTP-runner (API без docker-socket). Наблюдение — те же данные,
+    # что и у локального docker: контракт один, исполнитель — настройкой.
+    if RUNNER:
+        import httpx as _httpx
+        заголовки = {"X-Runner-Key": RUNNER_KEY} if RUNNER_KEY else {}
+        try:
+            async with _httpx.AsyncClient(timeout=max(5, min(таймаут or TIMEOUT, 300)) + 10) as c:
+                r = await c.post(RUNNER + "/exec", headers=заголовки,
+                                 json={"код": код, "файлы": файлы or {}, "таймаут": таймаут})
+            if r.status_code == 200:
+                return r.json()
+            return {"error_class": "SandboxRunnerError",
+                    "traceback": f"runner ответил {r.status_code}: {r.text[:200]}",
+                    "exit_code": 511, "секунд": 0}
+        except Exception as ex:  # noqa: BLE001 — runner недоступен = наблюдение, не падение
+            return {"error_class": "SandboxUnavailable",
+                    "traceback": f"runner недоступен: {type(ex).__name__}: {str(ex)[:120]}",
+                    "exit_code": 511, "секунд": 0}
     if not docker_есть():
         return {"error_class": "SandboxUnavailable",
                 "traceback": "docker недоступен в контейнере API — песочница не может исполнять",

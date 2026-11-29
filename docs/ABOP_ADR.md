@@ -2944,3 +2944,17 @@ local/* → **реестр** (префикс «провайдер/модель»
 
 **Принятие.** `tests/test_status_board.py`: заявка+возврат+эскалация сходятся в отдел;
 выполненное и работающее НЕ попадают в «нужен человек».
+
+
+### ADR-092, дополнение: SSE-лента событий и HTTP-runner песочниц
+
+**SSE-лента.** `obs.log_event` — единый источник событий платформы, но жил только в
+логах/Grafana. Добавлены слабые подписчики (asyncio.Queue, WeakSet): `GET /api/events/stream`
+(SSE, manager+) отдаёт поток вживую с ping каждые 20 с. Отставший подписчик пропускает —
+лента это حضور, не журнал (журнал — audit и Grafana).
+
+**HTTP-runner песочниц.** Монтировать docker-socket в контейнер API — давать API root
+хоста. Вместо этого `ops/sandbox-runner/` (docker:cli + FastAPI, порт 8790, общий секрет
+ABOP_RUNNER_KEY) + образ `abop-sandbox` (pandas/numpy/openpyxl). `server/sandbox.py`:
+ABOP_SANDBOX_RUNNER задан → POST /exec к runner (наблюдение тем же контрактом), пусто →
+локальный docker (dev). Контракт один, исполнитель — настройкой.
