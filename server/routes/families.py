@@ -278,6 +278,12 @@ async def family_workspace_set(fid: str, body: dict, u: dict = Depends(user)) ->
         raise HTTPException(404, "семьи нет")
     проф = (body or {}).get("профиль") or {}
     # формат тот же, что _профиль вертикали — не выдумываем второй
+    if not (проф.get("разделы") or проф.get("термины") or проф.get("панели") or проф.get("начальный_экран")):
+        # пустой профиль = полный рейл (сброс), а не «место без разделов»
+        await families_store.save(fid, {**fam, "профиль_места": {}}, editor=u.get("name") or "dev")
+        await audit_store.record(u.get("name") or u.get("sub") or "dev", "family.workspace", fid,
+                                 {"сброс": True})
+        return {"ок": True, "профиль": None, "почему": "профиль пуст — полный рейл"}
     чистый = {"разделы": [str(р) for р in (проф.get("разделы") or [])],
               "начальный_экран": str(проф.get("начальный_экран") or ""),
               "термины": {str(k): str(v) for k, v in (проф.get("термины") or {}).items()},
