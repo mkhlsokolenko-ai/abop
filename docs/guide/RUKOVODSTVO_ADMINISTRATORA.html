@@ -411,6 +411,11 @@ ABOP_RUN_LLM_TRUNCATE=0</code></pre>
     <tr><td>ABOP_RUN_CACHE</td><td>1</td><td>Кэш одинаковых прогонов. Ноль — всегда считать заново</td></tr>
     <tr><td>ABOP_FANOUT_MAX</td><td>20</td><td>Максимум заданий в одном веере — защита от случайного запуска по двумстам предметам</td></tr>
     <tr><td>ABOP_SCHEDULER</td><td>1</td><td>Планировщик регулярных запусков. Ноль — выключить</td></tr>
+    <tr><td>ABOP_DISPATCH_FENCING</td><td>0</td><td><b>На проде 1.</b> Фенсинг попыток: завершение задания принимается только парой задание+попытка, опоздавший повтор — в журнал разногласий</td></tr>
+    <tr><td>ABOP_APPROVAL_TTL_SEC</td><td>86400</td><td>Срок жизни заявки подтверждения (24 ч). Правило — данные: меняется без деплоя</td></tr>
+    <tr><td>ABOP_SANDBOX</td><td>0</td><td>Песочница sandbox_python (docker без сети, лимиты). Для исполнения нужен runner (ABOP_SANDBOX_RUNNER)</td></tr>
+    <tr><td>ABOP_LOKI_URL</td><td>(пусто)</td><td>Адрес Loki для событий трассировки (например http://127.0.0.1:3100). Пусто — выкл</td></tr>
+    <tr><td>ABOP_LLM_COOLDOWN_SEC</td><td>300</td><td>Cooldown участника пула моделей после провала (неповторяемый — ×6)</td></tr>
   </tbody>
 </table>
 
@@ -547,6 +552,18 @@ ABOP_RUN_LLM_TRUNCATE=0</code></pre>
 </div>
 
 <!-- ════════════════════════ 7 ════════════════════════ -->
+<h2 class="sec" id="a6bis"><span class="num">РАЗДЕЛ 6-БИС</span>Внешние модели по API-ключу (реестр провайдеров)</h2>
+<p class="sec-lead">Claude, Kimi, GLM, DeepSeek — напрямую, своим ключом, без правки кода и деплоя.</p>
+<p>В веб-консоли «Настройки → Модели», под адресом своего бокса — карточки провайдеров и черновик
+подключения: <span class="kbd">id</span> (например <i>anthropic</i>), <span class="kbd">URL</span>,
+<span class="kbd">API-ключ</span>, <span class="kbd">модели с ценами</span> (формат
+<span class="kbd">id:вход_₽/M:выход_₽/M</span>, например <i>claude-opus-4-8:450:2250</i>). «Проверить» —
+GET <span class="kbd">/v1/models</span>, ничего не сохраняет.</p>
+<p>Имя «<span class="kbd">провайдер/модель</span>» или точное имя модели из списка идёт к провайдеру
+<b>напрямую, минуя RouteAI</b>; цены реестра сразу считает журнал стоимости. Ключи в ответах API —
+маской (<span class="kbd">sk-a***cdef</span>); сохранить маску или пусто = ключ не меняется.
+Каскад остаётся: свой бокс → провайдеры реестра → RouteAI.</p>
+
 <h2 class="sec" id="a7"><span class="num">РАЗДЕЛ 7</span>Реестр систем и коннекторы</h2>
 <p class="sec-lead">Реестр систем — единый справочник того, куда ABOP вообще может ходить. Ни рецепт,
 ни доставка не работают с «просто адресом»: они ссылаются на систему из реестра.</p>
@@ -1517,6 +1534,17 @@ docker exec abop-webapi python /app/_rg.py</pre>
 </div>
 
 <!-- ════════════════════════ 14 ════════════════════════ -->
+<h3>13.4 Фенсинг попыток</h3>
+<p>Завершение задания принимается только парой <b>задание+попытка</b> (<span class="kbd">run_dispatches</span>):
+опоздавший повтор не закроет чужую попытку — он попадает в журнал разногласий
+(<span class="kbd">dispatch.conflict</span>). Включение — env
+<span class="kbd">ABOP_DISPATCH_FENCING=1</span>.</p>
+<h3>13.5 Коды отказов и повторы</h3>
+<p>Каждый отказ получает стабильный код (словарь FR-7): <i>provider_auth</i>, <i>capacity_timeout</i>,
+<i>budget.exceeded</i>… с флагом <b>retriable</b>. Повторяемые уходят в повтор автоматически,
+неповторяемые — сразу человеку; отчёт по кодам — <span class="kbd">GET /api/modules/runs/failures</span>,
+цена уходов в резерв — <span class="kbd">GET /api/modules/runs/spend</span>.</p>
+
 <h2 class="sec" id="a14"><span class="num">РАЗДЕЛ 14</span>Шина и коннектор-воркер</h2>
 <p class="sec-lead">Шина нужна для двух вещей: принимать события из ваших систем как триггеры и
 доставлять команды на исполнение. Без неё платформа работает, но события и внешние действия
@@ -1794,6 +1822,13 @@ docker compose -f ops/docker-compose.observability.yml up -d</code></pre>
 <pre><code>docker logs -f abop-webapi | grep -v '"level":"debug"'</code></pre>
 
 <!-- ════════════════════════ 18 ════════════════════════ -->
+<h3>17.7 События в Loki</h3>
+<p>Все события платформы (отклонение каскада, конфликты попыток, статусы подзадач, HTTP-запросы)
+пишутся в <b>Loki</b> на том же сервере (<span class="kbd">:3100</span>, retention 14 дней).
+Включение — env <span class="kbd">ABOP_LOKI_URL</span> (пусто = выкл); пуш фоновый, недоступный
+Loki не роняет приложение. Поиск в Grafana: datasource Loki →
+<span class="kbd">{job="abop"} |= "&lt;trace_id&gt;"</span>.</p>
+
 <h2 class="sec" id="a18"><span class="num">РАЗДЕЛ 18</span>Биллинг и квоты</h2>
 <p class="sec-lead">Стоимость считается по фактическим токенам ответа модели и тарифу, а не
 оценочно.</p>
@@ -2427,6 +2462,7 @@ docker exec abop-webapi python scripts/migrate_process_map.py --area "Закуп
 
 </div>
 <h2 class="sec" id="a25"><span class="num">РАЗДЕЛ 25</span>Отделы агентов: ABAC, супервайзер, автономия</h2>
+
 <p>Шаг «Отделов агентов» — переход от «один процесс — один агент» к отделам с супервайзером, методологом и независимым аудитором. Первый отдел — Бухгалтерия. Полный план — docs/OTDELY_AGENTOV.md; ABAC настройка — docs/ABAC_GUIDE.md.</p>
 
 <h3>25.1 ABAC: отдел, семья, система, данные</h3>
