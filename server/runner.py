@@ -999,6 +999,7 @@ async def run_live(agent: dict, contract: dict, safety_of, *, data_query, skill_
             _spent["tokens"] += _ti + _to
             if r.get("model"):
                 from . import pricing as _pr
+                from . import observability as _obs
                 _р = _pr.cost_rub(r["model"], _ti, _to)
                 _spent["rub"] = round(_spent["rub"] + _р, 4)
                 _spent["skills"] += 1
@@ -1006,8 +1007,8 @@ async def run_live(agent: dict, contract: dict, safety_of, *, data_query, skill_
                 # резерв виден в метрике сразу, а не разбором журнала задним числом.
                 _m = str(r["model"])
                 _spent["by_model"][_m] = round(_spent["by_model"].get(_m, 0.0) + _р, 4)
-                obs.inc("abop_llm_cost_rub_total", _р,
-                        provider=("local" if _m.startswith("local/") else "routeai"), model=_m)
+                _obs.inc("abop_llm_cost_rub_total", _р,
+                         provider=("local" if _m.startswith("local/") else "routeai"), model=_m)
             st = r.get("structured")
             if isinstance(st, dict) and r.get("skill"):
                 produced[r["skill"]] = st        # доступно навыкам следующих волн по их контракту
@@ -1084,8 +1085,9 @@ async def run_live(agent: dict, contract: dict, safety_of, *, data_query, skill_
         _bm = _spent.get("by_model") or {}
         _loc = round(sum(v for k, v in _bm.items() if k.startswith("local/")), 4)
         _ext = round(sum(v for k, v in _bm.items() if not k.startswith("local/")), 4)
-        base["run_metrics"]["cost"]["by_model"] = _bm
-        base["run_metrics"]["cost"]["providers"] = {"local": _loc, "routeai": _ext}
+        _cost_d = base["run_metrics"].setdefault("cost", {})
+        _cost_d["by_model"] = _bm
+        _cost_d["providers"] = {"local": _loc, "routeai": _ext}
         base["run_metrics"]["budget"] = {
             "limit": {k: (int(v) if k != "max_rub" else v) for k, v in _bud.items()},
             "spent": {"tokens": _spent["tokens"], "rub": round(_spent["rub"], 4), "sec": _sec},

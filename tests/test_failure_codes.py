@@ -60,16 +60,21 @@ def test_fail_гейтит_requeue_по_флагу():
     классификации и гейта общая, SQL — зеркало.)"""
     from server import run_queue
     run_queue._MEM.clear()
-    run_queue._MEM["job-x"] = {"id": "job-x", "status": "running"}
-    run_queue._MEM["job-y"] = {"id": "job-y", "status": "running"}
-    asyncio.run(run_queue.fail("job-x", "RuntimeError: HTTP 401 Unauthorized", requeue=True))
-    jx = run_queue._MEM["job-x"]
-    assert jx["status"] == "failed", "неповторяемый (provider_auth) встал в очередь вопреки флагу"
-    assert jx["failure_code"] == "provider_auth"
-    asyncio.run(run_queue.fail("job-y", "TimeoutError: таймаут (600 с) — продолжим", requeue=True))
-    jy = run_queue._MEM["job-y"]
-    assert jy["status"] == "queued", "повторяемый (timeout) не вернулся в очередь"
-    assert jy["failure_code"] in ("timeout", "capacity_timeout")
+    try:
+        run_queue._MEM["job-x"] = {"id": "job-x", "status": "running", "created_at": "2026-11-29T00:00:00Z"}
+        run_queue._MEM["job-y"] = {"id": "job-y", "status": "running", "created_at": "2026-11-29T00:00:01Z"}
+        asyncio.run(run_queue.fail("job-x", "RuntimeError: HTTP 401 Unauthorized", requeue=True))
+        jx = run_queue._MEM["job-x"]
+        assert jx["status"] == "failed", "неповторяемый (provider_auth) встал в очередь вопреки флагу"
+        assert jx["failure_code"] == "provider_auth"
+        asyncio.run(run_queue.fail("job-y", "TimeoutError: таймаут (600 с) — продолжим", requeue=True))
+        jy = run_queue._MEM["job-y"]
+        assert jy["status"] == "queued", "повторяемый (timeout) не вернулся в очередь"
+        assert jy["failure_code"] in ("timeout", "capacity_timeout")
+    finally:
+        # общая память очереди — не наша: болванки не должны течь в чужие наборы
+        # (поймано полным прогоном: list_jobs флота сортирует по created_at)
+        run_queue._MEM.clear()
 
 
 def test_цена_по_моделям_и_провайдерам():
