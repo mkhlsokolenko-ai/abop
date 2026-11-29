@@ -74,17 +74,23 @@ def test_worker_on_error_hook():
         seen.append(err)
 
     async def flow():
-        run_queue.MAX_ATTEMPTS = 1
-        job = await run_queue.enqueue(agent_id="a", actor="dev", payload={}, kind="run")
-        task = asyncio.create_task(run_queue.worker_loop("t-w0", handler, on_error=on_error))
-        for _ in range(60):
-            await asyncio.sleep(0.1)
-            j = await run_queue.get(job["id"])
-            if j and j["status"] == "failed":
-                break
-        task.cancel()
-        assert (await run_queue.get(job["id"]))["status"] == "failed"
-        assert seen and "boom" in seen[0]
+        # вернуть в finally: прямое присваивание без возврата течёт в чужие наборы
+        # (поймано полным прогоном: MAX_ATTEMPTS=1 ломал фенсинг-гонку ниже по алфавиту)
+        было = run_queue.MAX_ATTEMPTS
+        try:
+            run_queue.MAX_ATTEMPTS = 1
+            job = await run_queue.enqueue(agent_id="a", actor="dev", payload={}, kind="run")
+            task = asyncio.create_task(run_queue.worker_loop("t-w0", handler, on_error=on_error))
+            for _ in range(60):
+                await asyncio.sleep(0.1)
+                j = await run_queue.get(job["id"])
+                if j and j["status"] == "failed":
+                    break
+            task.cancel()
+            assert (await run_queue.get(job["id"]))["status"] == "failed"
+            assert seen and "boom" in seen[0]
+        finally:
+            run_queue.MAX_ATTEMPTS = было
     asyncio.run(flow())
 
 

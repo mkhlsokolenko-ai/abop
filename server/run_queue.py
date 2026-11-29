@@ -59,6 +59,20 @@ ALTER TABLE run_jobs ADD COLUMN IF NOT EXISTS group_id TEXT;
 -- FR-7 (ADR-088): стабильный код отказа из словаря + флаг retriable в auto-requeue.
 ALTER TABLE run_jobs ADD COLUMN IF NOT EXISTS failure_code TEXT NOT NULL DEFAULT '';
 CREATE INDEX IF NOT EXISTS idx_run_jobs_group ON run_jobs(group_id);
+-- FR-5 (ADR-089): фенсинг попыток. Dispatch = ОДНА попытка задания на воркере;
+-- завершение засчитывается только парой job+dispatch. Устаревший повтор не может
+-- закрыть чужую попытку — он попадает в журнал разногласий.
+CREATE TABLE IF NOT EXISTS run_dispatches (
+    dispatch_id TEXT PRIMARY KEY,
+    job_id      TEXT NOT NULL,
+    worker_id   TEXT NOT NULL DEFAULT '',
+    attempt_no  INT  NOT NULL DEFAULT 1,
+    started_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    finished_at TIMESTAMPTZ,
+    status      TEXT NOT NULL DEFAULT 'active',  -- active|settled|stop_unknown|abandoned
+    note        TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_run_dispatches_job ON run_dispatches (job_id, status);
 """
 
 # Ноль — законное значение: «этот процесс прогоны не исполняет». Нужно, чтобы развести API и
@@ -71,6 +85,11 @@ RUN_TIMEOUT = max(30, int(os.getenv("ABOP_RUN_TIMEOUT", "600")))
 MEM_SOFT_MB = max(0, int(os.getenv("ABOP_RUN_MEM_SOFT_MB", "1500")))
 STALE_AFTER = max(60, int(os.getenv("ABOP_RUN_STALE_SEC", str(RUN_TIMEOUT + 120))))
 MAX_ATTEMPTS = 2
+# FR-5 (ADR-089): фенсинг за флагом — включается env-ом, поведение без него не меняется.
+FENCING = os.getenv("ABOP_DISPATCH_FENCING", "0").strip().lower() not in ("0", "", "нет", "off", "false")
+_MEM_DISPATCHES: dict[str, dict] = {}
+CURRENT_DISPATCH: contextvars.ContextVar[str | None] = contextvars.ContextVar("abop_current_dispatch", default=None)
+CURRENT_WORKER: contextvars.ContextVar[str | None] = contextvars.ContextVar("abop_current_worker", default=None)
 ACTIVE = ("queued", "running", "awaiting_hitl")
 
 # текущее задание в контексте исполнения (execute_agent_run → доставка → HITL-заявка знает job_id)
@@ -216,6 +235,61 @@ async def position(job_id: str) -> int:
     return int(r[0] or 0)
 
 
+def _конфликт(dispatch_id: str, job_id: str, worker_id: str, где: str) -> None:
+    """Журнал разногласий: завершение устаревшей попытки. Это не ошибка воркера —
+    это гонка requeue; но молча принять её значило бы закрыть чужую попытку (FR-5)."""
+    try:
+        obs.inc("abop_dispatch_conflicts_total")
+        obs.log_event("warn", "dispatch.conflict", dispatch=dispatch_id, job=job_id,
+                      worker=worker_id, где=где)
+        from . import audit_store
+        import asyncio as _a
+        try:
+            loop = _a.get_running_loop()
+        except RuntimeError:
+            loop = None
+        if loop:
+            loop.create_task(audit_store.record("система", "dispatch.conflict", dispatch_id,
+                                                {"job": job_id, "worker": worker_id, "где": где}))
+    except Exception:  # noqa: BLE001 — журнал не роняет очередь
+        pass
+
+
+async def _закрыть_диспатч(dispatch_id: str, статус: str = "settled", note: str = "") -> bool:
+    """Атомарно закрыть попытку. Только active закрывается: второе завершение той же
+    попытки (дубль, опоздание) — False, а не второй исход."""
+    if not _has_pg():
+        d = _MEM_DISPATCHES.get(dispatch_id)
+        if not d or d["status"] != "active":
+            return False
+        d.update({"status": статус, "finished_at": _iso(_now()), "note": note[:200]})
+        return True
+    from .db import _conn
+    async with _conn() as conn:
+        cur = await conn.execute(
+            "UPDATE run_dispatches SET status=%s, finished_at=now(), note=%s "
+            "WHERE dispatch_id=%s AND status='active' RETURNING job_id",
+            (статус, note[:200], dispatch_id))
+        r = await cur.fetchone()
+        return bool(r)
+
+
+def _владелец_жив(job: dict, worker_id: str) -> bool:
+    """Задание всё ещё принадлежит этому воркеру? requeue/отмена снимают владельца —
+    опоздавший ответ обязан увидеть это и не закрыть чужую попытку."""
+    return bool(job) and job.get("status") == "running" and job.get("locked_by") == worker_id
+
+
+def преамбула_попытки(job: dict, dispatch_id: str) -> str:
+    """Префейс воркеру (PRD FR-5): идентификаторы попытки, её границы и запрет
+    побочных действий. Едет в user_context — модель видит ЧЬЮ попытку она исполняет."""
+    NL = chr(10)
+    return (NL * 2 + "=== ПОПЫТКА ИСПОЛНЕНИЯ ===" + NL
+            + f"dispatch {dispatch_id} · задание {job.get('id')} · попытка {job.get('attempts')} из {MAX_ATTEMPTS}" + NL
+            + "Завершение засчитывается только этой попытке. Действий сверх задачи не предпринимай; "
+            "готовность — структурированный выход навыка с провенансом.")
+
+
 async def claim(worker_id: str) -> dict | None:
     """Забрать следующее задание с учётом лимита на пользователя. Атомарно (SKIP LOCKED)."""
     if not _has_pg():
@@ -229,7 +303,14 @@ async def claim(worker_id: str) -> dict | None:
                 if running_by.get(x["actor"], 0) < USER_CONCURRENT:
                     x.update({"status": "running", "locked_by": worker_id, "attempts": x["attempts"] + 1,
                               "started_at": x.get("started_at") or _iso(_now()), "heartbeat_at": _iso(_now())})
-                    return dict(x)
+                    j = dict(x)
+                    if FENCING:  # FR-5: попытка — отдельная сущность, не счётчик в задании
+                        did = "dsp-" + secrets.token_hex(5)
+                        _MEM_DISPATCHES[did] = {"dispatch_id": did, "job_id": x["id"], "worker_id": worker_id,
+                                                "attempt_no": x["attempts"], "started_at": _iso(_now()),
+                                                "finished_at": None, "status": "active", "note": ""}
+                        j["dispatch_id"] = did
+                    return j
             return None
     from .db import _conn
     async with _conn() as conn:
@@ -245,7 +326,14 @@ async def claim(worker_id: str) -> dict | None:
             await conn.execute(
                 "UPDATE run_jobs SET status='running', locked_by=%s, attempts=attempts+1, "
                 "started_at=COALESCE(started_at, now()), heartbeat_at=now() WHERE id=%s", (worker_id, jid))
-    return await get(jid)
+            j = await get(jid)
+            if FENCING and j:
+                did = "dsp-" + secrets.token_hex(5)
+                await conn.execute(
+                    "INSERT INTO run_dispatches(dispatch_id,job_id,worker_id,attempt_no) VALUES(%s,%s,%s,%s)",
+                    (did, jid, worker_id, j.get("attempts") or 1))
+                j["dispatch_id"] = did
+            return j
 
 
 async def heartbeat(job_id: str) -> bool:
@@ -291,6 +379,14 @@ async def set_checkpoint(job_id: str, checkpoint: dict) -> None:
 
 
 async def finish(job_id: str, run_id: str | None, checkpoint: dict | None = None) -> None:
+    """Принять завершение. Фенсинг (FR-5): только владелец ЖИВОЙ попытки — задание всё
+    ещё running за этим воркером, а его dispatch ещё active. Опоздавший повтор (после
+    requeue/отмены) уходит в журнал разногласий, а не закрывает чужую попытку."""
+    if FENCING:
+        did = CURRENT_DISPATCH.get() or ""
+        if not await _закрыть_диспатч(did, "settled", f"run={run_id or '-'}"):
+            _конфликт(did, job_id, CURRENT_WORKER.get() or "", "finish")
+            return
     if not _has_pg():
         j = _MEM.get(job_id)
         if j:
@@ -318,6 +414,12 @@ async def fail(job_id: str, error: str, *, requeue: bool = False) -> None:
     requeue = bool(requeue and _fc.retriable(код))
     status = "queued" if requeue else "failed"
     _obs.inc("abop_run_failures_total", code=код)
+    if FENCING:
+        # FR-5: своя попытка закрывается честно (ошибкой); чужая/протухшая — конфликт.
+        did = CURRENT_DISPATCH.get() or ""
+        if not await _закрыть_диспатч(did, "settled", f"ошибка: {код}"):
+            _конфликт(did, job_id, CURRENT_WORKER.get() or "", "fail:" + код)
+            return
     if not _has_pg():
         j = _MEM.get(job_id)
         if j:
@@ -378,11 +480,19 @@ async def cancel(job_id: str, actor: str | None = None, admin: bool = False) -> 
     if j["status"] in ("queued", "awaiting_hitl"):
         if not _has_pg():
             _MEM[job_id].update({"status": "cancelled", "finished_at": _iso(_now())})
+            if FENCING:  # FR-5: попытка брошена человеком, а не воркером
+                for d in _MEM_DISPATCHES.values():
+                    if d["job_id"] == job_id and d["status"] == "active":
+                        d.update({"status": "abandoned", "finished_at": _iso(_now()), "note": "отмена"})
         else:
             from .db import _conn
             async with _conn() as conn:
                 await conn.execute("UPDATE run_jobs SET status='cancelled', finished_at=now() WHERE id=%s "
                                    "AND status IN ('queued','awaiting_hitl')", (job_id,))
+                if FENCING:
+                    await conn.execute(
+                        "UPDATE run_dispatches SET status='abandoned', finished_at=now(), note='отмена' "
+                        "WHERE job_id=%s AND status='active'", (job_id,))
         return await get(job_id)
     if j["status"] == "running":
         if not _has_pg():
@@ -441,7 +551,10 @@ async def group_status(group_id: str) -> dict:
 
 
 async def requeue_stale() -> int:
-    """running без heartbeat дольше STALE_AFTER: первая попытка → назад в очередь, потом failed."""
+    """running без heartbeat дольше STALE_AFTER: первая попытка → назад в очередь, потом failed.
+
+    FR-5: попытки этих заданий переходят в stop_unknown — опоздавший ответ их воркера
+    уже не засчитается (dispatch не active)."""
     if not _has_pg():
         n = 0
         cutoff = _now() - _dt.timedelta(seconds=STALE_AFTER)
@@ -449,17 +562,30 @@ async def requeue_stale() -> int:
             if j["status"] == "running" and (j.get("heartbeat_at") or j.get("started_at")) and _dt.datetime.fromisoformat(j.get("heartbeat_at") or j["started_at"]) < cutoff:
                 j.update({"status": "queued" if j["attempts"] < MAX_ATTEMPTS else "failed",
                           "error": "воркер не отвечал (heartbeat протух)", "locked_by": None})
+                if FENCING:
+                    for d in _MEM_DISPATCHES.values():
+                        if d["job_id"] == j["id"] and d["status"] == "active":
+                            d.update({"status": "stop_unknown", "finished_at": _iso(_now()),
+                                      "note": "heartbeat протух"})
                 n += 1
         return n
     from .db import _conn
     async with _conn() as conn:
-        cur = await conn.execute(
-            "UPDATE run_jobs SET status=CASE WHEN attempts < %s THEN 'queued' ELSE 'failed' END, "
-            "error='воркер не отвечал (heartbeat протух)', locked_by=NULL, "
-            "finished_at=CASE WHEN attempts < %s THEN NULL ELSE now() END "
-            "WHERE status='running' AND COALESCE(heartbeat_at, started_at, created_at) < now() - make_interval(secs => %s)",
-            (MAX_ATTEMPTS, MAX_ATTEMPTS, STALE_AFTER))
-        return cur.rowcount or 0
+        async with conn.transaction():
+            if FENCING:
+                await conn.execute(
+                    "UPDATE run_dispatches SET status='stop_unknown', finished_at=now(), "
+                    "note='heartbeat протух' WHERE status='active' AND job_id IN ("
+                    "SELECT id FROM run_jobs WHERE status='running' AND "
+                    "COALESCE(heartbeat_at, started_at, created_at) < now() - make_interval(secs => %s))",
+                    (STALE_AFTER,))
+            cur = await conn.execute(
+                "UPDATE run_jobs SET status=CASE WHEN attempts < %s THEN 'queued' ELSE 'failed' END, "
+                "error='воркер не отвечал (heartbeat протух)', locked_by=NULL, "
+                "finished_at=CASE WHEN attempts < %s THEN NULL ELSE now() END "
+                "WHERE status='running' AND COALESCE(heartbeat_at, started_at, created_at) < now() - make_interval(secs => %s)",
+                (MAX_ATTEMPTS, MAX_ATTEMPTS, STALE_AFTER))
+            return cur.rowcount or 0
 
 
 async def purge(*, states: tuple[str, ...] = ("done", "failed", "cancelled")) -> int:
@@ -598,6 +724,14 @@ async def worker_loop(worker_id: str, handler, *, on_done=None, on_error=None, o
             t0 = time.perf_counter()
             hb_task = None
             tok = CURRENT_JOB.set(job["id"])
+            tok_w = CURRENT_WORKER.set(worker_id)
+            tok_d = CURRENT_DISPATCH.set(job.get("dispatch_id"))
+            # FR-5 (ADR-089): преамбула попытки — модель знает, ЧЬЮ попытку она исполняет,
+            # сколько попыток у задания и что действий сверх задачи быть не должно.
+            if FENCING and job.get("dispatch_id") and (job.get("kind") or "run") == "run":
+                p = dict(job.get("payload") or {})
+                p["user_context"] = str(p.get("user_context") or "") + преамбула_попытки(job, job["dispatch_id"])
+                job["payload"] = p
             # Арендатор задания — на весь контекст исполнения. Очередь сквозная (воркер берёт
             # следующее задание любой компании), поэтому изоляцию даёт именно эта постановка:
             # без неё прогон компании А считался бы по данным арендатора по умолчанию.
@@ -659,6 +793,8 @@ async def worker_loop(worker_id: str, handler, *, on_done=None, on_error=None, o
             finally:
                 tenancy.вернуть(tok_t)
                 CURRENT_JOB.reset(tok)
+                CURRENT_WORKER.reset(tok_w)
+                CURRENT_DISPATCH.reset(tok_d)
                 if hb_task:
                     hb_task.cancel()
                 _CANCEL_FLAGS.discard(job["id"])

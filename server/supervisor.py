@@ -282,7 +282,8 @@ async def событие_ожидания(job: dict, _out: dict | None = None) -
         return
     for под in await dept_tasks.подзадачи_по_прогону(job_id):
         await approval_store.создать(
-            job_id=job_id, subtask_id=str(под.get("id") or ""), kind="subtask",
+            job_id=job_id, subtask_id=str(под.get("id") or ""),
+            dispatch_id=str((job or {}).get("dispatch_id") or ""), kind="subtask",
             subject=(под.get("вид") or "подзадача") + " — ждёт подтверждения",
             кем="супервайзер")
 

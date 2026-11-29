@@ -25,6 +25,7 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS approval_requests (
     approval_id TEXT PRIMARY KEY,
     job_id      TEXT NOT NULL DEFAULT '',
+    dispatch_id TEXT NOT NULL DEFAULT '',
     subtask_id  TEXT NOT NULL DEFAULT '',
     kind        TEXT NOT NULL DEFAULT 'subtask',
     subject     TEXT NOT NULL DEFAULT '',
@@ -39,6 +40,9 @@ CREATE TABLE IF NOT EXISTS approval_requests (
 );
 CREATE INDEX IF NOT EXISTS approval_requests_open ON approval_requests (status, expires_at);
 CREATE INDEX IF NOT EXISTS approval_requests_job ON approval_requests (job_id, kind);
+-- ADR-087 объявил колонку «заведённой заранее»; на проде таблица уже существует —
+-- CREATE IF NOT EXISTS колонку не добавит, поэтому ALTER (миграция беззаботная).
+ALTER TABLE approval_requests ADD COLUMN IF NOT EXISTS dispatch_id TEXT NOT NULL DEFAULT '';
 """
 
 _TTL = max(60, int(os.getenv("ABOP_APPROVAL_TTL_SEC", "86400")))
@@ -69,9 +73,9 @@ def _row(r, cols) -> dict:
     return d
 
 
-async def создать(*, job_id: str = "", subtask_id: str = "", kind: str = "subtask",
-                  subject: str = "", кем: str = "система", ttl: int | None = None,
-                  payload: dict | None = None) -> dict:
+async def создать(*, job_id: str = "", subtask_id: str = "", dispatch_id: str = "",
+                  kind: str = "subtask", subject: str = "", кем: str = "система",
+                  ttl: int | None = None, payload: dict | None = None) -> dict:
     """Открыть заявку. Идемпотентно: открытая заявка того же задания возвращается,
     а не плодится — повторное событие ожидания не создаёт вторую очередь."""
     import json as _json
@@ -91,9 +95,9 @@ async def создать(*, job_id: str = "", subtask_id: str = "", kind: str = 
             aid = "APR-" + _secrets.token_hex(4)
             expires = f"now() + interval '{int(ttl)} seconds'"
             await conn.execute(
-                "INSERT INTO approval_requests(approval_id,job_id,subtask_id,kind,subject,created_by,expires_at,payload) "
-                f"VALUES(%s,%s,%s,%s,%s,%s,{expires},%s)",
-                (aid, str(job_id or ""), str(subtask_id or ""), kind, subject[:300], кем,
+                "INSERT INTO approval_requests(approval_id,job_id,subtask_id,dispatch_id,kind,subject,created_by,expires_at,payload) "
+                f"VALUES(%s,%s,%s,%s,%s,%s,%s,{expires},%s)",
+                (aid, str(job_id or ""), str(subtask_id or ""), str(dispatch_id or ""), kind, subject[:300], кем,
                  _json.dumps(payload or {}, ensure_ascii=False)))
             cur = await conn.execute(
                 "SELECT approval_id,job_id,subtask_id,kind,subject,created_by,created_at,expires_at,status "
@@ -107,6 +111,7 @@ async def создать(*, job_id: str = "", subtask_id: str = "", kind: str = 
     aid = "APR-" + _secrets.token_hex(4)
     now = _time.time()
     _MEM[aid] = {"approval_id": aid, "job_id": str(job_id or ""), "subtask_id": str(subtask_id or ""),
+                 "dispatch_id": str(dispatch_id or ""),
                  "kind": kind, "subject": subject[:300], "created_by": кем,
                  "created_at": now, "expires_at": now + ttl, "status": "open",
                  "answered_by": None, "answered_at": None, "answer": None, "payload": payload or {}}
