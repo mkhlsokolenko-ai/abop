@@ -583,8 +583,21 @@ async def requeue_stale() -> int:
                 "UPDATE run_jobs SET status=CASE WHEN attempts < %s THEN 'queued' ELSE 'failed' END, "
                 "error='воркер не отвечал (heartbeat протух)', locked_by=NULL, "
                 "finished_at=CASE WHEN attempts < %s THEN NULL ELSE now() END "
-                "WHERE status='running' AND COALESCE(heartbeat_at, started_at, created_at) < now() - make_interval(secs => %s)",
+                "WHERE status='running' AND COALESCE(heartbeat_at, started_at, created_at) < now() - make_interval(seqs => %s)",
                 (MAX_ATTEMPTS, MAX_ATTEMPTS, STALE_AFTER))
+            # FR-11 (ADR-096): возобновляемые (requeued) запоминают точку остановки —
+            # готовые части и прогресс уже в стора́х, здесь фиксируем сам факт паузы.
+            try:
+                if cur.rowcount:
+                    await conn.execute(
+                        "INSERT INTO run_resume(job_id, token, note) "
+                        "SELECT id, '', 'heartbeat протух — попытка возобновится с готовых частей' "
+                        "FROM run_jobs WHERE status='queued' "
+                        "AND COALESCE(heartbeat_at, started_at, created_at) < now() - make_interval(secs => %s) "
+                        "ON CONFLICT (job_id) DO NOTHING",
+                        (STALE_AFTER,))
+            except Exception:  # noqa: BLE001 — запись не критична: части и так в сторе
+                pass
             return cur.rowcount or 0
 
 

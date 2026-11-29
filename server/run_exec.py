@@ -2602,6 +2602,7 @@ async def execute_agent_run(agent: dict, contract: dict, started_by: str, *, sta
     # отработавшими навыками и оплаченными токенами. Кэш живёт ровно столько, сколько идёт прогон,
     # и гасится после сведения отчёта: это не долгая память (для неё доска), а страховка попытки.
     _parts = None
+    _resume_metrics = None
     if job_id:
         _rev = run_parts_store.rev_of(agent)
         try:
@@ -2611,6 +2612,18 @@ async def execute_agent_run(agent: dict, contract: dict, started_by: str, *, sta
             _done = {}
         if _done:
             obs.log_event("info", "run.parts.resume", job_id=job_id, parts=len(_done))
+            # FR-11 (ADR-096): факт и экономия — в RunMetrics карточки, словами о деградации.
+            # Пишем в отложенный словарь: он уйдёт в result["run_metrics"] после прогона.
+            try:
+                from . import resume_store as _rs
+                _resume_row = await _rs.взять(job_id)
+                _resume_metrics = _rs.метрики_возобновления(_resume_row, len(_done))
+                if _resume_row:
+                    await _rs.отметить_использование(job_id)
+            except Exception:  # noqa: BLE001 — метрики не роняют прогон
+                _resume_metrics = None
+        else:
+            _resume_metrics = None
 
         async def _save_part(skill: str, res: dict) -> None:
             await run_parts_store.save(job_id, skill, res, rev=_rev)
@@ -2634,6 +2647,9 @@ async def execute_agent_run(agent: dict, contract: dict, started_by: str, *, sta
                                    board=_board, data_snapshot=data_snapshot, arbiter_ask=_arbiter_ask,
                                    limits=_limits or None, long_boards=_long_boards or None,
                                    parts=_parts)
+    if _resume_metrics and job_id:
+        # FR-11: экономия возобновления видна в карточке прогона (RunMetrics.resume)
+        result.setdefault("run_metrics", {})["resume"] = _resume_metrics["resume"]
     if _recv:
         result["input_received"] = _recv
     if _docs:
