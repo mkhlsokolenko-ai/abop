@@ -25,6 +25,7 @@ const fmtCost = (c) => { const v = Number(rub(c)); return (rub(c) == null || !is
 export async function mount(root, ctx) {
   const { api, toast, humanError, gate, sanitizeHtml } = ctx;
   let runs = [], agentsList = [], total = 0, loadErr = null, busy = false;
+  let уход = null;   // FR-7: {за_сутки:{всего_руб,уход_руб,доля_ухода}, по_моделям:[…]}
   // Живые прогоны (hero мокапа runs.tsx) и бюджет отдела: реальные ручки, без выдумок.
   let живое = [], бюджет = null;
   let q = "", agentId = "", verdict = "", days = 0, deep = false, hits = {};
@@ -44,6 +45,12 @@ export async function mount(root, ctx) {
     try { бюджет = await api("/api/modules/agents/departments/" + encodeURIComponent(отдел) + "/budget"); }
     catch { бюджет = null; }
   }
+  // FR-7: «куда ушли» за сутки — свой бокс против платного резерва. Одни числа для
+  // сводки журнала и Кабинета; недоступность ручки не ошибка: сводка просто без уходa.
+  async function загрузитьУход() {
+    try { уход = await api(R + "/spend"); } catch { уход = null; }
+  }
+
   async function load() {
     busy = true; loadErr = null; render();
     const p = new URLSearchParams();
@@ -67,6 +74,7 @@ export async function mount(root, ctx) {
 
   загрузитьЖивое();
   загрузитьБюджет();
+  загрузитьУход();
 
   async function openRun(id) {
     await отметить();                 // уходим с прошлой карточки — её время не теряем
@@ -505,7 +513,7 @@ export async function mount(root, ctx) {
     </section>`;
     const бюджетСтр = бюджет == null ? "" : `<div class="empty" style="padding:12px 20px 20px">
       <span class="cap">бюджет отдела</span>
-      <p>${сто != null ? `За сутки: ${за24} прогон(ов) на ${esc(String(сто))} ₽.` : ""} ${бюджет["лимит_руб"] != null ? `Лимит: ${esc(String(бюджет["лимит_руб"]))} ₽${Number(сто) > Number(бюджет["лимит_руб"]) ? " — превышен" : ""}.` : "Лимит не задан — задать его можно на пульте отдела."} ${наружу != null ? (наружу ? `Проведено в 1С за сутки: ${наружу}.` : "Граница цела: наружу не ушло ничего.") : ""}</p>
+      <p>${сто != null ? `За сутки: ${за24} прогон(ов) на ${esc(String(сто))} ₽.` : ""}${уход && уход["за_сутки"] && Number(уход["за_сутки"]["уход_руб"] || 0) > 0 ? ` Из них уход в платный резерв: <b style="color:var(--warn-ink)">${esc(String(уход["за_сутки"]["уход_руб"]))} ₽ (${Math.round((уход["за_сутки"]["доля_ухода"] || 0) * 100)}%)</b>.` : " Ухода в платный резерв нет."} ${бюджет["лимит_руб"] != null ? `Лимит: ${esc(String(бюджет["лимит_руб"]))} ₽${Number(сто) > Number(бюджет["лимит_руб"]) ? " — превышен" : ""}.` : "Лимит не задан — задать его можно на пульте отдела."} ${наружу != null ? (наружу ? `Проведено в 1С за сутки: ${наружу}.` : "Граница цела: наружу не ушло ничего.") : ""}</p>
     </div>`;
     root.innerHTML = `<div class="screen">
       <div class="screen-head">

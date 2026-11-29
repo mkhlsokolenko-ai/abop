@@ -131,6 +131,23 @@ def jobs_cancel(job_id: str):
         return _err(e)
 
 
+@router.get("/spend")
+def spend():
+    """«Куда ушли» за сутки (FR-7): свой бокс против платного резерва, по моделям.
+    Прогоняет человек из «Прогонов» и Кабинета — одни числа, два места показа."""
+    try:
+        return abop._req("GET", "/api/modules/runs/spend")
+    except abop.AbopError as e:
+        return _err(e)
+
+@router.get("/failures")
+def failures():
+    """Провалы со стабильными кодами и retriable (FR-7): разбора срывов без чтения логов."""
+    try:
+        return abop._req("GET", "/api/modules/runs/failures")
+    except abop.AbopError as e:
+        return _err(e)
+
 @router.get("/live")
 def live():
     """Что сейчас идёт у ЭТОГО человека — для строки живой работы.

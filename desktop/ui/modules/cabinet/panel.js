@@ -63,7 +63,7 @@ export async function mount(root, ctx) {
     }
   } catch { апдейтер = null; }
 
-  const [u, me, pol, agents, conns, guides, деньги, адресABOP] = await Promise.all([
+  const [u, me, pol, agents, conns, guides, деньги, уход, адресABOP] = await Promise.all([
     api(C + "/usage").catch(keep),
     api(SEC + "/me").catch(keep),
     api(SEC + "/policy").catch(keep),
@@ -72,6 +72,7 @@ export async function mount(root, ctx) {
     api(C + "/guides").catch(() => ({ guides: [] })),
     // Квота и расход: вопрос «сколько осталось» задают раньше, чем «сколько потрачено».
     api(C + "/billing").catch(() => null),
+    api("/api/modules/runs/spend").catch(() => null),   // FR-7: «куда ушли» (решение 6.1б)
     // Адрес установки ABOP и ОТКУДА он взят: переменная среды сильнее настройки, и поле,
     // значение которого молча перекрыто, выглядит сломанным.
     api(C + "/abop").catch(() => null),
@@ -202,6 +203,25 @@ export async function mount(root, ctx) {
       </div>
       <div class="origin">«Вы в своих данных» сказано утвердительно: состояние должно быть видно и когда всё в порядке, а не только когда что-то не так.</div></div>`;
   };
+  // 6.1б: разбивка «куда ушли» — по моделям и провайдерам, БЕЗ кнопок управления
+  // (лимиты отдела — на пульте, у оператора витрина). Одни числа с журналом «Прогонов».
+  const карточкаКудаУшли = () => {
+    const з = (уход || {})["за_сутки"];
+    if (!з || !Number(з["всего_руб"] || 0)) return "";
+    const доля = Math.round(Number(з["доля_ухода"] || 0) * 100);
+    const модели = ((уход || {})["по_моделям"] || []).slice(0, 4);
+    return `<div class="tile" style="max-width:560px">
+      <span class="lbl">куда ушли · за сутки</span>
+      <div style="display:flex;height:8px;border-radius:6px;overflow:hidden;border:1px solid var(--line)">
+        <div style="width:${100 - доля}%;background:var(--ok)"></div><div style="width:${доля}%;background:var(--warn)"></div></div>
+      <div style="display:flex;gap:12px;flex-wrap:wrap;font-size:12px">
+        <span><span class="dot dot-ok"></span> свой бокс · ${esc(String(Number(з["всего_руб"]) - Number(з["уход_руб"] || 0)))} ₽</span>
+        ${Number(з["уход_руб"] || 0) > 0 ? `<span><span class="dot dot-warn"></span> платный резерв · ${esc(String(з["уход_руб"]))} ₽ · ${доля}%</span>` : ""}
+      </div>
+      ${модели.length ? `<div class="origin" style="margin-top:4px">${модели.map((м) => esc(м["модель"]) + " — " + esc(String(м["руб"])) + " ₽").join(" · ")}</div>` : ""}
+      <div class="origin">Разбивка по фактическим моделям прогонов · управление лимитами — на пульте отдела</div></div>`;
+  };
+
   const карточкаРасхода = () => {
     const б = деньги || {};
     if (!б || (!б.tokens && !б.spent_rub)) return "";
@@ -237,6 +257,7 @@ export async function mount(root, ctx) {
         </div>
         <div style="display:flex;flex-direction:column;gap:10px">
           ${карточкаРасхода()}
+          ${карточкаКудаУшли()}
         </div>
       </div>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px">
