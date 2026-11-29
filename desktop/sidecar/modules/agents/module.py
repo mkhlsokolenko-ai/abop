@@ -7,6 +7,8 @@ docs/ADR_DESKTOP_ABOP_SMYCHKA.md (Фаза 1). Локальные роуты —
 """
 from __future__ import annotations
 
+import asyncio
+
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
@@ -113,25 +115,26 @@ def skills():
 
 
 @router.get("/llm-fallback")
-async def llm_fallback(u=Depends(auth.user)):
+async def llm_fallback():
     """Состояние каскада для чипа шапки: активная модель + счётчик откатов в облако.
-    Читает /api/admin/llm (llm_active) и метрику abop_llm_fallback_total сервера /metrics."""
+    Читает llm_active (тот же источник, что админка) и метрику сервера. Публичная
+    (как /families): чип шапки — состояние среды, не данные агента."""
     import re as _re
     актив = {}
     фол = 0
     try:
-        р = await abop_client.call("GET", "/api/admin/llm")
+        р = await asyncio.to_thread(abop._req, "GET", "/api/admin/llm")
         актив = (р or {}).get("llm") or {}
-    except Exception:
+    except Exception:  # noqa: BLE001 — сервер недоступен, чип покажет «молчит»
         pass
     try:
-        import httpx as _hx
-        async with _hx.AsyncClient(timeout=5) as c:
-            м = await c.get("http://127.0.0.1:8091/metrics")
-        строка = [л for л in м.text.splitlines() if л.startswith("abop_llm_fallback_total")]
+        import urllib.request as _u
+        метрика = await asyncio.to_thread(
+            lambda: _u.urlopen(abop.config.ABOP.rstrip("/") + "/metrics", timeout=5).read().decode("utf-8", "replace"))
+        строка = [л for л in str(метрика or "").splitlines() if л.startswith("abop_llm_fallback_total")]
         if строка:
             фол = int(float(_re.search(r"([0-9.]+)$", строка[0]).group(1)))
-    except Exception:
+    except Exception:  # noqa: BLE001
         pass
     return {"model": актив.get("model") or "", "base_url": актив.get("base_url") or "",
             "total": фол}
