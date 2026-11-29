@@ -27,6 +27,10 @@ READ_BASE = ["data_query", "data_get", "data_schema", "doc_template"]
 ACTION_TOOLS = {"email_send", "bookstack_publish", "redmine_create_issue", "bus_publish"}
 
 DESCRIPTIONS = {
+    # FR-10 (ADR-095): фасад — модель видит ДВА тула вместо десятков систем реестра.
+    # Контекст не разбухает; выбор детерминирован (лексический поиск по контрактам).
+    "search_tools": 'найти инструмент по смыслу в РАЗРЕШЕННОМ тебе подмножестве (права не расширяются) — args: {"запрос":"сверка расхождений"} → кандидаты с id; полный список не возвращается',
+    "run_tool": 'вызвать найденный инструмент — args: {"тул":"<id из search_tools>","args":{...}}; вызов проходит guardrails и action-гейт как любой другой',
     "sandbox_python": 'произвольный Python-расчёт в ИЗОЛИРОВАННОЙ песочнице (docker: без сети, лимит памяти/CPU) — для pandas/numpy и прочего, чего нет в whitelisted-расчётах — args: {"код":"import ...; print(...)"}; stdout и ошибки (класс+traceback) возвращаются данными',
     "data_query": 'выборка из Data Plane — args: {"entity":"...","filter":{...},"fields":[...],"limit":30}',
     "data_get": 'одна запись по id — args: {"entity":"...","id":"..."}',
@@ -192,6 +196,17 @@ async def run_tool(sid: str, name: str, args: dict, *, actor: str = "", trace_id
             raise
         except BaseException as ex:  # noqa: BLE001 — отказ тулa это наблюдение, а не падение прогона
             return f"тул «{name}»: {type(ex).__name__}: {ex}"
+    if name in ("search_tools", "run_tool"):
+        # FR-10 (ADR-095): фасад поверх реестра — ABAC сужает поиск ДО показа модели
+        from . import tool_facade as _tf
+        if name == "search_tools":
+            к = await _tf.поиск(str(args.get("запрос") or args.get("query") or ""),
+                                семья=family, предел=int(args.get("предел") or 8))
+            return json.dumps(к, ensure_ascii=False)[:6000]
+        return await _tf.вызвать(str(args.get("тул") or args.get("tool") or ""),
+                                 (args.get("args") if isinstance(args.get("args"), dict) else {}),
+                                 навык=sid, actor=actor or "система",
+                                 trace_id=trace_id, safety=safety, семья=family)
     if name == "sandbox_python":
         # FR-6 (ADR-090): изолированное исполнение; наблюдение — данные, не исключение
         from . import sandbox
