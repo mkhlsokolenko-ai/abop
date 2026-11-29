@@ -581,6 +581,10 @@
  ],
  [
   "GET",
+  "/api/status/board"
+ ],
+ [
+  "GET",
   "/api/systems"
  ],
  [

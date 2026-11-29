@@ -356,3 +356,15 @@ async def approvals_answer(aid: str, body: dict, u: dict = Depends(user)) -> dic
     await audit_store.record(u.get("name") or "dev", "approval.answer", aid,
                              {"исход": итог.get("answer"), "подзадача": итог.get("subtask_id")})
     return {"решено": True, **итог}
+
+
+# ── FR-1 (ADR-092): статусная доска — единый агрегат для десктопа, веба и бота ───────────────
+@router.get("/api/status/board")
+async def status_board(u: dict = Depends(user)) -> dict:
+    """«Нужен человек» одним запросом: открытые заявки со сроками, возвраты/эскалации
+    подзадач по отделам, что работает, что завершено за сутки с кодами провалов.
+    Только чтение живых сторов — доска ничего не решает. Первый экран десктопа
+    (manager+), линзы веба и Telegram-бот читают ОДИН источник."""
+    require_level(u, "manager")
+    from .. import status_board
+    return await status_board.собрать()
