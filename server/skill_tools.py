@@ -27,6 +27,7 @@ READ_BASE = ["data_query", "data_get", "data_schema", "doc_template"]
 ACTION_TOOLS = {"email_send", "bookstack_publish", "redmine_create_issue", "bus_publish"}
 
 DESCRIPTIONS = {
+    "sandbox_python": 'произвольный Python-расчёт в ИЗОЛИРОВАННОЙ песочнице (docker: без сети, лимит памяти/CPU) — для pandas/numpy и прочего, чего нет в whitelisted-расчётах — args: {"код":"import ...; print(...)"}; stdout и ошибки (класс+traceback) возвращаются данными',
     "data_query": 'выборка из Data Plane — args: {"entity":"...","filter":{...},"fields":[...],"limit":30}',
     "data_get": 'одна запись по id — args: {"entity":"...","id":"..."}',
     "data_schema": 'Data Contract сущности — args: {"entity":"..."}',
@@ -181,6 +182,14 @@ async def run_tool(sid: str, name: str, args: dict, *, actor: str = "", trace_id
             raise
         except BaseException as ex:  # noqa: BLE001 — отказ тулa это наблюдение, а не падение прогона
             return f"тул «{name}»: {type(ex).__name__}: {ex}"
+    if name == "sandbox_python":
+        # FR-6 (ADR-090): изолированное исполнение; наблюдение — данные, не исключение
+        from . import sandbox
+        код = str(args.get("код") or args.get("code") or "")
+        if not код.strip():
+            return "пустой код — нечего исполнять"
+        out = await sandbox.исполнить(код, таймаут=int(args.get("таймаут") or 0) or None)
+        return json.dumps(out, ensure_ascii=False)[:6000]
     if name == "bus_events":
         b = run_bus.bus()
         if not getattr(b, "active", False):

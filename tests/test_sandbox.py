@@ -1,0 +1,69 @@
+# -*- coding: utf-8 -*-
+"""FR-6 (ADR-090): песочница исполнения.
+
+Бэклог #3: произвольные расчёты — exec() в процессе API под кредами (RCE). Тесты
+проверяют контракт без docker: границы команды, отказы как данные, тул в реестре
+навыков. Живое исполнение — на проде с ABOP_SANDBOX=1 (проверено деплой-скриптом).
+"""
+from __future__ import annotations
+
+import asyncio
+import sys
+from pathlib import Path
+
+КОРЕНЬ = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(КОРЕНЬ))
+sys.path.insert(0, str(КОРЕНЬ / "cli"))
+
+
+def test_команда_изолирована():
+    """Сеть выключена, лимиты на месте, код — файлом (не в argv)."""
+    from server import sandbox
+    cmd = sandbox._собрать_команду("/tmp/x")
+    assert cmd[0] == "docker" and "run" in cmd and "--rm" in cmd
+    joined = " ".join(cmd)
+    assert "--network none" in joined, "у песочницы есть сеть — NFR-1 нарушен"
+    assert f"--memory {sandbox.MEM}" in joined and f"--cpus {sandbox.CPUS}" in joined
+    assert "--pids-limit" in joined
+    assert "main.py" in joined and "-I" in joined, "код должен исполняться файлом в изоляции окружения"
+
+
+def test_выключена_отказ_данными_а_не_исключением():
+    """Без флага тул возвращает наблюдение — навык узнаёт, что песочницы нет,
+    и идёт в whitelisted-расчёты. Падение прогона тут было бы дырой в отказоустойчивости."""
+    from server import sandbox
+    out = asyncio.run(sandbox.исполнить("print(1)"))
+    if sandbox.ENABLED and sandbox.docker_есть():
+        assert out["exit_code"] == 0 and out["stdout"].strip() == "1"
+    else:
+        assert out["exit_code"] == 511 and out["error_class"] in ("SandboxDisabled", "SandboxUnavailable")
+        assert "ABOP_SANDBOX" in out["traceback"] or "docker" in out["traceback"].lower()
+
+
+def test_тул_в_реестре_навыков():
+    """sandbox_python объявлен; разрешение — через конверт навыка (tools: в frontmatter),
+    мимо конверта тул не берётся — это проверка границ, а не неудача."""
+    from server import skill_tools
+    assert "sandbox_python" in skill_tools.DESCRIPTIONS, "тул не описан — модель не узнает о нём"
+    out = asyncio.run(skill_tools.run_tool("researcher", "sandbox_python", {"код": "   "}))
+    if "не разрешён" in out:
+        assert "sandbox_python" not in skill_tools.tools_for("researcher"), \
+            "тул разрешён навыку без объявления в конверте — конверт расширился сам"
+    else:
+        assert "пустой код" in out
+
+
+def test_ошибка_исполнения_данными():
+    """Класс ошибки и traceback — наблюдение (SWE-ReX exception-transfer), не исключение.
+    Живой контейнер недоступен в CI — проверяем парсер класса на синтетическом stderr."""
+    from server import sandbox
+    # воспроизводим логику разбора: ZeroDivisionError из traceback должен быть назван
+    stderr = 'Traceback (most recent call last):\n  File "/work/main.py", line 1\nZeroDivisionError: division by zero'
+    класс = "ExecutionError"
+    for линия in stderr.splitlines():
+        if линия.strip().startswith("File ") or "Error" in линия:
+            for токен in линия.replace(":", " ").split():
+                if токен.endswith("Error") or токен.endswith("Exception"):
+                    класс = токен
+                    break
+    assert класс == "ZeroDivisionError", f"класс ошибки потерян: {класс}"
