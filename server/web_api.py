@@ -535,9 +535,11 @@ async def _startup() -> None:
     # FR-11 (ADR-096): resume-токены прогонов — пережившие рестарт продолжают с места.
     from . import resume_store
     await resume_store.init()
-    # FR-12 (ADR-097): пулы моделей и лимиты по скоупам.
+    # FR-12 (ADR-97): пулы моделей и лимиты по скоупам.
     from . import model_pools
     await model_pools.init()
+    # FR-14 (ADR-100): события — в Loki (фоновая очередь push, не роняет приложение).
+    obs._loki_start()   # observability импортирован выше как obs
     # Посев догоняет состав из кода: навык, добавленный в семью позже, иначе не попадёт в
     # конструктор агентов никогда — его просто не предложат выбрать.
     _fam_sync = await families_store.seed_from_code(ape.AGENT_FAMILIES, BIZ_FAMILIES)

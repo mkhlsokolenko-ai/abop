@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import contextvars
 import json
+import os
 import logging
 import asyncio
 import time
@@ -123,6 +124,53 @@ if not _log.handlers:
 # Слабые ссылки — умершее соединение не держится и не роняет источник.
 _SUBS: "weakref.WeakSet[asyncio.Queue]" = weakref.WeakSet()
 
+# ── FR-14 (ADR-100): события — в Loki. Push асинхронно в фоне, ограниченной очередью:
+# трассировка не должна ронять работу и не должна забивать ингест при недоступном Loki.
+_LOKI_URL = os.getenv("ABOP_LOKI_URL", "").rstrip("/")
+_LOKI_Q: "asyncio.Queue[dict]" = asyncio.Queue(maxsize=2000)
+_LOKI_TASK: asyncio.Task | None = None
+
+
+def _loki_put(rec: dict) -> None:
+    if not _LOKI_URL:
+        return
+    try:
+        _LOKI_Q.put_nowait(rec)
+    except asyncio.QueueFull:
+        pass   # переполнилась — событие не критично, очередь придёт в порядок
+
+
+async def _loki_loop() -> None:
+    import httpx
+    while True:
+        rec = await _LOKI_Q.get()
+        batch = [rec]
+        try:
+            while len(batch) < 100:
+                batch.append(_LOKI_Q.get_nowait())
+        except asyncio.QueueEmpty:
+            pass
+        try:
+            ts = str(int(float(rec.get("ts", 0)) * 1e9))
+            async with httpx.AsyncClient(timeout=4) as c:
+                await c.post(
+                    _LOKI_URL + "/loki/api/v1/push", headers={"Content-Type": "application/json"},
+                    json={"streams": [{"stream": {"job": "abop", "event": str(rec.get("event") or ""),
+                                                 "level": str(rec.get("level") or "info"),
+                                                 "trace_id": str(rec.get("trace_id") or "-")},
+                                      "values": [[ts, json.dumps(rec, ensure_ascii=False)] for rec in batch]}]})
+        except Exception:  # noqa: BLE001 — Loki недоступен: очередь не роняет приложение
+            pass
+
+
+def _loki_start() -> None:
+    global _LOKI_TASK
+    if _LOKI_URL and _LOKI_TASK is None:
+        try:
+            _LOKI_TASK = asyncio.get_event_loop().create_task(_loki_loop())
+        except RuntimeError:
+            pass   # нет цикла (импорт вне приложения) — ничего, старт из startup
+
 
 def подписаться() -> "asyncio.Queue":
     q = asyncio.Queue(maxsize=200)
@@ -134,6 +182,7 @@ def log_event(level: str, event: str, **fields) -> None:
     rec = {"ts": round(time.time(), 3), "trace_id": current_trace_id(), "event": event, "level": level}
     rec.update({k: v for k, v in fields.items() if v is not None})
     _log.log(getattr(logging, level.upper(), logging.INFO), json.dumps(rec, ensure_ascii=False))
+    _loki_put(rec)
     for q in list(_SUBS):   # доставляем вживую; переполнение = пропускаем (лента не backlog)
         try:
             q.put_nowait(rec)
