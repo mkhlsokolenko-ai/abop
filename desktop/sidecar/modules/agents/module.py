@@ -112,6 +112,30 @@ def skills():
         return _err(e)
 
 
+@router.get("/llm-fallback")
+async def llm_fallback(u=Depends(auth.user)):
+    """Состояние каскада для чипа шапки: активная модель + счётчик откатов в облако.
+    Читает /api/admin/llm (llm_active) и метрику abop_llm_fallback_total сервера /metrics."""
+    import re as _re
+    актив = {}
+    фол = 0
+    try:
+        р = await abop_client.call("GET", "/api/admin/llm")
+        актив = (р or {}).get("llm") or {}
+    except Exception:
+        pass
+    try:
+        import httpx as _hx
+        async with _hx.AsyncClient(timeout=5) as c:
+            м = await c.get("http://127.0.0.1:8091/metrics")
+        строка = [л for л in м.text.splitlines() if л.startswith("abop_llm_fallback_total")]
+        if строка:
+            фол = int(float(_re.search(r"([0-9.]+)$", строка[0]).group(1)))
+    except Exception:
+        pass
+    return {"model": актив.get("model") or "", "base_url": актив.get("base_url") or "",
+            "total": фол}
+
 @router.get("/families")
 def families():
     """Палитра для конструктора: семьи → роли → навыки (ABAC)."""

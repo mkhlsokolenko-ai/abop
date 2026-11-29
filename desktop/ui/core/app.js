@@ -490,6 +490,7 @@ async function renderAuth() {
   if (_loginBusy && !me.authed) return;   // ждём завершения входа — не мигаем кнопкой
   renderAuthBox(me);
   refreshCost();
+  refreshModelChip();
   if (was !== ctx.authed) { renderNav(); renderQuick(); }
 }
 
@@ -1034,6 +1035,32 @@ async function refreshCost() {
   } catch { /* шапка не критична */ }
 }
 window.__apeRefreshCost = refreshCost;   // модули дёргают после платных прогонов (два счётчика — один источник)
+
+// ── модель-чип шапки (решение допроса 28.11, ADR-092/FR-7): куда идут прогоны ────────────────
+// «свой бокс · Qwen3-30B» рядом со связью; уход в платный резерв = warn-точка + тост один раз.
+// Источники уже есть: /api/models (llm_active) и last_fallback у сайдкара.
+let __модельТост = false;
+async function refreshModelChip() {
+  const pill = $("modelPill");
+  if (!pill) return;
+  let base = "", model = "", fb = null;
+  try {
+    fb = await api("/api/modules/agents/llm-fallback");   // одна ручка: модель + отвалы
+    base = fb.base_url || ""; model = fb.model || "";
+  } catch { /* ручки нет на старом сайдкаре — чип просто молчит */ }
+  const уход = !!(fb && fb.total);
+  const свой = /82\.|local|127\.0\.0\.1/.test(base || "");
+  pill.innerHTML = уход
+    ? '<span class="dot dot-warn"></span><span>уход: RouteAI</span>'
+    : '<span class="dot dot-ok"></span><span>свой бокс · ' + (model ? model.slice(0, 18) : "?") + "</span>";
+  pill.title = "Куда идут прогоны: " + (base || "не задан") + (уход ? " · откатов на облако: " + fb.total : " · свой бокс, 0 ₽ за токены");
+  if (уход && !__модельТост) {
+    __модельТост = true;
+    извещение({ title: "Бокс недоступен — прогоны уходят в резерв",
+      body: "RouteAI, платно · откатов: " + fb.total, куда: "cabinet", ключ: "модель" });
+  }
+  if (!уход) __модельТост = false;
+}
 
 // ── загрузка: движок может подниматься дольше окна → экран с ретраем, а не «Проверь сайдкар» (D-H2) ──
 async function waitEngine() {
