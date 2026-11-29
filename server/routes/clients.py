@@ -91,7 +91,7 @@ async def clients_list(все: bool = False, u: dict = Depends(user)) -> dict:
             выключены[str(е.get("target") or "")] = str(е.get("ts") or "")
     # 5.1в (допрос 28.11): карточка клиента — витрина его дел: dot источника, ожидания
     # находок и первички. Очереди живут в «Решениях» (один дом); клик ведёт туда с фильтром.
-    from . import findings_registry as fr
+    from .. import findings_registry as fr
     св = fr.сводка() or {}
     ожидания_по_орг: dict = {}
     для_разрезов = св.get("разрезы") or {}
