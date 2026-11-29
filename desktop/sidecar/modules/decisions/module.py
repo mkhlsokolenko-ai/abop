@@ -110,6 +110,15 @@ def fields_confirm(document: str, body: ПоляIn) -> dict:
         raise _ошибка(ex)
 
 
+@router.get("/status-board")
+def status_board():
+    """Полоса «очереди отделов» (решение 2.1г допроса, FR-1/ADR-092): счётчики видны
+    без клика, клик — переход к очереди отдела. Прокси серверной доски."""
+    try:
+        return abop._req("GET", "/api/status/board")
+    except abop.AbopError as e:
+        return _err(e)
+
 @router.get("/quality")
 def quality(organisation: str = "") -> dict:
     """Качество разбора на корпусе заказчика — по его же правкам."""

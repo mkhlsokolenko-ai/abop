@@ -20,6 +20,9 @@ const M = "/api/modules/decisions";
 export async function mount(root, ctx) {
   const { api, esc, toast, humanError, card, origin, sanitizeHtml, setHitlCount, modal } = ctx;
   let данные = null, err = "", loading = true, busy = "";
+  // 2.1г (допрос 28.11): полоса очередей отделов — счётчики «нужен человек» по всем
+  // отделам видны БЕЗ клика (руководитель пилота), клик — способ перейти, не узнать.
+  let борд = null;
   let открыт = "", предмет = null;
   // Второй поток раздела: находки расчёта, ждущие слова человека. Это не то же самое, что заявка
   // на внешнее действие: там вопрос «отправить или нет», здесь — «это проблема или норма».
@@ -67,6 +70,7 @@ export async function mount(root, ctx) {
     await сайдкарПринимаетОтдел();
     try {
       данные = await api(M + "/queue?mine=1");
+      try { борд = await api(M + "/status-board"); } catch { борд = null; }   // FR-1/ADR-092
       err = "";
       // Счётчик в рейле и в трее считает СЕРВЕР (сколько адресовано мне), а не длина массива на
       // экране: фильтр и прокрутка не должны менять число ждущих решений.
@@ -581,6 +585,13 @@ export async function mount(root, ctx) {
       ${плитки()}
       ${err ? `<div class="empty"><p style="color:var(--danger)">${esc(err)}</p></div>` : ""}
       ${loading && !данные ? `<div class="skel" style="height:44px;margin:14px 20px"></div>` : ""}
+      ${борд && борд["нужен_человек"] && Object.keys(борд["нужен_человек"]["по_отделам"] || {}).length ? `
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:0 20px 8px">
+        <span class="lbl">очереди отделов:</span>
+        ${Object.entries(борд["нужен_человек"]["по_отделам"]).map(([отд, n]) =>
+          `<span class="chip" title="Ждут человека в отделе ${esc(отд)}">${esc(отд)} · ${n}</span>`).join("")}
+        <span class="origin">счётчики видны без клика · источник — статусная доска</span>
+      </div>` : ""}
       <div class="flow-layout">
         <div class="flow">
           <div class="flow-head">
