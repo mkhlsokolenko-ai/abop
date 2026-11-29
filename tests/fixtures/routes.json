@@ -373,6 +373,10 @@
  ],
  [
   "GET",
+  "/api/me/workspace"
+ ],
+ [
+  "GET",
   "/api/memory/{scope}"
  ],
  [
@@ -1166,5 +1170,9 @@
  [
   "PUT",
   "/api/departments/{fid}/budget"
+ ],
+ [
+  "PUT",
+  "/api/families/{fid}/workspace"
  ]
 ]

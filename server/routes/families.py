@@ -241,3 +241,51 @@ async def family_delete(fid: str, u: dict = Depends(user)) -> dict:
         raise HTTPException(400, "нельзя удалить (нет такой или встроенная семья)")
     await audit_store.record(u.get("name") or u.get("sub") or "dev", "family.delete", fid, {})
     return {"ok": True}
+
+
+# ── ADR-099: рабочее место = отдел. Профиль места живёт в семье, доступ — department из JWT ──
+@router.get("/api/me/workspace")
+async def me_workspace(u: dict = Depends(user)) -> dict:
+    """Профиль рабочего места по JWT: у пользователя с department=pm — разделы,
+    термины, начальный экран, панели, агенты и тулы отдела «управление проектами».
+    Всё как у вертикали, но БЕЗ установки: место приходит доступом. Администратор
+    (department=*) получает полный рейл — профиль места не назначается."""
+    dept = str(u.get("department") or "").strip()
+    if not dept or dept == "*":
+        return {"отдел": dept or "*", "профиль": None,
+                "почему": "полный рейл" if dept == "*" else "отдел не назначен — полный рейл",
+                "полный_рейл": True}
+    fam = await families_store.get(dept)
+    if not fam:
+        return {"отдел": dept, "профиль": None, "почему": "отдел не найден", "полный_рейл": True}
+    проф = fam.get("профиль_места") or {}
+    return {"отдел": dept, "название": fam.get("title") or dept,
+            "профиль": проф or None,
+            "полный_рейл": not проф,
+            "почему": "" if проф else "профиль места не задан — полный рейл",
+            "ика": None}   # ИКА подтянется пультом отдельно; здесь только место
+
+
+@router.put("/api/families/{fid}/workspace")
+async def family_workspace_set(fid: str, body: dict, u: dict = Depends(user)) -> dict:
+    """Задать профиль места отдела: разделы/термины/начальный_экран/панели — тот же
+    формат, что оболочка вертикали. Администратор+ (методолог собирает место).
+    Пустой профиль = полный рейл (сброс)."""
+    require_level(u, "manager")
+    from .. import audit_store
+    fam = await families_store.get(fid)
+    if not fam:
+        raise HTTPException(404, "семьи нет")
+    проф = (body or {}).get("профиль") or {}
+    # формат тот же, что _профиль вертикали — не выдумываем второй
+    чистый = {"разделы": [str(р) for р in (проф.get("разделы") or [])],
+              "начальный_экран": str(проф.get("начальный_экран") or ""),
+              "термины": {str(k): str(v) for k, v in (проф.get("термины") or {}).items()},
+              "панели": [{"id": str(п.get("id") or ""), "title": str(п.get("title") or ""),
+                          "icon": str(п.get("icon") or "vertical"), "order": int(п.get("order") or 50)}
+                         for п in (проф.get("панели") or []) if str(п.get("id") or "")],
+              "название": str(проф.get("название") or fam.get("title") or fid)}
+    await families_store.save(fid, {**fam, "профиль_места": чистый}, editor=u.get("name") or "dev")
+    await audit_store.record(u.get("name") or u.get("sub") or "dev", "family.workspace", fid,
+                             {"разделы": чистый["разделы"]})
+    return {"ок": True, "профиль": чистый}

@@ -27,13 +27,16 @@ CREATE TABLE IF NOT EXISTS families (
     members     JSONB NOT NULL DEFAULT '{}'::jsonb,
     builtin     BOOLEAN NOT NULL DEFAULT false,
     динамическая_автономия BOOLEAN NOT NULL DEFAULT false,
+    -- ADR-099: профиль рабочего места (бывш. оболочка вертикали): разделы/термины/
+    -- начальный_экран/панели. Живёт в СЕМЬЕ — доступ по department из JWT, без установки.
+    профиль_места JSONB NOT NULL DEFAULT '{}'::jsonb;
     editor      TEXT,
     updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 """
 
 _MEM: dict[str, dict] = {}
-_COLS = "id,title,mission,profile,kind,members,builtin,editor,updated_at,динамическая_автономия"
+_COLS = "id,title,mission,profile,kind,members,builtin,editor,updated_at,динамическая_автономия,профиль_места"
 
 
 def _has_pg() -> bool:
@@ -44,6 +47,7 @@ def _row(r) -> dict:
     return {"id": r[0], "title": r[1], "mission": r[2], "profile": r[3], "kind": r[4],
             "members": r[5] or {}, "builtin": bool(r[6]), "editor": r[7],
             "динамическая_автономия": bool(r[9]) if len(r) > 9 else False,
+            "профиль_места": (r[10] if len(r) > 10 and isinstance(r[10], dict) else {}) or {},
             "updated_at": r[8].isoformat() if r[8] else None}
 
 
@@ -53,7 +57,9 @@ async def init() -> None:
     from .db import _conn
     async with _conn() as conn:
         await conn.execute(SCHEMA)
-    await conn.execute("ALTER TABLE families ADD COLUMN IF NOT EXISTS динамическая_автономия BOOLEAN NOT NULL DEFAULT false")
+        # существующая таблица семьи колонку не получит от CREATE IF NOT EXISTS — ALTER
+        await conn.execute("ALTER TABLE families ADD COLUMN IF NOT EXISTS динамическая_автономия BOOLEAN NOT NULL DEFAULT false")
+        await conn.execute("ALTER TABLE families ADD COLUMN IF NOT EXISTS профиль_места JSONB NOT NULL DEFAULT '{}'::jsonb")
 
 
 async def all() -> list[dict]:
@@ -84,7 +90,8 @@ async def save(fid: str, spec: dict, editor: str = "dev", builtin: bool = False)
     card = {"id": fid, "title": spec.get("title") or fid, "mission": spec.get("mission") or "",
             "profile": spec.get("profile") or "research", "kind": spec.get("kind") or "custom",
             "members": spec.get("members") or {}, "builtin": builtin,
-            "динамическая_автономия": bool(spec.get("динамическая_автономия"))}
+            "динамическая_автономия": bool(spec.get("динамическая_автономия")),
+            "профиль_места": spec.get("профиль_места") or {}}
     if not _has_pg():
         card["editor"] = editor
         _MEM[fid] = card
@@ -92,13 +99,14 @@ async def save(fid: str, spec: dict, editor: str = "dev", builtin: bool = False)
     from .db import _conn
     async with _conn() as conn:
         await conn.execute(
-            "INSERT INTO families (id,title,mission,profile,kind,members,builtin,editor,updated_at,динамическая_автономия) "
-            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,now(),%s) "
+            "INSERT INTO families (id,title,mission,profile,kind,members,builtin,editor,updated_at,динамическая_автономия,профиль_места) "
+            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,now(),%s,%s) "
             "ON CONFLICT (id) DO UPDATE SET title=EXCLUDED.title, mission=EXCLUDED.mission, "
             "profile=EXCLUDED.profile, kind=EXCLUDED.kind, members=EXCLUDED.members, editor=EXCLUDED.editor, "
-            "динамическая_автономия=EXCLUDED.динамическая_автономия, updated_at=now()",
+            "динамическая_автономия=EXCLUDED.динамическая_автономия, профиль_места=EXCLUDED.профиль_места, updated_at=now()",
             (fid, card["title"], card["mission"], card["profile"], card["kind"],
-             json.dumps(card["members"]), builtin, editor, card["динамическая_автономия"]))
+             json.dumps(card["members"]), builtin, editor, card["динамическая_автономия"],
+             json.dumps(card["профиль_места"], ensure_ascii=False)))
     return await get(fid)
 
 

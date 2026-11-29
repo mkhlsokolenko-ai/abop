@@ -371,6 +371,17 @@ def ui_sync() -> dict:
             "почему": "" if ок else "сервер недоступен — остался прежний интерфейс"}
 
 
+@app.get("/api/me/workspace")
+def me_workspace():
+    """ADR-99: рабочее место отдела по JWT — разделы/термины/экран без установки.
+    Сервер недоступен — пустой профиль = полный рейл (не врать о возможностях)."""
+    from . import abop_client as abop
+    try:
+        return abop._req("GET", "/api/me/workspace", timeout=15)
+    except abop.AbopError as e:
+        return {"отдел": "", "профиль": None, "полный_рейл": True, "почему": e.detail}
+
+
 @app.get("/api/vertical")
 def vertical() -> dict:
     """Профиль активной вертикали для оболочки.
