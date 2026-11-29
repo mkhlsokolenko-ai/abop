@@ -166,6 +166,16 @@ async def run_tool(sid: str, name: str, args: dict, *, actor: str = "", trace_id
                 + (f"; тулы отдела: {', '.join(str(t.get('id')) for t in department_tools.тулы_для(family)) or '—'}" if family else ""))
     args = dict(args or {})
     safety = safety or {}
+    # FR-9 (ADR-094): guardrails ДО вызова — метки Trust×Audience сессии против правила
+    # тула. Решение принимает детерминированный код вне цикла агента: инъекция в контент
+    # не влияет. Блокировка — наблюдение с remedy, не падение прогона.
+    from . import guardrails as _gr
+    тр = _gr.метка_источника(str((safety or {}).get("источник") or "пользователь"))
+    ауд = str((safety or {}).get("аудитория") or "internal")
+    гр = await _gr.проверить_вызов(name, trust=тр, audience=ауд, actor=actor or "система",
+                                    контекст=f"навык {sid}")
+    if not гр.get("allowed"):
+        return json.dumps({"guardrail": "заблокировано", **гр}, ensure_ascii=False)[:4000]
     if name in ACTION_TOOLS:
         mode = (safety.get("mode") or "read")
         if mode not in ("write", "action"):

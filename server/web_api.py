@@ -529,6 +529,9 @@ async def _startup() -> None:
     # ADR-091: реестр LLM-провайдеров — любая модель по ключу, из интерфейса.
     from . import providers_store
     await providers_store.init()
+    # FR-9 (ADR-094): guardrails — метки Trust×Audience на вызовы тулов.
+    from . import guardrails
+    await guardrails.init()
     # Посев догоняет состав из кода: навык, добавленный в семью позже, иначе не попадёт в
     # конструктор агентов никогда — его просто не предложат выбрать.
     _fam_sync = await families_store.seed_from_code(ape.AGENT_FAMILIES, BIZ_FAMILIES)
@@ -650,6 +653,7 @@ async def _startup() -> None:
     cachebus.register("dataplane", _refresh_dataplane_cache)
     cachebus.register("llm", _refresh_llm_override)
     cachebus.register("providers", lambda: providers_store.перезагрузить())   # правка в одной реплике → все
+    cachebus.register("guardrails", lambda: guardrails.перезагрузить())    # правило политики → все реплики
     cachebus.register("rules", rules_store.refresh)   # правка набора на другой реплике → перечитать снимок
     cachebus.register("process", lambda: process_store.poke())   # правка карты с другой реплики → толкнуть своих SSE-подписчиков
     _asyncio.create_task(cachebus.listen_loop())
