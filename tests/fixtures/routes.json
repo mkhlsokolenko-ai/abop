@@ -97,6 +97,10 @@
  ],
  [
   "GET",
+  "/api/admin/llm-limits"
+ ],
+ [
+  "GET",
   "/api/admin/providers"
  ],
  [
@@ -698,6 +702,10 @@
  [
   "POST",
   "/api/admin/llm"
+ ],
+ [
+  "POST",
+  "/api/admin/llm-limits"
  ],
  [
   "POST",

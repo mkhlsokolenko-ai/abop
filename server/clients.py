@@ -139,6 +139,10 @@ async def chat(
     (code->Qwen, research->DeepSeek, ...) — первая ответившая модель выигрывает.
     """
     cascade = [model] if model else settings.cascade_for(profile)
+    # FR-12 (ADR-097): пул = каскад без остывающих участников (cooldown по типу ошибки
+    # FR-7). Участник посреди ответа не переключается — по умолчанию; это точнее гарантии.
+    from . import model_pools as _mp
+    cascade = _mp.каскад_без_cooldown(list(cascade))
     last_err: Exception | None = None
 
     for m in cascade:
@@ -188,6 +192,12 @@ async def chat(
             try:
                 from . import observability as _obs
                 _obs.log_event("warning", "llm.cascade_fallback", model=m, base_url=base_url, error=f"{type(e).__name__}: {str(e)[:160]}")
+                # FR-12: провалившийся участник уходит в cooldown по типу ошибки
+                try:
+                    from . import failure_codes as _fc2
+                    _mp.за_ошибку(m, _fc2.классифицировать(e, base_url=base_url))
+                except Exception:  # noqa: BLE001
+                    pass
                 _obs.inc("abop_llm_fallback_total", model=m)
                 import datetime as _dt
                 _LAST_FALLBACK.update({"at": _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds"),

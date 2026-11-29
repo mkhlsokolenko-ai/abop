@@ -507,3 +507,47 @@ async def admin_providers_delete(pid: str, u: dict = Depends(user)) -> dict:
     await providers_store.удалить(pid)
     await audit_store.record(u.get("name") or "dev", "admin.provider.delete", pid, {})
     return {"ок": True}
+
+
+# ── FR-12 (ADR-097): лимиты по скоупам ──────────────────────────────────────────────────────
+@router.get("/api/admin/llm-limits")
+async def admin_llm_limits(u: dict = Depends(user)) -> dict:
+    """Лимиты стоимости по скоупам (user/dept/agent/global): soft предупреждает,
+    hard отказывает 402/429 с Retry-After. Правила — данные, меняются без деплоя."""
+    require_level(u, "manager")
+    from ..db import _conn
+    ряды = []
+    try:
+        async with _conn() as conn:
+            cur = await conn.execute("SELECT scope_kind, scope_id, soft_rub, hard_rub, window_sec "
+                                     "FROM llm_limits")
+            ряды = [{"скоуп": r[0], "id": r[1], "soft_₽": float(r[2]) if r[2] is not None else None,
+                     "hard_₽": float(r[3]) if r[3] is not None else None, "окно_с": r[4]}
+                    for r in await cur.fetchall()]
+    except Exception:  # noqa: BLE001 — таблицы нет — пусто
+        pass
+    return {"лимиты": ряды}
+
+
+@router.post("/api/admin/llm-limits")
+async def admin_llm_limits_set(body: dict, u: dict = Depends(user)) -> dict:
+    """Задать лимит: {scope_kind: user|dept|agent|global, scope_id, soft_rub?, hard_rub?}.
+    null в поле снимает его. Окно по умолчанию — сутки скользящая."""
+    require_level(u, "manager")
+    from ..db import _conn
+    from .. import audit_store
+    b = body or {}
+    kind = str(b.get("scope_kind") or "").strip()
+    if kind not in ("user", "dept", "agent", "global"):
+        raise HTTPException(422, "scope_kind: user | dept | agent | global")
+    id_ = str(b.get("scope_id") or "")
+    async with _conn() as conn:
+        await conn.execute(
+            "INSERT INTO llm_limits(scope_kind, scope_id, soft_rub, hard_rub, window_sec, updated_by) "
+            "VALUES(%s,%s,%s,%s,%s,%s) ON CONFLICT (scope_kind, scope_id) DO UPDATE SET "
+            "soft_rub=EXCLUDED.soft_rub, hard_rub=EXCLUDED.hard_rub, updated_by=EXCLUDED.updated_by, updated_at=now()",
+            (kind, id_, b.get("soft_rub"), b.get("hard_rub"), int(b.get("window_sec") or 86400),
+             u.get("name") or u.get("sub") or "dev"))
+    await audit_store.record(u.get("name") or "dev", "admin.llm.limit", kind + ":" + id_,
+                             {"soft": b.get("soft_rub"), "hard": b.get("hard_rub")})
+    return {"ок": True}
