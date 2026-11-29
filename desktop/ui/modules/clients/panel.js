@@ -109,7 +109,8 @@ export async function mount(root, ctx) {
     return `<div style="${CARD};padding:16px;gap:10px;${выключен ? "opacity:.55" : ""}">
       <div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap">
         <b style="flex:1;min-width:0;font-size:14px">${esc(к["организация"] || к["название"] || "")}</b>
-        <span class="chip${выключен ? "" : " on"}">${выключен ? "выключен" : "активен"}</span>
+        ${Number(к["ждёт_находок"] || 0) > 0 ? `<button class="chip on" data-act="к-делам" data-org="${esc(к["организация"] || к["название"] || "")}" title="Очередь находок клиента — в «Решениях»">ждёт ${esc(String(к["ждёт_находок"]))}</button>` : ""}
+        <span class="chip${выключен ? "" : " on"}">${выключен ? (к["выключен_с"] ? "доступ отозван " + esc(String(к["выключен_с"]).slice(11, 16)) : "выключен") : "активен"}</span>
       </div>
       <div style="font-family:var(--mono,monospace);font-size:11px;color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(к["адрес"] || "")}</div>
       <div style="display:grid;gap:4px;font-size:12.5px;color:var(--ink-2)">
@@ -271,6 +272,11 @@ export async function mount(root, ctx) {
       занято = ""; скан = null; render();
     });
 
+    // 5.1в: витрина — дверь. Очередь живёт в «Решениях» одним домом; чип несёт фильтр собой.
+    root.querySelectorAll("[data-act=к-делам]").forEach((б) => б.onclick = () => {
+      try { window.__apeOpenDecisions && window.__apeOpenDecisions(б.dataset.org); } catch { /* ядро не дало переход */ }
+      ctx.open("decisions");
+    });
     root.querySelectorAll("[data-act=refresh]").forEach((б) => б.onclick = async () => {
       занято = "читаю базу клиента — это занимает до минуты…"; сказано = ""; render();
       try {
