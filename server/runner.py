@@ -566,7 +566,7 @@ async def run_live(agent: dict, contract: dict, safety_of, *, data_query, skill_
     sem = asyncio.Semaphore(int(_lim["concurrency"]))
     # Бюджет прогона: {max_tokens, max_rub, max_sec}. Пусто — без ограничений, как раньше.
     _bud = {k: float(v) for k, v in (budget or {}).items() if str(k).startswith("max_") and v}
-    _spent = {"tokens": 0, "rub": 0.0, "skills": 0}
+    _spent = {"tokens": 0, "rub": 0.0, "skills": 0, "by_model": {}}
     _t_start = time.perf_counter()
     _stopped: list[str] = []
 
@@ -999,8 +999,15 @@ async def run_live(agent: dict, contract: dict, safety_of, *, data_query, skill_
             _spent["tokens"] += _ti + _to
             if r.get("model"):
                 from . import pricing as _pr
-                _spent["rub"] = round(_spent["rub"] + _pr.cost_rub(r["model"], _ti, _to), 4)
+                _р = _pr.cost_rub(r["model"], _ti, _to)
+                _spent["rub"] = round(_spent["rub"] + _р, 4)
                 _spent["skills"] += 1
+                # FR-7 (ADR-088): cost-атрибуты — по модели и провайдеру. Уход в платный
+                # резерв виден в метрике сразу, а не разбором журнала задним числом.
+                _m = str(r["model"])
+                _spent["by_model"][_m] = round(_spent["by_model"].get(_m, 0.0) + _р, 4)
+                obs.inc("abop_llm_cost_rub_total", _р,
+                        provider=("local" if _m.startswith("local/") else "routeai"), model=_m)
             st = r.get("structured")
             if isinstance(st, dict) and r.get("skill"):
                 produced[r["skill"]] = st        # доступно навыкам следующих волн по их контракту
@@ -1073,6 +1080,12 @@ async def run_live(agent: dict, contract: dict, safety_of, *, data_query, skill_
             _over["rub"] = round(_spent["rub"] - _bud["max_rub"], 4)
         if _bud.get("max_sec") and _sec > _bud["max_sec"]:
             _over["sec"] = round(_sec - _bud["max_sec"], 1)
+        # доля «куда ушли»: свой бокс против платного резерва — из фактических моделей прогона
+        _bm = _spent.get("by_model") or {}
+        _loc = round(sum(v for k, v in _bm.items() if k.startswith("local/")), 4)
+        _ext = round(sum(v for k, v in _bm.items() if not k.startswith("local/")), 4)
+        base["run_metrics"]["cost"]["by_model"] = _bm
+        base["run_metrics"]["cost"]["providers"] = {"local": _loc, "routeai": _ext}
         base["run_metrics"]["budget"] = {
             "limit": {k: (int(v) if k != "max_rub" else v) for k, v in _bud.items()},
             "spent": {"tokens": _spent["tokens"], "rub": round(_spent["rub"], 4), "sec": _sec},

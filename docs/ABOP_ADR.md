@@ -707,6 +707,7 @@
 | 085 | Динамическая автономия — настройка отдела, ИКА двигает HITL в рамках контракта; необратимое всегда HITL; включение один раз человеком; роли переехали между семьями — сверка межсемейная | новое |
 | 086 | Событийная DoD-проверка супервайзера (FR-2): колбэки воркера on_done/on_error/on_await + подметальщик 60 с, источник правды — Postgres | новое |
 | 087 | Заявки подтверждения со сроком (FR-3): approval_requests, 24 ч (env), первый ответ побеждает атомарно, просрочка отменяет подзадачу — действие остаётся заблокированным | новое |
+| 088 | Таксономия отказов (FR-7): стабильные коды с флагом retriable, auto-requeue гейтится флагом, неповторяемые — человеку; cost-атрибуты provider/model в RunMetrics и метриках; стрим каскада логирует причины | новое |
 
 ---
 
@@ -2819,4 +2820,28 @@ subtask_id, kind, expires_at, status, answer…)`. «Первый ответ п�
 `POST /api/approvals/{id}/answer` (manager+). Тесты: `tests/test_approvals.py`.
 
 **Связь.** `dispatch_id` заведён в схему заранее — заполняется фенсингом FR-5
-(ADR-088, следующий): пара taskId+dispatchId замкнёт заявку на попытку исполнения.
+(следующий ADR): пара taskId+dispatchId замкнёт заявку на попытку исполнения.
+
+
+### ADR-088. Таксономия отказов и cost-атрибуты LLM (FR-7)
+
+**Статус.** Принято 29.11.2026. Волна 2 PRD (`docs/EVAL_BENCHMARK_2026-11-28.md`).
+
+**Проблема.** Отказ задания был строкой «TypeName: текст»: повторяемый сбой (бокс занят)
+не отличался от неповторяемого (ключ отозван), requeue решал только счётчик попыток —
+неповторяемые молча крутились и падали тем же лицом. Экономика каскада видна одним
+счётчиком фоллбэков; стрим каскада глушл причину падения каждой модели вовсе.
+
+**Решение.** `server/failure_codes.py` — словарь кодов (provider_auth, provider_overloaded,
+provider_timeout, capacity_timeout, network, timeout, oom, schema.invalid, budget.exceeded,
+cancelled, internal, unknown) с флагом retriable и «кто действует». `run_queue.fail()`
+классифицирует отказ в `run_jobs.failure_code` и гейтит auto-requeue флагом: неповторяемые
+сразу человеку. Отказ без кода невозможен — несовпало с матчером значит unknown (на разбор).
+Классификатор детерминированный; base_url различает свой бокс (capacity_timeout) и внешнего
+провайдера (provider_timeout). Cost-атрибуты: `run_metrics.cost.by_model` + `providers`
+(свой бокс vs платный резерв), метрика `abop_llm_cost_rub_total{provider,model}`;
+`chat_stream` зеркалит `llm.cascade_fallback` из chat(). Ручки: `GET /api/modules/runs/spend`
+(«куда ушли» за сутки, с честной деградацией по старым прогонам), `GET /api/modules/runs/failures`
+(провалы с кодами и retriable). Метрика `abop_run_failures_total{code}`.
+
+**Принятие.** Тест-симуляция каждого кода — критерий PRD дословно (`tests/test_failure_codes.py`).

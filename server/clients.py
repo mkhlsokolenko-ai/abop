@@ -242,7 +242,17 @@ async def chat_stream(
                 # finish_reason уходит дальше: «length» — ответ оборван по лимиту, а не закончен.
                 yield {"done": True, "model": m, "finish_reason": finish}
                 return
-        except Exception:  # noqa: BLE001 — каскад: к следующей модели
+        except Exception as e:  # noqa: BLE001 — каскад: к следующей модели, но НЕ молча
+            # 29.11 (FR-7): стрим глушит причину падения каждой модели каскада — при
+            # «LLM недоступен (все модели)» в логах не было ПОЧЕМУ. Зеркалим log_event
+            # из chat(): тот же словарь причин, что и у обычного (нестримового) пути.
+            try:
+                from . import observability as _obs
+                _obs.log_event("warning", "llm.cascade_fallback", model=m, base_url=base_url,
+                               error=f"{type(e).__name__}: {str(e)[:160]}")
+                _obs.inc("abop_llm_fallback_total", model=m)
+            except Exception:  # noqa: BLE001
+                pass
             continue
     yield {"error": "LLM недоступен (все модели каскада)"}
 

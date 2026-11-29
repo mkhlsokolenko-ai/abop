@@ -1199,3 +1199,68 @@ async def run_stream(run_id: str, u: dict = Depends(user)):
 
     return StreamingResponse(gen(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+
+
+# ── FR-7 (ADR-088): цена уходов и провалы с кодами ──────────────────────────────────────────
+@router.get("/api/modules/runs/spend")
+async def runs_spend(u: dict = Depends(user)) -> dict:
+    """«Куда ушли» за сутки: свой бокс против платного резерва, по моделям. Новые прогоны
+    несут cost.by_model/providers; старые (до FR-7) деградируют честно: руб > 0 = внешний
+    резерв, источник помечен. Панель Кабинета и админки читает отсюда."""
+    from ..db import _conn
+    всего, уход, модели = 0.0, 0.0, {}
+    источник = "by_model"
+    try:
+        async with _conn() as conn:
+            cur = await conn.execute(
+                "SELECT payload->'run_metrics'->'cost' FROM runs "
+                "WHERE created_at > now() - interval '24 hours'")
+            for (cost,) in await cur.fetchall():
+                cost = cost or {}
+                всего += float(cost.get("rub") or 0)
+                bm = cost.get("by_model") or {}
+                if not bm:
+                    источник = "legacy"
+                    if float(cost.get("rub") or 0) > 0:
+                        уход += float(cost.get("rub"))
+                    continue
+                for m, р in bm.items():
+                    модели[m] = round(модели.get(m, 0.0) + float(р or 0), 4)
+                    if not str(m).startswith("local/"):
+                        уход += float(р or 0)
+    except Exception:  # noqa: BLE001 — без БД панель пустая, а не сломанная
+        pass
+    доля = round(уход / всего, 3) if всего else 0.0
+    return {"за_сутки": {"всего_руб": round(всего, 2), "уход_руб": round(уход, 2),
+                          "доля_ухода": доля},
+            "по_моделям": [{"модель": m, "руб": р} for m, р in
+                           sorted(модели.items(), key=lambda kv: -kv[1])],
+            "источник": источник}
+
+
+@router.get("/api/modules/runs/failures")
+async def runs_failures(u: dict = Depends(user)) -> dict:
+    """Провалившиеся задания со стабильными кодами (FR-7): очередь разбора срывов без
+    чтения логов — код, retriable, кто действует. Живёт по run_jobs (упавшее задание
+    может не иметь записи прогона вовсе — журнал прогонов его не покажет)."""
+    from ..db import _conn
+    from .. import failure_codes as fc
+    rows = []
+    try:
+        async with _conn() as conn:
+            cur = await conn.execute(
+                "SELECT id,agent_id,error,failure_code,attempts,created_at FROM run_jobs "
+                "WHERE status='failed' ORDER BY finished_at DESC LIMIT 50")
+            for r in await cur.fetchall():
+                код = str(r[3] or "") or "unknown"
+                о = fc.описать(код)
+                rows.append({"job": r[0], "агент": r[1], "причина": str(r[2] or "")[:160],
+                             "код": код, "retriable": fc.retriable(код),
+                             "что": о.get("что"), "кто": о.get("кто"),
+                             "попыток": int(r[4] or 0), "когда": str(r[5] or "")[:19]})
+    except Exception:  # noqa: BLE001
+        pass
+    счёт: dict = {}
+    for r in rows:
+        счёт[r["код"]] = счёт.get(r["код"], 0) + 1
+    return {"провалы": rows, "по_кодам": счёт}

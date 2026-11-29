@@ -56,6 +56,8 @@ CREATE INDEX IF NOT EXISTS idx_run_jobs_status ON run_jobs (status, priority, cr
 CREATE INDEX IF NOT EXISTS idx_run_jobs_actor ON run_jobs (actor, status);
 CREATE INDEX IF NOT EXISTS idx_run_jobs_dedupe ON run_jobs (dedupe_key) WHERE status IN ('queued','running','awaiting_hitl');
 ALTER TABLE run_jobs ADD COLUMN IF NOT EXISTS group_id TEXT;
+-- FR-7 (ADR-088): стабильный код отказа из словаря + флаг retriable в auto-requeue.
+ALTER TABLE run_jobs ADD COLUMN IF NOT EXISTS failure_code TEXT NOT NULL DEFAULT '';
 CREATE INDEX IF NOT EXISTS idx_run_jobs_group ON run_jobs(group_id);
 """
 
@@ -130,7 +132,7 @@ async def init() -> None:
 
 
 _COLS = ("id,kind,agent_id,actor,dedupe_key,payload,checkpoint,status,priority,attempts,locked_by,heartbeat_at,group_id,"
-         "cancel_requested,run_id,error,created_at,started_at,finished_at")
+         "cancel_requested,run_id,error,failure_code,created_at,started_at,finished_at")
 _KEYS = _COLS.split(",")
 
 
@@ -304,19 +306,31 @@ async def finish(job_id: str, run_id: str | None, checkpoint: dict | None = None
 
 
 async def fail(job_id: str, error: str, *, requeue: bool = False) -> None:
+    """Отказ задания — со стабильным кодом из словаря (FR-7, ADR-088).
+
+    Auto-requeue живёт флагом retriable кода: неповторяемый (ключ отозван, бюджет,
+    unknown) не повторяется вовсе — раньше он молча крутился попытками и падал тем же
+    лицом. Отказ без кода невозможен: несовпало с матчером — «unknown», и это тоже
+    на разбор, а не тихая строка в логе."""
+    from . import failure_codes as _fc
+    from . import observability as _obs
+    код = _fc.классифицировать(error)
+    requeue = bool(requeue and _fc.retriable(код))
     status = "queued" if requeue else "failed"
+    _obs.inc("abop_run_failures_total", code=код)
     if not _has_pg():
         j = _MEM.get(job_id)
         if j:
             j.update({"status": status, "error": error[:1000], "locked_by": None,
+                      "failure_code": код,
                       "finished_at": None if requeue else _iso(_now())})
         return
     from .db import _conn
     async with _conn() as conn:
         await conn.execute(
-            "UPDATE run_jobs SET status=%s, error=%s, locked_by=NULL, "
+            "UPDATE run_jobs SET status=%s, error=%s, failure_code=%s, locked_by=NULL, "
             "finished_at=CASE WHEN %s THEN NULL ELSE now() END WHERE id=%s",
-            (status, error[:1000], requeue, job_id))
+            (status, error[:1000], код, requeue, job_id))
 
 
 async def await_hitl(job_id: str, checkpoint: dict) -> None:

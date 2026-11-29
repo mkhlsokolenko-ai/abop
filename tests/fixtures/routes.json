@@ -377,6 +377,14 @@
  ],
  [
   "GET",
+  "/api/modules/runs/failures"
+ ],
+ [
+  "GET",
+  "/api/modules/runs/spend"
+ ],
+ [
+  "GET",
   "/api/nlu/config"
  ],
  [
