@@ -526,6 +526,9 @@ async def _startup() -> None:
     # FR-3 (ADR-087): заявки подтверждения со сроком и единственным ответом.
     from . import approval_store
     await approval_store.init()
+    # ADR-091: реестр LLM-провайдеров — любая модель по ключу, из интерфейса.
+    from . import providers_store
+    await providers_store.init()
     # Посев догоняет состав из кода: навык, добавленный в семью позже, иначе не попадёт в
     # конструктор агентов никогда — его просто не предложат выбрать.
     _fam_sync = await families_store.seed_from_code(ape.AGENT_FAMILIES, BIZ_FAMILIES)
@@ -646,6 +649,7 @@ async def _startup() -> None:
     cachebus.register("skills", _refresh_skill_ds_cache)
     cachebus.register("dataplane", _refresh_dataplane_cache)
     cachebus.register("llm", _refresh_llm_override)
+    cachebus.register("providers", lambda: providers_store.перезагрузить())   # правка в одной реплике → все
     cachebus.register("rules", rules_store.refresh)   # правка набора на другой реплике → перечитать снимок
     cachebus.register("process", lambda: process_store.poke())   # правка карты с другой реплики → толкнуть своих SSE-подписчиков
     _asyncio.create_task(cachebus.listen_loop())

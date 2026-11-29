@@ -70,6 +70,33 @@
                       <button sc-camel-on-click="{{ adm.resetLlm }}" style="padding:9px 16px;border:1px solid var(--w14);border-radius:10px;background:var(--w5);color:var(--w60);font-size:12px;font-weight:600;cursor:pointer;">Сбросить на .env</button>
                     </div>
                   </div>
+                  <div style="padding:16px;border-radius:12px;background:rgba(99,102,241,.08);border:1px solid rgba(99,102,241,.28);display:flex;flex-direction:column;gap:10px;">
+                    <div style="display:flex;align-items:center;gap:8px;"><span style="font-size:13px;font-weight:700;color:var(--ink);">Внешние модели по API-ключу</span><span style="padding:2px 8px;border-radius:9999px;background:rgba(16,185,129,.14);color:var(--ok-ink);font-family:'JetBrains Mono',monospace;font-size:10px;">без кода</span></div>
+                    <div style="font-size:11.5px;color:var(--w55);line-height:1.5;">Claude, Kimi, GLM, DeepSeek и любой OpenAI-совместимый провайдер — напрямую, своим ключом. Имя «провайдер/модель» или точное имя модели из списка идёт к провайдеру, минуя RouteAI. Цены — сразу в журнал стоимости (FR-7).</div>
+                    <sc-for list="{{ adm.providerRows }}" as="pv" hint-placeholder-count="2">
+                      <div style="display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:10px;background:var(--s50);border:1px solid var(--w7);flex-wrap:wrap;">
+                        <span style="width:8px;height:8px;flex:none;border-radius:9999px;background:{{ pv.dot }};"></span>
+                        <div style="flex:1;min-width:150px;display:flex;flex-direction:column;gap:2px;">
+                          <span style="font-size:12.5px;font-weight:700;">{{ pv.name }}</span>
+                          <span style="font-family:'JetBrains Mono',monospace;font-size:10.5px;color:var(--w45);">{{ pv.base_url }} · {{ pv.keyMask }} · {{ pv.modelsLine }}</span>
+                        </div>
+                        <span style="font-family:'JetBrains Mono',monospace;font-size:10.5px;color:{{ pv.fg }};">{{ pv.status }}</span>
+                        <button onClick="{{ pv.test }}" style="padding:7px 12px;border:1px solid var(--w14);border-radius:9px;background:var(--w5);color:var(--ink);font-size:11.5px;font-weight:600;cursor:pointer;">Проверить</button>
+                        <button onClick="{{ pv.toggle }}" style="padding:7px 12px;border:1px solid {{ pv.tBorder }};border-radius:9px;background:{{ pv.tBg }};color:{{ pv.tFg }};font-size:11.5px;font-weight:600;cursor:pointer;">{{ pv.tLabel }}</button>
+                        <button onClick="{{ pv.remove }}" style="padding:7px 12px;border:1px solid rgba(239,68,68,.3);border-radius:9px;background:transparent;color:var(--danger-ink);font-size:11.5px;font-weight:600;cursor:pointer;">Удалить</button>
+                      </div>
+                    </sc-for>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                      <input value="{{ adm.provIdDraft }}" onInput="{{ adm.setProvId }}" placeholder="id (anthropic, kimi…)" style="flex:1;min-width:120px;padding:9px 12px;border-radius:10px;border:1px solid var(--w14);background:var(--s70);color:var(--ink);font-family:'JetBrains Mono',monospace;font-size:12px;"/>
+                      <input value="{{ adm.provUrlDraft }}" onInput="{{ adm.setProvUrl }}" placeholder="https://api…/v1" style="flex:1.4;min-width:200px;padding:9px 12px;border-radius:10px;border:1px solid var(--w14);background:var(--s70);color:var(--ink);font-family:'JetBrains Mono',monospace;font-size:12px;"/>
+                      <input value="{{ adm.provKeyDraft }}" onInput="{{ adm.setProvKey }}" placeholder="API-ключ" type="password" style="flex:1;min-width:130px;padding:9px 12px;border-radius:10px;border:1px solid var(--w14);background:var(--s70);color:var(--ink);font-family:'JetBrains Mono',monospace;font-size:12px;"/>
+                      <input value="{{ adm.provModelsDraft }}" onInput="{{ adm.setProvModels }}" placeholder="модели: id:вх_₽:вых_₽, … (прим. claude-opus-4-8:270:1350)" style="flex:2;min-width:260px;padding:9px 12px;border-radius:10px;border:1px solid var(--w14);background:var(--s70);color:var(--ink);font-family:'JetBrains Mono',monospace;font-size:12px;"/>
+                    </div>
+                    <div style="display:flex;gap:8px;">
+                      <button sc-camel-on-click="{{ adm.addProvider }}" style="padding:9px 16px;border:none;border-radius:10px;background:linear-gradient(135deg,#6366f1,#8b5cf6);color:var(--ink);font-size:12px;font-weight:700;cursor:pointer;">Подключить провайдера</button>
+                      <button sc-camel-on-click="{{ adm.testProviderDraft }}" style="padding:9px 16px;border:1px solid var(--w14);border-radius:10px;background:var(--w5);color:var(--w60);font-size:12px;font-weight:600;cursor:pointer;">Проверить черновик</button>
+                    </div>
+                  </div>
                   <div style="font-size: 12.5px; line-height: 1.55; color: var(--w55);">Профиль задаёт, какая модель обслуживает класс задач. Периметровый профиль работает без выхода наружу — им закрываются данные под требованиями.</div>
                   <sc-for list="{{ adm.modelRows }}" as="m" hint-placeholder-count="3">
                     <div style="display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 12px; background: var(--s50); border: 1px solid var(--w7); flex-wrap: wrap;">

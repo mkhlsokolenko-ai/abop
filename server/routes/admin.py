@@ -444,3 +444,66 @@ async def demo_prepare(body: dict, u: dict = Depends(user)) -> dict:
     return {"audit_id": audit_id, "agent_id": agent_id,
             "contract": {"audit_id": audit_id, "autonomy": intake.get("autonomy_ceiling"),
                          "family": intake.get("family"), "skills": intake.get("skills") or []}}
+
+
+# ── ADR-091: реестр LLM-провайдеров — любая модель по API-ключу, из интерфейса ───────────────
+@router.get("/api/admin/providers")
+async def admin_providers_list(u: dict = Depends(user)) -> dict:
+    """Провайдеры с маскированными ключами. Полный ключ не покидает сервер — интерфейс
+    шлёт маску обратно, если не меняет её."""
+    require_level(u, "manager")
+    from .. import providers_store
+    return {"провайдеры": await providers_store.список_для_api()}
+
+
+@router.post("/api/admin/providers")
+async def admin_providers_save(body: dict, u: dict = Depends(user)) -> dict:
+    """Создать/обновить провайдера: {id?, name, base_url, api_key?, enabled, модели:[{id,
+    input_rub, output_rub}]}. Пустой/замаскированный api_key — ключ не меняется.
+    Тест-вызов — отдельной ручкой: сохранить можно и недоступного (например, ключ выдадут позже)."""
+    require_level(u, "manager")
+    from .. import providers_store, audit_store
+    try:
+        итог = await providers_store.сохранить(body or {}, кем=u.get("name") or u.get("sub") or "dev")
+    except ValueError as ex:
+        raise HTTPException(422, str(ex))
+    await audit_store.record(u.get("name") or "dev", "admin.provider.save", итог.get("id", ""),
+                             {"base_url": итог.get("base_url")})
+    return {"ок": True, **итог}
+
+
+@router.post("/api/admin/providers/test")
+async def admin_providers_test(body: dict, u: dict = Depends(user)) -> dict:
+    """Проверить доступность: GET {base_url}/models с ключом. Ничего не сохраняет —
+    проверка соединения это операция, а не изменение (как у шлюзов подключений)."""
+    require_level(u, "manager")
+    import httpx
+    base = str((body or {}).get("base_url") or "").strip().rstrip("/")
+    key = str((body or {}).get("api_key") or "")
+    if "***" in key:
+        key = ""   # маска — попробуем с уже сохранённым ключом
+    if not base.startswith(("http://", "https://")):
+        raise HTTPException(422, "base_url обязан начинаться с http(s)://")
+    заголовки = {"Authorization": f"Bearer {key}"} if key else {}
+    try:
+        async with httpx.AsyncClient(timeout=10) as c:
+            r = await c.get(base + "/models", headers=заголовки)
+        ок = r.status_code == 200
+        моделей = 0
+        if ок:
+            try:
+                моделей = len((r.json() or {}).get("data") or [])
+            except Exception:  # noqa: BLE001
+                pass
+        return {"доступен": ок, "код": r.status_code, "моделей": моделей}
+    except Exception as ex:  # noqa: BLE001
+        return {"доступен": False, "причина": f"{type(ex).__name__}: {str(ex)[:120]}"}
+
+
+@router.delete("/api/admin/providers/{pid}")
+async def admin_providers_delete(pid: str, u: dict = Depends(user)) -> dict:
+    require_level(u, "manager")
+    from .. import providers_store, audit_store
+    await providers_store.удалить(pid)
+    await audit_store.record(u.get("name") or "dev", "admin.provider.delete", pid, {})
+    return {"ок": True}

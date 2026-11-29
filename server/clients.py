@@ -104,7 +104,9 @@ def _route(model: str) -> tuple[str, str, str]:
     """(base_url, api_key, real_model) по имени модели.
 
     "local/<name>" -> self-host vLLM: runtime-override (UI) → иначе LOCAL_LLM_* из env.
-    Всё остальное -> RouteAI.
+    Реестр провайдеров (ADR-091) -> любая модель по своему ключу: «anthropic/claude-opus-4-8»
+    или точное имя модели из реестра идут напрямую к провайдеру — Claude/Kimi/GLM/DeepSeek
+    без посредника, подключение из интерфейса, без деплоя. Остальное -> RouteAI.
     """
     if model.startswith("local/") or model == "local":
         o = _LLM_OVERRIDE
@@ -112,6 +114,13 @@ def _route(model: str) -> tuple[str, str, str]:
         key = o.get("api_key") or settings.local_llm_api_key
         real = o.get("model") or settings.local_llm_model or model.removeprefix("local/")
         return base, key, real
+    try:
+        from . import providers_store as _ps
+        п = _ps.найти_модель(model)
+        if п:
+            return п["base_url"], п.get("api_key") or "", п.get("real_model") or model
+    except Exception:  # noqa: BLE001 — реестра нет/пуст — мир как раньше
+        pass
     return settings.routeai_base_url, settings.routeai_api_key, model
 
 

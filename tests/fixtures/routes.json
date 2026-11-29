@@ -1,6 +1,10 @@
 [
  [
   "DELETE",
+  "/api/admin/providers/{pid}"
+ ],
+ [
+  "DELETE",
   "/api/agents/{agent_id}"
  ],
  [
@@ -90,6 +94,10 @@
  [
   "GET",
   "/api/admin/llm"
+ ],
+ [
+  "GET",
+  "/api/admin/providers"
  ],
  [
   "GET",
@@ -682,6 +690,14 @@
  [
   "POST",
   "/api/admin/llm"
+ ],
+ [
+  "POST",
+  "/api/admin/providers"
+ ],
+ [
+  "POST",
+  "/api/admin/providers/test"
  ],
  [
   "POST",

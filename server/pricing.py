@@ -32,6 +32,16 @@ PRICING: dict[str, tuple[float, float]] = {
 
 
 def cost_rub(model: str, input_tokens: int, output_tokens: int) -> float:
-    """Стоимость вызова в рублях по тарифной таблице."""
+    """Стоимость вызова в рублях. Первый источник — реестр провайдеров (ADR-091: цены
+    заведены в интерфейсе вместе с ключом), затем — таблица здесь. Реестр не должен
+    молча перевешивать тарифы кода: цена это тоже данные."""
+    try:
+        from . import providers_store as _ps
+        тариф = _ps.цены(model)
+        if тариф:
+            inp, out = тариф
+            return round(inp * input_tokens / 1_000_000 + out * output_tokens / 1_000_000, 4)
+    except Exception:  # noqa: BLE001 — реестра нет — таблица
+        pass
     inp, out = PRICING.get(model, PRICING["__default__"])
     return round(inp * input_tokens / 1_000_000 + out * output_tokens / 1_000_000, 4)

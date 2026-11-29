@@ -6664,6 +6664,32 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
       setLlmModelDraft: (e) => this.setState({ llmModelDraft: e.target.value }),
       applyLlm: () => { if (!(s.llmEndpointDraft || '').trim()) { this.showToast('Укажите эндпоинт http://IP:PORT/v1'); return; } this.setLlmEndpoint((s.llmEndpointDraft || '').trim(), (s.llmModelDraft || '').trim()); },
       resetLlm: () => this.setLlmEndpoint('', ''),
+      // ADR-091: реестр внешних провайдеров — карточки, черновик, тест
+      providerRows: ((s.providers || []).map((pv) => ({
+        id: pv.id, name: pv.name || pv.id, base_url: pv.base_url, enabledFlag: pv.enabled, keyMask: pv.ключ || 'без ключа',
+        modelsLine: ((pv.модели || []).map(function(m){ return m.id; }).join(', ') || 'модели не заданы').slice(0, 90),
+        dot: pv.enabled ? 'var(--ok-ink)' : 'var(--w20)',
+        status: (pv.тест && pv.тест.доступен) ? ('доступен · ' + (pv.тест.моделей || 0) + ' моделей') : ((pv.тест && pv.тест.причина) ? 'недоступен' : 'не проверен'),
+        fg: (pv.тест && pv.тест.доступен) ? 'var(--ok-ink)' : 'var(--w45)',
+        tLabel: pv.enabled ? 'Выключить' : 'Включить',
+        tBg: pv.enabled ? 'rgba(239,68,68,.08)' : 'rgba(16,185,129,.10)',
+        tBorder: pv.enabled ? 'rgba(239,68,68,.3)' : 'rgba(16,185,129,.3)',
+        tFg: pv.enabled ? 'var(--danger-ink)' : 'var(--ok-ink)',
+        test: () => this.testProvider(pv.id),
+        toggle: () => this.toggleProvider(pv),
+        remove: () => this.removeProvider(pv.id),
+      }))),
+      provIdDraft: (s.provIdDraft || ''), setProvId: (e) => this.setState({ provIdDraft: e.target.value }),
+      provUrlDraft: (s.provUrlDraft || ''), setProvUrl: (e) => this.setState({ provUrlDraft: e.target.value }),
+      provKeyDraft: (s.provKeyDraft || ''), setProvKey: (e) => this.setState({ provKeyDraft: e.target.value }),
+      provModelsDraft: (s.provModelsDraft || ''), setProvModels: (e) => this.setState({ provModelsDraft: e.target.value }),
+      addProvider: function() {
+        var d = (this.state.provModelsDraft || '').split(',').map(function(x){ return x.trim(); }).filter(Boolean)
+          .map(function(x){ var ч = x.split(':'); return { id: ч[0], input_rub: ч[1] ? parseFloat(ч[1]) : null, output_rub: ч[2] ? parseFloat(ч[2]) : null }; });
+        this.saveProvider({ id: this.state.provIdDraft, name: this.state.provIdDraft, base_url: this.state.provUrlDraft,
+                            api_key: this.state.provKeyDraft, enabled: true, модели: d });
+      },
+      testProviderDraft: function() { this.testProviderRaw(this.state.provUrlDraft, this.state.provKeyDraft); },
       isConnTab: s.settingsTab === 'Подключения',
       isNluTab: s.settingsTab === 'Подбор',
       isLimitsTab: s.settingsTab === 'Прогон',
@@ -8244,11 +8270,46 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
   }
   // РЕАЛЬНЫЕ модели из cascade (.env / override), не хардкод — для инспектора узла и настроек LLM.
   loadModels() {
+    this.loadProviders();
     var self = this;
     fetch('/api/models').then(function(r){ return r.ok ? r.json() : null; }).then(function(d){ if (d && d.profiles) self.setState({ modelsInfo: d }); }).catch(function(){});
     self.loadLlmStatus();
   }
   // 1-клик: переключить self-host LLM-эндпоинт (бокс) без правки .env/рестарта.
+  loadProviders() {
+    var self = this;
+    fetch('/api/admin/providers').then(function(r){ return r.ok ? r.json() : null; }).then(function(d){
+      if (d && d.провайдеры) self.setState({ providers: d.провайдеры });
+    }).catch(function(){});
+  }
+  saveProvider(pv) {
+    var self = this;
+    fetch('/api/admin/providers', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(pv) })
+      .then(function(r){ return r.json(); }).then(function(d){ if (d && d.ок) { self.setState({ provIdDraft:'', provUrlDraft:'', provKeyDraft:'', provModelsDraft:'' }); self.loadProviders(); self.showToast('Провайдер «' + (d.id || '') + '» сохранён'); } else self.showToast('Не сохранено: ' + ((d && (d.detail || d.error)) || '')); }).catch(function(){ self.showToast('Сеть недоступна'); });
+  }
+  toggleProvider(pv) {
+    var сам = this;
+    fetch('/api/admin/providers', { method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ id: pv.id, name: pv.name, base_url: pv.base_url, enabled: !pv.enabledFlag }) })
+      .then(function(){ сам.loadProviders(); });
+  }
+  removeProvider(id) {
+    var сам = this;
+    fetch('/api/admin/providers/' + encodeURIComponent(id), { method:'DELETE' })
+      .then(function(){ сам.loadProviders(); сам.showToast('Провайдер удалён'); });
+  }
+  testProvider(id) {
+    var сам = this, pv = (this.state.providers || []).find(function(x){ return x.id === id; });
+    if (pv) сам.testProviderRaw(pv.base_url, '');
+  }
+  testProviderRaw(base_url, key) {
+    var сам = this;
+    fetch('/api/admin/providers/test', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ base_url: base_url, api_key: key }) })
+      .then(function(r){ return r.json(); }).then(function(d){
+        if (d && d.доступен) сам.showToast('Провайдер доступен: ' + (d.моделей || 0) + ' моделей');
+        else сам.showToast('Недоступен: ' + ((d && (d.причина || d.detail)) || 'код ' + ((d && d.код) || '?')));
+      }).catch(function(){ сам.showToast('Сеть недоступна'); });
+  }
   setLlmEndpoint(base_url, model) {
     var self = this;
     fetch('/api/admin/llm', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ base_url: base_url, model: model }) })
