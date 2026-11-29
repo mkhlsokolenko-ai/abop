@@ -29,7 +29,7 @@ CREATE TABLE IF NOT EXISTS families (
     динамическая_автономия BOOLEAN NOT NULL DEFAULT false,
     -- ADR-099: профиль рабочего места (бывш. оболочка вертикали): разделы/термины/
     -- начальный_экран/панели. Живёт в СЕМЬЕ — доступ по department из JWT, без установки.
-    профиль_места JSONB NOT NULL DEFAULT '{}'::jsonb;
+    профиль_места JSONB NOT NULL DEFAULT '{}'::jsonb,
     editor      TEXT,
     updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
