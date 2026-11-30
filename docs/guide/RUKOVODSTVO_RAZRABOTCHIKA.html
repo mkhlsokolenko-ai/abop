@@ -149,7 +149,7 @@ td code { font-size:.85em; }
 
   <div class="cover-meta">
     <span class="chip">версия платформы <b>1.1</b></span>
-    <span class="chip">предикатов <b>16</b></span>
+    <span class="chip">предикатов <b>17</b></span>
     <span class="chip">навыков <b>63</b></span>
     <span class="chip">дата <b>10.10.2026</b></span>
   </div>
@@ -890,7 +890,7 @@ python webapp/build.py lint              <span class="c"># синтаксис JS
     <tr><td><code>не_длиннее</code></td><td>текстовое поле не длиннее предела</td><td><code>поле</code> · <code>предел</code></td></tr>
     <tr><td><code>не_содержит</code></td><td>в поле нет запрещённых подстрок</td><td><code>поле</code> · <code>запреты</code></td></tr>
     <tr><td><code>значение_из_словаря</code></td><td>значение поля есть в допустимом списке (или наоборот — «входит»)</td><td><code>поле</code> · <code>значение</code> · <code>допустимые</code> · <code>нарушение_если</code></td></tr>
-    <tr><td><code>связанный_документ_есть</code></td><td>есть связанная запись; разрыв цепочки — когда её нет</td><td><code>из</code> · <code>по</code> · <code>поле</code></td></tr>
+    <tr><td><code>связанный_документ_есть</code></td><td>есть связанная запись; разрыв цепочки — когда её нет</td><td><code>из</code> · <code>по</code> · <code>поле</code> · <code>не_позже</code></td></tr>
     <tr><td><code>период_совпадает</code></td><td>две даты в одном периоде; переходящая операция — когда в разных</td><td><code>поле</code> · <code>с</code> · <code>точность</code></td></tr>
     <tr><td><code>есть_строка_со_значением</code></td><td>во вложенном списке есть строка с нужным значением</td><td><code>в</code> · <code>поле</code> · <code>равно</code> · <code>через_справочник</code></td></tr>
     <tr><td><code>дубль_по_ключу</code> <b>(агрегатный)</b></td><td>один ключ у нескольких записей — дубль справочника</td><td><code>ключ</code> · <code>где</code> · <code>подпись</code> · <code>звено</code></td></tr>
@@ -899,6 +899,7 @@ python webapp/build.py lint              <span class="c"># синтаксис JS
     <tr><td><code>парные_значения</code> <b>(агрегатный)</b></td><td>две взаимоисключающие строки по одному ключу (долг и аванс по контрагенту)</td><td><code>ключ</code> · <code>поле</code> · <code>пары</code> · <code>суммы</code></td></tr>
     <tr><td><code>остаток_нарастающий</code> <b>(агрегатный)</b></td><td>нарастающий итог по датам уходит в минус внутри периода (на конец дня)</td><td><code>ключ</code> · <code>дата</code> · <code>сумма</code> · <code>знак</code> · <code>начальный_остаток</code> · <code>порог</code> · <code>номер</code> · <code>где</code></td></tr>
     <tr><td><code>сверка_сторон</code></td><td>сверка двух сторон расчётов: строка, которой нет у второй стороны</td><td><code>наши</code> · <code>их</code> · <code>дата</code> · <code>дебет</code> · <code>кредит</code> · <code>зеркально</code> · <code>проверять</code> · <code>остатки</code> · <code>порог</code></td></tr>
+    <tr><td><code>погашение_без_долга</code></td><td>платёж проведён в счёт задолженности, но операции-основания по договору платежа не было на дату платежа</td><td><code>счёт</code> · <code>коды</code> · <code>через_справочник</code> · <code>из</code> · <code>тип</code> · <code>основание</code> · <code>договор</code> · <code>дата</code> · <code>сумма</code></td></tr>
   </tbody>
 </table>
 <p>Агрегатный предикат вызывается один раз на весь набор, а не на каждую запись: «дубль по ключу» —
