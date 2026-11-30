@@ -57,23 +57,34 @@ def _audit_cards_html(result: dict) -> str:
         # Только настоящая ссылка на норму («ФСБУ 5/2019», «гл. 21 НК РФ»). Заголовок секции
         # эксперта нормой не является: в скобках он читался как выдуманное основание.
         ref = (ex.get("risk_ref") or "").strip()
+        пр = c.get("правило") or {}
         grozit = (ex.get("risk") or "").strip()
         if not grozit:
             grozit = "; ".join(str(x) for x in (ex.get("consequences") or [])[:1])
         if ref and ref.lower() not in grozit.lower():
             grozit = (grozit + f" ({ref})") if grozit else ref
-        grozit = grozit or "—"
-        action = (ex.get("action") or "").strip() or "; ".join(str(x) for x in (ex.get("consequences") or [])[:1]) or "—"
+        # У правила методолога нормативное основание и подсказка свои: карта участков про
+        # такие проверки ничего не знает, а «—» в карточке выглядел бы как потеря сведений.
+        grozit = grozit or (str(f.get("норма") or "").strip())
+        action = (ex.get("action") or "").strip() or (str(пр.get("подсказка") or "").strip()) \
+            or "; ".join(str(x) for x in (ex.get("consequences") or [])[:1]) or "—"
         code = esc(c.get("id") or f"{c.get('cls') or '?'}{i}")
         url = c.get("doc_url") or ""
+        # Проверка из набора методолога, которого нет в карте участков: kind — само название
+        # проверки, и в графе группы оно повторяло заголовок. Показываем правило, откуда она.
+        grp = c.get("kind") or ""
+        if grp and grp != (c.get("check") or ""):
+            grp = esc(c.get("cls") or "") + " · " + esc(grp)
+        else:
+            grp = esc(c.get("cls") or "") + (f" · правило {esc(пр.get('код') or '')}" if пр.get("код") else "")
         rows.append(
             "<div class='ac'>"
             f"<div class='ac-h'><span class='sev {sev_cls}'>{esc(sev or '—')}</span>"
             f"<span class='code'>{code}</span>"
-            f"<span class='grp'>{esc(c.get('cls') or '')} · {esc(c.get('kind') or '')}</span></div>"
+            f"<span class='grp'>{grp}</span></div>"
             f"<div class='ac-t'>{esc(c.get('check') or '')}</div>"
             "<table class='ac-f'>"
-            f"<tr><td class='k'>Что не сходится</td><td>{esc(ex.get('what') or '—')}</td></tr>"
+            f"<tr><td class='k'>Что не сходится</td><td>{esc((ex.get('what') or '').strip() or (пр.get('причина') or '').strip() or '—')}</td></tr>"
             f"<tr><td class='k'>Откуда</td><td>{where or '—'}"
             + (f"<div class='pf'>Доказательство: {esc(proof)}</div>" if proof else "")
             + (f"<div class='pf'><a href='{esc(url)}'>открыть документ в 1С</a></div>" if url else "")
