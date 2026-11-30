@@ -35,7 +35,8 @@
    "audit1c-nsi",
    "audit1c-rozn",
    "audit1c-saldo",
-   "audit1c-sverka"
+   "audit1c-sverka",
+   "audit1c-bank-minus"
   ],
   "рецепты": [
    "audit1c_docs",
