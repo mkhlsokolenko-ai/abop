@@ -475,13 +475,23 @@ async def admin_providers_save(body: dict, u: dict = Depends(user)) -> dict:
 @router.post("/api/admin/providers/test")
 async def admin_providers_test(body: dict, u: dict = Depends(user)) -> dict:
     """Проверить доступность: GET {base_url}/models с ключом. Ничего не сохраняет —
-    проверка соединения это операция, а не изменение (как у шлюзов подключений)."""
+    проверка соединения это операция, а не изменение (как у шлюзов подключений).
+    Карточки провайдеров знают ключ ТОЛЬКО маской (полный не покидает сервер):
+    пустой ключ или маска — берём сохранённый ключ из реестра по URL и пробуем им; в реестре нет — идём без ключа (DeepSeek и др. ответят честный 401)."""
     require_level(u, "manager")
     import httpx
     base = str((body or {}).get("base_url") or "").strip().rstrip("/")
     key = str((body or {}).get("api_key") or "")
-    if "***" in key:
-        key = ""   # маска — попробуем с уже сохранённым ключом
+    if "***" in key or not key:
+        key = ""
+        try:
+            from .. import providers_store
+            for п in providers_store.все_включённые():
+                if str(п.get("base_url") or "").rstrip("/") == base:
+                    key = str(п.get("api_key") or "")
+                    break
+        except Exception:  # noqa: BLE001 — реестра нет — без ключа
+            pass
     if not base.startswith(("http://", "https://")):
         raise HTTPException(422, "base_url обязан начинаться с http(s)://")
     заголовки = {"Authorization": f"Bearer {key}"} if key else {}
