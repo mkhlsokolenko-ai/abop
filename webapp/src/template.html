@@ -6820,9 +6820,19 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
         { key: 'perimeter', label: 'Периметровый профиль', note: 'без выхода наружу — для чувствительных данных' }
       ].map(m => {
         const cfg = s.modelCfg[m.key];
+        // Список выбора — динамический (ADR-091): текущий выбор + модели включённых
+        // провайдеров реестра + каскады env; прежний список остаётся как минимум,
+        // иначе подключённый «без кода» провайдер в выбор не попадает.
+        const regModels = (s.providers || []).filter(function(p){ return p.enabled; })
+          .flatMap(function(p){ return (p.модели || []).map(function(x){ return x.id; }); });
+        const envModels = Object.values((s.modelsInfo || {}).profiles || {})
+          .flatMap(function(p){ return p.cascade || []; });
+        const modelList = Array.from(new Set([cfg.model].concat(regModels).concat(envModels)
+          .concat(['deepseek-v3', 'gpt-oss-120b', 'local-qwen-32b', 'local-llama-70b'])
+          .filter(Boolean)));
         return {
           label: m.label, note: m.note, model: cfg.model, temp: cfg.temp,
-          models: ['deepseek-v3', 'gpt-oss-120b', 'local-qwen-32b', 'local-llama-70b'],
+          models: modelList,
           temps: ['0.0', '0.2', '0.5', '0.8'],
           setModel: (e) => { const v = e.target.value; const nc = Object.assign({}, s.modelCfg, { [m.key]: Object.assign({}, cfg, { model: v }) }); this.setState({ modelCfg: nc }); this.saveConfig('modelCfg', nc); this.showToast(m.label + ' → ' + v); },
           setTemp: (e) => { const v = e.target.value; const nc = Object.assign({}, s.modelCfg, { [m.key]: Object.assign({}, cfg, { temp: v }) }); this.setState({ modelCfg: nc }); this.saveConfig('modelCfg', nc); this.showToast(m.label + ' · температура ' + v); },
