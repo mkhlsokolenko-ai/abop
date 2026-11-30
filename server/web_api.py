@@ -540,6 +540,7 @@ async def _startup() -> None:
     await model_pools.init()
     # FR-14 (ADR-100): события — в Loki (фоновая очередь push, не роняет приложение).
     obs._loki_start()   # observability импортирован выше как obs
+    clients.start_profile_cache()   # FR-12: выбор модели профиля из UI доезжает до каскада
     # Посев догоняет состав из кода: навык, добавленный в семью позже, иначе не попадёт в
     # конструктор агентов никогда — его просто не предложат выбрать.
     _fam_sync = await families_store.seed_from_code(ape.AGENT_FAMILIES, BIZ_FAMILIES)

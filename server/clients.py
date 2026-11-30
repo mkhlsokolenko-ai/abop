@@ -56,6 +56,48 @@ def _timeout_for(base_url: str) -> int:
     return _LOCAL_LLM_TIMEOUT if b in locals_ else _LLM_TIMEOUT
 
 
+# FR-12/ADR-097 продолжение: выбор модели ПРОФИЛЯ из UI (Настройки → Модели, modelCfg в PG)
+# теперь ДЕЙСТВИТЕЛЬНО определяет каскад: выбранная модель становится первой, остальной
+# каскад из env — за ней (failover сохраняется). Кэш с TTL — горячий путь chat(), PG на каждый
+# вызов модели был бы безумием; правка доезжает максимум за TTL или пином кэш-шины.
+_PROFILE_MODELS: dict[str, str] = {}
+_PROFILE_TS: float = 0.0
+
+
+async def _обновить_профиль_модели() -> None:
+    global _PROFILE_MODELS, _PROFILE_TS
+    import time as _t
+    try:
+        from . import admin_store
+        cfg = (await admin_store.all()).get("modelCfg") or {}
+        _PROFILE_MODELS = {k: str((v or {}).get("model") or "")
+                           for k, v in cfg.items() if isinstance(v, dict)}
+        _PROFILE_TS = _t.time()
+    except Exception:  # noqa: BLE001 — без PG дефолты из env
+        _PROFILE_MODELS = {}
+
+
+def start_profile_cache() -> None:
+    """Фоновая задача: держать выбор профилей свежим (TTL 10 с) — правка в Настройках
+    доезжает без деплоя; вызывается из startup."""
+    async def _loop():
+        while True:
+            await _обновить_профиль_модели()
+            await asyncio.sleep(10)
+    asyncio.get_event_loop().create_task(_loop())
+
+
+def каскад_профиля(profile: str) -> list[str]:
+    """Каскад профиля: выбор человека (modelCfg) первым + дефолтный каскад env без
+    дублей. Так «профиль задаёт, какая модель обслуживает класс задач» становится
+    правдой: выбор в Настройках доезжает до прогонов, включая модели реестра (ADR-091)."""
+    base = list(settings.cascade_for(profile))
+    выбранная = _PROFILE_MODELS.get(profile, "")
+    if выбранная:
+        base = [выбранная] + [м for м in base if м != выбранная]
+    return base
+
+
 def set_llm_override(cfg: dict | None) -> None:
     global _LLM_OVERRIDE
     _LLM_OVERRIDE = dict(cfg or {})
@@ -138,7 +180,11 @@ async def chat(
     Возвращает {text, model, input_tokens, output_tokens}. Пробегает каскад
     (code->Qwen, research->DeepSeek, ...) — первая ответившая модель выигрывает.
     """
-    cascade = [model] if model else settings.cascade_for(profile)
+    if _PROFILE_TS == 0.0:
+        await _обновить_профиль_модели()
+    # Явно заданная model — сверху всего (разовый вызов с точной моделью).
+    # Иначе каскад профиля: выбор человека из Настроек первым, env-каскад за ним.
+    cascade = [model] if model else каскад_профиля(profile)
     # FR-12 (ADR-097): пул = каскад без остывающих участников (cooldown по типу ошибки
     # FR-7). Участник посреди ответа не переключается — по умолчанию; это точнее гарантии.
     from . import model_pools as _mp
