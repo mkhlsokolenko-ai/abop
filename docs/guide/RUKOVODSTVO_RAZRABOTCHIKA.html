@@ -149,7 +149,7 @@ td code { font-size:.85em; }
 
   <div class="cover-meta">
     <span class="chip">версия платформы <b>1.1</b></span>
-    <span class="chip">предикатов <b>17</b></span>
+    <span class="chip">предикатов <b>18</b></span>
     <span class="chip">навыков <b>63</b></span>
     <span class="chip">дата <b>10.10.2026</b></span>
   </div>
@@ -900,6 +900,7 @@ python webapp/build.py lint              <span class="c"># синтаксис JS
     <tr><td><code>остаток_нарастающий</code> <b>(агрегатный)</b></td><td>нарастающий итог по датам уходит в минус внутри периода (на конец дня)</td><td><code>ключ</code> · <code>дата</code> · <code>сумма</code> · <code>знак</code> · <code>начальный_остаток</code> · <code>порог</code> · <code>номер</code> · <code>где</code></td></tr>
     <tr><td><code>сверка_сторон</code></td><td>сверка двух сторон расчётов: строка, которой нет у второй стороны</td><td><code>наши</code> · <code>их</code> · <code>дата</code> · <code>дебет</code> · <code>кредит</code> · <code>зеркально</code> · <code>проверять</code> · <code>остатки</code> · <code>порог</code></td></tr>
     <tr><td><code>погашение_без_долга</code></td><td>платёж проведён в счёт задолженности, но операции-основания по договору платежа не было на дату платежа</td><td><code>счёт</code> · <code>коды</code> · <code>через_справочник</code> · <code>из</code> · <code>тип</code> · <code>основание</code> · <code>договор</code> · <code>дата</code> · <code>сумма</code></td></tr>
+    <tr><td><code>назначение_против_счёта</code></td><td>маркер рода платежа в назначении при проводке по счёту из «чужого» списка — ошибка классификации (госпошлина на счёте 60.02)</td><td><code>поле</code> · <code>маркеры</code> · <code>проводка</code> · <code>коды</code> · <code>в</code> · <code>через_справочник</code></td></tr>
   </tbody>
 </table>
 <p>Агрегатный предикат вызывается один раз на весь набор, а не на каждую запись: «дубль по ключу» —
