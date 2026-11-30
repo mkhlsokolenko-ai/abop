@@ -838,7 +838,7 @@ body { background: #060a12; margin: 0; }
   --ink: var(--text); --ink-2: var(--text-2); --ink-3: var(--text-3);
   --ink1: var(--text); --ink2: var(--text-2); --ink3: var(--text-3);
   --line: var(--border); --line-2: var(--border-strong); --b1: var(--border);
-  --panel-2: #16203a;
+  --panel-2: var(--panel-raised, var(--panel));   /* было захардкожено #16203a: в светлой теме модалки и кнопки оставались тёмными — текст тонул (баг переключателя вертикалей 30.11) */
   --ok-ink: var(--ok); --warn-ink: var(--warn); --crit: var(--danger); --danger-ink: var(--danger);
   --ok-bg: var(--ok-dim); --warn-bg: var(--warn-dim); --danger-bg: var(--danger-dim);
   --ok-line: var(--border); --warn-line: var(--border); --accent-bg: var(--accent-dim);

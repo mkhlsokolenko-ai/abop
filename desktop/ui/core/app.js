@@ -412,7 +412,7 @@ function renderVertical() {
       поставленные.map((в) => [в.id, в["название"] || в.id]));
     const ov = modal("Представление",
       `<div style="display:flex;flex-direction:column;gap:8px">
-        ${ПРОФИЛЬ["почему"] ? `<div style="font-size:12px;color:var(--warn-ink,#92400e)">${esc(ПРОФИЛЬ["почему"])}</div>` : ""}
+        ${ПРОФИЛЬ["почему"] ? `<div style="font-size:12px;color:var(--warn-ink,var(--warn,#92400e))">${esc(ПРОФИЛЬ["почему"])}</div>` : ""}
         ${строки.map(([id, имя]) => `<button data-v="${esc(id)}" class="btn${(текущая ? текущая.id : "") === id ? " primary" : ""}" style="justify-content:flex-start">${esc(имя)}</button>`).join("")}
         <div class="dcard-note">Представление меняет только то, что видно: разделы, слова и начальный экран. Данные, агенты и права остаются те же. Широкий режим — полное приложение: чат, конструктор агентов, флот, все источники.</div>
       </div>`, null, "Закрыть", { width: "420px" });

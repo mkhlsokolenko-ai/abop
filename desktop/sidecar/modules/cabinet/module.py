@@ -108,9 +108,19 @@ def usage() -> dict:
             h = abop.health()
         except abop.AbopError:
             h = {}
+        # «Связь и данные» в кабинете красила ABOP «не отвечает» при живом сервере:
+        # карточка ждёт runtime.abop, а health() здесь ЛОКАЛЬНЫЙ (сайдкара) — он не ходит
+        # к ABOP и ключа abop не имел вовсе. Ходим: /api/health сервера — истина связи.
+        абоп = None
+        try:
+            h2 = abop._req("GET", "/api/health", timeout=8)
+            абоп = bool((h2 or {}).get("ok"))
+        except Exception:
+            абоп = False
         return {"ok": True, "user": usr, "department": usr.get("department"),
                 "roles": usr.get("roles") or [], "level": usr.get("level"),
-                "runtime": {"llm": h.get("llm"), "status": h.get("status") or h.get("ok")}}
+                "runtime": {"llm": h.get("llm"), "status": h.get("status") or h.get("ok"),
+                            "abop": абоп}}
     except abop.AbopError as e:
         return {"ok": False, "error": str(e)}
 
