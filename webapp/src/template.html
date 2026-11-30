@@ -6683,7 +6683,7 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
       provUrlDraft: (s.provUrlDraft || ''), setProvUrl: (e) => this.setState({ provUrlDraft: e.target.value }),
       provKeyDraft: (s.provKeyDraft || ''), setProvKey: (e) => this.setState({ provKeyDraft: e.target.value }),
       provModelsDraft: (s.provModelsDraft || ''), setProvModels: (e) => this.setState({ provModelsDraft: e.target.value }),
-      addProvider: function() {
+      addProvider: () => {
         var d = (this.state.provModelsDraft || '').split(',').map(function(x){ return x.trim(); }).filter(Boolean)
           .map(function(x){ var ч = x.split(':'); return { id: ч[0], input_rub: ч[1] ? parseFloat(ч[1]) : null, output_rub: ч[2] ? parseFloat(ч[2]) : null }; });
         this.saveProvider({ id: this.state.provIdDraft, name: this.state.provIdDraft, base_url: this.state.provUrlDraft,
