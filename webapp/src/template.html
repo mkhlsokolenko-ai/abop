@@ -6689,7 +6689,7 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
         this.saveProvider({ id: this.state.provIdDraft, name: this.state.provIdDraft, base_url: this.state.provUrlDraft,
                             api_key: this.state.provKeyDraft, enabled: true, модели: d });
       },
-      testProviderDraft: function() { this.testProviderRaw(this.state.provUrlDraft, this.state.provKeyDraft); },
+      testProviderDraft: () => this.testProviderRaw(this.state.provUrlDraft, this.state.provKeyDraft),
       isConnTab: s.settingsTab === 'Подключения',
       isNluTab: s.settingsTab === 'Подбор',
       isLimitsTab: s.settingsTab === 'Прогон',
