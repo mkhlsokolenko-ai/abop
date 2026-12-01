@@ -23,6 +23,9 @@ def test_раннер_срез_4_на_месте():
                      "_squid_конфиг", '"--cidfile"', "cpu.stat", "usage_usec",
                      "SecretMissing", "NetworkPolicy", "цпу_сек"):
         assert фрагмент in код, f"у раннера нет «{фрагмент}»"
+    # docker отдаёт default gw сети egress — наружу squid ходит через default bridge
+    assert "NET_ADMIN" in код, "ip route replace в netns squid нужен NET_ADMIN"
+    assert '"route", "replace"' in код, "default через bridge-gw, иначе DOCKER-USER режет squid"
     # fail-closed: сеть без доменов — отказ ДО запуска контейнера
     assert "сеть=true без доменов" in код
 

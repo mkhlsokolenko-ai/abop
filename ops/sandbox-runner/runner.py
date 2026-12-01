@@ -204,6 +204,7 @@ def _поднять_egress(домены: list) -> str | dict:
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         f.write(_squid_конфиг(домены))
     пр = subprocess.run(["docker", "run", "-d", "--name", имя, "--network", "bridge",
+                         "--cap-add", "NET_ADMIN",
                          "-v", f"{конф}:/etc/squid/squid.conf:ro", SQUID_ОБРАЗ],
                         capture_output=True, timeout=60)
     if пр.returncode != 0:
@@ -217,6 +218,21 @@ def _поднять_egress(домены: list) -> str | dict:
     _ЭГРЕСС[имя] = конф
     subprocess.run(["docker", "network", "connect", СЕТЬ_EGRESS, имя],
                    capture_output=True, timeout=30)
+    # docker отдаёт default gw сети egress (user-defined) — squid вышел бы src из её
+    # подсети, а её DOCKER-USER режет целиком. Возвращаем default через мост bridge
+    # (NET_ADMIN: маршрут в netns контейнера, до хоста прав нет).
+    гв = subprocess.run(["docker", "network", "inspect", "bridge",
+                         "-f", "{{(index .IPAM.Config 0).Gateway}}"],
+                        capture_output=True, timeout=30)
+    гв_адрес = гв.stdout.decode("utf-8", "replace").strip()
+    мш = subprocess.run(["docker", "exec", имя, "ip", "route", "replace", "default",
+                         "via", гв_адрес or "172.17.0.1"], capture_output=True, timeout=30)
+    if мш.returncode != 0:
+        _убрать_egress(имя)
+        return {"error_class": "SandboxUnavailable",
+                "traceback": "маршрут squid (default via " + (гв_адрес or "172.17.0.1") + "): "
+                             + мш.stderr.decode("utf-8", "replace")[:200],
+                "exit_code": 511, "секунд": 0}
     for _ in range(20):          # exec проходит = контейнер жив; squid стартует мгновенно
         if subprocess.run(["docker", "exec", имя, "true"], capture_output=True, timeout=10).returncode == 0:
             return имя
