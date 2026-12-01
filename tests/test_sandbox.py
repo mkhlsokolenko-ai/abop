@@ -93,3 +93,12 @@ def test_runner_путь_наблюдение_при_недоступности(
     monkeypatch.setattr(_h, "AsyncClient", _C)
     out = asyncio.run(sandbox.исполнить("print(1)"))
     assert out["error_class"] == "SandboxUnavailable" and "runner" in out["traceback"].lower()
+
+
+def test_runner_поднимает_сервер_а_не_выходит():
+    """CMD Dockerfile = python3 /runner.py: без main-блока контейнер молча выходил,
+    раннер никогда не слушал порт. Сторож точки входа + привязки к 127.0.0.1
+    (наружу раннер не торчит, X-Runner-Key — второй слой, не единственный)."""
+    код = (КОРЕНЬ / "ops" / "sandbox-runner" / "runner.py").read_text(encoding="utf-8")
+    assert "uvicorn.run" in код and '__main__' in код, "раннер без точки входа — контейнер сразу выходит"
+    assert "127.0.0.1" in код, "раннер обязан слушать localhost по умолчанию"

@@ -25,9 +25,14 @@ else
 fi
 
 echo "[deploy] restart container"
+# FR-8 (ADR-090): лимиты контейнера API — значения данными из env ХОСТА (в .env их нет:
+# это эксплуатация бокса, не конфигурация приложения); не заданы → без лимитов
+LIMITS=()
+[ -n "${ABOP_WEBAPI_MEM:-}" ]  && LIMITS+=(--memory "$ABOP_WEBAPI_MEM")
+[ -n "${ABOP_WEBAPI_CPUS:-}" ] && LIMITS+=(--cpus "$ABOP_WEBAPI_CPUS")
 docker rm -f "$IMG" >/dev/null 2>&1 || true
 docker run -d --name "$IMG" --network host --restart unless-stopped \
-  --env-file "$ENVF" -v "$VOL":/root/.ape "$IMG" >/dev/null
+  --env-file "$ENVF" -v "$VOL":/root/.ape "${LIMITS[@]}" "$IMG" >/dev/null
 
 # контейнер поднимает схемы и сид шаблонов дольше 5 с: ждём до 60 с, иначе каждый деплой
 # заканчивался ложным «health-check не прошёл» при живом сервисе

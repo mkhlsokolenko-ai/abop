@@ -55,3 +55,11 @@ def exec_(r: Req, x_runner_key: str = Header("")):
                 "секунд": сек, "stdout": out[:4000]}
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    # Слушаем 127.0.0.1 (host-сеть): API рядом, наружу раннер не торчит;
+    # X-Runner-Key — второй слой, а не единственная граница.
+    import uvicorn
+    uvicorn.run(app, host=os.getenv("ABOP_RUNNER_HOST", "127.0.0.1"),
+                port=int(os.getenv("ABOP_RUNNER_PORT", "8790")))
