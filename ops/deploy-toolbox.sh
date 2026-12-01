@@ -4,9 +4,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-for тул in science ocr arch docs; do
-  echo "[toolbox] собираю abop-toolbox-${тул}:1"
-  docker build -q -t "abop-toolbox-${тул}:1" -f "ops/toolbox/${тул}/Dockerfile" "ops/toolbox/${тул}"
+for name in science ocr arch docs; do   # идентификаторы ASCII: серверный bash в locale=C кириллицу не принимает
+  echo "[toolbox] собираю abop-toolbox-${name}:1"
+  docker build -q -t "abop-toolbox-${name}:1" -f "ops/toolbox/${name}/Dockerfile" "ops/toolbox/${name}"
 done
 docker images --format '{{.Repository}}:{{.Tag}} {{.Size}}' | grep abop-toolbox | sort
 echo "[toolbox] готово. Сид записей: docker exec abop-webapi python scripts/seed_tools.py"
