@@ -180,7 +180,8 @@ def _squid_конфиг(домены: list) -> str:
     for д in домены:
         д = str(д).strip().lower()
         части.append("." + д[2:] if д.startswith("*.") else д)
-    acl = " ".join(f'"{п}"' for п in части)
+    # без кавычек: в squid.conf "..." у acl-значения = путь к файлу-списку (ACL пустеет)
+    acl = " ".join(части)
     return ("http_port 3128\n"
             f"acl egress dstdomain {acl}\n"
             "http_access allow egress\n"

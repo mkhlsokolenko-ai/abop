@@ -27,6 +27,20 @@ def test_раннер_срез_4_на_месте():
     assert "сеть=true без доменов" in код
 
 
+def test_squid_acl_не_файл():
+    """Кавычки у dstdomain squid читает как ПУТЬ к файлу-списку → пустой ACL → 403
+    всем (живая грабля прода 01.12). Значения уже валидированы РЕ_ДОМЕН — без кавычек."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "runner_srez4", КОРЕНЬ / "ops" / "sandbox-runner" / "runner.py")
+    мод = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(мод)
+    конф = мод._squid_конфиг(["*.site.ru", "api.nalog.ru"])
+    assert "acl egress dstdomain .site.ru api.nalog.ru" in конф, конф
+    assert '"' not in конф, "кавычки = файл-список, ACL пустеет"
+    assert "http_access allow egress" in конф and "http_access deny all" in конф
+
+
 def test_деплой_egress_периметр_на_месте():
     """Сторож: без DOCKER-USER whitelist враньё — у docker-bridge NAT на весь мир."""
     скрипт = (КОРЕНЬ / "ops" / "deploy-egress.sh").read_text(encoding="utf-8")
