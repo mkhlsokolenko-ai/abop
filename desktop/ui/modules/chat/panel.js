@@ -2119,9 +2119,13 @@ export async function mount(root, ctx) {
         if (!Array.isArray(tl)) { tlErr = String((tl && tl.ошибка) || "каталог недоступен"); tl = []; }
       } catch (e) { tlErr = humanError(e); }
       // Тулы ABOP — те же карточки, что и фиксированные инструменты выше (решение
-      // владельца: единый вид), иконка по id из сида, незнакомым — шестерёнка.
-      const ТУЛ_ИКОНКА = { "расчёт-python": "ml", "ocr-скан": "ocr", "архивы-распаковка": "download", "документы-конверт": "doc" };
-      abopBox.innerHTML = `<div class="tl-cap"><b>ИНСТРУМЕНТЫ ABOP</b><i></i></div>` +
+      // владельца: единый вид, без заголовка-подсекции), иконка по id из сида,
+      // незнакомым — шестерёнка. «ocr-скан» скрыт: дубль карточки «Распознать»
+      // (модуль конвейера первички — единственный вход); тул остаётся агентам.
+      const ТУЛ_ИКОНКА = { "расчёт-python": "ml", "архивы-распаковка": "download", "документы-конверт": "doc" };
+      const СКРЫТЫЕ_ТУЛЫ = new Set(["ocr-скан"]);
+      tl = tl.filter((t) => !СКРЫТЫЕ_ТУЛЫ.has(t.id));
+      abopBox.innerHTML =
         (tlErr ? `<div class="danger-ink tl-err">${esc(tlErr)}</div>` :
           (tl.length
             ? tl.map((t) => tool(icon(ТУЛ_ИКОНКА[t.id] || "gear", "lg"), esc(t.название), esc(t.описание || ""),
