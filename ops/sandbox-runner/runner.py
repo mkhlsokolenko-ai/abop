@@ -149,6 +149,8 @@ def _запустить(cmd: list, вход: bytes | None, тайм: int):
     мгновенная смерть без чтений → 0.0. Возвращает (proc | None, истёк: bool, цпу_сек)."""
     fd, cid_файл = tempfile.mkstemp(prefix="sbx-cid-", suffix=".txt")
     os.close(fd)
+    os.remove(cid_файл)   # docker отказывается писать cid в СУЩЕСТВУЮЩИЙ файл (exit 125);
+                          # читатель-нить ждёт, пока docker создаст его сам
     ящик: dict = {}
     стоп = threading.Event()
     нить = threading.Thread(target=_читатель_цпу, args=(cid_файл, стоп, ящик), daemon=True)
