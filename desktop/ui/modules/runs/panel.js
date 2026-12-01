@@ -476,11 +476,14 @@ export async function mount(root, ctx) {
     try {
       const р = await api(R + "/report-html/" + encodeURIComponent(id));
       const окно = window.open("", "_blank");
+      // null при заблокированных всплывающих окнах: без проверки TypeError «Cannot read
+      // properties of null» уходил в toast вместо отчёта. PDF-кнопке окно не нужно вовсе.
+      if (!окно) { toast("Окно отчёта заблокировано — разрешите всплывающие окна или скачайте «Отчёт PDF»", "warn"); return; }
       окно.document.write((р || {})["html"] || "<html><body>отчёт пуст</body></html>");
       окно.document.close();
       setTimeout(() => { try { окно.print(); } catch { /* печать по Ctrl+P */ } }, 400);
     } catch (e) { toast(humanError(e), "danger"); }
-    busy = ""; render();
+    finally { busy = ""; render(); }
   }
 
   async function отменитьЗадание(jobId) {

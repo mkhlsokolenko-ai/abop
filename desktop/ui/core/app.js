@@ -22,6 +22,11 @@ const API = new URLSearchParams(location.search).get("api") || "http://127.0.0.1
 export class ApiError extends Error {
   constructor(status, detail, body) { super(detail || ("HTTP " + status)); this.status = status; this.detail = detail || ""; this.body = body || null; }
 }
+// Сетевая ли форма отказа: сайдкар-прокси кладёт в тело ТИП исключения (URLError, Connection…),
+// а честный 502/503 сервера несёт осмысленный detail («PDF не собран: …»). По форме текста и
+// различаем — иначе любая серверная ошибка звала «проверьте сеть» и врала о причине (репорт 01.12).
+const СЕТЬ_РЕ = /^(движок недоступен|Failed to fetch|URLError|TimeoutError|ConnectionError|ConnectionRefusedError|ConnectionResetError|SocketTimeout|RemoteDisconnected|HTTPError|timed out)/;
+const этосеть = (т) => СЕТЬ_РЕ.test(String(т || ""));
 export async function api(path, opts = {}) {
   let r;
   try {
@@ -40,7 +45,9 @@ export async function api(path, opts = {}) {
     const st = (data && Number(data.status)) || r.status;
     if (st === 401) queueAuthRefresh();
     const _err = new ApiError(st, String(detail), data);
-    if (st === 502 || st === 503 || st === 504) { try { markOffline(_err); } catch { /* индикатор не критичен */ } }
+    // Офлайн-индикатор — только для сетевых форм отказа: 502 «PDF не собран» от сервера связью
+    // не является и не должен перекрашивать «Сервер ABOP» в недоступный.
+    if ((st === 502 || st === 503 || st === 504) && этосеть(detail)) { try { markOffline(_err); } catch { /* индикатор не критичен */ } }
     throw _err;
   }
   if (!linkOk) { try { recheckLink(); } catch { /* индикатор не критичен */ } }
@@ -57,7 +64,7 @@ export function humanError(e) {
   if (st === 403 || /^forbidden$/.test(raw)) return "Нет прав: " + (d && d !== "forbidden" ? d : "действие недоступно вашей роли.");
   if (st === 404) return d || "Не найдено.";
   if (st === 409) return d || "Уже обработано.";
-  if (st === 0 || st === 502 || st === 503 || st === 504 || /движок недоступен|Failed to fetch|ConnectionRefused|URLError|timed out/i.test(raw))
+  if (st === 0 || этосеть(d || raw))
     return "ABOP недоступен — проверьте сеть и повторите." + (d && !/движок недоступен/.test(d) ? " (" + d.slice(0, 120) + ")" : "");
   if (st >= 500) return "Ошибка на сервере ABOP: " + (d || st);
   return d || "Не удалось выполнить действие.";

@@ -993,6 +993,8 @@ export async function mount(root, ctx) {
       <div style="margin-top:30px;color:#999;font-size:11px">Документ сформирован ABOP автоматически из реестра расхождений. Суммы — по документам, цитаты доступны в карточках находок.</div>
       </body></html>`;
     const окно = window.open("", "_blank");
+    // null при заблокированных всплывающих: молчаливый TypeError вместо отчёта (репорт Димы 01.12).
+    if (!окно) { toast("Окно отчёта заблокировано — разрешите всплывающие окна и повторите", "warn"); return; }
     окно.document.write(html);
     окно.document.close();
     setTimeout(() => { try { окно.print(); } catch { /* печать по Ctrl+P */ } }, 400);
