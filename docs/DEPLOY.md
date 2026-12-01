@@ -283,7 +283,7 @@ curl -s -XPOST 'http://127.0.0.1:8091/api/runs?async=1' -H "Authorization: Beare
 
 ## 6г. Песочница `sandbox_python` (FR-6, ADR-090)
 
-- **Зачем.** Тул `sandbox_python` — произвольные pandas/numpy-расчёты навыков в изоляции; закрывает RCE-риск `exec()` в процессе API (бэклог #3). Выключена — тул честно отвечает «песочница не включена», прогон не падает.
+- **Зачем.** Тул `sandbox_python` — произвольные pandas/numpy-расчёты навыков в изоляции; закрывает RCE-риск `exec()` в процессе API (бэклог #3). Выключена — тул честно отвечает «песочница не включена», прогон не падает. С 01.12 раннер же исполняет и **тулы отделов** (`POST /run`, ADR-101): образ/команда из записи реестра `тул`, аргументы JSON в stdin, файлы base64 в `/work`, выходные — из `/work/out` (капы 5/8 МБ).
 - **Топология.** `abop-webapi` (host-сеть) → HTTP `127.0.0.1:8790` с `X-Runner-Key` → контейнер `abop-sbx-runner` (docker:cli + сокет) → `docker run --network none --memory 512m --cpus 1 --pids-limit 128 abop-sandbox:latest python -I /work/main.py`. Docker-сокета у API-контейнера НЕТ. Раннер слушает только localhost.
 - **Два образа.** `abop-sandbox:latest` (исполнение, `ops/sandbox-runner/Dockerfile.sandbox`: pandas/numpy/openpyxl — меняли зависимости ⇒ пересобрать) и `abop-sbx-runner` (HTTP-раннер). Оба собирает `ops/deploy-sandbox-runner.sh` на server-1; `/tmp` пробрасывается 1:1 — пути bind-томов контейнеров резолвит демон хоста, путь раннера должен существовать на хосте.
 - **Включение.** (1) `bash ops/deploy-sandbox-runner.sh` — поднимет раннер, ключ `ABOP_RUNNER_KEY` возьмёт из `.env` или сгенерирует и допишет; (2) в `/opt/abop/.env` добавить `ABOP_SANDBOX=1`, `ABOP_SANDBOX_RUNNER=http://127.0.0.1:8790`, `ABOP_SANDBOX_IMAGE=abop-sandbox:latest`; (3) `bash ops/deploy-webapi.sh` — env читается только при создании контейнера.
@@ -575,3 +575,4 @@ echo "VAST_API_KEY=$(cat /root/.vast_api_key)" >> /opt/abop/.env && docker resta
 ## Журнал решений
 
 - 2026-12-01 — Песочница `sandbox_python` на проде — через HTTP-раннер (ADR-090): API без docker-сокета, раннер слушает 127.0.0.1:8790, исполнение в образе `abop-sandbox` (--network none, лимиты). Отвергнуто: docker-сокет в API-контейнере (лишняя RCE-поверхность). Раннер доведён до живого состояния (точка входа uvicorn, deploy-скрипт) — до этого контейнер молча выходил.
+- 2026-12-01 — Раннер — ЕДИНЫЙ исполнитель контейнеров (ADR-101): тулы отделов (были мертвы на проде — docker-CLI из процесса API без сокета) переведены на POST /run раннера; файлы контрактом base64 (вход — аргументом, выход — /work/out); образ только из записи реестра `тул`, модель образ не выбирает. Отвергнуто: запуск произвольного образа из args модели.

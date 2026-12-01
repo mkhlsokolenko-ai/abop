@@ -24,7 +24,6 @@
 from __future__ import annotations
 
 import json
-import subprocess
 
 from .config import settings
 
@@ -68,37 +67,43 @@ def найти(имя: str, семья: str) -> dict | None:
 def вызвать_эфемерно(тул: dict, args: dict) -> dict:
     """Поднять тул на время вызова и убить после него.
 
-    docker run --rm: контейнер не переживает ответа; аргументы — JSON в stdin; результат —
-    JSON в stdout. Сеть выключена, память и цпу ограничены записью реестра, таймаут убивает
-    зависший вызов. Отказ docker назван по-отдельности: это «среда не готова», а не «тул
-    сломался» — путать их нельзя, чинят их разными людьми.
+    Исполнитель — песочница (ADR-101): на проде HTTP-раннер (у API нет docker-сокета),
+    локально — docker CLI. docker run --rm: контейнер не переживает ответа; аргументы —
+    JSON в stdin; результат — JSON в stdout. Файлы контрактом: вход `файлы: {имя: base64}`,
+    выходные тул кладёт в /work/out — вернутся в результате ключом `файлы`. Сеть выключена,
+    память/цпу/таймаут — из записи реестра. Отказ СРЕДЫ назван по-отдельности от отказа
+    ТУЛА: чинят их разные люди.
     """
     if bool(settings.docker_tools_disabled):
         raise RuntimeError("эфемерные docker-тулы выключены настройкой ABOP_DOCKER_TOOLS=0")
-    cmd = ["docker", "run", "--rm", "--interactive",
-           "--network", "none" if not тул.get("сеть") else "bridge",
-           "--memory", str(тул.get("память") or "256m"),
-           "--cpus", str(тул.get("цпу") or "0.5"),
-           str(тул.get("образ") or "")]
-    cmd += [str(c) for c in (тул.get("команда") or [])]
-    таймаут = int(тул.get("таймаут") or 60)
     if not тул.get("образ"):
         raise RuntimeError("в записи тулa нет образа — реестр неполон")
-    try:
-        пр = subprocess.run(cmd, input=json.dumps(args or {}, ensure_ascii=False).encode("utf-8"),
-                            capture_output=True, timeout=таймаут)
-    except subprocess.TimeoutExpired:
-        raise RuntimeError(f"тул не ответил за {таймаут} с — вызов убит вместе с контейнером")
-    except FileNotFoundError:
-        raise RuntimeError("docker недоступен в этой среде — тул подъять нельзя (это отказ среды, не тулa)")
-    if пр.returncode != 0:
-        хвост = (пр.stderr or b"").decode("utf-8", "replace").strip()[-400:]
-        raise RuntimeError(f"тул завершился с кодом {пр.returncode}: {хвост or 'без текста ошибки'}")
-    stdout = (пр.stdout or b"").decode("utf-8", "replace").strip()
-    if not stdout:
-        return {}
-    try:
-        out = json.loads(stdout)
-        return out if isinstance(out, dict) else {"результат": out}
-    except Exception:  # noqa: BLE001 — тул ответил не JSON: отдаём текст как есть, не выдумываем структуру
-        return {"результат": stdout[:2000]}
+    from . import sandbox
+    args = dict(args or {})
+    файлы = args.pop("файлы", None) or {}
+    if not isinstance(файлы, dict):
+        raise RuntimeError("файлы тула: ожидается словарь {имя: base64}")
+    out = sandbox.тул_исполнить(str(тул["образ"]), тул.get("команда") or [], args,
+                                файлы=файлы, сеть=bool(тул.get("сеть")),
+                                память=str(тул.get("память") or "256m"),
+                                цпу=str(тул.get("цпу") or "0.5"),
+                                таймаут=int(тул.get("таймаут") or 60))
+    класс = str(out.get("error_class") or "")
+    if класс == "SandboxTimeout":
+        raise RuntimeError(f"тул не ответил за {тул.get('таймаут') or 60} с — вызов убит вместе с контейнером")
+    if класс in ("SandboxUnavailable", "SandboxRunnerError"):
+        raise RuntimeError(f"среда не готова: {out.get('traceback')}")
+    if класс:
+        хвост = str(out.get("traceback") or "без текста ошибки").strip()[-400:]
+        raise RuntimeError(f"тул завершился с кодом {out.get('exit_code')}: {хвост}")
+    stdout = str(out.get("stdout") or "").strip()
+    результат: dict = {}
+    if stdout:
+        try:
+            j = json.loads(stdout)
+            результат = j if isinstance(j, dict) else {"результат": j}
+        except Exception:  # noqa: BLE001 — тул ответил не JSON: отдаём текст как есть, не выдумываем структуру
+            результат = {"результат": stdout[:2000]}
+    if out.get("файлы"):
+        результат["файлы"] = out["файлы"]
+    return результат

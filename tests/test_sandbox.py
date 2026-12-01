@@ -8,6 +8,8 @@
 from __future__ import annotations
 
 import asyncio
+import json
+import os
 import sys
 from pathlib import Path
 
@@ -102,3 +104,41 @@ def test_runner_поднимает_сервер_а_не_выходит():
     код = (КОРЕНЬ / "ops" / "sandbox-runner" / "runner.py").read_text(encoding="utf-8")
     assert "uvicorn.run" in код and '__main__' in код, "раннер без точки входа — контейнер сразу выходит"
     assert "127.0.0.1" in код, "раннер обязан слушать localhost по умолчанию"
+    assert "@app.post(\"/run\")" in код, "эндпоинт /run (эphemeral тулы отделов) должен существовать"
+
+
+def test_тул_команда_изолирована_файлы_не_в_argv(monkeypatch):
+    """ADR-101: эфемерный тул — аргументы JSON в stdin, файлы томом в /work; лимиты и
+    сеть — из записи реестра. В argv/env ничего из данных вызова не попадает."""
+    import base64
+    import subprocess as _sp
+    from server import sandbox
+    увидели: dict = {}
+
+    class _Пр:
+        returncode = 0
+        stdout = b"{}"
+        stderr = b""
+
+    def _run(cmd, **kw):
+        увидели["cmd"] = cmd
+        увидели["kw"] = kw
+        mount = cmd[cmd.index("-v") + 1]
+        tmp = mount[: mount.rfind(":/work")]   # не split(":"): в пути Windows двоеточие диска
+        увидели["файл"] = open(os.path.join(tmp, "in.csv"), "rb").read()
+        return _Пр()
+
+    monkeypatch.setattr(_sp, "run", _run)
+    out = sandbox.тул_исполнить("abop/тул:1", ["python", "x.py"], {"дата": "2026-12-01"},
+                                файлы={"in.csv": base64.b64encode(b"a;b\n1;2").decode()},
+                                память="512m", цпу="1", таймаут=45)
+    cmd = увидели["cmd"]
+    assert cmd[0:4] == ["docker", "run", "--rm", "--interactive"]
+    assert cmd[cmd.index("--network") + 1] == "none" and "bridge" not in cmd
+    assert cmd[cmd.index("--memory") + 1] == "512m" and cmd[cmd.index("--cpus") + 1] == "1"
+    assert cmd[cmd.index("--pids-limit") + 1] == sandbox.PIDS
+    assert cmd[-3:] == ["abop/тул:1", "python", "x.py"], "образ и команда — в конце, после монтирования"
+    assert увидели["kw"]["timeout"] == 45
+    assert json.loads(увидели["kw"]["input"].decode("utf-8")) == {"дата": "2026-12-01"}
+    assert увидели["файл"] == b"a;b\n1;2"
+    assert out["exit_code"] == 0

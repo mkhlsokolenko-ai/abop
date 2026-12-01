@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -149,3 +150,104 @@ def test_run_tool_чужой_тул_не_исполняется(monkeypatch):
     monkeypatch.setattr(subprocess, "run", lambda cmd, **kw: _Пр())
     свой = asyncio.run(skill_tools.run_tool("audit1c-extract", "pdf-разбор", {}, family="audit"))
     assert "страниц" in свой and "УПД" in свой
+
+
+def test_файлы_вход_уходят_в_контейнер_выход_возвращаются(monkeypatch):
+    """Контракт файлов (ADR-101): вход `файлы: {имя: base64}` пишется в рабочую папку
+    (том -v, НЕ в argv), тул кладёт результат в /work/out — он возвращается ключом
+    `файлы` в результате. Мок-docker честно пишет файл в смонтированный tmp."""
+    import base64
+    from server import department_tools as dt
+    _реестр(monkeypatch)
+    увидели: dict = {}
+
+    class _Пр:
+        returncode = 0
+        stdout = json.dumps({"страниц": 3}).encode()
+        stderr = b""
+
+    def _run(cmd, **kw):
+        mount = cmd[cmd.index("-v") + 1]
+        tmp = mount[: mount.rfind(":/work")]   # не split(":"): в пути Windows двоеточие диска
+        with open(tmp + "/scan.pdf", "rb") as f:
+            увидели["вход"] = f.read()          # мок-контейнер читает входной файл
+        os.makedirs(tmp + "/out", exist_ok=True)
+        open(tmp + "/out/текст.txt", "wb").write("привет из тулa".encode("utf-8"))
+        return _Пр()
+
+    monkeypatch.setattr(subprocess, "run", _run)
+    тул = dt.найти("pdf-разбор", "audit")
+    out = dt.вызвать_эфемерно(тул, {"файлы": {"scan.pdf": base64.b64encode(b"%PDF-1.4").decode()}})
+    assert увидели["вход"] == b"%PDF-1.4", "файл не доехал до рабочей папки контейнера"
+    assert out["страниц"] == 3
+    assert out["файлы"]["текст.txt"] == base64.b64encode("привет из тулa".encode()).decode()
+
+
+def test_файлы_не_словарь_отказ_внятный(monkeypatch):
+    from server import department_tools as dt
+    _реестр(monkeypatch)
+    try:
+        dt.вызвать_эфемерно(dt.найти("pdf-разбор", "audit"), {"файлы": ["не-то"]})
+        raise AssertionError("ожидали отказ контракта файлов")
+    except RuntimeError as ex:
+        assert "файлы" in str(ex)
+
+
+def test_раннер_недоступен_это_отказ_среды(monkeypatch):
+    """Прод-путь: раннер мёртв → «среда не готова», не «тул сломался» (чинят разные люди)."""
+    from server import department_tools as dt
+    from server import sandbox
+    _реестр(monkeypatch)
+    monkeypatch.setattr(sandbox, "RUNNER", "http://127.0.0.1:9/x")
+
+    class _Err(Exception):
+        pass
+
+    import httpx as _h
+
+    class _C:
+        def __init__(self, *a, **kw): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def post(self, *a, **kw): raise _Err("connection refused")
+
+    monkeypatch.setattr(_h, "Client", _C)
+    try:
+        dt.вызвать_эфемерно(dt.найти("pdf-разбор", "audit"), {})
+        raise AssertionError("ожидали отказ среды")
+    except RuntimeError as ex:
+        assert "среда не готова" in str(ex) and "runner" in str(ex)
+
+
+def test_раннер_исполняет_тул_и_возвращает_файлы(monkeypatch):
+    """Прод-путь живой: раннер ответил — результат и файлы маппятся один в один."""
+    import base64
+    from server import department_tools as dt
+    from server import sandbox
+    _реестр(monkeypatch)
+    monkeypatch.setattr(sandbox, "RUNNER", "http://127.0.0.1:8790")
+    запросы: list = []
+
+    class _R:
+        status_code = 200
+        def json(self):
+            return {"stdout": json.dumps({"страниц": 3}, ensure_ascii=False), "exit_code": 0,
+                    "секунд": 1.2, "файлы": {"текст.txt": base64.b64encode("ок".encode()).decode()}}
+
+    import httpx as _h
+
+    class _C:
+        def __init__(self, *a, **kw): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def post(self, url, headers=None, json=None):
+            запросы.append((url, json))
+            return _R()
+
+    monkeypatch.setattr(_h, "Client", _C)
+    out = dt.вызвать_эфемерно(dt.найти("pdf-разбор", "audit"), {"путь": "x.pdf"})
+    url, payload = запросы[0]
+    assert url.endswith("/run") and payload["образ"].endswith("pdf-inspector:1.2")
+    assert payload["вход"] == {"путь": "x.pdf"} and payload["сеть"] is False
+    assert payload["память"] == "256m" and payload["таймаут"] == 30
+    assert out["страниц"] == 3 and out["файлы"]["текст.txt"]

@@ -14,8 +14,11 @@ Whitelisted-расчёты (compute.py) остаются быстрым путё
 from __future__ import annotations
 
 import asyncio
+import base64
+import json
 import os
 import shutil
+import subprocess
 import tempfile
 import time
 
@@ -125,6 +128,106 @@ async def исполнить(код: str, *, файлы: dict[str, str] | None =
                         класс = токен
                         break
         return {"error_class": класс, "traceback": stderr[:4000], "exit_code": p.returncode,
+                "секунд": сек, "stdout": stdout[:4000]}
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+ВЫХ_КАТ = "out"                       # контракт тулов: выходные файлы — в /work/out
+ВЫХ_КАП_ФАЙЛ = 5 * 1024 * 1024        # один файл
+ВЫХ_КАП_ВСЕГО = 8 * 1024 * 1024       # все файлы вызова
+
+
+def _выход_файлы(корень: str) -> dict:
+    """Файлы результата из рабочей папки: {имя: base64}. Превышшие кап — имя со значением
+    None (факт есть, содержимого нет): тула просят положить большие файлы в Data Plane
+    по частям, молча терять результат нельзя."""
+    out: dict = {}
+    всего = 0
+    if not os.path.isdir(корень):
+        return out
+    for имя in sorted(os.listdir(корень)):
+        путь = os.path.join(корень, имя)
+        if not os.path.isfile(путь):
+            continue
+        размер = os.path.getsize(путь)
+        if размер > ВЫХ_КАП_ФАЙЛ or всего + размер > ВЫХ_КАП_ВСЕГО:
+            out[имя] = None
+            continue
+        всего += размер
+        with open(путь, "rb") as f:
+            out[имя] = base64.b64encode(f.read()).decode("ascii")
+    return out
+
+
+def тул_исполнить(образ: str, команда: list, вход: dict | None = None, *,
+                  файлы: dict[str, str] | None = None, сеть: bool = False,
+                  память: str = "256m", цпу: str = "0.5",
+                  таймаут: int = 60) -> dict:
+    """Эфемерный docker-тул отдела (ADR-101: раннер — единый исполнитель). Контейнер
+    умирает после ответа; аргументы — JSON в stdin (не в argv/env); файлы — base64 в
+    рабочую папку; выходные тул кладёт в /work/out. Контракт наблюдений — как у
+    исполнить(): ошибки данными (error_class + traceback + exit_code), не исключения.
+
+    Образ и команда — из записи реестра `тул` (данные, пишет методолог), не из args
+    модели: произвольный запуск контейнера моделью невозможен по построению.
+    """
+    if RUNNER:
+        import httpx as _httpx
+        заголовки = {"X-Runner-Key": RUNNER_KEY} if RUNNER_KEY else {}
+        try:
+            with _httpx.Client(timeout=max(5, min(таймаут, 300)) + 10) as c:
+                r = c.post(RUNNER + "/run", headers=заголовки,
+                           json={"образ": str(образ), "команда": [str(x) for x in команда or []],
+                                 "вход": вход or {}, "файлы": файлы or {}, "сеть": bool(сеть),
+                                 "память": str(память), "цпу": str(цпу), "таймаут": int(таймаут)})
+            if r.status_code == 200:
+                return r.json()
+            return {"error_class": "SandboxRunnerError",
+                    "traceback": f"runner ответил {r.status_code}: {r.text[:200]}",
+                    "exit_code": 511, "секунд": 0}
+        except Exception as ex:  # noqa: BLE001 — runner недоступен = отказ среды, не тулa
+            return {"error_class": "SandboxUnavailable",
+                    "traceback": f"runner недоступен: {type(ex).__name__}: {str(ex)[:120]}",
+                    "exit_code": 511, "секунд": 0}
+    тайм = max(5, min(int(таймаут) or 60, 300))
+    tmp = tempfile.mkdtemp(prefix="abop-tool-")
+    try:
+        for имя, b64 in (файлы or {}).items():
+            with open(os.path.join(tmp, str(имя)), "wb") as f:
+                f.write(base64.b64decode(str(b64 or "")))
+        os.makedirs(os.path.join(tmp, ВЫХ_КАТ), exist_ok=True)
+        cmd = ["docker", "run", "--rm", "--interactive",
+               "--network", "bridge" if сеть else "none",
+               "--memory", str(память), "--cpus", str(цпу), "--pids-limit", PIDS,
+               "-v", f"{tmp}:/work", "-w", "/work", str(образ)] + [str(c) for c in (команда or [])]
+        t0 = time.monotonic()
+        try:
+            пр = subprocess.run(cmd, input=json.dumps(вход or {}, ensure_ascii=False).encode("utf-8"),
+                                capture_output=True, timeout=тайм)
+        except subprocess.TimeoutExpired:
+            return {"error_class": "SandboxTimeout",
+                    "traceback": f"тул не ответил за {тайм} с", "exit_code": 511,
+                    "секунд": round(time.monotonic() - t0, 1)}
+        except FileNotFoundError as ex:
+            return {"error_class": "SandboxUnavailable",
+                    "traceback": f"docker недоступен в этой среде — тул подъять нельзя (это отказ среды, не тулa): {ex}",
+                    "exit_code": 511, "секунд": 0}
+        сек = round(time.monotonic() - t0, 1)
+        файлы_выход = _выход_файлы(os.path.join(tmp, ВЫХ_КАТ))
+        stdout = (пр.stdout or b"").decode("utf-8", errors="replace")
+        stderr = (пр.stderr or b"").decode("utf-8", errors="replace")
+        if пр.returncode == 0:
+            return {"stdout": stdout[:16000], "stderr": stderr[:2000] if stderr.strip() else "",
+                    "exit_code": 0, "секунд": сек, "файлы": файлы_выход}
+        класс = "ExecutionError"
+        for линия in stderr.splitlines():
+            if линия.strip().startswith("File ") or "Error" in линия:
+                for токен in линия.replace(":", " ").split():
+                    if токен.endswith("Error") or токен.endswith("Exception"):
+                        класс = токен
+                        break
+        return {"error_class": класс, "traceback": stderr[:4000], "exit_code": пр.returncode,
                 "секунд": сек, "stdout": stdout[:4000]}
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
