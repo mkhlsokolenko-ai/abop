@@ -173,6 +173,15 @@ def render_spec(spec: dict) -> str:
         return ""
 
 
+def _число_руб(х) -> float:
+    """Разницу сверок пишет не только движок: модель или импорт могут дать строку «30 000 ₽».
+    График не должен ронять отчёт целиком (500 на /report) — непонятное значение читаем нулём."""
+    try:
+        return abs(float(str(х).replace(" ", "").replace(" ", "").replace(",", ".") or 0))
+    except (TypeError, ValueError):
+        return 0.0
+
+
 def auto_specs(result: dict) -> list[dict]:
     """Детерминированные графики из результата прогона (числа — из находок/расследований/задач, не из LLM)."""
     specs: list[dict] = []
@@ -181,7 +190,7 @@ def auto_specs(result: dict) -> list[dict]:
         specs.append({"type": "bar", "title": "Находки по классам критичности",
                       "x": ["A", "B", "C", "D"], "series": [{"name": "шт", "data": [bc.get(k, 0) for k in ("A", "B", "C", "D")]}]})
     invs = result.get("investigations") or []
-    deltas = [(iv.get("id") or f"INV-{i+1}", abs(float((iv.get("сверка") or {}).get("разница_₽") or 0)))
+    deltas = [(iv.get("id") or f"INV-{i+1}", _число_руб((iv.get("сверка") or {}).get("разница_₽")))
               for i, iv in enumerate(invs) if isinstance(iv, dict)]
     deltas = [d for d in deltas if d[1] > 0][:8]
     # Один столбец на весь холст — не график, а число, которому зачем-то нарисовали прямоугольник.

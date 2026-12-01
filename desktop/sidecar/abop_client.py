@@ -868,7 +868,14 @@ def run_report_html(run_id: str, template: str = "") -> str:
         with config.открыть(req, 120) as r:
             return r.read().decode("utf-8", "replace")
     except urllib.error.HTTPError as e:
-        raise AbopError(e.code, e.read().decode("utf-8", "replace")[:300]) from None
+        # FastAPI отвечает JSON {"detail": …}: как и в PDF-ветке, достаём человекочитаемый текст,
+        # иначе toast показывает сырой JSON вместо «нет шаблона отчёта».
+        detail = e.read().decode("utf-8", "replace")
+        try:
+            detail = json.loads(detail).get("detail", detail)
+        except Exception:  # noqa: BLE001
+            pass
+        raise AbopError(e.code, str(detail)[:300]) from None
     except Exception as e:  # noqa: BLE001
         raise AbopError(0, f"{type(e).__name__}: {e}") from None
 

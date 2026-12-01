@@ -361,6 +361,46 @@ def test_report_templates_from_repo_and_run_report_html(client):
     assert client.get("/api/runs/no-such-run/report").status_code == 404
 
 
+def test_run_report_pdf_branch(client, monkeypatch, tmp_path):
+    """PDF-ветка /report: успех отдаёт файл, отказ рендерера — 502 с причиной в detail.
+
+    Репетиция 01.12: кнопки отчёта у прогона показывали невнятную ошибку. Отказ Gotenberg
+    обязан быть виден целиком — вместе с адресом рендерера, по которому и ловят путаницу
+    «webapi не достучался до рендерера» (Gotenberg живёт на server-2:3050, DEPLOY.md §8)."""
+    import asyncio
+    from cli import ape
+    from server import run_store
+
+    async def mk():
+        return await run_store.save({"agent_id": "ag-rep2", "verdict": {"ok": True},
+                                     "waves": [[]],
+                                     "findings": [{"класс": "A", "проверка": "нет СФ", "описание": "РТ-0002"}],
+                                     "findings_summary": {"total": 1, "by_class": {"A": 1, "B": 0, "C": 0, "D": 0}}})
+    rid = (asyncio.run(mk()) or {}).get("id")
+
+    # Роут разбирает ответ рендерера как «PDF готов: <путь без пробелов>» — сам _t_pdf_render
+    # пишет в ОТНОСИТЕЛЬНЫЙ ape_work/…, поэтому и тест использует такой же путь: абсолютный
+    # tmp-путь с пробелом в имени пользователя («Михаил Соколенко») обрезался бы регуляркой.
+    import os
+    os.makedirs("ape_work", exist_ok=True)
+    pdf = os.path.join("ape_work", "test_report_pdf_branch.pdf")
+    with open(pdf, "wb") as f:
+        f.write(b"%PDF-1.4 test")
+    try:
+        monkeypatch.setattr(ape, "_t_pdf_render", lambda a: f"PDF готов: {pdf} (13 bytes)")
+        r = client.get(f"/api/runs/{rid}/report?format=pdf")
+        assert r.status_code == 200 and r.headers["content-type"].startswith("application/pdf")
+        assert r.content.startswith(b"%PDF")
+    finally:
+        os.remove(pdf)
+
+    monkeypatch.setattr(ape, "_t_pdf_render",
+                        lambda a: "Gotenberg ошибка: URLError — timed out (рендерер: http://201.51.5.24:3050)")
+    r2 = client.get(f"/api/runs/{rid}/report?format=pdf")
+    assert r2.status_code == 502 and "PDF не собран" in r2.json()["detail"]
+    assert "рендерер" in r2.json()["detail"], "адрес рендерера — в тексте, иначе прод путают с пилотом"
+
+
 def test_bus_dlq_ack_and_replay(client):
     """Разбор DLQ: отметки «списано/повторено» живут отдельно от Kafka (dlq_acks); без шины повтор честно 503."""
     r = client.get("/api/bus/dlq")

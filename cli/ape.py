@@ -6765,7 +6765,10 @@ def _t_pdf_render(a):
         p = render_pdf_gotenberg(html, os.path.join("ape_work", name), doc_title=_title)
         return f"PDF готов: {p} ({os.path.getsize(p)} байт)"
     except Exception as ex:  # noqa: BLE001
-        return f"Gotenberg ошибка: {type(ex).__name__} — {ex}"
+        # Адрес рендерера — в текст ошибки: 502 «PDF не собран» уходит в интерфейс, и по тексту
+        # видно, куда стучались (рендерер живёт на server-2:3050; фаервол между серверами —
+        # первое, что проверять, DEPLOY.md §8).
+        return f"Gotenberg ошибка: {type(ex).__name__} — {ex} (рендерер: {GOTENBERG_URL})"
 
 
 def _t_bookstack_publish(a):
