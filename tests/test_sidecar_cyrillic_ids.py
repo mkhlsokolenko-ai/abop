@@ -46,12 +46,14 @@ def test_кириллический_прогон_не_роняет_запрос(
         def __exit__(self, *a):
             return False
 
-    def _open(req, timeout=0):
-        видели["url"] = req.full_url
-        видели["body"] = req.data
-        return _R()
+    class _Открывашка:
+        # звонки идут через config.открыть → opener().open(...) — патчим открывашку, не urlopen
+        def open(self, req, timeout=None):
+            видели["url"] = req.full_url
+            видели["body"] = req.data
+            return _R()
 
-    monkeypatch.setattr(клиент.urllib.request, "urlopen", _open)
+    monkeypatch.setattr(клиент.config, "opener", lambda: _Открывашка())
     r = клиент.board_from_run(RID, "user", "", "проверка")
     assert r.get("ok") is True
     assert "анализ" not in видели["url"], "кириллица осталась в адресе — urllib на нём падает"
@@ -75,8 +77,12 @@ def test_уже_экранированное_не_экранируется_дв�
         def __exit__(self, *a):
             return False
 
-    monkeypatch.setattr(клиент.urllib.request, "urlopen",
-                        lambda req, timeout=0: (видели.update(url=req.full_url), _R())[1])
+    class _Открывашка:
+        def open(self, req, timeout=None):
+            видели.update(url=req.full_url)
+            return _R()
+
+    monkeypatch.setattr(клиент.config, "opener", lambda: _Открывашка())
     клиент.run_job("job-ждём-результат")
     assert "%25" not in видели["url"], f"двойное экранирование: {видели['url']}"
 

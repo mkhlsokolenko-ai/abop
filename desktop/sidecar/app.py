@@ -52,7 +52,7 @@ def _sync_ui() -> None:
     """Тянем свежий UI с ABOP (/desktop-ui-bundle) в кэш. Если недоступно и кэш пуст — вшитый фолбэк."""
     try:
         req = urllib.request.Request(config.ABOP.rstrip("/") + "/desktop-ui-bundle")
-        with urllib.request.urlopen(req, timeout=15, context=config.ssl_context()) as r:
+        with config.открыть(req, 15) as r:
             data = json.loads(r.read().decode("utf-8", "replace"))
         files = data.get("files") or {}
         binary = data.get("binary") or {}
@@ -340,7 +340,7 @@ def _версия_сервера() -> tuple[str, str]:
     """Какая версия интерфейса на сервере. Возвращает (версия, почему пусто)."""
     try:
         req = urllib.request.Request(config.ABOP.rstrip("/") + "/desktop-ui-bundle")
-        with urllib.request.urlopen(req, timeout=10, context=config.ssl_context()) as r:
+        with config.открыть(req, 10) as r:
             data = json.loads(r.read().decode("utf-8", "replace"))
         return str(data.get("version") or ""), ""
     except Exception as ex:  # noqa: BLE001 — офлайн это состояние, а не ошибка приложения

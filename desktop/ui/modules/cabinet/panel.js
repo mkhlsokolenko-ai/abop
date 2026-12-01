@@ -175,14 +175,15 @@ export async function mount(root, ctx) {
     const свой = !ctx.tenant || ctx.tenant === ctx.tenantOwn;
     // Строка переносится целиком, а не по буквам: в узкой карточке колонка «1fr» ломала адрес
     // сервера в столбик из отдельных символов — на экране это читалось как сбой.
-    const строка = (подпись, значение, метка, тон) => `<div class="row r4" style="border:0;padding:6px 0">
+    const строка = (подпись, значение, метка, тон, id) => `<div class="row r4" style="border:0;padding:6px 0">
       <span>${esc(подпись)}</span>
       <span class="num" style="color:var(--ink-2);word-break:break-word">${esc(значение)}</span>
-      <span class="tag ${тон === "ok" ? "ok" : "mid"}">${esc(метка)}</span><span></span></div>`;
+      <span class="tag ${тон === "ok" ? "ok" : "mid"}"${id ? ` id="${id}"` : ""}>${esc(метка)}</span><span></span></div>`;
     return `<div class="tile" style="max-width:560px">
       <div class="card-head">${icon("link", "lg")}<span class="t">Связь и данные</span></div>
       ${строка("Сервер ABOP", String((адресABOP && адресABOP["адрес"]) || (rt && rt.abop_url) || "—"),
-               (rt && rt.abop) ? "есть связь" : "не отвечает", (rt && rt.abop) ? "ok" : "warn")}
+               (rt && rt.abop) ? "есть связь" : "не отвечает", (rt && rt.abop) ? "ok" : "warn", "abopTag")}
+      <div id="abopWhy" style="display:none;font-size:11.5px;color:var(--warn-ink);padding:0 0 4px"></div>
       ${строка("Движок приложения", "сайдкар " + String((rt && rt.version) || u.version || "—"),
                ok ? "работает" : "не отвечает", ok ? "ok" : "warn")}
       ${строка("Организация", String(ctx.tenant || "—"),
@@ -305,6 +306,32 @@ export async function mount(root, ctx) {
         </div>
       </div>
     </div></div>`;
+
+  // ── связь с ABOP: живое состояние, а не снимок на момент открытия раздела ──────────────────
+  // Карточка брала состояние один раз, при монтировании: короткая перезагрузка сервера (деплой
+  // пересоздаёт контейнер на минуту) или сбой оставляли «НЕ ОТВЕЧАЕТ» до повторного захода в
+  // Кабинет — при живом сервере. Теперь строка опрашивает локальный /api/health сайдкара (проба
+  // сервера кэшируется на 8 с) и при отказе называет ПРИЧИНУ: «отказ прокси» и «таймаут»
+  // чинятся по-разному, а голый тег не говорит ничего. Раздел закрыли — опрос снялся сам.
+  const связьТег = () => root.querySelector("#abopTag");
+  async function опросСвязи() {
+    const тег = связьТег();
+    if (!тег || !root.isConnected) { clearInterval(связьTimer); return; }
+    try {
+      const h = await api("/api/health");
+      const ok = !!(h && h.abop);
+      тег.textContent = ok ? "есть связь" : "не отвечает";
+      тег.className = `tag ${ok ? "ok" : "mid"}`;
+      const почему = root.querySelector("#abopWhy");
+      if (почему) {
+        const текст = ok ? "" : String((h && h.abop_error) || "причина неизвестна").slice(0, 160);
+        почему.textContent = текст ? `почему: ${текст}` : "";
+        почему.style.display = текст ? "block" : "none";
+      }
+    } catch { /* сайдкар, нарисовавший карточку, жив — состояние не трогаем */ }
+  }
+  const связьTimer = setInterval(опросСвязи, 15000);
+  опросСвязи();
 
   // ── Telegram: код, привязки, отзыв ────────────────────────────────────────────────────────
   async function нарисоватьКанал() {

@@ -63,28 +63,28 @@ def test_pdf_вложение_собирается():
     assert "pypdf" in _собираются_спекой(), "pypdf снова не собирается — PDF-вложение отвалится"
 
 
-def test_urlopen_ходит_с_корнями_tls():
-    """01.12.2026 macOS 1.0.51: вход падал «unable to get local issuer certificate» —
-    urllib у PyInstaller-бандла не имеет путей с корнями (Keychain он не читает), и
-    перевыпущенная 28.10 цепочка Let's Encrypt (YE1 ← ISRG Root X2) перестала сходиться.
-    Лечение — config.ssl_context() с корнями certifi у КАЖДОГО urlopen; следующий вызов
-    без контекста снова молча сломается только у собранного приложения."""
-    пропали = []
+def test_сеть_сайдкара_идёт_через_открывашку_конфига():
+    """Сетевой вызов сайдкара — ровно один путь: config.открыть(). Он несёт обе политики разом:
+    корни TLS certifi (01.12 macOS: вход падал «unable to get local issuer certificate» —
+    Keychain PyInstaller-бандл не читает, а цепочка Let's Encrypt сменилась на YE1 ← ISRG
+    Root X2) и прокси ТОЛЬКО из переменных окружения (30.11 мак: системный прокси с хвостами
+    VPN отказывал звонки к живому ABOP — Кабинет говорил «не отвечает»). Голый urlopen где-то
+    ещё = обход обеих политик; следующий сбой снова будет «ниочём»."""
+    прямые = []
     for путь in САЙДКАР.rglob("*.py"):
-        if "__pycache__" in путь.parts:
-            continue
-        текст = io.open(путь, encoding="utf-8").read()
-        for m in re.finditer(r"urlopen\(", текст):
-            # вызов может быть многострочным — берём текст до парной закрывающей скобки
-            глуб, j = 0, m.start() + len("urlopen(") - 1
-            while j < len(текст):
-                глуб += (1 if текст[j] == "(" else -1 if текст[j] == ")" else 0)
-                if глуб == 0:
-                    break
-                j += 1
-            if "context=" not in текст[m.start():j + 1]:
-                пропали.append(f"{путь.relative_to(КОРЕНЬ)}:{текст[:m.start()].count(chr(10)) + 1}")
-    assert not пропали, "urlopen без context=config.ssl_context(): " + str(пропали)
+        if "__pycache__" in путь.parts or путь.name != "config.py":
+            текст = io.open(путь, encoding="utf-8").read()
+            for m in re.finditer(r"urlopen\(", текст):
+                прямые.append(f"{путь.relative_to(КОРЕНЬ)}:{текст[:m.start()].count(chr(10)) + 1}")
+    assert not прямые, "urlopen мимо config.открыть(): " + str(прямые)
+    конфиг = io.open(САЙДКАР / "config.py", encoding="utf-8").read()
+    блок = конфиг[конфиг.index("def opener():"):]
+    блок = блок[:блок.index("def открыть(")]
+    assert "getproxies_environment" in блок, (
+        "прокси снова берётся из системы (реестр/System Configuration) — VPN-хвосты "
+        "вернут «не отвечает» при живой сети")
+    ctx = конфиг[конфиг.index("def ssl_context():"):]
+    assert "certifi.where()" in ctx[:ctx.index("def opener(")], "корни certifi потерялись"
 
 
 def test_извлечение_текста_не_ходит_в_файловую_систему():

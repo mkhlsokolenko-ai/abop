@@ -41,7 +41,7 @@ def save_cfg(cfg: dict) -> None:
 def _post_form(url: str, data: bytes) -> dict:
     req = urllib.request.Request(
         url, data=data, headers={"Content-Type": "application/x-www-form-urlencoded"})
-    with urllib.request.urlopen(req, timeout=30, context=config.ssl_context()) as r:
+    with config.открыть(req, 30) as r:
         return json.load(r)
 
 

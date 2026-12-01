@@ -84,6 +84,34 @@ def ssl_context():
     return _ssl_ctx or None
 
 
+_opener = None
+
+
+def opener():
+    """Открывашка сайдкара: корни certifi и прокси ТОЛЬКО из переменных окружения.
+
+    urllib на Windows/macOS молча подхватывает СИСТЕМНЫЙ прокси (реестр «Internet Settings» /
+    System Configuration): после VPN остаются мёртвые адреса, и звонки к живому ABOP
+    «отказываются» (REFUSED 30.11 на маке — Кабинет говорил «не отвечает» при рабочей сети).
+    Сайдкар ходит к известным серверам напрямую; прокси законен только как явное решение
+    человека — переменными окружения http_proxy/https_proxy/no_proxy.
+    """
+    global _opener
+    if _opener is None:
+        import urllib.request
+        handlers = [urllib.request.ProxyHandler(urllib.request.getproxies_environment())]
+        ctx = ssl_context()
+        if ctx is not None:
+            handlers.append(urllib.request.HTTPSHandler(context=ctx))
+        _opener = urllib.request.build_opener(*handlers)
+    return _opener
+
+
+def открыть(req, timeout: int):
+    """Единая точка сетевого вызова сайдкара: SSL-корни и прокси-политика в одном месте."""
+    return opener().open(req, timeout=timeout)
+
+
 def __getattr__(name: str):
     """`config.ABOP` — вычисляемое имя, а не снимок на момент импорта (PEP 562)."""
     if name == "ABOP":
