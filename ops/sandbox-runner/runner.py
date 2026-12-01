@@ -15,8 +15,14 @@ GET  /session/list                       — живые сессии (для о�
 восстанавливает из docker volume ls — тома переживают процесс.
 Границы одни: --network none (сеть — осознанное исключение записи реестра), лимиты,
 код/файлы — в рабочей папке/томе, не в argv. Секрет: X-Runner-Key = ABOP_RUNNER_KEY.
+
+Срез 4: секреты тулов — запись несёт только ИМЕНА, значения подкладывает раннер
+(--env-file: мимо argv/ps/журнала/модели; нет файла = отказ fail-closed); сеть=true —
+per-call squid в сети abop-egress (ACL = домены записи тулa, прямой egress режет
+DOCKER-USER); цпу-сек — честный учёт cgroup v2 (--cidfile + нить читает cpu.stat
+живого контейнера), поле `цпу_сек` в каждом ответе.
 """
-import base64, json, os, subprocess, tempfile, shutil, threading, time, uuid
+import base64, json, os, re, subprocess, tempfile, shutil, threading, time, uuid
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel
 
@@ -36,6 +42,14 @@ PIDS = os.getenv("ABOP_SANDBOX_PIDS", "128"); TIMEOUT = int(os.getenv("ABOP_SAND
 ЖАТВА_ХРАНИТЬ = 7 * 86400
 _СЕСС: dict[str, dict] = {}          # id → {создано, last, ttl} — переживших рестарт восстанавливаем
 _ЗАМОК = threading.Lock()
+
+# ── срез 4: секреты, egress, учёт цпу ──────────────────────────────────────────────────────────────
+СЕКРЕТЫ_КАТ = os.getenv("ABOP_RUNNER_SECRETS_DIR", "/secrets")  # root:600, монтируется read-only
+РЕ_ИМЕНИ_СЕКРЕТА = re.compile(r"^[A-Za-zА-Яа-яЁё0-9._-]{1,64}$")   # имя файла, не путь
+SQUID_ОБРАЗ = os.getenv("ABOP_SQUID_IMAGE", "abop-squid:latest")
+СЕТЬ_EGRESS = "abop-egress"
+РЕ_ДОМЕН = re.compile(r"^[A-Za-z0-9*.-]{1,253}$")
+_ЭГРЕСС: dict[str, str] = {}         # имя squid-контейнера → файл конфига (убрать после вызова)
 
 # Загрузчик шага сессии: принимает {код, файлы} в stdin, раскладывает файлы в /work,
 # пишет main.py и передаёт управление изолированному python (код в argv не попадает).
@@ -77,6 +91,148 @@ def _чистое_имя(имя) -> str | None:
     return н
 
 
+def _секреты_в_env(имена: list) -> str | dict:
+    """Имена секретов записи тулa → временный env-файл для --env-file: значения не
+    попадают в argv (их видно в ps) и никуда не логируются. API присылает ИМЕНА,
+    значения живут только у раннера (файлы KEY=VALUE кладёт владелец на server-1).
+    Нет файла или плохое имя = отказ fail-closed, тул не поднимается."""
+    строки: list[str] = []
+    for имя in (имена or []):
+        if not РЕ_ИМЕНИ_СЕКРЕТА.match(str(имя or "")) or ".." in str(имя):
+            return {"error_class": "SecretMissing", "traceback": f"плохое имя секрета «{имя}»",
+                    "exit_code": 511, "секунд": 0}
+        путь = os.path.join(СЕКРЕТЫ_КАТ, str(имя))
+        if not os.path.isfile(путь):
+            return {"error_class": "SecretMissing",
+                    "traceback": f"у раннера нет секрета «{имя}» (файл KEY=VALUE кладёт владелец на server-1)",
+                    "exit_code": 511, "секунд": 0}
+        with open(путь, encoding="utf-8") as f:
+            строки += [л.strip() for л in f if л.strip() and not л.lstrip().startswith("#")]
+    fd, env_файл = tempfile.mkstemp(prefix="tool-env-", suffix=".env")
+    os.write(fd, "\n".join(строки).encode("utf-8"))
+    os.close(fd)
+    os.chmod(env_файл, 0o600)
+    return env_файл
+
+
+def _читатель_цпу(cid_файл: str, стоп: threading.Event, ящик: dict) -> None:
+    """Нить-наблюдатель: читает cgroup v2 cpu.stat ПОКА контейнер жив — после смерти
+    cgroup удаляется демоном, берём последнее прочитанное usage_usec."""
+    ид = ""
+    while not ид and not стоп.is_set():
+        try:
+            with open(cid_файл) as f:
+                ид = f.read().strip()
+        except OSError:
+            time.sleep(0.05)
+    if not ид:
+        return
+    пути = (f"/sys/fs/cgroup/system.slice/docker-{ид}.scope/cpu.stat",
+            f"/sys/fs/cgroup/docker/{ид}/cpu.stat")
+    while not стоп.is_set():
+        for путь in пути:
+            try:
+                with open(путь) as f:
+                    for линия in f:
+                        if линия.startswith("usage_usec"):
+                            ящик["usec"] = int(линия.split()[1])
+                            break
+                break
+            except (OSError, ValueError):
+                continue
+        time.sleep(0.2)
+
+
+def _запустить(cmd: list, вход: bytes | None, тайм: int):
+    """docker run с честным учётом цпу: --cidfile отдаёт id сразу после старта,
+    параллельная нить мерит cpu-сек живого контейнера. Точность = период опроса;
+    мгновенная смерть без чтений → 0.0. Возвращает (proc | None, истёк: bool, цпу_сек)."""
+    fd, cid_файл = tempfile.mkstemp(prefix="sbx-cid-", suffix=".txt")
+    os.close(fd)
+    ящик: dict = {}
+    стоп = threading.Event()
+    нить = threading.Thread(target=_читатель_цпу, args=(cid_файл, стоп, ящик), daemon=True)
+    нить.start()
+    try:
+        пр = subprocess.run(cmd[:2] + ["--cidfile", cid_файл] + cmd[2:],
+                           input=вход, capture_output=True, timeout=тайм)
+    except subprocess.TimeoutExpired:
+        стоп.set(); нить.join(0.5)
+        try:
+            os.remove(cid_файл)
+        except OSError:
+            pass
+        return None, True, round(ящик.get("usec", 0) / 1e6, 2)
+    стоп.set(); нить.join(0.5)
+    try:
+        os.remove(cid_файл)
+    except OSError:
+        pass
+    return пр, False, round(ящик.get("usec", 0) / 1e6, 2)
+
+
+def _squid_конфиг(домены: list) -> str:
+    """ACL только по доменам записи тулa: '*.site.ru' → суффикс (поддомены и сам
+    домен), голое имя — точное совпадение. Кэш и access_log выключены."""
+    части = []
+    for д in домены:
+        д = str(д).strip().lower()
+        части.append("." + д[2:] if д.startswith("*.") else д)
+    acl = " ".join(f'"{п}"' for п in части)
+    return ("http_port 3128\n"
+            f"acl egress dstdomain {acl}\n"
+            "http_access allow egress\n"
+            "http_access deny all\n"
+            "cache deny all\n"
+            "access_log none\n")
+
+
+def _поднять_egress(домены: list) -> str | dict:
+    """Per-call squid: тул получает сеть abop-egress и HTTP(S)_PROXY на этот контейнер;
+    домены — только из записи тулa. Прямой egress из сети режет DOCKER-USER (ops/
+    deploy-egress.sh), squid сам выходит через default bridge. Отказ среды = данные."""
+    for д in домены:
+        if not РЕ_ДОМЕН.match(str(д)):
+            return {"error_class": "NetworkPolicy",
+                    "traceback": f"домен «{д}» не годится для ACL", "exit_code": 511, "секунд": 0}
+    subprocess.run(["docker", "network", "create", СЕТЬ_EGRESS], capture_output=True, timeout=30)
+    имя = "abop-squid-" + uuid.uuid4().hex[:8]
+    fd, конф = tempfile.mkstemp(prefix="squid-", suffix=".conf")
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(_squid_конфиг(домены))
+    пр = subprocess.run(["docker", "run", "-d", "--name", имя, "--network", "bridge",
+                         "-v", f"{конф}:/etc/squid/squid.conf:ro", SQUID_ОБРАЗ],
+                        capture_output=True, timeout=60)
+    if пр.returncode != 0:
+        try:
+            os.remove(конф)
+        except OSError:
+            pass
+        return {"error_class": "SandboxUnavailable",
+                "traceback": "squid не поднялся: " + пр.stderr.decode("utf-8", "replace")[:200],
+                "exit_code": 511, "секунд": 0}
+    _ЭГРЕСС[имя] = конф
+    subprocess.run(["docker", "network", "connect", СЕТЬ_EGRESS, имя],
+                   capture_output=True, timeout=30)
+    for _ in range(20):          # exec проходит = контейнер жив; squid стартует мгновенно
+        if subprocess.run(["docker", "exec", имя, "true"], capture_output=True, timeout=10).returncode == 0:
+            return имя
+        time.sleep(0.25)
+    _убрать_egress(имя)
+    return {"error_class": "SandboxUnavailable", "traceback": "squid не открылся вовремя",
+            "exit_code": 511, "секунд": 0}
+
+
+def _убрать_egress(имя: str) -> None:
+    конф = _ЭГРЕСС.pop(имя, None)
+    subprocess.run(["docker", "rm", "-f", имя], capture_output=True, timeout=30)
+    if конф:
+        try:
+            os.remove(конф)
+        except OSError:
+            pass
+
+
 class Req(BaseModel):
     код: str = ""
     файлы: dict = {}
@@ -87,7 +243,9 @@ class RunReq(BaseModel):
     команда: list = []
     вход: dict = {}
     файлы: dict = {}       # имя → base64
-    сеть: bool = False
+    сеть: bool | str = False   # False/True (egress по `доменам`) | "bridge" (полный, осознанно)
+    домены: list = []          # whitelist egress для сеть=true — из записи тулa
+    секреты: list = []         # ИМЕНА секретов из записи тулa — значения у раннера
     память: str = "256m"
     цпу: str = "0.5"
     таймаут: int | None = None
@@ -154,18 +312,17 @@ def exec_(r: Req, x_runner_key: str = Header("")):
         cmd = ["docker", "run", "--rm", "--network", "none", "--memory", MEM, "--cpus", CPUS,
                "--pids-limit", PIDS, "-v", f"{tmp}:/work", "-w", "/work", IMAGE,
                "python", "-I", "/work/main.py"]
-        try:
-            p = subprocess.run(cmd, capture_output=True, timeout=max(5, min(r.таймаут or TIMEOUT, 300)))
-        except subprocess.TimeoutExpired:
+        p, истёк, цпу = _запустить(cmd, None, max(5, min(r.таймаут or TIMEOUT, 300)))
+        if истёк:
             return {"error_class": "SandboxTimeout", "traceback": "тайм-аут runner",
-                    "exit_code": 511, "секунд": round(time.monotonic() - t0, 1)}
+                    "exit_code": 511, "секунд": round(time.monotonic() - t0, 1), "цпу_сек": цпу}
         сек = round(time.monotonic() - t0, 1)
         out, err = p.stdout.decode("utf-8", "replace"), p.stderr.decode("utf-8", "replace")
         if p.returncode == 0:
             return {"stdout": out[:16000], "stderr": err[:2000], "exit_code": 0, "секунд": сек,
-                    **({"отклонены": отклонено} if отклонено else {})}
+                    "цпу_сек": цпу, **({"отклонены": отклонено} if отклонено else {})}
         return {"error_class": _класс_ошибки(err), "traceback": err[:4000],
-                "exit_code": p.returncode, "секунд": сек, "stdout": out[:4000],
+                "exit_code": p.returncode, "секунд": сек, "stdout": out[:4000], "цпу_сек": цпу,
                 **({"отклонены": отклонено} if отклонено else {})}
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -179,6 +336,20 @@ def run_(r: RunReq, x_runner_key: str = Header("")):
     if not r.образ:
         return {"error_class": "ToolError", "traceback": "пустой образ", "exit_code": 511, "секунд": 0}
     отклонено: list = []
+    сеть = r.сеть
+    эгресс = сеть is True or (isinstance(сеть, str) and сеть.strip().lower() == "true")
+    домены = [str(д).strip() for д in (r.домены or []) if str(д).strip()]
+    if эгресс and not домены:
+        return {"error_class": "NetworkPolicy",
+                "traceback": "сеть=true без доменов: egress пропускает только домены из записи тулa",
+                "exit_code": 511, "секунд": 0}
+    env_файл = ""
+    if r.секреты:
+        от = _секреты_в_env([str(s) for s in r.секреты])
+        if not isinstance(от, str):    # fail-closed: секрета нет — тул не поднимается
+            return от
+        env_файл = от
+    прокси = ""
     tmp = tempfile.mkdtemp(prefix="tool-")
     try:
         for имя, b64 in (r.файлы or {}).items():
@@ -188,29 +359,50 @@ def run_(r: RunReq, x_runner_key: str = Header("")):
                 continue
             open(os.path.join(tmp, н), "wb").write(base64.b64decode(b64 or ""))
         os.makedirs(os.path.join(tmp, "out"), exist_ok=True)
+        if эгресс:
+            от = _поднять_egress(домены)
+            if not isinstance(от, str):
+                return от
+            прокси = от
         t0 = time.monotonic()
         cmd = ["docker", "run", "--rm", "--interactive",
-               "--network", "bridge" if r.сеть else "none",
                "--memory", str(r.память), "--cpus", str(r.цпу), "--pids-limit", PIDS,
-               "-v", f"{tmp}:/work", "-w", "/work", r.образ] + [str(c) for c in (r.команда or [])]
-        try:
-            p = subprocess.run(cmd, input=json.dumps(r.вход or {}, ensure_ascii=False).encode("utf-8"),
-                               capture_output=True, timeout=max(5, min(r.таймаут or TIMEOUT, 300)))
-        except subprocess.TimeoutExpired:
+               "-v", f"{tmp}:/work", "-w", "/work"]
+        if env_файл:
+            cmd += ["--env-file", env_файл]
+        if эгресс:
+            cmd += ["--network", СЕТЬ_EGRESS,
+                    "-e", f"HTTP_PROXY=http://{прокси}:3128",
+                    "-e", f"HTTPS_PROXY=http://{прокси}:3128",
+                    "-e", "NO_PROXY=localhost,127.0.0.1"]
+        else:
+            cmd += ["--network", "bridge" if сеть else "none"]
+        cmd += [r.образ] + [str(c) for c in (r.команда or [])]
+        p, истёк, цпу = _запустить(
+            cmd, json.dumps(r.вход or {}, ensure_ascii=False).encode("utf-8"),
+            max(5, min(r.таймаут or TIMEOUT, 300)))
+        if истёк:
             return {"error_class": "SandboxTimeout",
                     "traceback": f"тул не ответил за {r.таймаут or TIMEOUT} с",
-                    "exit_code": 511, "секунд": round(time.monotonic() - t0, 1)}
+                    "exit_code": 511, "секунд": round(time.monotonic() - t0, 1), "цпу_сек": цпу}
         сек = round(time.monotonic() - t0, 1)
         out, err = p.stdout.decode("utf-8", "replace"), p.stderr.decode("utf-8", "replace")
         файлы = _выход_файлы(tmp)
         if p.returncode == 0:
             return {"stdout": out[:16000], "stderr": err[:2000] if err.strip() else "",
-                    "exit_code": 0, "секунд": сек, "файлы": файлы,
+                    "exit_code": 0, "секунд": сек, "файлы": файлы, "цпу_сек": цпу,
                     **({"отклонены": отклонено} if отклонено else {})}
         return {"error_class": _класс_ошибки(err), "traceback": err[:4000],
-                "exit_code": p.returncode, "секунд": сек, "stdout": out[:4000],
+                "exit_code": p.returncode, "секунд": сек, "stdout": out[:4000], "цпу_сек": цпу,
                 **({"отклонены": отклонено} if отклонено else {})}
     finally:
+        if прокси:
+            _убрать_egress(прокси)
+        if env_файл:
+            try:
+                os.remove(env_файл)
+            except OSError:
+                pass
         shutil.rmtree(tmp, ignore_errors=True)
 
 
@@ -324,21 +516,20 @@ def session_exec(r: SessionExecReq, x_runner_key: str = Header("")):
     cmd = ["docker", "run", "--rm", "--interactive", "--network", "none",
            "--memory", MEM, "--cpus", CPUS, "--pids-limit", PIDS,
            "-v", f"{_том(ид)}:/work", "-w", "/work", IMAGE, "python", "-I", "-c", _ЗАГРУЗЧИК]
-    try:
-        p = subprocess.run(cmd, input=конверт, capture_output=True,
-                           timeout=max(5, min(r.таймаут or TIMEOUT, 300)))
-    except subprocess.TimeoutExpired:
+    p, истёк, цпу = _запустить(cmd, конверт, max(5, min(r.таймаут or TIMEOUT, 300)))
+    if истёк:
         return {"error_class": "SandboxTimeout", "traceback": "шаг сессии не ответил за тайм-аут",
-                "exit_code": 511, "секунд": round(time.monotonic() - t0, 1)}
+                "exit_code": 511, "секунд": round(time.monotonic() - t0, 1), "цпу_сек": цпу}
     with _ЗАМОК:
         if ид in _СЕСС:          # шаг трогает сессию — TTL скользящий
             _СЕСС[ид]["last"] = time.time()
     сек = round(time.monotonic() - t0, 1)
     out, err = p.stdout.decode("utf-8", "replace"), p.stderr.decode("utf-8", "replace")
     if p.returncode == 0:
-        return {"stdout": out[:16000], "stderr": err[:2000], "exit_code": 0, "секунд": сек}
+        return {"stdout": out[:16000], "stderr": err[:2000], "exit_code": 0, "секунд": сек,
+                "цпу_сек": цпу}
     return {"error_class": _класс_ошибки(err), "traceback": err[:4000],
-            "exit_code": p.returncode, "секунд": сек, "stdout": out[:4000]}
+            "exit_code": p.returncode, "секунд": сек, "stdout": out[:4000], "цпу_сек": цпу}
 
 
 @app.post("/session/close")

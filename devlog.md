@@ -203,3 +203,41 @@ Docker MCP Toolkit, Manus, ChatGPT CI) → предложение каталог
 3. Владельцу (релиз): тег desktop-v1.0.55 и workflow с mac=true+publish=true в окне 2 ч —
    оживит mac-канал навсегда; стоп-гэп — доложить latest-mac.yml (version 1.0.52) в релиз 1.0.54.
 4. UI-правки (Путь А) приедут бандлом после деплоя webapi; electron-часть — релизом 1.0.55.
+
+## 2026-12-01 21:25 · session-20261201-2125.md
+
+### Решения
+- Контракт тулов: входные файлы раннер кладёт в /work, в stdin их НЕТ — тул сканирует /work; сборщик выходных ходит в подпапки out/; пустой файл — законный артефакт (b64 "" ≠ None).
+- Тулы из чата: без require_level (как чтения Data Plane, доступ = отдел; квоты — срез 3); ядро исполнения одно для агентов и человека.
+- Деплой тулов одним выкатом webapi+раннер (грабли локали: bash-переменные ASCII; pkill -f убивает свою ssh-сессию — паттерн [x] классом).
+
+### Исправления
+- Тулы ждали `файлы` из stdin → пустые ответы: переделаны на os.listdir("/work") (ops/toolbox/{ocr,arch,docs}/tool.py).
+- artifacts.сохранить: `if not b64` → `if b64 is None` (server/artifacts.py:55).
+- _выход_файлы: os.walk + "/"-разделитель (server/sandbox.py:141, ops/sandbox-runner/runner.py:47).
+- seed_tools.py: + sys.path /app/cli (dr.query → cli.ape → checks) — иначе «каталог: 0 тулов».
+- Кириллический path-параметр {арт_id} в сайдкаре → {art_id} (мёртвый маршрут).
+
+### Саммери
+# Сессия 01.12 (поздняя): каталог тулов живой + срез 2 UI (инструменты из чата)
+
+## Goal
+Довести срез 2 ADR-101 до конца: каталог тулов (4 образа + сид + live-проверки), UI-запуск тулов из шторки чата, деплой на прод.
+
+## Done
+- Образы abop-toolbox-{science,ocr,arch,docs}:1 собраны на server-1 (ops/deploy-toolbox.sh); сид `scripts/seed_tools.py` на проде — 4 тулa (все «общий»).
+- Live-проверки всех 4 тулов через skill_tools.run_tool: расчёт 42.0, OCR → артефакт, архив → артефакт из подпапки, md→html → артефакт (арт-bcfbfa6f69, арт-90cda6bf3b, арт-e2daa13302).
+- Сервер: server/routes/tools.py — GET /api/tools, POST /api/tools/{id}/run (ядро то же: найти → вызвать_эфемерно → артефакты; уровней нет, доступ = отдел JWT); регистрация в web_api.py:420.
+- Сайдкар: abop_client.tools()/tool_run()/artifact_file() (байты — отдельным raw-запросом); chat module.py — /abop-tools, /abop-tools/run, /abop-artifact/{art_id}/save в «Загрузки».
+- UI: panel.js — секция «ИНСТРУМЕНТЫ ABOP» в шторке, модалка запуска (JSON-вход + файлы FileReader→base64), результат + кнопки артефактов; классы tl-* в core/abop.css (инлайн-бюджет соблюден 1161).
+- Деплой: webapi + abop-sbx-runner пересобраны, health-ok; /api/tools и /api/artifacts — 401 без токена; MCP 16 тулов; panel.js с abop-tools отдаётся Путём А.
+- Тесты: 2995 passed (новые: test_tools_route.py 5, тесты пустого файла и подпапок out/).
+- Коммиты: функциональность + docs(DEPLOY §6г, журнал).
+
+## In progress
+— (всё срез-2 закрыто; деплой завершён и проверен)
+
+## Next steps
+- Владелец: тег desktop-v1.0.55 + mac workflow — сайдкар-ручки /abop-tools доедут только релизом (до тега в шторке на 1.0.54 строка ошибки).
+- Срез 3: сессии (open/exec/close, volume, TTL-жнец с артефактами, квоты тулов).
+- Срез 4: network allowlist, secret brokering, CPU-sec. Хвосты: SMTP «Забыли пароль», Дима 1.0.54→55, отчёт Елены, КлинСервис, #17 Хартия-масштаб.

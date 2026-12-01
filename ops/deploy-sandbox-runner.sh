@@ -23,11 +23,19 @@ docker build -q -f ops/sandbox-runner/Dockerfile.sandbox -t abop-sandbox:latest 
 echo "[sandbox] build abop-sbx-runner"
 docker build -q -f ops/sandbox-runner/Dockerfile -t abop-sbx-runner ops/sandbox-runner >/dev/null
 
+echo "[sandbox] egress-периметр (срез 4): squid-образ, сеть abop-egress, DOCKER-USER"
+bash ops/deploy-egress.sh
+
 echo "[sandbox] restart container"
 docker rm -f abop-sbx-runner >/dev/null 2>&1 || true
+# /sys/fs/cgroup:ro — учёт цпу-сек (нить читает cpu.stat живого контейнера);
+# секреты — read-only, значения не покидают раннер (пишет владелец в
+# /opt/abop-runner-secrets, deploy-egress.sh держит каталог root:700)
 docker run -d --name abop-sbx-runner --network host --restart unless-stopped \
   -e ABOP_RUNNER_KEY="$KEY" -e ABOP_SANDBOX_IMAGE=abop-sandbox:latest \
-  -v /var/run/docker.sock:/var/run/docker.sock -v /tmp:/tmp abop-sbx-runner >/dev/null
+  -v /var/run/docker.sock:/var/run/docker.sock -v /tmp:/tmp \
+  -v /sys/fs/cgroup:/sys/fs/cgroup:ro \
+  -v /opt/abop-runner-secrets:/secrets:ro abop-sbx-runner >/dev/null
 
 for i in $(seq 1 15); do
   curl -sf http://127.0.0.1:8790/health >/dev/null && break

@@ -15,6 +15,7 @@ import asyncio
 import json
 import os
 import re
+import threading
 from functools import lru_cache
 
 from . import run_bus
@@ -25,6 +26,40 @@ TOOL_STEPS = max(0, int(os.getenv("ABOP_TOOL_STEPS", "2")))
 # касается любого навыка, который что-то пишет наружу, а не отдельного класса.
 READ_BASE = ["data_query", "data_get", "data_schema", "doc_template"]
 ACTION_TOOLS = {"email_send", "bookstack_publish", "redmine_create_issue", "bus_publish"}
+
+# Бюджет цпу-сек на прогон (срез 4): раннер честно мерит каждый контейнер (поле
+# `цпу_сек`), здесь — сумма по trace_id и отказ ДАННЫМИ при исчерпании. Работающий
+# вызов не прерываем (это учёт, не лимитер): бюджет останавливает СЛЕДУЮЩИЙ запуск.
+CPU_БЮДЖЕТ = max(0, float(os.getenv("ABOP_SANDBOX_CPU_BUDGET", "120") or 0))
+_цпу_прогонов: dict[str, float] = {}
+_цпу_замок = threading.Lock()
+
+
+def _цпу_есть(trace_id: str) -> bool:
+    """Прогон ещё лезет в бюджет цпу-сек? 0 = бюджет выключен (всё можно)."""
+    if not CPU_БЮДЖЕТ:
+        return True
+    with _цпу_замок:
+        return _цпу_прогонов.get(str(trace_id or ""), 0.0) < CPU_БЮДЖЕТ
+
+
+def _цпу_списать(trace_id: str, out: dict) -> None:
+    """Списать цпу-сек ответа раннера на прогон; поле отсутствует (локальный путь,
+    старый раннер) = нечего списывать. Счётчик в процессе, рестарт обнуляет —
+    бюджет мягкий: теряем перерасход на десятки секунд, не теряем наблюдения."""
+    if not CPU_БЮДЖЕТ or not trace_id:
+        return
+    try:
+        цпу = float(out.get("цпу_сек") or 0)
+    except (TypeError, ValueError):
+        return
+    if цпу <= 0:
+        return
+    with _цпу_замок:
+        _цпу_прогонов[str(trace_id)] = _цпу_прогонов.get(str(trace_id), 0.0) + цпу
+        if len(_цпу_прогонов) > 512:   # прогоны короткоживущие — реестр не растём вечно
+            for k in list(_цпу_прогонов)[:256]:
+                _цпу_прогонов.pop(k, None)
 
 DESCRIPTIONS = {
     # FR-10 (ADR-095): фасад — модель видит ДВА тула вместо десятков систем реестра.
@@ -192,12 +227,17 @@ async def run_tool(sid: str, name: str, args: dict, *, actor: str = "", trace_id
     if свой_тул:
         # Эфемерный тул: подъём на время вызова, смерть после ответа. Семья уже проверена в
         # найти(); сеть тулa по умолчанию выключена — наружу от него ничего не уходит само.
+        if not _цпу_есть(trace_id):
+            return (f"бюджет цпу-сек прогона исчерпан ({CPU_БЮДЖЕТ:.0f}) — контейнеры песочницы "
+                    "для этого прогона больше не запускаются; закройте прогон или попросите "
+                    "владельца поднять ABOP_SANDBOX_CPU_BUDGET")
         try:
             out = await asyncio.to_thread(department_tools.вызвать_эфемерно, свой_тул, args)
         except asyncio.CancelledError:
             raise
         except BaseException as ex:  # noqa: BLE001 — отказ тулa это наблюдение, а не падение прогона
             return f"тул «{name}»: {type(ex).__name__}: {ex}"
+        _цпу_списать(trace_id, out)
         # Файлы — артефактами в Data Plane (ADR-101, срез 2): base64 не переживает лимит
         # наблюдения, id — переживает. Следующий шаг берёт файл data_get("артефакт", id).
         файлы = out.pop("файлы", None)
@@ -233,7 +273,10 @@ async def run_tool(sid: str, name: str, args: dict, *, actor: str = "", trace_id
         код = str(args.get("код") or args.get("code") or "")
         if not код.strip():
             return "пустой код — нечего исполнять"
+        if not _цпу_есть(trace_id):
+            return f"бюджет цпу-сек прогона исчерпан ({CPU_БЮДЖЕТ:.0f}) — исполнение отклонено"
         out = await sandbox.исполнить(код, таймаут=int(args.get("таймаут") or 0) or None)
+        _цпу_списать(trace_id, out)
         return json.dumps(out, ensure_ascii=False)[:6000]
     if name in ("sandbox_open", "sandbox_exec", "sandbox_close"):
         # Срез 3 (ADR-101): сессия песочницы — /work между шагами. Гейт прав тот же,
@@ -251,11 +294,14 @@ async def run_tool(sid: str, name: str, args: dict, *, actor: str = "", trace_id
             код = str(args.get("код") or args.get("code") or "")
             if not код.strip():
                 return "пустой код — нечего исполнять"
+            if not _цпу_есть(trace_id):
+                return f"бюджет цпу-сек прогона исчерпан ({CPU_БЮДЖЕТ:.0f}) — шаг отклонён"
             файлы = args.get("файлы") if isinstance(args.get("файлы"), dict) else None
             out = await asyncio.to_thread(
                 _ses.исполнить, ид, код=код, файлы=файлы,
                 таймаут=int(args.get("таймаут") or 0) or None,
                 отдел_читателя=str(family or "общий"))
+            _цпу_списать(trace_id, out)
             return json.dumps(out, ensure_ascii=False)[:6000]
         out = await asyncio.to_thread(_ses.закрыть, ид, отдел_читателя=str(family or "общий"))
         return json.dumps(out, ensure_ascii=False)[:2000]

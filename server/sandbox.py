@@ -17,6 +17,7 @@ import asyncio
 import base64
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -41,6 +42,11 @@ TIMEOUT = max(5, int(os.getenv("ABOP_SANDBOX_TIMEOUT", "60")))
 ПАРАЛЛЕЛЬ = max(1, int(os.getenv("ABOP_SANDBOX_PARALLEL", "4") or 4))
 _занято = 0
 _замок = threading.Lock()
+
+# Срез 4: секреты тулов — значения живут у раннера, API передаёт только имена.
+# Локально (dev) — свой каталог, контракт тот же: нет файла = отказ fail-closed.
+СЕКРЕТЫ_КАТ = os.getenv("ABOP_SANDBOX_SECRETS_DIR", "")
+РЕ_ИМЕНИ_СЕКРЕТА = re.compile(r"^[A-Za-zА-Яа-яЁё0-9._-]{1,64}$")   # имя файла, не путь
 
 
 def занять_слот() -> bool:
@@ -230,8 +236,37 @@ def _выход_файлы(корень: str) -> dict:
     return out
 
 
+def _секреты_в_env(имена: list) -> str | dict:
+    """Имена секретов из записи тулa → временный env-файл для docker run --env-file
+    (значения не в argv и не в журнале). Значения API не знает и не узнает: у раннера
+    их подкладывает раннер, локально — этот каталог (ABOP_SANDBOX_SECRETS_DIR, dev).
+    Нет каталога/файла = отказ fail-closed, тул не поднимается."""
+    if not СЕКРЕТЫ_КАТ:
+        return {"error_class": "SecretMissing",
+                "traceback": "локальный каталог секретов не задан (ABOP_SANDBOX_SECRETS_DIR) — "
+                             "секреты тулов доступны через раннер", "exit_code": 511, "секунд": 0}
+    строки: list[str] = []
+    for имя in (имена or []):
+        if not РЕ_ИМЕНИ_СЕКРЕТА.match(str(имя or "")) or ".." in str(имя):
+            return {"error_class": "SecretMissing", "traceback": f"плохое имя секрета «{имя}»",
+                    "exit_code": 511, "секунд": 0}
+        путь = os.path.join(СЕКРЕТЫ_КАТ, str(имя))
+        if not os.path.isfile(путь):
+            return {"error_class": "SecretMissing",
+                    "traceback": f"секрета «{имя}» нет в {СЕКРЕТЫ_КАТ} (файл KEY=VALUE кладёт владелец)",
+                    "exit_code": 511, "секунд": 0}
+        with open(путь, encoding="utf-8") as f:
+            строки += [л.strip() for л in f if л.strip() and not л.lstrip().startswith("#")]
+    fd, env_файл = tempfile.mkstemp(prefix="abop-env-", suffix=".env")
+    os.write(fd, "\n".join(строки).encode("utf-8"))
+    os.close(fd)
+    os.chmod(env_файл, 0o600)
+    return env_файл
+
+
 def тул_исполнить(образ: str, команда: list, вход: dict | None = None, *,
-                  файлы: dict[str, str] | None = None, сеть: bool = False,
+                  файлы: dict[str, str] | None = None, сеть: bool | str = False,
+                  домены: list | None = None, секреты: list | None = None,
                   память: str = "256m", цпу: str = "0.5",
                   таймаут: int = 60) -> dict:
     """Эфемерный docker-тул отдела (ADR-101: раннер — единый исполнитель). Контейнер
@@ -241,20 +276,34 @@ def тул_исполнить(образ: str, команда: list, вход: d
 
     Образ и команда — из записи реестра `тул` (данные, пишет методолог), не из args
     модели: произвольный запуск контейнера моделью невозможен по построению.
+
+    Срез 4: `секреты` — имена из записи тулa (значения подкладывает исполнитель в env
+    контейнера, модель их не видит); `сеть` — False | True (egress по `доменам`) |
+    "bridge" (полный, осознанное исключение записи).
     """
     if not занять_слот():
         return _квота()
     try:
         return _тул_в_слоте(образ, команда, вход, файлы=файлы, сеть=сеть,
+                            домены=домены, секреты=секреты,
                             память=память, цпу=цпу, таймаут=таймаут)
     finally:
         освободить_слот()
 
 
 def _тул_в_слоте(образ: str, команда: list, вход: dict | None = None, *,
-                 файлы: dict[str, str] | None = None, сеть: bool = False,
+                 файлы: dict[str, str] | None = None, сеть: bool | str = False,
+                 домены: list | None = None, секреты: list | None = None,
                  память: str = "256m", цпу: str = "0.5",
                  таймаут: int = 60) -> dict:
+    список_доменов = [str(д) for д in (домены or [])]
+    имена_секретов = [str(s) for s in (секреты or [])]
+    if (сеть is True or (isinstance(сеть, str) and сеть.strip().lower() == "true")) \
+            and not список_доменов:
+        return {"error_class": "NetworkPolicy",
+                "traceback": "сеть=true требует домены в записи тулa — egress пропускает "
+                             "только домены из записи, «всё наружу» это сеть:\"bridge\"",
+                "exit_code": 511, "секунд": 0}
     if RUNNER:
         import httpx as _httpx
         заголовки = {"X-Runner-Key": RUNNER_KEY} if RUNNER_KEY else {}
@@ -262,7 +311,8 @@ def _тул_в_слоте(образ: str, команда: list, вход: dict 
             with _httpx.Client(timeout=max(5, min(таймаут, 300)) + 10) as c:
                 r = c.post(RUNNER + "/run", headers=заголовки,
                            json={"образ": str(образ), "команда": [str(x) for x in команда or []],
-                                 "вход": вход or {}, "файлы": файлы or {}, "сеть": bool(сеть),
+                                 "вход": вход or {}, "файлы": файлы or {}, "сеть": сеть,
+                                 "домены": список_доменов, "секреты": имена_секретов,
                                  "память": str(память), "цпу": str(цпу), "таймаут": int(таймаут)})
             if r.status_code == 200:
                 return r.json()
@@ -273,6 +323,19 @@ def _тул_в_слоте(образ: str, команда: list, вход: dict 
             return {"error_class": "SandboxUnavailable",
                     "traceback": f"runner недоступен: {type(ex).__name__}: {str(ex)[:120]}",
                     "exit_code": 511, "секунд": 0}
+    if (сеть is True or (isinstance(сеть, str) and сеть.strip().lower() == "true")):
+        # egress-whitelist (squid per-call) поднимает раннер; локальный путь это dev-
+        # среда без периметра — честный отказ, а не «выполню без whitelist»
+        return {"error_class": "NetworkPolicy",
+                "traceback": "egress-сеть (сеть:true + домены) поднимает раннер — "
+                             "локально укажите ABOP_SANDBOX_RUNNER или тестируйте с сеть:\"bridge\"",
+                "exit_code": 511, "секунд": 0}
+    env_файл = ""
+    if имена_секретов:
+        от = _секреты_в_env(имена_секретов)
+        if not isinstance(от, str):
+            return от
+        env_файл = от
     тайм = max(5, min(int(таймаут) or 60, 300))
     tmp = tempfile.mkdtemp(prefix="abop-tool-")
     try:
@@ -286,9 +349,12 @@ def _тул_в_слоте(образ: str, команда: list, вход: dict 
                 f.write(base64.b64decode(str(b64 or "")))
         os.makedirs(os.path.join(tmp, ВЫХ_КАТ), exist_ok=True)
         cmd = ["docker", "run", "--rm", "--interactive",
-               "--network", "bridge" if сеть else "none",
                "--memory", str(память), "--cpus", str(цпу), "--pids-limit", PIDS,
-               "-v", f"{tmp}:/work", "-w", "/work", str(образ)] + [str(c) for c in (команда or [])]
+               "-v", f"{tmp}:/work", "-w", "/work"]
+        if env_файл:
+            cmd += ["--env-file", env_файл]
+        cmd += ["--network", "bridge" if сеть else "none",
+                str(образ)] + [str(c) for c in (команда or [])]
         t0 = time.monotonic()
         try:
             пр = subprocess.run(cmd, input=json.dumps(вход or {}, ensure_ascii=False).encode("utf-8"),
@@ -313,4 +379,9 @@ def _тул_в_слоте(образ: str, команда: list, вход: dict 
                 "exit_code": пр.returncode, "секунд": сек, "stdout": stdout[:4000],
                 **({"отклонены": отклонены} if отклонены else {})}
     finally:
+        if env_файл:
+            try:
+                os.remove(env_файл)
+            except OSError:
+                pass
         shutil.rmtree(tmp, ignore_errors=True)
