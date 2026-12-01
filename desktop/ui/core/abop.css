@@ -386,6 +386,8 @@ body { background: #060a12; margin: 0; }
 .grp-code { font-family: var(--font-mono); font-size: 11px; color: var(--text-3); letter-spacing: 0.04em; white-space: nowrap; }
 .grp-title { font-size: 13.5px; font-weight: 700; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .grp-sum { font-family: var(--font-mono); font-size: 13px; font-variant-numeric: tabular-nums; color: var(--text); white-space: nowrap; }
+.grp-sum .grp-n { color: var(--text-3); font-weight: 500; }
+.grp-sum.multi .grp-n { color: var(--warn); font-weight: 700; }
 .grp-chev { color: var(--text-3); display: grid; place-items: center; width: 20px; }
 .sevbar { height: 4px; border-radius: 2px; background: var(--field); border: 1px solid var(--border-soft); overflow: hidden; }
 .sevbar > i { display: block; height: 100%; }
