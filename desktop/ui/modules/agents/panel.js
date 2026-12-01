@@ -1425,8 +1425,14 @@ export async function mount(root, ctx) {
     // вкладках. Ширина полотна — 1320px из мокапа.
     if (tab === "dept") {
       if (депВид === "шаблоны") { renderШаблоны(); return; }
+      // Пульт занимает экран целиком (мокап-dark) — полосы вкладок нет. Кто пришёл по boot-интенту
+      // «dept» или переключил отдел, оказывался заперт в пульте: «Мои агенты»/«Общие агенты»
+      // были недостижимы, пока не переоткроешь модуль. Тонкая кнопка возврата чинит без ломки мокапа.
       root.innerHTML = `<div class="mod-scroll">
         <div class="dept-screen">
+          <div class="head-links">
+            <button type="button" class="btn sm" id="toTabs" title="Вкладки «Мои агенты» и «Общие агенты»">${icon("left")} Каталог агентов</button>
+          </div>
           ${errorBlock()}
           ${renderОтделы()}
         </div></div>`;
@@ -1434,6 +1440,8 @@ export async function mount(root, ctx) {
       // чем выполнялась привязатьОтделы() ниже по коду: пульт — первый экран приложения — рисовался
       // без единого обработчика. «Запустить», фирмы, группы находок, задачи, карточка отдела — молчали.
       привязатьОтделы();
+      const назад = root.querySelector("#toTabs");
+      if (назад) назад.onclick = () => { tab = "mine"; депВид = "пульт"; render(); };
       return;
     }
     root.innerHTML = `<div class="mod-scroll">
