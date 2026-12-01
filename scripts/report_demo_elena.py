@@ -34,6 +34,11 @@ async def _демо_агент() -> dict:
     # id у save() = f"{audit_id}.v{version}" — ищем по нему, а не по выдуманному суффиксу.
     агент = await agent_store.get(АУДИТ + ".v99")
     if агент:
+        # Аудит данных 1С — работа семьи finance (ADR-085). Если v99 создали раньше без семьи
+        # (репетиция 01.12: прогоны и находки агента невидимы расчётчику по ABAC, отчёт — 403),
+        # чиним на месте БЕЗ новой версии: id уже вшит в существующие прогоны и находки.
+        if not агент.get("family") or агент.get("role") != "auditor-1c":
+            агент = await agent_store.set_family(агент["id"], "finance", role="auditor-1c") or агент
         return агент
     граф = {
         "edges": [{"to": "audit1c-graph-build", "from": "audit1c-extract"},

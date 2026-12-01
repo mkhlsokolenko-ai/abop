@@ -242,6 +242,31 @@ async def set_status(agent_id: str, status: str) -> dict | None:
     return await get(agent_id)
 
 
+async def set_family(agent_id: str, family: str, role: str | None = None) -> dict | None:
+    """Точечная правка принадлежности (семья/роль) БЕЗ смены версии.
+
+    Лечит «забытую» семью у существующего агента: пересохранить save() нельзя (INSERT по PK
+    упадёт), а новая версия меняла бы id, на который уже ссылаются прогоны и находки —demo-агент
+    v99 из сида именно так и оставался без отдела, пока ABAC прятал его работу от расчётчика."""
+    if not _has_pg():
+        a = _MEM.get(tenancy.ключ_памяти(agent_id))
+        if a and a.get("tenant") != tenancy.текущий():
+            return None
+        if a:
+            a["family"] = family
+            if role is not None:
+                a["role"] = role
+        return a
+    from .db import _conn
+    async with _conn() as conn:
+        await conn.execute(
+            "UPDATE agent_versions SET family=%s" + (", role=%s" if role is not None else "") +
+            " WHERE id=%s AND tenant=%s",
+            (family, role, agent_id, tenancy.текущий()) if role is not None
+            else (family, agent_id, tenancy.текущий()))
+    return await get(agent_id)
+
+
 async def delete(agent_id: str) -> bool:
     """Полное удаление AgentVersion (жёсткое, в обход Лимба). Для черновиков/ошибок."""
     if not _has_pg():
