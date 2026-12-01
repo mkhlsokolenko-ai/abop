@@ -115,8 +115,15 @@ export async function mount(root, ctx) {
         if (ст["ok"] === false) return { отказ: слово.toLowerCase() + " не выполнился: " + (ст.error || "—"), тред: tid };
         return { готово: true, итог: ст.run, тред: tid };
       }
-      занято = слово.toLowerCase() + " идёт: " + (ст && ст.status === "running" ? "считает" : (ст && ст.status === "awaiting_hitl" ? "ждёт подтверждения" : "в очереди")) + "…";
-      render();
+      // Тик каждые 5 с не должен мигать вкладкой: статус между тиками почти всегда тот же,
+      // поэтому список и форму НЕ пересобираем (иначе ape-in вспыхнет, а наборранное в полях
+      // подключения сотрётся) — точечно обновляем только строку занятости.
+      const текст = слово.toLowerCase() + " идёт: " + (ст && ст.status === "running" ? "считает" : (ст && ст.status === "awaiting_hitl" ? "ждёт подтверждения" : "в очереди")) + "…";
+      if (текст !== занято) {
+        занято = текст;
+        const узел = root.querySelector("#clBusy");
+        if (узел) узел.textContent = текст; else render();
+      }
     }
     return { отказ: слово.toLowerCase() + " ещё не завершился за 10 минут — продолжение в чате «" + слово + ": …»", тред: tid };
   }
@@ -221,7 +228,7 @@ export async function mount(root, ctx) {
             <button id="clSave" class="btn primary">${icon("shield")} Подключить и сканировать</button>
           </div>
           <div style="font-size:12px;color:var(--ink-3)">Одна кнопка делает всё: карточку, вычитку базы и первичный прогон сверщика по границе карточки. Результат придёт в чат «Скан: …»; наружу от скана ничего не уходит — найденное ждёт вас в «Решениях».</div>
-          ${занято ? `<div style="font-size:13px;color:var(--ink-2)">${esc(занято)}</div>` : ""}
+          ${занято ? `<div id="clBusy" style="font-size:13px;color:var(--ink-2)">${esc(занято)}</div>` : ""}
           ${сказано ? `<div style="font-size:13px;color:${вид === "bad" ? "var(--danger-ink)" : "var(--ok-ink)"}">${esc(сказано)}</div>` : ""}
         </div>
         ${пробаБлок()}
