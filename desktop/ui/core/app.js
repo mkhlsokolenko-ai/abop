@@ -959,6 +959,36 @@ function renderUpdate(s) {
   else bar.style.display = "none";
 }
 
+// ── баннер состояния модели ─────────────────────────────────────────────────────────────────
+// Полоса молчит, пока модель здорова: состояние интересно, только когда оно ухудшилось —
+// свой бокс не отвечает, ушли в откат каскада, кредит GPU на исходе. Проверки дёшевы:
+// health бокса кэшируется на сервере 60 с, кредит GPU — 10 мин; без входа/сервера прячем.
+function renderModel(s) {
+  const bar = $("modelBar"); if (!bar) return;
+  const полоса = (html) => {
+    bar.style.display = "flex";
+    bar.style.cssText += ";align-items:center;gap:12px;padding:8px 16px;border-bottom:1px solid var(--line);font-size:13px;background:var(--accent-bg)";
+    bar.innerHTML = html;
+  };
+  if (!s || s.ок === false || s.detail) { bar.style.display = "none"; return; }
+  const loc = s.local || {}, fb = (s.fallback || {}).last || {}, gpu = s.gpu || {};
+  const t = fb.at ? Date.parse(fb.at) : NaN;
+  const давность = isNaN(t) ? null : Math.round((Date.now() - t) / 60000);
+  if (s.self_hosted && loc.configured && loc.ok === false)
+    полоса(`<span style="flex:1;display:flex;align-items:center;gap:8px">${icon("watch")} Модель: свой бокс не отвечает — следующий вызов уйдёт в откат каскада${s.active ? ` (активна «${esc(s.active)}»)` : ""}</span>`);
+  else if (fb.model && давность != null && давность >= 0 && давность < 30)
+    полоса(`<span style="flex:1;display:flex;align-items:center;gap:8px">${icon("watch")} Модель: своя не ответила — работаем на откате «${esc(fb.model)}» (${давность < 1 ? "только что" : давность + " мин назад"})</span>`);
+  else if (gpu.hours_left != null && gpu.hours_left < 4)
+    полоса(`<span style="flex:1;display:flex;align-items:center;gap:8px">${icon("watch")} GPU-кредит: $${esc(String(gpu.credit))} ≈ ${gpu.hours_left} ч работы бокса</span>`);
+  else bar.style.display = "none";
+}
+
+async function проверитьМодель() {
+  let s = null;
+  try { s = await api("/api/llm-status"); } catch { s = null; }
+  renderModel(s);
+}
+
 // ── обновление интерфейса без перезапуска ────────────────────────────────────────────────────
 //
 // Интерфейс приезжает с сервера, но сайдкар тянул его только при старте: приложение живёт в
@@ -1280,6 +1310,10 @@ async function boot() {
   await загрузитьМесто();   // ADR-99: место отдела из JWT — до первой резки рейла
   setInterval(() => проверитьИнтерфейс(false), ИНТЕРФЕЙС_ПРОВЕРКА);
   window.addEventListener("focus", () => проверитьИнтерфейс(false));
+  // Состояние модели — тот же принцип: спрашиваем сразу, по минутам и при возврате в окно.
+  проверитьМодель();
+  setInterval(проверитьМодель, 60000);
+  window.addEventListener("focus", проверитьМодель);
   // глобальный хоткей: выделенный текст из Word/Excel/браузера → открыть чат и отправить на анализ
   if (window.ape && window.ape.onAnalyze) window.ape.onAnalyze((text) => loadModule("chat", { analyze: text || "" }));
   await renderAuth();

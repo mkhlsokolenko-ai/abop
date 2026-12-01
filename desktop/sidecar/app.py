@@ -371,6 +371,17 @@ def ui_sync() -> dict:
             "почему": "" if ок else "сервер недоступен — остался прежний интерфейс"}
 
 
+@app.get("/api/llm-status")
+def llm_status() -> dict:
+    """Состояние модели для баннера оболочки: свой бокс, откаты каскада, кредит GPU.
+    Сервер недоступен / не вошли — данные с причиной, не 500 (грабля каталога тулов 1.0.56)."""
+    from . import abop_client as abop
+    try:
+        return abop._req("GET", "/api/llm/status", timeout=10)
+    except abop.AbopError as e:
+        return {"ок": False, "ошибка": e.detail}
+
+
 @app.get("/api/me/workspace")
 def me_workspace():
     """ADR-99: рабочее место отдела по JWT — разделы/термины/экран без установки.
