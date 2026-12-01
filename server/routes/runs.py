@@ -400,7 +400,13 @@ async def run_start(body: dict, u: dict = Depends(user),
     #    GET /api/runs/jobs/{id}. Не больше ABOP_USER_CONCURRENT прогонов на пользователя одновременно,
     #    одинаковые задания дедуплицируются, память защищена бэкпрешером, есть таймаут и отмена. ──
     if bool((body or {}).get("async")) or str(request_async or "").lower() in ("1", "true", "yes"):
+        # Приоритет — только класс из лестницы §9 (1 интерактив / 3 hitl / 5 ручной / 7 отдел):
+        # произвольный int из запроса ломал бы политику «человек раньше крона».
+        _prio = int((body or {}).get("priority") or 5)
+        if _prio not in run_queue.PRIORITY_CLASSES:
+            raise HTTPException(400, f"priority: класс из {sorted(run_queue.PRIORITY_CLASSES)}")
         job = await run_queue.enqueue(agent_id=agent["id"], actor=actor, dedupe_key=lock_key if idem else None,
+                                      family=str(agent.get("family") or ""),
                                       payload={"contract_audit_id": agent.get("contract_audit_id") or audit_id,
                                                "use_cache": use_cache, "user_context": user_context,
                                                "deliver_filter": deliver_filter, "data_scope": _data_scope,
@@ -415,7 +421,7 @@ async def run_start(body: dict, u: dict = Depends(user),
                                                # а не маршрут.
                                                "channel": str(u.get("channel") or ""),
                                                "trace_id": obs.current_trace_id()},
-                                      priority=int((body or {}).get("priority") or 5))
+                                      priority=_prio)
         await run_bus.bus().publish_request(job, obs.current_trace_id())
         obs.inc("abop_run_jobs_total", status="queued")
         pos = await run_queue.position(job["id"])
@@ -568,7 +574,8 @@ async def run_fan_out(body: dict, u: dict = Depends(user)) -> dict:
     for it in items:
         label = it["record"].get("name") or it["record"].get("название") or it["value"]
         job = await run_queue.enqueue(
-            agent_id=agent_id, actor=actor, kind="run", group_id=gid, priority=int((body or {}).get("priority") or 6),
+            agent_id=agent_id, actor=actor, kind="run", group_id=gid, priority=7,
+            family=str(agent.get("family") or ""),
             payload={"contract_audit_id": agent.get("contract_audit_id") or "",
                      "use_cache": False, "deliver_filter": deliver, "budget": budget,
                      # доска группы: ветвь видит выводы соседей; снимок: одна картина данных на всех

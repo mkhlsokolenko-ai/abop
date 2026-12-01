@@ -323,7 +323,8 @@ async def hitl_approve(item_id: str, body: dict = None, u: dict = Depends(user))
         # то, что подтвердили, и это было бы хуже отказа.
         запуск = payload.get("запуск") if isinstance(payload.get("запуск"), dict) else {}
         чей = str(запуск.get("actor") or "") or actor
-        job = await run_queue.enqueue(agent_id=ag["id"], actor=чей, kind="run",
+        job = await run_queue.enqueue(agent_id=ag["id"], actor=чей, kind="run", priority=3,
+                                      family=str(ag.get("family") or ""),
                                       payload={"contract_audit_id": запуск.get("contract_audit_id")
                                                or ag.get("contract_audit_id"), "use_cache": False,
                                                "user_context": str(запуск.get("user_context") or ""),

@@ -73,6 +73,9 @@ CREATE TABLE IF NOT EXISTS run_dispatches (
     note        TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_run_dispatches_job ON run_dispatches (job_id, status);
+-- Лимиты по отделам (§9): семья берётся с заданием при постановке, claim считает живые по семье.
+ALTER TABLE run_jobs ADD COLUMN IF NOT EXISTS family TEXT NOT NULL DEFAULT '';
+CREATE INDEX IF NOT EXISTS idx_run_jobs_family ON run_jobs (family, status);
 """
 
 # Ноль — законное значение: «этот процесс прогоны не исполняет». Нужно, чтобы развести API и
@@ -85,6 +88,12 @@ RUN_TIMEOUT = max(30, int(os.getenv("ABOP_RUN_TIMEOUT", "600")))
 MEM_SOFT_MB = max(0, int(os.getenv("ABOP_RUN_MEM_SOFT_MB", "1500")))
 STALE_AFTER = max(60, int(os.getenv("ABOP_RUN_STALE_SEC", str(RUN_TIMEOUT + 120))))
 MAX_ATTEMPTS = 2
+# Приоритетные классы (§9): лестница фиксирована, произвольный int из запроса — ошибка валидации.
+# Меньше число — раньше: человек, ждущий ответ в чате, не должен стоять за кроном отдела.
+PRIORITY_CLASSES = {1: "интерактив", 3: "hitl", 5: "ручной", 7: "отдел"}
+# Лимит одновременных прогонов на отдел (семью агентов); 0 — выключен. Задания без семьи
+# (цепочки) лимитом не считаются: у них нет «отдела», который мог бы выжать чужую очередь.
+FAMILY_CONCURRENT = max(0, int(os.getenv("ABOP_FAMILY_CONCURRENT", "4")))
 # FR-5 (ADR-089): фенсинг за флагом — включается env-ом, поведение без него не меняется.
 FENCING = os.getenv("ABOP_DISPATCH_FENCING", "0").strip().lower() not in ("0", "", "нет", "off", "false")
 _MEM_DISPATCHES: dict[str, dict] = {}
@@ -151,7 +160,7 @@ async def init() -> None:
 
 
 _COLS = ("id,kind,agent_id,actor,dedupe_key,payload,checkpoint,status,priority,attempts,locked_by,heartbeat_at,group_id,"
-         "cancel_requested,run_id,error,failure_code,created_at,started_at,finished_at")
+         "cancel_requested,run_id,error,failure_code,created_at,started_at,finished_at,family")
 _KEYS = _COLS.split(",")
 
 
@@ -163,8 +172,16 @@ def _row(r) -> dict:
 
 
 async def enqueue(*, agent_id: str, actor: str, payload: dict, dedupe_key: str | None = None,
-                  priority: int = 5, kind: str = "run", group_id: str | None = None) -> dict:
-    """Положить задание. Если такое же (dedupe_key) уже активно — вернуть его (deduped)."""
+                  priority: int = 5, kind: str = "run", group_id: str | None = None,
+                  family: str = "") -> dict:
+    """Положить задание. Если такое же (dedupe_key) уже активно — вернуть его (deduped).
+
+    `priority` — только класс из PRIORITY_CLASSES (лестница §9), `family` — отдел агента для
+    лимита одновременных прогонов (пустая строка = без лимита, у цепочек отдела нет).
+    """
+    priority = int(priority)
+    if priority not in PRIORITY_CLASSES:
+        raise ValueError(f"приоритет {priority} — не класс из лестницы: {sorted(PRIORITY_CLASSES)}")
     if dedupe_key:
         cur = await find_active(dedupe_key)
         if cur:
@@ -175,20 +192,21 @@ async def enqueue(*, agent_id: str, actor: str, payload: dict, dedupe_key: str |
     # Воркер поставит его обратно перед исполнением (`worker_loop`).
     payload = dict(payload or {})
     payload.setdefault("tenant", tenancy.текущий())
+    family = str(family or "")[:40]
     if not _has_pg():
         async with _MEM_LOCK:
             _MEM[jid] = {"id": jid, "kind": kind, "agent_id": agent_id, "actor": actor, "dedupe_key": dedupe_key,
                          "payload": payload, "checkpoint": None, "status": "queued", "priority": priority,
                          "attempts": 0, "locked_by": None, "heartbeat_at": None, "cancel_requested": False,
-                         "run_id": None, "error": None, "group_id": group_id,
+                         "run_id": None, "error": None, "group_id": group_id, "family": family,
                          "created_at": _iso(_now()), "started_at": None, "finished_at": None}
             return dict(_MEM[jid])
     from .db import _conn
     async with _conn() as conn:
         await conn.execute(
-            "INSERT INTO run_jobs (id,kind,agent_id,actor,dedupe_key,payload,priority,group_id) "
-            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
-            (jid, kind, agent_id, actor, dedupe_key, json.dumps(payload, ensure_ascii=False), priority, group_id))
+            "INSERT INTO run_jobs (id,kind,agent_id,actor,dedupe_key,payload,priority,group_id,family) "
+            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+            (jid, kind, agent_id, actor, dedupe_key, json.dumps(payload, ensure_ascii=False), priority, group_id, family))
     return await get(jid)
 
 
@@ -291,16 +309,24 @@ def преамбула_попытки(job: dict, dispatch_id: str) -> str:
 
 
 async def claim(worker_id: str) -> dict | None:
-    """Забрать следующее задание с учётом лимита на пользователя. Атомарно (SKIP LOCKED)."""
+    """Забрать следующее задание с учётом лимита на пользователя и лимита отдела (§9).
+    Атомарно (SKIP LOCKED). Порядок — класс приоритета, затем время постановки."""
+    def _fam_ok(running_fam: dict, job: dict) -> bool:
+        fam = job.get("family") or ""
+        return not fam or FAMILY_CONCURRENT == 0 or running_fam.get(fam, 0) < FAMILY_CONCURRENT
+
     if not _has_pg():
         async with _MEM_LOCK:
             running_by: dict = {}
+            running_fam: dict = {}
             for x in _MEM.values():
                 if x["status"] == "running":
                     running_by[x["actor"]] = running_by.get(x["actor"], 0) + 1
+                    if x.get("family"):
+                        running_fam[x["family"]] = running_fam.get(x["family"], 0) + 1
             q = sorted([x for x in _MEM.values() if x["status"] == "queued"], key=lambda x: (x["priority"], x["created_at"]))
             for x in q:
-                if running_by.get(x["actor"], 0) < USER_CONCURRENT:
+                if running_by.get(x["actor"], 0) < USER_CONCURRENT and _fam_ok(running_fam, x):
                     x.update({"status": "running", "locked_by": worker_id, "attempts": x["attempts"] + 1,
                               "started_at": x.get("started_at") or _iso(_now()), "heartbeat_at": _iso(_now())})
                     j = dict(x)
@@ -315,10 +341,14 @@ async def claim(worker_id: str) -> dict | None:
     from .db import _conn
     async with _conn() as conn:
         async with conn.transaction():
+            fam_cap = "" if FAMILY_CONCURRENT == 0 else \
+                "AND (j.family='' OR (SELECT count(*) FROM run_jobs r2 WHERE r2.family=j.family AND r2.status='running') < %s) "
             cur = await conn.execute(
                 "SELECT id FROM run_jobs j WHERE status='queued' AND "
                 "(SELECT count(*) FROM run_jobs r WHERE r.actor=j.actor AND r.status='running') < %s "
-                "ORDER BY priority, created_at LIMIT 1 FOR UPDATE SKIP LOCKED", (USER_CONCURRENT,))
+                + fam_cap +
+                "ORDER BY priority, created_at LIMIT 1 FOR UPDATE SKIP LOCKED",
+                tuple(p for p in (USER_CONCURRENT, FAMILY_CONCURRENT) if p))
             r = await cur.fetchone()
             if not r:
                 return None

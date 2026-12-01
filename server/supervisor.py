@@ -173,7 +173,8 @@ async def запустить_подзадачу(отдел: str, task_id: str, �
                                             причины=["в отделе нет агента с навыком «%s»" % под["навык"]])
         return {"статус": "эскалация", "почему": "нет исполнителя с навыком"}
     задача = await dept_tasks.задача(task_id) or {}
-    job = await run_queue.enqueue(agent_id=исп["id"], actor=actor,
+    job = await run_queue.enqueue(agent_id=исп["id"], actor=actor, priority=7,
+                                 family=str(исп.get("family") or ""),
                                  payload={"contract_audit_id": исп.get("contract_audit_id") or "",
                                           # кэш ОТКЛЮЧЁН осознанно: подзадача с DoD считается заново —
                                           # кэш-хит старого поколения отдаёт неструктурированное
@@ -187,8 +188,7 @@ async def запустить_подзадачу(отдел: str, task_id: str, �
                                           "data_scope": _data_scope_отдела(предмет) or None,
                                           "budget": None, "limits": None,
                                           "actor_sub": actor, "channel": "",
-                                          "trace_id": current_trace_id()},
-                                 priority=5)
+                                          "trace_id": current_trace_id()})
     await run_bus.bus().publish_request(job, current_trace_id())
     await dept_tasks.обновить_подзадачу(под["id"], агент=исп["id"], прогон=job["id"],
                                         попытка=int(под.get("попытка") or 0) + 1, статус="в очереди")
