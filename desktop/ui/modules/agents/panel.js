@@ -26,6 +26,9 @@ export async function mount(root, ctx) {
   // пустое состояние очереди, компактные фирмы с раскрытием, выбор фирмы режет очередь,
   // иконки отделов в рейле, в полосе только главные числа (расход и веса — в карточке).
   let deptSel = "", deptГотово = false, старыйСайдкар = false;
+  // Вид вкладки «Отделы»: «пульт» — рабочее место, «шаблоны» — каталог поставки (бывший раздел
+  // «Вертикали», переехал сюда по решению владельца — ADR-099: место определяет отдел).
+  let депВид = "пульт";
   let ика_карты = {}, ика7_карты = {}, ncrКарты = {}, клиентыРеестр = [];
   let очередь = [], разрезыОч = {}, сводкаОч = {}, ошибкаОчереди = "", очередиГрузят = false;
   let фирма = "", раскрыта = "", busyН = "", сканИдёт = "";
@@ -518,6 +521,7 @@ export async function mount(root, ctx) {
         <button type="button" class="tag" id="fieldsBtn" title="Поля первички ниже порога — ждут вашего ввода в «Решениях»">первичка ×${поляСчёт ?? 0}</button>
         <button type="button" class="tag${патрТон}" id="patrolBtn" title="Заявки методолога — патруль собирает код по расписанию">методолог</button>
         <button type="button" class="tag" id="deptCard" title="Карточка отдела: слагаемые ИКА, аудит назначения, состав ролей">карточка</button>
+        ${["manager", "support", "admin"].includes(ctx.level || "") ? `<button type="button" class="tag" id="tplBtn" title="Каталог шаблонов поставки — из них собирают рабочее место отдела (бывший раздел «Вертикали»)">шаблоны</button>` : ""}
       </div>
     </div>`;
   }
@@ -1168,9 +1172,35 @@ export async function mount(root, ctx) {
     </div>`;
   }
 
+  // Витрина шаблонов внутри «Отделов»: тот же код, что раньше был разделом «Вертикали»,
+  // — панель приезжает бандлом UI и монтируется в контейнер вкладки. Своей навигации у
+  // каталога больше нет: путь назад — кнопка «Пульт отдела».
+  async function renderШаблоны() {
+    root.innerHTML = `<div class="mod-scroll">
+      <div class="dept-screen">
+        <div style="display:flex;align-items:center;gap:10px;padding:0 0 6px">
+          <button type="button" class="btn sm" id="tplBack">${icon("left")}Пульт отдела</button>
+          <span class="origin">Каталог шаблонов поставки — из них собирают рабочее место отдела</span>
+        </div>
+        <div id="tplRoot"></div>
+      </div></div>`;
+    const назад = root.querySelector("#tplBack");
+    if (назад) назад.onclick = () => { депВид = "пульт"; render(); };
+    const конт = root.querySelector("#tplRoot");
+    if (!конт) return;
+    try {
+      const панель = await import("../verticals/panel.js");
+      await панель.mount(конт, ctx);
+    } catch (e) {
+      конт.innerHTML = `<div class="empty">Витрина шаблонов не загрузилась — ${esc(humanError(e))}</div>`;
+    }
+  }
+
   // Привязки рабочей области: вызываются из render(), когда открыта вкладка «Отделы».
   function привязатьОтделы() {
     const f = families.find((x) => x.id === deptSel) || families[0] || {};
+    const tb = root.querySelector("#tplBtn");
+    if (tb) tb.onclick = () => { депВид = "шаблоны"; render(); };
     root.querySelectorAll(".dnav").forEach((b) => (b.onclick = async () => {
       if (b.dataset.ds !== deptSel) await выбратьОтдел(b.dataset.ds);
     }));
@@ -1333,6 +1363,7 @@ export async function mount(root, ctx) {
     // каталога и табов — переключение отделов живёт в шапке (brandDept), каталог — в соседних
     // вкладках. Ширина полотна — 1320px из мокапа.
     if (tab === "dept") {
+      if (депВид === "шаблоны") { renderШаблоны(); return; }
       root.innerHTML = `<div class="mod-scroll">
         <div class="dept-screen">
           ${errorBlock()}
@@ -1379,6 +1410,7 @@ export async function mount(root, ctx) {
       </div></div>`;
     root.querySelectorAll(".tabBtn").forEach((b) => (b.onclick = () => {
       tab = b.dataset.tab;
+      депВид = "пульт";   // вход во «Отделы» всегда открывает рабочее место, а не каталог шаблонов
       if (tab === "dept" && !deptГотово) { initDept(); return; }   // отрисует и перевяжет после загрузки
       render();
     }));
@@ -1539,7 +1571,7 @@ export async function mount(root, ctx) {
   // событием ape:intent на уже смонтированном разделе).
   const открытьИнтент = async (инт) => {
     if (!инт || !инт.dept) return;
-    tab = "dept"; deptSel = инт.dept; deptГотово = true;
+    tab = "dept"; deptSel = инт.dept; deptГотово = true; депВид = "пульт";
     render();
     // Набор загрузок отдела неделим (см. тест test_desktop_pult_wiring): здесь его копия жила
     // без бюджета и автономии — строка бюджета не появлялась на пульте при первом входе вовсе,
