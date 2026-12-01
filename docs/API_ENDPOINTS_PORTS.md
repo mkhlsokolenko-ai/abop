@@ -305,6 +305,7 @@
 **OUT-доставка (реальные API, включаются при заданных):** `YOUGILE_TOKEN`, `YOUGILE_COLUMN_ID`, `YANDEX_SMTP_USER`, `YANDEX_SMTP_PASSWORD`, `YANDEX_SMTP_HOST`, `YANDEX_SMTP_PORT`.
 **Observability:** `LANGFUSE_URL`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` (каркас), `LOG_LEVEL`.
 **MCP-сервер:** `ABOP_MCP` (=1 — поднять `/mcp` для чужих агентов; по умолчанию выключен: это новая сетевая поверхность поверх всех данных).
+**Песочница `sandbox_python` (ADR-090):** `ABOP_SANDBOX` (=1), `ABOP_SANDBOX_RUNNER` (`http://127.0.0.1:8790` — HTTP-раннер `abop-sbx-runner`, docker-сокет только у него), `ABOP_RUNNER_KEY` (общий секрет), `ABOP_SANDBOX_IMAGE` (`abop-sandbox:latest` — pandas/numpy/openpyxl), `ABOP_SANDBOX_MEM/CPUS/PIDS/TIMEOUT` (512m/1/128/60). Лимиты контейнера API (FR-8) — `ABOP_WEBAPI_MEM`/`ABOP_WEBAPI_CPUS` в env **хоста** при деплое, не в `.env`. Подъём — [`DEPLOY.md` §6г](DEPLOY.md).
 
 ---
 

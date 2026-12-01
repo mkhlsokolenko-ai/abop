@@ -17,6 +17,7 @@
 | Prometheus | docker (`ops/`) | 9091 | том `abop_prom_data`; цели: abop-webapi, redpanda, abop-connector |
 | Grafana | docker (`ops/`) | 3300 | том `abop_grafana_data`; дашборд `abop-overview` из `ops/grafana/dashboards/` |
 | Демо-системы реестра (Redmine :3000 / BookStack :6875 / Twenty :3002 / Mailpit :8025,1025 / NocoDB / Gitea / Kroki / MinIO) | server-1 | см. API-док | свои тома |
+| **Раннер песочницы** `abop-sbx-runner` | docker, host-сеть, слушает **только** `127.0.0.1:8790`; исполнение — в `abop-sandbox:latest` (`--network none`, лимиты) | 8790 | см. §6г |
 
 ### server-2 `201.51.5.24` — шина, коннектор, RAG
 
@@ -253,6 +254,7 @@ curl -s -XPOST 'http://127.0.0.1:8091/api/runs?async=1' -H "Authorization: Beare
 | Observability | `LANGFUSE_URL/PUBLIC_KEY/SECRET_KEY`, `LOG_LEVEL` | |
 | Лестница ответственности | `ABOP_COLLEAGUE_DOMAINS` (контур организации; на проде `demo.local`) | **Fail-closed:** не задан ⇒ любой адресат внешний (У2), и отправка из мессенджера закрыта. По нему письмо коллеге — У1, клиенту — У2 (ADR-060) |
 | Агент бэклога | `REDMINE_CLOSED_STATUS_ID` (на проде `5` = «Закрыта», `is_closed=true`) | Не задан ⇒ агент **комментирует** задачу, но статус не трогает. Идентификаторы статусов свои в каждой установке: `GET /issue_statuses.json` (ADR-067) |
+| Песочница | `ABOP_SANDBOX` (0), `ABOP_SANDBOX_RUNNER` (`http://127.0.0.1:8790`), `ABOP_RUNNER_KEY` (общий с раннером), `ABOP_SANDBOX_IMAGE` (`abop-sandbox:latest`), `ABOP_SANDBOX_MEM/CPUS/PIDS/TIMEOUT` (512m/1/128/60); `ABOP_WEBAPI_MEM/CPUS` — лимиты контейнера API, env **хоста** при деплое, в `.env` не класть | Тул `sandbox_python` — см. §6г |
 
 ## 6а. Аудируемость, трассировка, наблюдаемость
 
@@ -278,6 +280,16 @@ curl -s -XPOST 'http://127.0.0.1:8091/api/runs?async=1' -H "Authorization: Beare
 - **Признаки отката каскада** (local → RouteAI, платно): в логах `docker logs abop-webapi | grep llm.cascade_fallback` (модель, base_url, ошибка), метрика `abop_llm_fallback_total{model}` в Prometheus/Grafana, в прогоне `model` навыка ≠ `local/qwen3-30b-a3b` и стоимость > 0. Типичная причина — ReadTimeout на длинных схемах: у своего бокса таймаут `ABOP_LOCAL_LLM_TIMEOUT=300`, у облака `ABOP_LLM_TIMEOUT=120`.
 - **Проверка бокса напрямую**: `curl http://<ip>:<port>/v1/models`; в ABOP — `GET /api/models` и тестовый прогон (`skill_outputs` с моделью local, стоимость 0 ₽).
 - Инцидент 27.09: основной бокс застрял в очереди Vast, на время подняли новый; когда старый поднялся — вернулись на него (адрес выше), временный удалить/удалён. Правило: после смены бокса — `GET /api/models` и тестовый прогон с `model=local/…`, 0 ₽. Ключи и IP боксов — вне репо.
+
+## 6г. Песочница `sandbox_python` (FR-6, ADR-090)
+
+- **Зачем.** Тул `sandbox_python` — произвольные pandas/numpy-расчёты навыков в изоляции; закрывает RCE-риск `exec()` в процессе API (бэклог #3). Выключена — тул честно отвечает «песочница не включена», прогон не падает.
+- **Топология.** `abop-webapi` (host-сеть) → HTTP `127.0.0.1:8790` с `X-Runner-Key` → контейнер `abop-sbx-runner` (docker:cli + сокет) → `docker run --network none --memory 512m --cpus 1 --pids-limit 128 abop-sandbox:latest python -I /work/main.py`. Docker-сокета у API-контейнера НЕТ. Раннер слушает только localhost.
+- **Два образа.** `abop-sandbox:latest` (исполнение, `ops/sandbox-runner/Dockerfile.sandbox`: pandas/numpy/openpyxl — меняли зависимости ⇒ пересобрать) и `abop-sbx-runner` (HTTP-раннер). Оба собирает `ops/deploy-sandbox-runner.sh` на server-1; `/tmp` пробрасывается 1:1 — пути bind-томов контейнеров резолвит демон хоста, путь раннера должен существовать на хосте.
+- **Включение.** (1) `bash ops/deploy-sandbox-runner.sh` — поднимет раннер, ключ `ABOP_RUNNER_KEY` возьмёт из `.env` или сгенерирует и допишет; (2) в `/opt/abop/.env` добавить `ABOP_SANDBOX=1`, `ABOP_SANDBOX_RUNNER=http://127.0.0.1:8790`, `ABOP_SANDBOX_IMAGE=abop-sandbox:latest`; (3) `bash ops/deploy-webapi.sh` — env читается только при создании контейнера.
+- **Проверка живьём.** `curl -s 127.0.0.1:8790/health`; затем код с pandas напрямую раннеру (`X-Runner-Key` из `.env`) и из контейнера API — тот же контракт: `docker exec abop-webapi python -c "import asyncio; from server import sandbox; print(asyncio.run(sandbox.исполнить('import pandas as pd; print(pd.__version__)')))"`.
+- **Лимиты контейнера API (FR-8).** `ABOP_WEBAPI_MEM=2g ABOP_WEBAPI_CPUS=2 bash ops/deploy-webapi.sh` — из env хоста в момент деплоя.
+- **Траблшутинг.** `SandboxDisabled` — нет `ABOP_SANDBOX=1`; `SandboxUnavailable` — раннер не поднят или ключ расходится (`docker logs abop-sbx-runner`); `ModuleNotFoundError: pandas` — образ `abop-sandbox` не пересобран после смены зависимостей; `SandboxTimeout` — поднять `ABOP_SANDBOX_TIMEOUT` (кап 300 с).
 
 ---
 
@@ -559,3 +571,7 @@ echo "VAST_API_KEY=$(cat /root/.vast_api_key)" >> /opt/abop/.env && docker resta
 
 Ключ читается только сервером (наружу не отдаётся), ответ кэшируется на 10 минут; без ключа блок GPU скрыт.
 Без кредита бокс останавливают, и прогоны молча уходят в облачный каскад — баннер это показывает («откатов на облако: N»).
+
+## Журнал решений
+
+- 2026-12-01 — Песочница `sandbox_python` на проде — через HTTP-раннер (ADR-090): API без docker-сокета, раннер слушает 127.0.0.1:8790, исполнение в образе `abop-sandbox` (--network none, лимиты). Отвергнуто: docker-сокет в API-контейнере (лишняя RCE-поверхность). Раннер доведён до живого состояния (точка входа uvicorn, deploy-скрипт) — до этого контейнер молча выходил.
