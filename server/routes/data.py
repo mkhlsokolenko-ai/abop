@@ -491,4 +491,33 @@ def data_query(entity: str, limit: int = 30, u: dict = Depends(user)) -> dict:
     return {"entity": entity, "records": ape.data_query(entity, limit=limit)}
 
 
+# ── Артефакты тулов (ADR-101, срез 2): файл результата — запись Data Plane, байты ──
+# ── берутся сюда, а не наблюдением тулa (лимиты контекста байты не переживают)  ──
+
+@router.get("/api/artifacts")
+async def artifacts_list(предел: int = 20, u: dict = Depends(user)) -> dict:
+    """Артефакты, видимые отделу юзера (свои + общие), свежими вперёд — карточки без b64.
+    Уровня не поднимаем, как у соседних data-plane чтений: гейт здесь — отдел (ABAC в списке)."""
+    from .. import artifacts as _арт
+    return {"артефакты": await _asyncio.to_thread(_арт.список, u.get("department") or "", предел)}
+
+
+@router.get("/api/artifacts/{id}")   # параметр — ASCII: кириллический {ид} Starlette не считает параметром
+async def artifact_file(id: str, u: dict = Depends(user)):
+    """Файл артефакта байтами. Чужого отдела — 404: несуществующий, как у тулов."""
+    import base64 as _b64
+    import urllib.parse as _уп
+    from fastapi import Response
+    from .. import artifacts as _арт
+    к = await _asyncio.to_thread(_арт.карточка, id, отдел_читателя=u.get("department") or "")
+    if к is None:
+        raise HTTPException(404, "артефакт не найден")
+    rec = await _asyncio.to_thread(_арт.получить, id)
+    байты = _b64.b64decode((rec or {}).get("b64") or "")
+    имя = str(к.get("имя") or "артефакт")
+    return Response(байты, media_type=str(к.get("mime") or "application/octet-stream"),
+                    headers={"Content-Disposition":
+                             f"attachment; filename=\"artifact\"; filename*=UTF-8''{_уп.quote(имя)}"})
+
+
 # ── Раскладка канвы (координаты узлов) в Postgres, НЕ localStorage (директива владельца) ──

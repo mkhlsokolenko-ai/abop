@@ -16,6 +16,7 @@
 from __future__ import annotations
 
 import ast
+import json
 import os
 import pathlib
 import sys
@@ -206,5 +207,70 @@ def test_монтируется_только_под_флагом():
         assert set(b.события) == {"startup", "shutdown"}, (
             "lifespan MCP не поднимается родителем — первый же вызов упадёт "
             "на «task group was not initialized»")
+    finally:
+        os.environ.pop("ABOP_MCP", None)
+
+
+# ── тулы отдела наружу: тот же каталог, те же гейты, артефакты вместо байтов (ADR-101, срез 2) ──
+
+def test_тулы_отдела_наружу_по_тем_же_правилам(monkeypatch):
+    """Чужой агент видит каталог СВОЕГО отдела (общие + свои), запускает тул через
+    run_tool — те же guardrails и отдел-скоуп; файл результата возвращается артефактом-id,
+    base64 в ответ не едет; чужой тул и чужой артефакт — несуществующие."""
+    import asyncio
+    import base64 as _b64
+    import fastmcp.server.dependencies as deps
+    from server import artifacts, department_tools, web_api
+    from server import dataplane_records as dr
+
+    class _Запрос:
+        scope: dict = {}
+        headers: dict = {}
+
+    юзер = {"sub": "qa", "name": "qa", "roles": ["analyst"], "level": "analyst",
+            "department": "finance", "dev": True}
+    monkeypatch.setattr(deps, "get_http_request", lambda: _Запрос())
+    # _кто() зовёт web_api.личность (без Bearer это dev-admin с department "*") — подменяем её,
+    # а не user: иначе тест молча проверяет доступы суперпользователя.
+    monkeypatch.setattr(web_api, "личность", lambda _r: dict(юзер))
+    monkeypatch.setattr(department_tools, "записи", lambda: [
+        {"id": "расчёт", "название": "Расчёт", "отдел": "общий", "образ": "abop/расчёт:1",
+         "команда": ["python", "r.py"], "описание": "расчёты"},
+        {"id": "ocr-скан", "название": "OCR", "отдел": "audit", "описание": "распознавание"}])
+
+    def _эфемерно(тул, args):
+        return {"ок": True, "файлы": {"out.txt": _b64.b64encode("готово".encode()).decode()}}
+
+    monkeypatch.setattr(department_tools, "вызвать_эфемерно", _эфемерно)
+    dr._сброс_для_тестов()
+    чужой = artifacts.сохранить({"чужой.xlsx": _b64.b64encode(b"x").decode()},
+                                 отдел="audit", тул="ocr-скан")["артефакты"][0]["id"]
+
+    def _текст(ответ) -> str:
+        блоки = getattr(ответ, "content", None) or []
+        return getattr(блоки[0], "text", "") if блоки else (ответ if isinstance(ответ, str) else "")
+
+    async def прогнать():
+        mcp = mcp_server.собрать()
+        спи = _текст(await mcp.call_tool("dept_tools", {"args": {}}))
+        assert "расчёт" in спи and "ocr-скан" not in спи, "каталог не сужен отделом юзера"
+        за = _текст(await mcp.call_tool("dept_tool_run", {"args": {
+            "тул": "расчёт", "вход": {"х": 1},
+            "файлы": {"in.csv": _b64.b64encode(b"a;b").decode()}}}))
+        assert '"ок": true' in за and "артефакты" in за
+        assert _b64.b64encode("готово".encode()).decode() not in за, \
+            "base64 результата едет наружу — не переживёт предел ответа"
+        ид = json.loads(за)["артефакты"][0]["id"]
+        арт = _текст(await mcp.call_tool("artifact_get", {"args": {"id": ид}}))
+        разобрано = json.loads(арт)
+        assert _b64.b64decode(разобрано["b64"]).decode() == "готово"
+        нет = _текст(await mcp.call_tool("dept_tool_run", {"args": {"тул": "ocr-скан"}}))
+        assert "не найден" in нет, "чужой тул обязан быть несуществующим"
+        чуж = _текст(await mcp.call_tool("artifact_get", {"args": {"id": чужой}}))
+        assert json.loads(чуж).get("error"), "чужой артефакт обязан быть несуществующим"
+
+    os.environ["ABOP_MCP"] = "1"
+    try:
+        asyncio.run(прогнать())
     finally:
         os.environ.pop("ABOP_MCP", None)

@@ -251,3 +251,41 @@ def test_раннер_исполняет_тул_и_возвращает_файл
     assert payload["вход"] == {"путь": "x.pdf"} and payload["сеть"] is False
     assert payload["память"] == "256m" and payload["таймаут"] == 30
     assert out["страниц"] == 3 and out["файлы"]["текст.txt"]
+
+
+def test_run_tool_файлы_становятся_артефактами(monkeypatch):
+    """Срез 2 (ADR-101): наблюдение тулa несёт КАРТОЧКИ артефактов, а не base64 — байты не
+    переживают лимит наблюдения (4000), id — переживают. Следующий навык берёт файл
+    data_get("артефакт", id), человек — GET /api/artifacts/{id}."""
+    import asyncio
+    import base64
+    from server import artifacts, dataplane_records as dr, skill_tools
+    from server import department_tools as dt
+    monkeypatch.setattr(dt, "записи", lambda: list(РЕЕСТР))   # реестр тулов подменяем, Data Plane — честный
+    dr._сброс_для_тестов()
+
+    class _Пр:
+        returncode = 0
+        stdout = json.dumps({"страниц": 3}).encode()
+        stderr = b""
+
+    def _run(cmd, **kw):
+        mount = cmd[cmd.index("-v") + 1]
+        tmp = mount[: mount.rfind(":/work")]
+        os.makedirs(tmp + "/out", exist_ok=True)
+        open(tmp + "/out/текст.txt", "wb").write("привет из тулa".encode("utf-8"))
+        return _Пр()
+
+    monkeypatch.setattr(subprocess, "run", _run)
+    ответ = asyncio.run(skill_tools.run_tool(
+        "audit1c-extract", "pdf-разбор",
+        {"файлы": {"scan.pdf": base64.b64encode(b"%PDF").decode()}}, family="audit"))
+    из = json.loads(ответ)
+    арт = из["артефакты"][0]
+    assert арт["имя"] == "текст.txt" and арт["id"].startswith("арт-")
+    b64_тула = base64.b64encode("привет из тулa".encode()).decode()
+    assert "файлы" not in из and b64_тула not in ответ, \
+        "base64 результата не должен ехать в наблюдение — он не переживёт лимит"
+    rec = artifacts.получить(арт["id"])
+    assert base64.b64decode(rec["b64"]).decode() == "привет из тулa"
+    assert rec["отдел"] == "audit" and rec["тул"] == "pdf-разбор"

@@ -47,6 +47,11 @@ import os
 # Записи в собственные записи ABOP. Наружу по-прежнему не действуем — см. докстринг и тест
 # test_наружу_не_выставлено_ни_одного_действия.
 ЗАПИСЬ = ("register_agent", "report_run")
+# Тулы отдела и их результаты (ADR-101, срез 2). Это НЕ действия наружу: контейнер считает
+# внутри, сеть по умолчанию выключена; наружу по-прежнему не уходит ни письмо, ни задача,
+# ни команда мимо OUT-узлов. Исполнение — через skill_tools.run_tool: те же гейты, что у
+# внутренних агентов (guardrails, отдел-скоуп тулa, артефакты как носитель результата).
+ИНСТРУМЕНТЫ_ОТДЕЛА = ("dept_tools", "dept_tool_run", "artifact_get")
 ПРЕДЕЛ_ОТВЕТА = 20000
 
 
@@ -56,7 +61,7 @@ def включён() -> bool:
 
 def имена_инструментов() -> list[str]:
     """Что отдаётся наружу. Отдельной функцией — чтобы тест сверял намерение с реальностью."""
-    return list(ЧТЕНИЕ_ИЗ_НАБОРА_АГЕНТА) + list(СВОИ) + list(ЗАПИСЬ)
+    return list(ЧТЕНИЕ_ИЗ_НАБОРА_АГЕНТА) + list(СВОИ) + list(ЗАПИСЬ) + list(ИНСТРУМЕНТЫ_ОТДЕЛА)
 
 
 def _лог(событие: str, **поля) -> None:
@@ -198,6 +203,71 @@ def собрать():
         данные = await _агенты.agents_list("", False, u)   # ABAC по отделу — внутри ручки
         _лог("mcp.tool", tool="agents_list", actor=u.get("name") or u.get("sub"))
         return _ответ(данные)
+
+    # ── тулы отдела: тот же каталог и то же исполнение, что у внутренних агентов (ADR-101) ─────
+    @mcp.tool(name="dept_tools",
+              description="тулы, доступные вашему отделу (общие + вашего отдела; чужих для вас "
+                          "не существует): расчёты, OCR, документы. Запуск — dept_tool_run")
+    async def dept_tools(args: dict | None = None) -> str:
+        u = _кто()
+        web_api.require_level(u, "analyst")
+        from . import department_tools as _отд
+        семья = str(u.get("department") or "")
+        карточки = [{"id": str(т.get("id") or ""),
+                     "название": str(т.get("название") or т.get("id") or ""),
+                     "описание": str(т.get("описание") or "")[:200]}
+                    for т in _отд.тулы_для(семья)]
+        _лог("mcp.tool", tool="dept_tools", actor=u.get("name") or u.get("sub"),
+             department=семья, найдено=len(карточки))
+        return _ответ(карточки)
+
+    @mcp.tool(name="dept_tool_run",
+              description='запустить тул отдела — args: {"тул":"<id из dept_tools>","вход":{...},'
+                          '"файлы":{"имя": base64}}. Контейнер считает внутри ABOP, сеть выключена; '
+                          'файлы результата вернутся АРТЕФАКТАМИ (id) — забрать artifact_get')
+    async def dept_tool_run(args: dict | None = None) -> str:
+        u = _кто()
+        web_api.require_level(u, "analyst")
+        a = dict(args or {})
+        имя = str(a.get("тул") or a.get("tool") or "").strip()
+        if not имя:
+            return _ответ({"error": 'args: {"тул": id из dept_tools, "вход": {...}, "файлы": {имя: base64}}'})
+        from . import department_tools as _отд
+        семья = str(u.get("department") or "")
+        if _отд.найти(имя, семья) is None:
+            return _ответ({"error": f"тул «{имя}» не найден: видны общие и тулы вашего отдела (dept_tools)"})
+        вызов = dict(a.get("вход") if isinstance(a.get("вход"), dict) else {})
+        if isinstance(a.get("файлы"), dict):
+            вызов["файлы"] = a["файлы"]
+        _лог("mcp.tool", tool="dept_tool_run", actor=u.get("name") or u.get("sub"),
+             name=имя, department=семья)
+        # Через run_tool — не вторым путём: guardrails, отдел-скоуп и артефакты те же, что у
+        # внутренних агентов. sid="mcp": конверта у чужого агента нет, тул разрешён отделом.
+        из = await skill_tools.run_tool("mcp", имя, вызов,
+                                        actor=str(u.get("name") or u.get("sub") or "mcp"),
+                                        family=семья)
+        return _ответ(из)
+
+    @mcp.tool(name="artifact_get",
+              description='артефакт результата тулa — args: {"id":"..."}: метаданные + base64, '
+                          "если влезает в предел ответа; большие файлы — GET /api/artifacts/{id}")
+    async def artifact_get(args: dict | None = None) -> str:
+        u = _кто()
+        web_api.require_level(u, "analyst")
+        from . import artifacts as _арт
+        ид = str((args or {}).get("id") or "").strip()
+        к = _арт.карточка(ид, отдел_читателя=str(u.get("department") or ""))
+        if к is None:
+            return _ответ({"error": "артефакт не найден"})   # чужой = несуществующий, как у тулов
+        rec = _арт.получить(ид)
+        b64 = str((rec or {}).get("b64") or "")
+        if len(b64) <= ПРЕДЕЛ_ОТВЕТА - 600:
+            к["b64"] = b64
+        else:
+            к["b64_символов"] = len(b64)
+            к["hint"] = f"файл больше предела ответа: GET /api/artifacts/{id}"
+        _лог("mcp.tool", tool="artifact_get", actor=u.get("name") or u.get("sub"), id=ид)
+        return _ответ(к)
 
     @mcp.tool(name="register_agent",
               description='заявить о себе в реестр ABOP: агент чужого рантайма получает место '

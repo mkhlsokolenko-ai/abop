@@ -83,3 +83,26 @@ def test_builtin_через_фасад_без_изменений():
     итог = asyncio.run(tf.вызвать("data_query", {"entity": "неСуществует"},
                                    навык="researcher", actor="тест"))
     assert isinstance(итог, str), "builtin-вызов сломался"
+
+
+def test_тулы_отдела_в_поиске_чужие_не_утекают(monkeypatch):
+    """Срез 2 (ADR-101): фасад индексирует тулы отдела — иначе поиск не показывал то, что
+    run_tool разрешит (прямое имя работало, а поиск — нет). Чужой тул в поиск не попадает."""
+    from server import tool_facade as tf
+    from server import department_tools as dt
+
+    async def _пусто():
+        return []
+
+    import server.systems_store as ss
+    monkeypatch.setattr(ss, "all", _пусто)
+    monkeypatch.setattr(dt, "записи", lambda: [
+        {"id": "ocr-скан", "название": "OCR скан", "отдел": "audit",
+         "описание": "распознавание текста со сканов документов"},
+        {"id": "расчёт", "название": "Расчёт python", "отдел": "общий", "описание": "расчёты scipy"}])
+    р = asyncio.run(tf.поиск("распознавание сканов", семья="audit"))
+    assert "ocr-скан" in [к["id"] for к in р["кандидаты"]], "свой тул не найден поиском фасада"
+    р2 = asyncio.run(tf.поиск("распознавание сканов", семья="finance"))
+    assert "ocr-скан" not in [к["id"] for к in р2["кандидаты"]], "чужой тул утёк в поиск"
+    р3 = asyncio.run(tf.поиск("расчёт", семья="finance"))
+    assert "расчёт" in [к["id"] for к in р3["кандидаты"]], "общий тул должен находиться всем"

@@ -191,11 +191,28 @@ async def run_tool(sid: str, name: str, args: dict, *, actor: str = "", trace_id
         # найти(); сеть тулa по умолчанию выключена — наружу от него ничего не уходит само.
         try:
             out = await asyncio.to_thread(department_tools.вызвать_эфемерно, свой_тул, args)
-            return json.dumps(out, ensure_ascii=False)[:4000]
         except asyncio.CancelledError:
             raise
         except BaseException as ex:  # noqa: BLE001 — отказ тулa это наблюдение, а не падение прогона
             return f"тул «{name}»: {type(ex).__name__}: {ex}"
+        # Файлы — артефактами в Data Plane (ADR-101, срез 2): base64 не переживает лимит
+        # наблюдения, id — переживает. Следующий шаг берёт файл data_get("артефакт", id).
+        файлы = out.pop("файлы", None)
+        if файлы:
+            from . import artifacts as _арт
+            try:
+                сохр = await asyncio.to_thread(
+                    _арт.сохранить, файлы, отдел=str(family or "общий"), тул=str(name),
+                    прогон=str(trace_id or ""), actor=str(actor or ""))
+                out["артефакты"] = сохр["артефакты"]
+                if сохр["потеряны"]:
+                    out["артефакты_потеряны"] = сохр["потеряны"]
+            except asyncio.CancelledError:
+                raise
+            except BaseException:  # noqa: BLE001 — сбой хранения не прячет результат тулa
+                out["артефакты"] = []
+                out["артефакты_потеряны"] = [str(k) for k in файлы]
+        return json.dumps(out, ensure_ascii=False)[:4000]
     if name in ("search_tools", "run_tool"):
         # FR-10 (ADR-095): фасад поверх реестра — ABAC сужает поиск ДО показа модели
         from . import tool_facade as _tf

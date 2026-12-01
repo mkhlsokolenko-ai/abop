@@ -12,6 +12,14 @@
   "/api/agents/{agent_id}/triggers/{trigger_id}"
  ],
  [
+  "GET",
+  "/api/artifacts"
+ ],
+ [
+  "GET",
+  "/api/artifacts/{id}"
+ ],
+ [
   "DELETE",
   "/api/board/facts/{key}"
  ],

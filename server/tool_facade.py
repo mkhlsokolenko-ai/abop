@@ -54,6 +54,13 @@ async def разрешённые(семья: str = "") -> list[dict]:
                              "title": str(с.get("title") or с.get("id") or ""),
                              "body": str(с.get("note") or с.get("base_url") or "")[:160],
                              "kind": "system", "version": str(с.get("updated_at") or "")[:10]})
+    # тулы отдела (реестр `тул`): тот же фильтр, что в подсказке — свои и общие. Иначе поиск
+    # не показывал то, что run_tool разрешит, а модель не находила тулы своего отдела.
+    from . import department_tools as _отд
+    for т in _отд.тулы_для(семья or ""):
+        карточки.append({"id": str(т.get("id") or ""), "title": str(т.get("название") or т.get("id") or ""),
+                         "body": str(т.get("описание") or "")[:160], "kind": "dept",
+                         "version": str(т.get("обновлён") or "")[:10] or "реестр"})
     return карточки
 
 

@@ -259,9 +259,12 @@ async def set_family(agent_id: str, family: str, role: str | None = None) -> dic
         return a
     from .db import _conn
     async with _conn() as conn:
+        # Один литерал на ветку (не конкатенация): тенант-сторож читает строку SQL целиком
+        # и у составной строки не видел `AND tenant=%s` в первом куске.
         await conn.execute(
-            "UPDATE agent_versions SET family=%s" + (", role=%s" if role is not None else "") +
-            " WHERE id=%s AND tenant=%s",
+            "UPDATE agent_versions SET family=%s, role=%s WHERE id=%s AND tenant=%s"
+            if role is not None else
+            "UPDATE agent_versions SET family=%s WHERE id=%s AND tenant=%s",
             (family, role, agent_id, tenancy.текущий()) if role is not None
             else (family, agent_id, tenancy.текущий()))
     return await get(agent_id)
