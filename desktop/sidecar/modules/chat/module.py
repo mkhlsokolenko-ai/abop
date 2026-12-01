@@ -322,17 +322,29 @@ def abop_agents() -> list[dict]:
 
 
 @router.get("/abop-tools")
-def abop_tools() -> list[dict]:
+def abop_tools() -> list[dict] | dict:
     """Каталог тулов отдела (ADR-101, срез 2) — для шторки «Инструменты» чата.
-    Уровней нет: доступ определяет отдел из JWT — чужой тул на сервере не существует."""
-    return abop.tools()
+    Уровней нет: доступ определяет отдел из JWT — чужой тул на сервере не существует.
+    Ошибка — данными с внятным текстом: FastAPI-500 «Internal Server Error» не говорит
+    человеку, что делать (войти в ABOP / проверить сервер), как и почему каталог пуст."""
+    try:
+        return abop.tools()
+    except abop.AbopError as ex:
+        if ex.status in (401, 403):
+            return {"ошибка": "нужен вход в ABOP — войдите в аккаунт: каталог и запуск тулов работают под отделом из вашего входа"}
+        return {"ошибка": f"инструменты ABOP недоступны ({ex.status or 'сеть'}): {ex.detail}"}
 
 
 @router.post("/abop-tools/run")
 def abop_tool_run(body: ToolRunIn) -> dict:
     """Запуск тулa отдела человеком: та же песочница, гейт и артефакты, что у агентов.
     Таймаут большой: скан и PDF распознаются десятки секунд."""
-    return abop.tool_run(body.тул, body.вход or {}, body.файлы or None, timeout=300)
+    try:
+        return abop.tool_run(body.тул, body.вход or {}, body.файлы or None, timeout=300)
+    except abop.AbopError as ex:
+        return {"ok": False, "артефакты": [],
+                "ошибка": f"нужен вход в ABOP ({ex.status or 'сеть'})" if ex.status in (401, 403)
+                else f"ABOP недоступен ({ex.status or 'сеть'}): {ex.detail}"}
 
 
 @router.post("/abop-artifact/{art_id}/save")   # параметр ASCII: кириллическое имя {арт_id} в Starlette — мёртвый маршрут

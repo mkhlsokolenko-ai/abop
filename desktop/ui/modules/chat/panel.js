@@ -2114,12 +2114,15 @@ export async function mount(root, ctx) {
       abopBox.innerHTML = `<div class="faint tl-note">Инструменты ABOP…</div>`;
       b.appendChild(abopBox);
       let tl = []; let tlErr = "";
-      try { tl = await api(M + "/abop-tools"); if (!Array.isArray(tl)) tl = []; } catch (e) { tlErr = humanError(e); }
+      try {
+        tl = await api(M + "/abop-tools");
+        if (!Array.isArray(tl)) { tlErr = String((tl && tl.ошибка) || "каталог недоступен"); tl = []; }
+      } catch (e) { tlErr = humanError(e); }
       abopBox.innerHTML = `<div class="tl-cap"><b>ИНСТРУМЕНТЫ ABOP</b><i></i></div>` +
         (tlErr ? `<div class="danger-ink tl-err">${esc(tlErr)}</div>` :
-          tl.map((t) => `<div class="tl-card"><span class="tt"><b>${esc(t.название)}</b><span>${esc(t.описание || "")}</span></span>
-            <button type="button" class="btn sm" data-tl="${esc(t.id)}">Запустить</button></div>`).join("") ||
-          `<div class="faint tl-note">Каталог пуст: видны общие тулы и тулы вашего отдела.</div>`);
+          (tl.length
+            ? `<div class="tl-chips">${tl.map((t) => `<button type="button" class="chip tl-chip" data-tl="${esc(t.id)}" title="${esc(t.описание || "")}">${esc(t.название)}</button>`).join("")}</div>`
+            : `<div class="faint tl-note">Каталог пуст: видны общие тулы и тулы вашего отдела.</div>`));
       abopBox.querySelectorAll("[data-tl]").forEach((x) => x.onclick = () => toolRunDialog(tl.find((t) => t.id === x.dataset.tl)));
       return;
     }

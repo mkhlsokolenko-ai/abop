@@ -909,3 +909,7 @@ body { background: #060a12; margin: 0; }
 .tl-res pre { margin: 0; font-family: var(--mono); font-size: 11px; line-height: 1.45;
   white-space: pre-wrap; word-break: break-word; max-height: 34vh; overflow: auto; }
 .tl-res .btn { align-self: flex-start; }
+/* Каталог = чипы (как экспорт-чипы выше): многие тулы не растягивают вкладку,
+   сворачиваются в прокручиваемую сетку. Подсказка — в title чипа. */
+.tl-chips { display: flex; flex-wrap: wrap; gap: 7px; max-height: 34vh; overflow-y: auto; padding: 2px; }
+.tl-chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
