@@ -241,3 +241,37 @@ Docker MCP Toolkit, Manus, ChatGPT CI) → предложение каталог
 - Владелец: тег desktop-v1.0.55 + mac workflow — сайдкар-ручки /abop-tools доедут только релизом (до тега в шторке на 1.0.54 строка ошибки).
 - Срез 3: сессии (open/exec/close, volume, TTL-жнец с артефактами, квоты тулов).
 - Срез 4: network allowlist, secret brokering, CPU-sec. Хвосты: SMTP «Забыли пароль», Дима 1.0.54→55, отчёт Елены, КлинСервис, #17 Хартия-масштаб.
+
+## 2026-12-01 23:30 · session-20261201-2330.md
+
+### Решения
+- 2026-12-01 — Egress среза 4: ACL squid без кавычек (кавычки = файл-список); default-маршрут squid возвращать на gw default bridge после connect egress (NET_ADMIN, netns контейнера). Отвергнуто: ACCEPT по IP в DOCKER-USER (iptables недоступны раннеру), squid в host-сети (порт-коллизии параллельных вызовов).
+- 2026-12-01 — Тег desktop-v1.0.56 (владелец: «Лепи сам»): Windows+macOS одним dispatch-прогоном (publish=true, mac=true, окно 2 часов — правило 1.0.55).
+
+### Исправления
+- `runner.py:_squid_конфиг` — ACL без кавычек (af08242).
+- `runner.py:_поднять_egress` — `--cap-add NET_ADMIN` + `ip route replace default via <gw bridge>` после connect (8b22ab3).
+- Сторож `сводная_таблица_полна` красный — ADR-102 не был в индексе; добавлен.
+- Грабля релиза: тег desktop-v1.0.56 поставлен ПРИ версии 1.0.55 в package.json — первый run отменён, тег снят, версии подняты (package.json + config.py), тег переставлен на e3b07b0. Поднимать версию ДО тега.
+
+### Саммери
+# Сессия 01.12 23:30 — срез 4 egress добит живьём; релиз 1.0.56 в сборке
+
+## Goal
+Закрыть живую проверку egress-whitelist (последний незакрытый механизм среза 4) и выпустить desktop-v1.0.56 (фикс «Internal Server Error» в каталоге тулов шторки чата).
+
+## Done
+- Диагноз egress: squid 403 → `squid -k parse` показал `Can not open file www.cbr-xml-daily.ru` — кавычки у `acl dstdomain` squid читает как ПУТЬ к файлу-списку, ACL пустел. Фикс: домены без кавычек, инъекция исключена РЕ_ДОМЕН (`runner.py:_squid_конфиг`, af08242). Тест-сторож `test_squid_acl_не_файл` (импорт файла раннера, чистая функция).
+- Вторая грабля: разрешённый домен после фикса — timeout. `ip route` squid показал `default via 172.26.0.1 dev eth1` — docker отдаёт default gw ПОСЛЕДНЕЙ подключённой user-defined сети; squid выходил src из egress-подсети, которую сам же DOCKER-USER режет. Фикс: после `network connect` раннер возвращает default через gw default bridge (`docker network inspect bridge -f Gateway`), `--cap-add NET_ADMIN` — маршрут в netns контейнера, до хоста прав нет (`runner.py:_поднять_egress`, 8b22ab3). Отвергнуто: ACCEPT по IP squid (раннер в контейнере, iptables недоступны), host-сеть (порт-коллизии).
+- Живая проверка на проде из контейнера API, все три механизма: секрет → `SecretMissing` fail-closed; сеть → разрешённый cbr через squid = **200**, чужой example.com = **403**, прямой без прокси = Network unreachable; цпу = 1.08 cpu-сек за спин, `цпу_сек` в каждом ответе. Раннер пересобран на проде (deploy-sandbox-runner.sh, health-ok).
+- docs/ABOP_ADR.md: абзац живой проверки ADR-102 + строка в сводной таблице (пропуск поймал сторож `сводная_таблица_полна`). docs/DEPLOY.md: журнал решений (грабли squid + отвергнутое), топология §6г (squid двужильный, NET_ADMIN). f3b851b.
+- Полный прогон **3018 passed** (9 в test_srez4.py).
+
+## In progress
+- Релиз 1.0.56: run **46737115997** (workflow_dispatch desktop-v1.0.56, publish=true, mac=true) — win + 3 mac-арки + склеенный latest-mac.yml. Push-триггер-дубликат (46737000341) отменён, отменён и первый run 46736539473 (тег до версии). UI шторки (чипы с прокруткой) на проду уже живёт Путём А.
+
+## Next steps
+- Дождаться зелёного 46737115997 (~30 мин): сверить активы релиза (win Setup+blockmap+latest.yml, dmg×2, zip×2, latest-mac.yml), строку «Релиз 1.0.56» в журнал решений DEPLOY.md (формат 1.0.55).
+- Хвосты роадмапа: SMTP «Забыли пароль» (ждёт app-пароль Gmail), отчёт Елены, КлинСервис, #17 Хартия-масштаб.
+
+— после прочтения запустите /clear
