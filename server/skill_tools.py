@@ -32,6 +32,9 @@ DESCRIPTIONS = {
     "search_tools": 'найти инструмент по смыслу в РАЗРЕШЕННОМ тебе подмножестве (права не расширяются) — args: {"запрос":"сверка расхождений"} → кандидаты с id; полный список не возвращается',
     "run_tool": 'вызвать найденный инструмент — args: {"тул":"<id из search_tools>","args":{...}}; вызов проходит guardrails и action-гейт как любой другой',
     "sandbox_python": 'произвольный Python-расчёт в ИЗОЛИРОВАННОЙ песочнице (docker: без сети, лимит памяти/CPU) — для pandas/numpy и прочего, чего нет в whitelisted-расчётах — args: {"код":"import ...; print(...)"}; stdout и ошибки (класс+traceback) возвращаются данными',
+    "sandbox_open": 'открыть СЕССИЮ песочницы: /work живёт МЕЖДУ шагами (файлы шагов и out/ сохраняются; без шагов закроет жнец по TTL) — args: {"ttl_sec":3600} → id; многошаговую работу веди в сессии, разовый расчёт — sandbox_python',
+    "sandbox_exec": 'шаг в сессии песочницы — args: {"сессия":"sbx-...","код":"...","файлы":{имя:base64}(опц.)}; файлы прошлых шагов уже в /work, результаты клади в /work/out — их заберёт sandbox_close',
+    "sandbox_close": 'закрыть сессию песочницы: файлы из /work/out вернутся артефактами Data Plane — args: {"сессия":"sbx-..."}; сессию закрывай сам, жнец успеет раньше — но файлы не потеряются',
     "data_query": 'выборка из Data Plane — args: {"entity":"...","filter":{...},"fields":[...],"limit":30}',
     "data_get": 'одна запись по id — args: {"entity":"...","id":"..."}',
     "data_schema": 'Data Contract сущности — args: {"entity":"..."}',
@@ -232,6 +235,30 @@ async def run_tool(sid: str, name: str, args: dict, *, actor: str = "", trace_id
             return "пустой код — нечего исполнять"
         out = await sandbox.исполнить(код, таймаут=int(args.get("таймаут") or 0) or None)
         return json.dumps(out, ensure_ascii=False)[:6000]
+    if name in ("sandbox_open", "sandbox_exec", "sandbox_close"):
+        # Срез 3 (ADR-101): сессия песочницы — /work между шагами. Гейт прав тот же,
+        # что у sandbox_python (guardrails выше); сессия принадлежит отделу навыка.
+        from . import sessions as _ses
+        ид = str(args.get("сессия") or args.get("session") or "").strip()
+        if name == "sandbox_open":
+            out = await asyncio.to_thread(
+                _ses.открыть, отдел=str(family or "общий"), владелец=str(sid),
+                прогон=str(trace_id or ""), ttl_sec=int(args.get("ttl_sec") or 0) or None)
+            return json.dumps(out, ensure_ascii=False)[:2000]
+        if not ид:
+            return "не указана сессия — args: {\"сессия\":\"sbx-...\"} (id из sandbox_open)"
+        if name == "sandbox_exec":
+            код = str(args.get("код") or args.get("code") or "")
+            if not код.strip():
+                return "пустой код — нечего исполнять"
+            файлы = args.get("файлы") if isinstance(args.get("файлы"), dict) else None
+            out = await asyncio.to_thread(
+                _ses.исполнить, ид, код=код, файлы=файлы,
+                таймаут=int(args.get("таймаут") or 0) or None,
+                отдел_читателя=str(family or "общий"))
+            return json.dumps(out, ensure_ascii=False)[:6000]
+        out = await asyncio.to_thread(_ses.закрыть, ид, отдел_читателя=str(family or "общий"))
+        return json.dumps(out, ensure_ascii=False)[:2000]
     if name == "bus_events":
         b = run_bus.bus()
         if not getattr(b, "active", False):

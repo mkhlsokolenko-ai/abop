@@ -20,7 +20,9 @@ import os
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
+from contextlib import contextmanager
 
 ENABLED = os.getenv("ABOP_SANDBOX", "0").strip().lower() not in ("0", "", "нет", "off", "false")
 # Прод: HTTP-runner (ADR-090) — API-контейнер не получает docker-socket. Пусто →
@@ -32,6 +34,67 @@ MEM = os.getenv("ABOP_SANDBOX_MEM", "512m")
 CPUS = os.getenv("ABOP_SANDBOX_CPUS", "1")
 PIDS = os.getenv("ABOP_SANDBOX_PIDS", "128")
 TIMEOUT = max(5, int(os.getenv("ABOP_SANDBOX_TIMEOUT", "60")))
+
+# Квота параллелизма (срез 3): все исполнения — разовые, сессии, тулы — это контейнеры
+# ОДНОГО докер-хоста. Счётчик в процессе API (прод — один воркер): отказ по квоте —
+# данные (SandboxQuota), вызывающий повторяет шаг, а не роняет прогон.
+ПАРАЛЛЕЛЬ = max(1, int(os.getenv("ABOP_SANDBOX_PARALLEL", "4") or 4))
+_занято = 0
+_замок = threading.Lock()
+
+
+def занять_слот() -> bool:
+    global _занято
+    with _замок:
+        if _занято >= ПАРАЛЛЕЛЬ:
+            return False
+        _занято += 1
+        return True
+
+
+def освободить_слот() -> None:
+    global _занято
+    with _замок:
+        _занято = max(0, _занято - 1)
+
+
+@contextmanager
+def слот():
+    """Занять слот исполнения; yield говорит, получилось ли (нет — отказ данными)."""
+    if not занять_слот():
+        yield False
+        return
+    try:
+        yield True
+    finally:
+        освободить_слот()
+
+
+def _квота() -> dict:
+    return {"error_class": "SandboxQuota",
+            "traceback": f"занято {ПАРАЛЛЕЛЬ} из {ПАРАЛЛЕЛЬ} слотов исполнения — "
+                         "подождите и повторите", "exit_code": 511, "секунд": 0}
+
+
+def чистое_имя(имя) -> str | None:
+    """Имя файла вызова без выхода из рабочей папки: '..'-сегменты и абсолютные пути —
+    мимо. Имена приходит от модели, а пишем мы их на диск (локально — на машине API)."""
+    н = str(имя or "").replace("\\", "/").strip("/")
+    if not н or ".." in н.split("/"):
+        return None
+    return н
+
+
+def класс_ошибки(stderr: str) -> str:
+    """Класс ошибки исполнения из traceback — наблюдение данными (SWE-ReX)."""
+    класс = "ExecutionError"
+    for линия in str(stderr or "").splitlines():
+        if линия.strip().startswith("File ") or "Error" in линия:
+            for токен in линия.replace(":", " ").split():
+                if токен.endswith("Error") or токен.endswith("Exception"):
+                    класс = токен
+                    break
+    return класс
 
 def docker_есть() -> bool:
     return bool(shutil.which("docker"))
@@ -63,6 +126,14 @@ async def исполнить(код: str, *, файлы: dict[str, str] | None =
         return {"error_class": "SandboxDisabled",
                 "traceback": "песочница не включена (ABOP_SANDBOX); whitelisted-расчёты — тул compute",
                 "exit_code": 511, "секунд": 0}
+    with слот() as есть_место:
+        if not есть_место:
+            return _квота()
+        return await _исполнить_в_слоте(код, файлы=файлы, таймаут=таймаут)
+
+
+async def _исполнить_в_слоте(код: str, *, файлы: dict[str, str] | None = None,
+                             таймаут: int | None = None) -> dict:
     # Прод-путь: HTTP-runner (API без docker-socket). Наблюдение — те же данные,
     # что и у локального docker: контракт один, исполнитель — настройкой.
     if RUNNER:
@@ -91,10 +162,15 @@ async def исполнить(код: str, *, файлы: dict[str, str] | None =
         main = (файлы or {}).get("__main__") or код
         with open(os.path.join(tmp, "main.py"), "w", encoding="utf-8") as f:
             f.write(str(main or ""))
+        отклонены = []
         for имя, текст in (файлы or {}).items():
             if имя == "__main__":
                 continue
-            with open(os.path.join(tmp, str(имя)), "w", encoding="utf-8") as f:
+            н = чистое_имя(имя)
+            if н is None:      # имя рвётся из рабочей папки — не пишем и честно сообщаем
+                отклонены.append(str(имя))
+                continue
+            with open(os.path.join(tmp, н), "w", encoding="utf-8") as f:
                 f.write(str(текст or ""))
         t0 = time.monotonic()
         cmd = _собрать_команду(tmp)
@@ -120,15 +196,8 @@ async def исполнить(код: str, *, файлы: dict[str, str] | None =
             return {"stdout": stdout[:16000], "stderr": stderr[:2000] if stderr.strip() else "",
                     "exit_code": 0, "секунд": сек}
         # ошибка исполнения — класс и traceback данными (SWE-ReX exception-transfer)
-        класс = "ExecutionError"
-        for линия in stderr.splitlines():
-            if линия.strip().startswith("File ") or "Error" in линия:
-                for токен in линия.replace(":", " ").split():
-                    if токен.endswith("Error") or токен.endswith("Exception"):
-                        класс = токен
-                        break
-        return {"error_class": класс, "traceback": stderr[:4000], "exit_code": p.returncode,
-                "секунд": сек, "stdout": stdout[:4000]}
+        return {"error_class": класс_ошибки(stderr), "traceback": stderr[:4000],
+                "exit_code": p.returncode, "секунд": сек, "stdout": stdout[:4000]}
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -173,6 +242,19 @@ def тул_исполнить(образ: str, команда: list, вход: d
     Образ и команда — из записи реестра `тул` (данные, пишет методолог), не из args
     модели: произвольный запуск контейнера моделью невозможен по построению.
     """
+    if not занять_слот():
+        return _квота()
+    try:
+        return _тул_в_слоте(образ, команда, вход, файлы=файлы, сеть=сеть,
+                            память=память, цпу=цпу, таймаут=таймаут)
+    finally:
+        освободить_слот()
+
+
+def _тул_в_слоте(образ: str, команда: list, вход: dict | None = None, *,
+                 файлы: dict[str, str] | None = None, сеть: bool = False,
+                 память: str = "256m", цпу: str = "0.5",
+                 таймаут: int = 60) -> dict:
     if RUNNER:
         import httpx as _httpx
         заголовки = {"X-Runner-Key": RUNNER_KEY} if RUNNER_KEY else {}
@@ -194,8 +276,13 @@ def тул_исполнить(образ: str, команда: list, вход: d
     тайм = max(5, min(int(таймаут) or 60, 300))
     tmp = tempfile.mkdtemp(prefix="abop-tool-")
     try:
+        отклонены = []
         for имя, b64 in (файлы or {}).items():
-            with open(os.path.join(tmp, str(имя)), "wb") as f:
+            н = чистое_имя(имя)
+            if н is None:      # имя рвётся из рабочей папки — не пишем и честно сообщаем
+                отклонены.append(str(имя))
+                continue
+            with open(os.path.join(tmp, н), "wb") as f:
                 f.write(base64.b64decode(str(b64 or "")))
         os.makedirs(os.path.join(tmp, ВЫХ_КАТ), exist_ok=True)
         cmd = ["docker", "run", "--rm", "--interactive",
@@ -220,15 +307,10 @@ def тул_исполнить(образ: str, команда: list, вход: d
         stderr = (пр.stderr or b"").decode("utf-8", errors="replace")
         if пр.returncode == 0:
             return {"stdout": stdout[:16000], "stderr": stderr[:2000] if stderr.strip() else "",
-                    "exit_code": 0, "секунд": сек, "файлы": файлы_выход}
-        класс = "ExecutionError"
-        for линия in stderr.splitlines():
-            if линия.strip().startswith("File ") or "Error" in линия:
-                for токен in линия.replace(":", " ").split():
-                    if токен.endswith("Error") or токен.endswith("Exception"):
-                        класс = токен
-                        break
-        return {"error_class": класс, "traceback": stderr[:4000], "exit_code": пр.returncode,
-                "секунд": сек, "stdout": stdout[:4000]}
+                    "exit_code": 0, "секунд": сек, "файлы": файлы_выход,
+                    **({"отклонены": отклонены} if отклонены else {})}
+        return {"error_class": класс_ошибки(stderr), "traceback": stderr[:4000],
+                "exit_code": пр.returncode, "секунд": сек, "stdout": stdout[:4000],
+                **({"отклонены": отклонены} if отклонены else {})}
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

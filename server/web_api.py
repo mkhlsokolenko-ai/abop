@@ -639,6 +639,11 @@ async def _startup() -> None:
         # FR-2: страховка событийной подписки (перезапуск, сбой) + FR-3: просрочка заявок.
         _asyncio.create_task(supervisor.dod_sweep_loop())
         _asyncio.create_task(approval_store.убрать_просроченные())
+        # Жнец сессий песочницы (ADR-101, срез 3): протухшие сессии закрывает сама —
+        # урожай /work/out уходит в артефакты, том не утекает. Живёт у API-роли:
+        # закрывать = писать в Data Plane, а это не работа воркеров прогонов.
+        from . import sessions as _sessions  # noqa: E402
+        _asyncio.create_task(_sessions.жнец_loop())
     obs.log_event("info", "run_queue.started", role=РОЛЬ,
                   workers=run_queue.WORKERS if _исполняем else 0,
                   bus=run_bus.describe().get("bus"))

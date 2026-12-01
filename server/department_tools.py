@@ -91,6 +91,8 @@ def вызвать_эфемерно(тул: dict, args: dict) -> dict:
     класс = str(out.get("error_class") or "")
     if класс == "SandboxTimeout":
         raise RuntimeError(f"тул не ответил за {тул.get('таймаут') or 60} с — вызов убит вместе с контейнером")
+    if класс == "SandboxQuota":
+        raise RuntimeError(f"квота песочницы: {out.get('traceback')}")
     if класс in ("SandboxUnavailable", "SandboxRunnerError"):
         raise RuntimeError(f"среда не готова: {out.get('traceback')}")
     if класс:

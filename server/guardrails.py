@@ -45,6 +45,10 @@ TOOL_RULES: dict[str, dict] = {
     "data_query":        {"max_audience": "internal", "min_trust": "counterparty"},
     # песочница: исполняет код — код мог родиться из недоверенного текста
     "sandbox_python":    {"max_audience": "internal", "min_trust": "user"},
+    # сессии песочницы (срез 3): тот же исполняемый код, только многошаговый
+    "sandbox_open":      {"max_audience": "internal", "min_trust": "user"},
+    "sandbox_exec":      {"max_audience": "internal", "min_trust": "user"},
+    "sandbox_close":     {"max_audience": "internal", "min_trust": "user"},
 }
 
 SCHEMA = """
