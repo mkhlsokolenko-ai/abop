@@ -2118,10 +2118,14 @@ export async function mount(root, ctx) {
         tl = await api(M + "/abop-tools");
         if (!Array.isArray(tl)) { tlErr = String((tl && tl.ошибка) || "каталог недоступен"); tl = []; }
       } catch (e) { tlErr = humanError(e); }
+      // Тулы ABOP — те же карточки, что и фиксированные инструменты выше (решение
+      // владельца: единый вид), иконка по id из сида, незнакомым — шестерёнка.
+      const ТУЛ_ИКОНКА = { "расчёт-python": "ml", "ocr-скан": "ocr", "архивы-распаковка": "download", "документы-конверт": "doc" };
       abopBox.innerHTML = `<div class="tl-cap"><b>ИНСТРУМЕНТЫ ABOP</b><i></i></div>` +
         (tlErr ? `<div class="danger-ink tl-err">${esc(tlErr)}</div>` :
           (tl.length
-            ? `<div class="tl-chips">${tl.map((t) => `<button type="button" class="chip tl-chip" data-tl="${esc(t.id)}" title="${esc(t.описание || "")}">${esc(t.название)}</button>`).join("")}</div>`
+            ? tl.map((t) => tool(icon(ТУЛ_ИКОНКА[t.id] || "gear", "lg"), esc(t.название), esc(t.описание || ""),
+                `<button type="button" class="btn" data-tl="${esc(t.id)}">Запустить</button>`)).join("")
             : `<div class="faint tl-note">Каталог пуст: видны общие тулы и тулы вашего отдела.</div>`));
       abopBox.querySelectorAll("[data-tl]").forEach((x) => x.onclick = () => toolRunDialog(tl.find((t) => t.id === x.dataset.tl)));
       return;
