@@ -1,0 +1,486 @@
+{
+ "generated": "2026-12-01T12:46:16.196Z",
+ "backlinks": {
+  "desktop/abop-architecture": [
+   "desktop/docs-thin-client-adr.md"
+  ],
+  "docs/{task,family}": [
+   "docs/ABOP_API.md"
+  ],
+  "docs/ROADMAP.md": [
+   "docs/ABOP_ARD.md",
+   "docs/KONTRAKT_NAVYKA.md",
+   "docs/README.md"
+  ],
+  "docs/ABOP_PRD.md": [
+   "docs/ABOP_ARD.md",
+   "docs/PRD_RESHENIYA_I_RUKOVODITEL.md",
+   "docs/README.md"
+  ],
+  "docs/ABOP_ADR.md": [
+   "docs/ABOP_ARD.md",
+   "docs/ORGANIZACIYA_I_SPOSOB_USTRANENIYA.md",
+   "docs/PRD_VERTIKAL_FINANSY.md",
+   "docs/RASKLADKA_SERVERA.md",
+   "docs/README.md",
+   "docs/SILNYE_STORONY.md",
+   "docs/UX_ANALYSIS_OPS_LENS_2026-10-07.md"
+  ],
+  "docs/ABOP_AOP.md": [
+   "docs/ABOP_ARD.md",
+   "docs/README.md"
+  ],
+  "docs/ABOP_TDR.md": [
+   "docs/ABOP_ARD.md",
+   "docs/README.md"
+  ],
+  "docs/AGENT_FAMILIES_GUIDE.md": [
+   "docs/ABOP_ARD.md",
+   "docs/README.md"
+  ],
+  "docs/DESIGN.md": [
+   "docs/ABOP_ARD.md",
+   "docs/README.md"
+  ],
+  "docs/DESIGN_SPEC.md": [
+   "docs/ABOP_ARD.md"
+  ],
+  "docs/ADR-030": [
+   "docs/ABOP_CANVAS_FIXSPEC.md"
+  ],
+  "docs/RASKLADKA_SERVERA.md": [
+   "docs/API_ENDPOINTS_PORTS.md",
+   "docs/ISSLEDOVANIE_VEB_DESKTOP_2026-10-08.md",
+   "docs/README.md"
+  ],
+  "docs/DEPLOY.md": [
+   "docs/API_ENDPOINTS_PORTS.md",
+   "docs/METODOLOG_GUIDE.md",
+   "docs/README.md",
+   "README.md"
+  ],
+  "docs/CONNECTOR_WORKER.md": [
+   "docs/API_ENDPOINTS_PORTS.md",
+   "docs/DEPLOY.md",
+   "docs/README.md",
+   "docs/SESSION_SUMMARY_2026-09-27.md",
+   "README.md"
+  ],
+  "docs/PREDIKATY.md": [
+   "docs/ARENDATORY.md",
+   "docs/README.md",
+   "docs/VERTIKALI.md"
+  ],
+  "docs/VERTIKALI.md": [
+   "docs/ARENDATORY.md",
+   "docs/README.md"
+  ],
+  "docs/MONETIZATION.md": [
+   "docs/ARENDATORY.md",
+   "docs/README.md",
+   "docs/SUBPRODUKT_1C.md",
+   "docs/UPAKOVKA.md",
+   "docs/VERTIKALI.md"
+  ],
+  "docs/demo-6cases-scaling": [
+   "docs/CONCEPT_SCALING_OBSERVABILITY.md",
+   "docs/SESSION_SUMMARY_2026-09-14.md"
+  ],
+  "docs/DEMO_KEISY_ZADACHI.md": [
+   "docs/DEMO_2026-10-06.md",
+   "docs/DEMO_GID_2_MENEDZHERSKIH_KEISA.md",
+   "docs/README.md"
+  ],
+  "docs/DEMO_GID_2_MENEDZHERSKIH_KEISA.md": [
+   "docs/DEMO_2026-10-06.md",
+   "docs/README.md"
+  ],
+  "docs/DEMO_SCENARIY_2026-09-28.md": [
+   "docs/DEMO_2026-10-06.md",
+   "docs/DEMO_GID_2_MENEDZHERSKIH_KEISA.md",
+   "docs/DEMO_KEISY_ZADACHI.md",
+   "docs/README.md"
+  ],
+  "docs/DEMO_2026-10-06.md": [
+   "docs/DEMO_GID_2_MENEDZHERSKIH_KEISA.md",
+   "docs/DEMO_KEISY_ZADACHI.md",
+   "docs/DEMO_SCENARIY_2026-09-28.md",
+   "docs/README.md"
+  ],
+  "docs/PODBOR_AGENTA_I_PREDMETA.md": [
+   "docs/DEMO_GID_2_MENEDZHERSKIH_KEISA.md",
+   "docs/README.md"
+  ],
+  "docs/OBSHAYA_PAMYAT_I_ARBITRAZH.md": [
+   "docs/DEMO_GID_2_MENEDZHERSKIH_KEISA.md",
+   "docs/README.md"
+  ],
+  "docs/LIMITY_PROGONA.md": [
+   "docs/DEMO_GID_2_MENEDZHERSKIH_KEISA.md",
+   "docs/README.md"
+  ],
+  "docs/DESKTOP_I_VEB_RAZDELENIE.md": [
+   "docs/DEMO_GID_2_MENEDZHERSKIH_KEISA.md",
+   "docs/DIZAJN_DESKTOPA_ENTERPRISE.md",
+   "docs/ISSLEDOVANIE_VEB_DESKTOP_2026-10-08.md",
+   "docs/PRD_RESHENIYA_I_RUKOVODITEL.md",
+   "docs/README.md"
+  ],
+  "docs/KONTRAKT_NAVYKA.md": [
+   "docs/DEMO_GID_2_MENEDZHERSKIH_KEISA.md",
+   "docs/GUIDE_SBORKA_AGENTOV.md",
+   "docs/README.md",
+   "docs/SKILL_TEMPLATES.md"
+  ],
+  "docs/API_ENDPOINTS_PORTS.md": [
+   "docs/DEPLOY.md",
+   "docs/METODOLOG_GUIDE.md",
+   "docs/README.md",
+   "README.md"
+  ],
+  "docs/INSTRUKCIYA_ZAPUSK_AGENTA.md": [
+   "docs/DEPLOY.md",
+   "docs/README.md",
+   "README.md"
+  ],
+  "docs/README.md": [
+   "docs/DEPLOY.md",
+   "docs/SESSION_SUMMARY_2026-09-27.md",
+   "README.md"
+  ],
+  "docs/RELEASE_DISCIPLINE.md": [
+   "docs/DEPLOY.md",
+   "docs/README.md",
+   "docs/SESSION_SUMMARY_2026-09-27.md",
+   "README.md"
+  ],
+  "docs/SKILL_TEMPLATES.md": [
+   "docs/DEPLOY.md",
+   "docs/KONTRAKT_NAVYKA.md",
+   "docs/README.md",
+   "docs/SESSION_SUMMARY_2026-09-27.md",
+   "README.md"
+  ],
+  "docs/CONCEPT_SCALING_OBSERVABILITY.md": [
+   "docs/DEPLOY.md",
+   "docs/README.md",
+   "docs/SESSION_SUMMARY_2026-09-27.md",
+   "README.md"
+  ],
+  "docs/ADR_DESKTOP_ABOP_SMYCHKA.md": [
+   "docs/DESKTOP_I_VEB_RAZDELENIE.md",
+   "docs/README.md"
+  ],
+  "docs/UX_AUDIT_2026-09-29.md": [
+   "docs/DESKTOP_I_VEB_RAZDELENIE.md",
+   "docs/README.md"
+  ],
+  "docs/PRD_RESHENIYA_I_RUKOVODITEL.md": [
+   "docs/DIZAJN_DESKTOPA_ENTERPRISE.md",
+   "docs/RAZBOR_SCADA.md"
+  ],
+  "docs/RAZBOR_SCADA.md": [
+   "docs/DIZAJN_DESKTOPA_ENTERPRISE.md",
+   "docs/PRD_RESHENIYA_I_RUKOVODITEL.md",
+   "docs/SILNYE_STORONY.md"
+  ],
+  "docs/ABOP_DESIGN_KIT.md": [
+   "docs/DIZAJN_DESKTOPA_ENTERPRISE.md",
+   "docs/README.md"
+  ],
+  "docs/ABOP_VS_ANALOGS_2026-10.md": [
+   "docs/ISSLEDOVANIE_VEB_DESKTOP_2026-10-08.md"
+  ],
+  "docs/PRODUCT_BACKLOG.md": [
+   "docs/ISSLEDOVANIE_VEB_DESKTOP_2026-10-08.md",
+   "docs/README.md"
+  ],
+  "docs/GUIDE_SBORKA_AGENTOV.md": [
+   "docs/KONTRAKT_NAVYKA.md",
+   "docs/README.md"
+  ],
+  "docs/DATA_RECIPES.md": [
+   "docs/METODOLOG_GUIDE.md",
+   "docs/README.md"
+  ],
+  "docs/ARENDATORY.md": [
+   "docs/METODOLOG_GUIDE.md",
+   "docs/README.md"
+  ],
+  "docs/UPAKOVKA.md": [
+   "docs/MONETIZATION.md",
+   "docs/README.md"
+  ],
+  "docs/PRD_VERTIKAL_FINANSY.md": [
+   "docs/ORGANIZACIYA_I_SPOSOB_USTRANENIYA.md",
+   "docs/PERVICHKA_KONVEJER.md",
+   "docs/README.md"
+  ],
+  "docs/ZAPROS_DANNYH_ESDO_PROVODKI.md": [
+   "docs/PERVICHKA_KONVEJER.md",
+   "docs/README.md"
+  ],
+  "docs/SS_TEHPROVERKA_2026-10-28.md": [
+   "docs/PERVICHKA_KONVEJER.md",
+   "docs/README.md",
+   "docs/SS_DOSTUPY.md"
+  ],
+  "docs/reglament-conformance-slava": [
+   "docs/PILOT_1C_FINDINGS.md"
+  ],
+  "docs/KANAL_TELEGRAM.md": [
+   "docs/PRD_RESHENIYA_I_RUKOVODITEL.md"
+  ],
+  "docs/DIZAJN_DESKTOPA_ENTERPRISE.md": [
+   "docs/PRD_RESHENIYA_I_RUKOVODITEL.md",
+   "docs/RAZBOR_SCADA.md"
+  ],
+  "docs/VYGRUZKA_1C_SVERKA.md": [
+   "docs/PRD_VERTIKAL_FINANSY.md",
+   "docs/README.md",
+   "docs/SS_PROVERKA_DOSTUPA_2026-10-30.md"
+  ],
+  "docs/PROIZVODSTVENNYJ_PROCESS.md": [
+   "docs/PROEKTNYJ_SERVER.md",
+   "docs/README.md"
+  ],
+  "docs/METODOLOG_GUIDE.md": [
+   "docs/README.md",
+   "docs/SUBPRODUKT_1C.md"
+  ],
+  "docs/SUBPRODUKT_1C.md": [
+   "docs/README.md"
+  ],
+  "docs/VYGRUZKA_1C.md": [
+   "docs/README.md",
+   "docs/SUBPRODUKT_1C.md"
+  ],
+  "docs/STYLE_REPORTS.md": [
+   "docs/README.md",
+   "docs/STYLE_APP.md"
+  ],
+  "docs/OTDELY_AGENTOV.md": [
+   "docs/README.md"
+  ],
+  "docs/EDO_PRIEMNIK.md": [
+   "docs/README.md"
+  ],
+  "docs/PROEKTNYJ_SERVER.md": [
+   "docs/README.md"
+  ],
+  "docs/PLAN_IZ_MS_PROJECT.md": [
+   "docs/README.md"
+  ],
+  "docs/DESIGN_BRIEF_OBOLOCHKA.md": [
+   "docs/README.md"
+  ],
+  "docs/SVERKA_PULT.md": [
+   "docs/README.md",
+   "docs/RELEASE_DISCIPLINE.md"
+  ],
+  "docs/SS_DOSTUPY.md": [
+   "docs/README.md",
+   "docs/SS_PROVERKA_DOSTUPA_2026-10-30.md"
+  ],
+  "docs/PERVICHKA_KONVEJER.md": [
+   "docs/README.md"
+  ],
+  "docs/ORGANIZACIYA_I_SPOSOB_USTRANENIYA.md": [
+   "docs/README.md"
+  ],
+  "docs/VERTIKALI_I_OBOLOCHKA.md": [
+   "docs/README.md"
+  ],
+  "docs/POTOK_RAZRABOTKI.md": [
+   "docs/README.md"
+  ],
+  "docs/SVOD_PORTFELYA_I_ISTORIYA.md": [
+   "docs/README.md"
+  ],
+  "evals/README.md": [
+   "docs/README.md"
+  ],
+  "docs/guide/README.md": [
+   "docs/README.md"
+  ],
+  "docs/PLAN_EDINYI_VID_I_MULTIAGENT.md": [
+   "docs/README.md"
+  ],
+  "docs/REPORT_TEMPLATES_CATALOG.md": [
+   "docs/README.md",
+   "docs/SKILL_TEMPLATES.md",
+   "reports/README.md"
+  ],
+  "docs/DEMO_OMNINET.md": [
+   "docs/README.md"
+  ],
+  "docs/STRESS_TEST_DESKTOP.md": [
+   "docs/README.md"
+  ],
+  "docs/SESSION_SUMMARY_2026-10-06.md": [
+   "docs/README.md"
+  ],
+  "docs/SECURITY_FIXES_2026-09-26.md": [
+   "docs/README.md",
+   "docs/SESSION_SUMMARY_2026-09-27.md",
+   "README.md"
+  ],
+  "docs/DOSTUP_CHEREZ_VPS.md": [
+   "docs/README.md"
+  ],
+  "docs/DESKTOP_KLIENTY_I_PROGONY.md": [
+   "docs/README.md"
+  ],
+  "docs/PILOT_1C_FINDINGS.md": [
+   "docs/README.md",
+   "docs/SESSION_SUMMARY_2026-09-27.md",
+   "docs/SUBPRODUKT_1C.md",
+   "README.md"
+  ],
+  "docs/ISSLEDOVANIE_VEB_DESKTOP_2026-10-08.md": [
+   "docs/README.md"
+  ],
+  "docs/CONNECTORS_REAL_PO.md": [
+   "docs/README.md"
+  ],
+  "docs/UX_AUDIT_2026-09-25.md": [
+   "docs/README.md"
+  ],
+  "docs/AUDIT_DESKTOP_2026-11-23.md": [
+   "docs/README.md"
+  ],
+  "docs/SESSION_SUMMARY_2026-09-27.md": [
+   "docs/README.md"
+  ],
+  "docs/SESSION_SUMMARY_2026-09-25.md": [
+   "docs/README.md"
+  ],
+  "docs/SESSION_SUMMARY_2026-09-24.md": [
+   "docs/README.md"
+  ],
+  "docs/SESSION_SUMMARY_2026-09-14.md": [
+   "docs/README.md"
+  ],
+  "docs/ДЕМО_ПРОГОН_1С.md": [
+   "docs/README.md"
+  ],
+  "docs/КАК_СОБРАТЬ_АГЕНТА.md": [
+   "docs/README.md"
+  ],
+  "docs/ГАЙД_ABOP_ПОЛНЫЙ.md": [
+   "docs/README.md"
+  ],
+  "docs/APE_GUIDE.md": [
+   "docs/README.md"
+  ],
+  "docs/START.md": [
+   "docs/README.md"
+  ],
+  "docs/ABOP_SDD.md": [
+   "docs/README.md"
+  ],
+  "docs/ABOP_ARD.md": [
+   "docs/README.md"
+  ],
+  "docs/ABOP_API.md": [
+   "docs/README.md"
+  ],
+  "docs/ABOP_RUNTIME_ARCHITECTURE.md": [
+   "docs/README.md"
+  ],
+  "docs/ABOP_LUDA_ROLE_SPLIT.md": [
+   "docs/README.md"
+  ],
+  "docs/LUDA2_FUNNEL_SPEC.md": [
+   "docs/README.md"
+  ],
+  "docs/ABOP_SCREENS.md": [
+   "docs/README.md"
+  ],
+  "docs/ABOP_CANVAS_FIXSPEC.md": [
+   "docs/README.md"
+  ],
+  "docs/ABOP_FLEET_OPS.md": [
+   "docs/README.md"
+  ],
+  "docs/ABOP_OPERATIONS_MAP.md": [
+   "docs/README.md",
+   "docs/UX_ANALYSIS_OPS_LENS_2026-10-07.md"
+  ],
+  "docs/ABOP_DESIGN_BRIEF.md": [
+   "docs/README.md"
+  ],
+  "docs/ABOP_DESIGN_HANDOFF.md": [
+   "docs/README.md"
+  ],
+  "docs/ABOP_DESIGN_GAPS.md": [
+   "docs/README.md"
+  ],
+  "docs/ABOP_UX_FIXES.md": [
+   "docs/README.md"
+  ],
+  "docs/ABOP_UX_REFINEMENT.md": [
+   "docs/README.md"
+  ],
+  "docs/ABOP_2MIN_TEST.md": [
+   "docs/README.md"
+  ],
+  "docs/architecture.md": [
+   "docs/README.md"
+  ],
+  "docs/alternatives.md": [
+   "docs/README.md"
+  ],
+  "docs/cost-analysis.md": [
+   "docs/README.md"
+  ],
+  "docs/persistence-localstorage-hole": [
+   "docs/SESSION_SUMMARY_2026-09-14.md"
+  ],
+  "docs/demo-1c-auditor": [
+   "docs/SESSION_SUMMARY_2026-09-14.md"
+  ],
+  "docs/ui-restructure-decisions": [
+   "docs/SESSION_SUMMARY_2026-09-14.md"
+  ],
+  "docs/session-2026-09-11": [
+   "docs/SESSION_SUMMARY_2026-09-14.md"
+  ],
+  "docs/server-inventory": [
+   "docs/SESSION_SUMMARY_2026-09-14.md"
+  ],
+  "docs/abop-overview": [
+   "docs/SESSION_SUMMARY_2026-09-14.md"
+  ],
+  "docs/abop-dev-run": [
+   "docs/SESSION_SUMMARY_2026-09-14.md"
+  ],
+  "docs/desktop-release-channel": [
+   "docs/SESSION_SUMMARY_2026-09-25.md"
+  ],
+  "bench/LOAD_RESULTS.md": [
+   "docs/SESSION_SUMMARY_2026-09-27.md"
+  ],
+  "docs/SS_PROVERKA_DOSTUPA_2026-10-30.md": [
+   "docs/SS_PROGON_RASHOZHDENIY_2026-10-30.md"
+  ],
+  "desktop/README.md": [
+   "README.md"
+  ],
+  "reports/подпись, ссылка": [
+   "reports/README.md"
+  ],
+  "reports/подпись, графа": [
+   "reports/README.md"
+  ],
+  "skills/email-thread-reconstruct/mail-triage": [
+   "skills/email-thread-reconstruct/SKILL.md"
+  ],
+  "skills/email-thread-reconstruct/daily-plan": [
+   "skills/email-thread-reconstruct/SKILL.md"
+  ],
+  "skills/AUTHORING.md": [
+   "skills/README.md"
+  ]
+ }
+}

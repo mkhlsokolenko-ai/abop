@@ -29,7 +29,7 @@ export async function mount(root, ctx) {
   // Вид вкладки «Отделы»: «пульт» — рабочее место, «шаблоны» — каталог поставки (бывший раздел
   // «Вертикали», переехал сюда по решению владельца — ADR-099: место определяет отдел).
   let депВид = "пульт";
-  let ика_карты = {}, ика7_карты = {}, ncrКарты = {}, клиентыРеестр = [];
+  let ика_карты = {}, ика7_карты = {}, ncrКарты = {}, мемоКарты = {}, клиентыРеестр = [];
   let очередь = [], разрезыОч = {}, сводкаОч = {}, ошибкаОчереди = "", очередиГрузят = false;
   let фирма = "", раскрыта = "", busyН = "", сканИдёт = "";
   // Пульт (мокап 20.11): поток ГРУППАМИ причин с полосой значимости, чипы агентов и фирм.
@@ -240,6 +240,14 @@ export async function mount(root, ctx) {
     catch (e) { ncrКарты[deptSel] = null; }   // старый сайдкар — элемент полосы просто не рисуем
   }
 
+  // Меморандум секретаря: вердикты наблюдателей отдела одним документом. Чип в шапке пульта
+  // показывает вердикт (за/против/конфликт) и число предметов «решать вам».
+  async function загрузитьМеморандум() {
+    if (!deptSel) return;
+    try { мемоКарты[deptSel] = await api(A + "/memorandum?family=" + encodeURIComponent(deptSel)); }
+    catch (e) { мемоКарты[deptSel] = null; }   // старый сайдкар — чипа не будет
+  }
+
   async function загрузитьОчередь() {
     if (!deptSel) return;
     очередиГрузят = true;
@@ -343,7 +351,7 @@ export async function mount(root, ctx) {
         : (families.some((f) => f.id === сохран) ? сохран : ((families[0] || {}).id || ""));
     }
     render();
-    await Promise.all([загрузитьИКАвсех(), загрузитьИКА7(deptSel), загрузитьОчередь(), загрузитьNCR(), загрузитьКлиентов(), загрузитьЗадачи(), загрузитьПринятые(), загрузитьПоля(), загрузитьМетодолога(), загрузитьАвтономию(), загрузитьБюджет()]);
+    await Promise.all([загрузитьИКАвсех(), загрузитьИКА7(deptSel), загрузитьОчередь(), загрузитьNCR(), загрузитьМеморандум(), загрузитьКлиентов(), загрузитьЗадачи(), загрузитьПринятые(), загрузитьПоля(), загрузитьМетодолога(), загрузитьАвтономию(), загрузитьБюджет()]);
     render();
   }
 
@@ -433,9 +441,55 @@ export async function mount(root, ctx) {
         await api(A + "/ncr/" + encodeURIComponent(b.dataset.id) + "/close", { method: "POST" });
         toast("NCR закрыт", "ok");
         ov.close(true);
-        await загрузитьNCR(); render();
+        await загрузитьNCR(); await загрузитьМеморандум(); render();
       } catch (e) { b.disabled = false; toast(humanError(e), "danger"); }
     }));
+  }
+
+  // ── Меморандум секретаря: вердикты наблюдателей одним документом ─────────────────────────
+  // Секретарь ничего не решает и не добавляет своего мнения: «за» — наблюдатели молчат,
+  // «против» — несоответствие с источником, «конфликт» — ветви доски разошлись. Итог всегда
+  // «решать вам»: документ экономит сборку картины, решение остаётся человеком.
+  function показатьМеморандум(f) {
+    const м = мемоКарты[f.id];
+    if (!м) return;
+    const ряд = (т) => `<div class="memo-row">
+        <div class="memo-row-top">
+          <span class="tag">${esc(т["кто"] || "")}</span>
+          <b class="memo-row-title">${esc(т["что"] || т["предмет"] || т["ключ"] || "")}</b>
+        </div>
+        ${т["источник"] ? `<div class="memo-src">${esc(т["источник"])}</div>` : ""}
+        ${т["поля"] && т["поля"].length ? `<div class="memo-note">разошлись: ${esc(т["поля"].join(", "))}${т["авторы"] && т["авторы"].length ? " · " + esc(т["авторы"].join(", ")) : ""}</div>` : ""}
+        ${т["причины"] && т["причины"].length ? `<div class="memo-note">почему: ${esc(т["причины"].join("; "))}</div>` : ""}
+      </div>`;
+    const секция = (заголовок, тон, число, тело) => `<div class="memo-sec">
+        <div class="memo-sec-head">
+          <span class="tag${тон}">${esc(заголовок)}</span>
+          <span class="memo-count">${число}</span>
+        </div>${тело}</div>`;
+    const против = м["против"] || [], конфликты = м["конфликт"] || [], за = м["за"] || [], ждут = м["решать_вам"] || [];
+    const ждутТела = ждут.map((ж) => `<div class="memo-row memo-row-top">
+        <span class="tag${ж["что"] === "эскалация" ? " sev" : " mid"}">${esc(ж["что"] || "")}</span>
+        <b class="memo-row-title">${esc(ж["предмет"] || "")}</b>
+        ${ж["причины"] && ж["причины"].length ? `<span class="memo-note">${esc(ж["причины"].join("; ").slice(0, 90))}</span>` : ""}
+      </div>`).join("");
+    const шапка = `<div class="memo-head">
+        <span class="tag${м["вердикт"] === "конфликт" ? " sev" : м["вердикт"] === "против" ? " tag-warn" : ""}">вердикт: ${esc(м["вердикт"] || "—")}</span>
+        ${м["ика"] != null ? `<span class="memo-count">ИКА ${esc(String(м["ика"]))}</span>` : ""}
+        ${м["когда"] ? `<span class="memo-count">собрано ${esc(м["когда"])}</span>` : ""}
+      </div>`;
+    ctx.modal("Меморандум секретаря",
+      шапка
+      + секция("против", " tag-warn", против.length ? против.length + " несоответствий" : "наблюдатели не нашли",
+        против.length ? против.map(ряд).join("") : `<div class="memo-ok">Пусто.</div>`)
+      + секция("конфликт", " sev", конфликты.length ? конфликты.length + " споров" : "ветви доски согласны",
+        конфликты.length ? конфликты.map(ряд).join("") : `<div class="memo-ok">Пусто.</div>`)
+      + секция("за", "", за.length ? "молчание наблюдателей" : "нет",
+        за.length ? за.map(ряд).join("") : "")
+      + секция("решать вам", ждут.length ? " tag-warn" : "", ждут.length ? ждут.length + " предметов ждут слова человека" : "ничего не ждёт",
+        ждутТела || `<div class="memo-ok">Ни одна работа не стоит на человеке.</div>`)
+      + `<div class="memo-rule">${esc(м["правило"] || "")}</div>`,
+      null, "Закрыть", { kicker: (f.title || f.id) + " · меморандум", width: "620px" });
   }
 
   // ── скан фирмы с рабочего места отдела ────────────────────────────────────────────────────
@@ -497,6 +551,9 @@ export async function mount(root, ctx) {
     function шапкаПульта(f) {
     const n = ncrКарты[f.id];
     const ncrЧисло = n ? Number(n["открытых"] || 0) : null;
+    const м = мемоКарты[f.id];
+    const мемоТон = м ? (м["вердикт"] === "конфликт" ? " tag-danger" : м["вердикт"] === "против" ? " tag-warn" : "") : "";
+    const решают = м ? (м["решать_вам"] || []).length : 0;
     const базы = клиентыРеестр.filter((к) => String(к["состояние"] || "") !== "выключен")
       .map((к) => к["организация"] || к["название"] || к.id);
     const периоды = клиентыРеестр.filter((к) => String(к["состояние"] || "") !== "выключен")
@@ -517,6 +574,7 @@ export async function mount(root, ctx) {
         <div class="origin">${происхождение}</div>
       </div>
       <div class="head-links">
+        ${м ? `<button type="button" class="tag${мемоТон}" id="memoBtn" title="Меморандум секретаря: вердикты наблюдателей отдела (за/против/конфликт) одним документом — решать вам">меморандум: ${esc(м["вердикт"] || "—")}${решают ? " · решать ×" + решают : ""}</button>` : ""}
         ${ncrЧисло == null ? "" : `<button type="button" class="tag${ncrЧисло ? " tag-warn" : ""}" id="ncrBtn" title="Несоответствия аудитора качества — список по клику">NCR ×${ncrЧисло}</button>`}
         <button type="button" class="tag" id="fieldsBtn" title="Поля первички ниже порога — ждут вашего ввода в «Решениях»">первичка ×${поляСчёт ?? 0}</button>
         <button type="button" class="tag${патрТон}" id="patrolBtn" title="Заявки методолога — патруль собирает код по расписанию">методолог</button>
@@ -1274,6 +1332,7 @@ export async function mount(root, ctx) {
       b.disabled = false;
     }));
     const nb = root.querySelector("#ncrBtn"); if (nb) nb.onclick = () => показатьNCR(f);
+    const mb = root.querySelector("#memoBtn"); if (mb) mb.onclick = () => показатьМеморандум(f);
     const fb = root.querySelector("#fieldsBtn"); if (fb) fb.onclick = () => ctx.open("decisions");
     const pb = root.querySelector("#patrolBtn"); if (pb) pb.onclick = показатьМетодолога;
     const pr = root.querySelector("#patrolBtn");
@@ -1416,7 +1475,7 @@ export async function mount(root, ctx) {
     }));
     root.querySelector("#refresh").onclick = async () => {
       await loadAgents();
-      if (tab === "dept") await Promise.all([загрузитьИКАвсех(), загрузитьИКА7(deptSel), загрузитьОчередь(), загрузитьNCR(), загрузитьКлиентов(), загрузитьЗадачи(), загрузитьПринятые(), загрузитьПоля(), загрузитьМетодолога(), загрузитьАвтономию(), загрузитьБюджет()]);
+      if (tab === "dept") await Promise.all([загрузитьИКАвсех(), загрузитьИКА7(deptSel), загрузитьОчередь(), загрузитьNCR(), загрузитьМеморандум(), загрузитьКлиентов(), загрузитьЗадачи(), загрузитьПринятые(), загрузитьПоля(), загрузитьМетодолога(), загрузитьАвтономию(), загрузитьБюджет()]);
       render();
     };
     const bb = root.querySelector("#build"); if (bb) bb.onclick = async () => { if (!families.length) await loadFamilies(); bFamily = ""; bSkills = new Set(); bName = ""; editingId = null; bOutput = ""; mode = "builder"; render(); };
@@ -1576,7 +1635,7 @@ export async function mount(root, ctx) {
     // Набор загрузок отдела неделим (см. тест test_desktop_pult_wiring): здесь его копия жила
     // без бюджета и автономии — строка бюджета не появлялась на пульте при первом входе вовсе,
     // initDept с полным списком достижим был только вкладкой, которой на пульте нет (24.11).
-    await Promise.all([загрузитьИКАвсех(), загрузитьИКА7(deptSel), загрузитьОчередь(), загрузитьNCR(), загрузитьКлиентов(), загрузитьЗадачи(), загрузитьПринятые(), загрузитьПоля(), загрузитьМетодолога(), загрузитьАвтономию(), загрузитьБюджет()]);
+    await Promise.all([загрузитьИКАвсех(), загрузитьИКА7(deptSel), загрузитьОчередь(), загрузитьNCR(), загрузитьМеморандум(), загрузитьКлиентов(), загрузитьЗадачи(), загрузитьПринятые(), загрузитьПоля(), загрузитьМетодолога(), загрузитьАвтономию(), загрузитьБюджет()]);
     render();
   };
   const инт0 = (typeof ctx.takeIntent === "function" ? ctx.takeIntent() : null) || (root.intent || null);

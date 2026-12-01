@@ -835,6 +835,23 @@ body { background: #060a12; margin: 0; }
 }
 
 
+/* ---------- меморандум секретаря: карточки наблюдателей (бэклог S–M, 01.12) ---------- */
+.memo-head { display: flex; gap: 10px; align-items: baseline; margin: 0 0 14px; }
+.memo-sec { margin: 0 0 14px; }
+.memo-sec-head { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; }
+.memo-count { font-size: 11.5px; color: var(--text-3); }
+.memo-row {
+  display: flex; flex-direction: column; gap: 4px; padding: 10px 12px;
+  border-radius: 10px; background: var(--field); border: 1px solid var(--border-soft);
+}
+.memo-row-top { display: flex; gap: 7px; align-items: center; min-width: 0; }
+.memo-row-title { font-size: 12.5px; color: var(--text); flex: 1; min-width: 0; }
+.memo-src { font-family: var(--font-mono); font-size: 10.5px; color: var(--text-3); }
+.memo-note { font-size: 11.5px; color: var(--text-3); }
+.memo-rule { font-size: 11px; color: var(--text-3); line-height: 1.5; }
+.memo-ok { font-size: 12.5px; color: var(--ok); }
+
+
 /* ---------- алиасы легаси: инлайны модулей читают старые имена ---------- */
 .abop {
   --ink: var(--text); --ink-2: var(--text-2); --ink-3: var(--text-3);

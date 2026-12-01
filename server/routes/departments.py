@@ -222,6 +222,18 @@ async def ncr_list(fid: str, статус: str = "открыто", u: dict = Dep
     return {"отдел": fid, "ncr": rows, "открытых": sum(1 for x in rows if x["статус"] == "открыто")}
 
 
+@router.get("/api/departments/{fid}/memorandum")
+async def dept_memorandum(fid: str, u: dict = Depends(user)) -> dict:
+    """«Меморандум секретаря» (бэклог S–M): вердикты наблюдателей отдела одним документом —
+    за / против / конфликт → решать вам. Секретарь ничего не решает: только чтение живых
+    сторов. manager+, ABAC."""
+    require_level(u, "manager")
+    if not can_see_family(u, fid):
+        raise HTTPException(403, "отдел другого отдела")
+    from .. import secretary
+    return await secretary.меморандум(fid)
+
+
 @router.post("/api/audit/ncr/{ncr_id}/close")
 async def ncr_close(ncr_id: str, body: dict, u: dict = Depends(user)) -> dict:
     """Закрыть NCR: человек решает, что несоответствие устранено или принято. Аудитор не спорит:

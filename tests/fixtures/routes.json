@@ -289,6 +289,10 @@
  ],
  [
   "GET",
+  "/api/departments/{fid}/memorandum"
+ ],
+ [
+  "GET",
   "/api/departments/{fid}/tasks"
  ],
  [

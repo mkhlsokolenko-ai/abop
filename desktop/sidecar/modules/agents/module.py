@@ -189,6 +189,16 @@ def dept_autonomy(fid: str):
         return _err(e)
 
 
+@router.get("/memorandum")
+def memorandum(family: str = ""):
+    """Меморандум секретаря отдела: вердикты наблюдателей (за/против/конфликт) одним
+    документом; решение остаётся за человеком. Чип на пульте отдела."""
+    try:
+        return abop.memorandum(family)
+    except abop.AbopError as e:
+        return _err(e)
+
+
 @router.post("/ncr/{ncr_id}/close")
 def ncr_close(ncr_id: str):
     """Закрыть NCR — manager+; причина уходит в журнал аудита на сервере."""

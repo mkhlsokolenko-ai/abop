@@ -242,6 +242,12 @@ def department_autonomy(fid: str) -> dict:
                 timeout=30) or {}
 
 
+def memorandum(fid: str) -> dict:
+    """Меморандум секретаря: вердикты наблюдателей отдела — за/против/конфликт → решать вам."""
+    return _req("GET", "/api/departments/" + urllib.request.quote(str(fid)) + "/memorandum",
+                timeout=30) or {}
+
+
 def ncr_close(ncr_id: str, причина: str = "") -> dict:
     """Закрыть NCR: решение человека и его причина попадают в журнал аудита."""
     return _req("POST", "/api/audit/ncr/" + urllib.request.quote(str(ncr_id)) + "/close",
