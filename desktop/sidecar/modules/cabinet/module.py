@@ -58,7 +58,8 @@ def abop_address_save(тело: АдресIn) -> dict:
         return {"ok": False, "error": "в адресе нелатинские символы: домен на кириллице нужно "
                                       "записать в punycode (xn--…)"}
     try:
-        with urllib.request.urlopen(адрес + "/api/health", timeout=5) as r:
+        with urllib.request.urlopen(адрес + "/api/health", timeout=5,
+                                    context=abop.config.ssl_context()) as r:
             тело_ответа = _json.loads(r.read().decode("utf-8", "replace") or "{}")
     except urllib.error.HTTPError as e:
         return {"ok": False, "error": "по адресу %s ответ HTTP %d — это не ABOP или он закрыт"

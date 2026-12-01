@@ -70,7 +70,7 @@ def _req(method: str, path: str, body: dict | None = None, timeout: int = 120) -
     data = json.dumps(body).encode("utf-8") if body is not None else None
     req = urllib.request.Request(url, data=data, headers=headers, method=method)
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
+        with urllib.request.urlopen(req, timeout=timeout, context=config.ssl_context()) as r:
             raw = r.read().decode("utf-8", "replace")
         return json.loads(raw) if raw else {}
     except urllib.error.HTTPError as e:
@@ -95,7 +95,7 @@ def chat_stream(prompt: str, system: str = "", profile: str = "standard"):
         payload["system"] = system
     req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
     try:
-        r = urllib.request.urlopen(req, timeout=300)
+        r = urllib.request.urlopen(req, timeout=300, context=config.ssl_context())
     except urllib.error.HTTPError as e:
         detail = e.read().decode("utf-8", "replace")
         raise AbopError(e.code, str(detail)[:400]) from None
@@ -859,7 +859,7 @@ def run_report_html(run_id: str, template: str = "") -> str:
         headers["Authorization"] = "Bearer " + tok
     req = urllib.request.Request(url, headers=headers, method="GET")
     try:
-        with urllib.request.urlopen(req, timeout=120) as r:
+        with urllib.request.urlopen(req, timeout=120, context=config.ssl_context()) as r:
             return r.read().decode("utf-8", "replace")
     except urllib.error.HTTPError as e:
         raise AbopError(e.code, e.read().decode("utf-8", "replace")[:300]) from None
@@ -877,7 +877,7 @@ def run_report_pdf(run_id: str, template: str = "") -> bytes:
         headers["Authorization"] = "Bearer " + tok
     req = urllib.request.Request(url, headers=headers, method="GET")
     try:
-        with urllib.request.urlopen(req, timeout=180) as r:
+        with urllib.request.urlopen(req, timeout=180, context=config.ssl_context()) as r:
             return r.read()
     except urllib.error.HTTPError as e:
         detail = e.read().decode("utf-8", "replace")

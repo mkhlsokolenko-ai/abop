@@ -130,7 +130,8 @@ async def llm_fallback():
     try:
         import urllib.request as _u
         метрика = await asyncio.to_thread(
-            lambda: _u.urlopen(abop.config.ABOP.rstrip("/") + "/metrics", timeout=5).read().decode("utf-8", "replace"))
+            lambda: _u.urlopen(abop.config.ABOP.rstrip("/") + "/metrics", timeout=5,
+                               context=abop.config.ssl_context()).read().decode("utf-8", "replace"))
         строка = [л for л in str(метрика or "").splitlines() if л.startswith("abop_llm_fallback_total")]
         if строка:
             фол = int(float(_re.search(r"([0-9.]+)$", строка[0]).group(1)))

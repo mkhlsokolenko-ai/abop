@@ -63,6 +63,30 @@ def test_pdf_вложение_собирается():
     assert "pypdf" in _собираются_спекой(), "pypdf снова не собирается — PDF-вложение отвалится"
 
 
+def test_urlopen_ходит_с_корнями_tls():
+    """01.12.2026 macOS 1.0.51: вход падал «unable to get local issuer certificate» —
+    urllib у PyInstaller-бандла не имеет путей с корнями (Keychain он не читает), и
+    перевыпущенная 28.10 цепочка Let's Encrypt (YE1 ← ISRG Root X2) перестала сходиться.
+    Лечение — config.ssl_context() с корнями certifi у КАЖДОГО urlopen; следующий вызов
+    без контекста снова молча сломается только у собранного приложения."""
+    пропали = []
+    for путь in САЙДКАР.rglob("*.py"):
+        if "__pycache__" in путь.parts:
+            continue
+        текст = io.open(путь, encoding="utf-8").read()
+        for m in re.finditer(r"urlopen\(", текст):
+            # вызов может быть многострочным — берём текст до парной закрывающей скобки
+            глуб, j = 0, m.start() + len("urlopen(") - 1
+            while j < len(текст):
+                глуб += (1 if текст[j] == "(" else -1 if текст[j] == ")" else 0)
+                if глуб == 0:
+                    break
+                j += 1
+            if "context=" not in текст[m.start():j + 1]:
+                пропали.append(f"{путь.relative_to(КОРЕНЬ)}:{текст[:m.start()].count(chr(10)) + 1}")
+    assert not пропали, "urlopen без context=config.ssl_context(): " + str(пропали)
+
+
 def test_извлечение_текста_не_ходит_в_файловую_систему():
     """«Проверь путь» — первое, о чём думаешь, и здесь это неверный след.
 

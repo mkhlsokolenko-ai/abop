@@ -61,6 +61,29 @@ def источник_адреса() -> str:
     return "умолчание"
 
 
+_ssl_ctx = None
+
+
+def ssl_context():
+    """TLS-контекст с корнями certifi (или дефолт, если certifi нет).
+
+    urllib не знает про системный Keychain macOS, а у собранного PyInstaller'ом сайдкара
+    путей OpenSSL с корнями нет вовсе — 01.12.2026 на macOS 1.0.51 вход падал
+    «unable to get local issuer certificate»: Keycloak с 28.10.2026 отдаёт цепочку через
+    молодой intermediate YE1 ← ISRG Root X2, которого в остаточных путях не нашлось.
+    certifi везёт корни внутри сборки и не зависит от машины человека.
+    """
+    global _ssl_ctx
+    if _ssl_ctx is None:
+        import ssl
+        try:
+            import certifi
+            _ssl_ctx = ssl.create_default_context(cafile=certifi.where())
+        except Exception:  # noqa: BLE001 — certifi нет: системные пути, как раньше
+            _ssl_ctx = False
+    return _ssl_ctx or None
+
+
 def __getattr__(name: str):
     """`config.ABOP` — вычисляемое имя, а не снимок на момент импорта (PEP 562)."""
     if name == "ABOP":

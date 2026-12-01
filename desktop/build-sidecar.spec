@@ -11,7 +11,8 @@ datas, binaries, hiddenimports = [], [], []
 # xlsx работали — они в списке были. Из исходников при этом всё работало, поэтому ошибка и дожила
 # до пользователя.
 for pkg in ("uvicorn", "fastapi", "starlette", "pydantic", "pydantic_core", "anyio",
-            "pypdf", "docx", "openpyxl", "rapidocr_onnxruntime", "onnxruntime", "PIL", "sidecar"):
+            "pypdf", "docx", "openpyxl", "rapidocr_onnxruntime", "onnxruntime", "PIL",
+            "certifi", "sidecar"):
     d, b, h = collect_all(pkg)
     datas += d
     binaries += b

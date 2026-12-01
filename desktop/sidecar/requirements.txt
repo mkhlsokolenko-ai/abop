@@ -6,4 +6,5 @@ openpyxl>=3.1        # экспорт .xlsx + извлечение из xlsx-в�
 pypdf>=4.0           # извлечение текста из PDF-вложений
 rapidocr-onnxruntime>=1.3  # OCR локально (onnxruntime), rus+eng, без внешних бинарей
 Pillow>=10           # обработка изображений для OCR
-# auth.py / gateway.py / db.py — только stdlib. md-экспорт — stdlib; pdf — Electron printToPDF.
+certifi>=2024.8        # корни TLS для https-запросов сайдкара (мак: Keychain urllib не видит, у PyInstaller-бандла своих путей нет)
+# auth.py / gateway.py / db.py — stdlib (+ опционально certifi). md-экспорт — stdlib; pdf — Electron printToPDF.

@@ -1,6 +1,7 @@
 """Аутентификация: loopback-PKCE вход через GitHub (порт из CLI `ape`), хранение токенов.
 
-Только stdlib — чтобы сайдкар легко паковался PyInstaller'ом без тяжёлых зависимостей.
+Только stdlib (+ опционально certifi для корней TLS — см. config.ssl_context) — чтобы
+сайдкар легко паковался PyInstaller'ом без тяжёлых зависимостей.
 """
 from __future__ import annotations
 
@@ -40,7 +41,7 @@ def save_cfg(cfg: dict) -> None:
 def _post_form(url: str, data: bytes) -> dict:
     req = urllib.request.Request(
         url, data=data, headers={"Content-Type": "application/x-www-form-urlencoded"})
-    with urllib.request.urlopen(req, timeout=30) as r:
+    with urllib.request.urlopen(req, timeout=30, context=config.ssl_context()) as r:
         return json.load(r)
 
 
