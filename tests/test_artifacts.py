@@ -77,3 +77,14 @@ def test_mime_по_расширению():
     assert artifacts._mime("свод.XLSX").endswith("spreadsheetml.sheet")
     assert artifacts._mime("данные") == "application/octet-stream"
     assert artifacts._mime("x.json") == "application/json"
+
+
+def test_пустой_файл_законен_не_потерян():
+    """Скан без текста даёт ПУСТОЙ .txt — это результат, а не утрата (грабля 01.12:
+    пустая строка b64 смешивалась с None «превысил кап» и файл пропадал молча)."""
+    from server import artifacts
+    _чисто()
+    out = artifacts.сохранить({"скан.png.txt": ""}, отдел="audit", тул="ocr-скан")
+    assert out["потеряны"] == [] and len(out["артефакты"]) == 1
+    к = out["артефакты"][0]
+    assert к["имя"] == "скан.png.txt" and к["размер"] == 0

@@ -2,8 +2,9 @@
 """Тул конвертации документов (ADR-101). Контракт: вход JSON в stdin, выход JSON в
 stdout, результат — файлами в /work/out.
 
-    {"файлы": {"записка.docx": …}, "в": "md"}      → pandoc: docx/rtf/html/md ↔ md/txt/html
-    {"файлы": {"презентация.pptx": …}, "в": "md"}  → python-pptx: текст слайдов в markdown
+Документы раннер кладёт в /work (ключ `файлы` вызова в stdin НЕ приходит); stdin —
+только параметры: {"в": "md"}.
+    docx/rtf/html/md → pandoc; pptx → python-pptx (текст слайдов в markdown)
 """
 import json
 import os
@@ -19,10 +20,8 @@ os.makedirs("out", exist_ok=True)
 PANDOC_ВХОД = (".docx", ".rtf", ".html", ".htm", ".md", ".odt", ".epub")
 PANDOC_ВЫХОД = ("md", "txt", "html", "rst", "docx")
 
-for имя in sorted((d.get("файлы") or {})):
+for имя in sorted(f for f in os.listdir("/work") if f != "out" and os.path.isfile(os.path.join("/work", f))):
     путь = os.path.join("/work", имя)
-    if not os.path.isfile(путь):
-        continue
     низ = имя.lower()
     база = os.path.splitext(имя)[0]
     if низ.endswith(PANDOC_ВХОД) and формат in PANDOC_ВЫХОД:

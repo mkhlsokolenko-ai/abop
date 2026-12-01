@@ -45,20 +45,21 @@ def _класс_ошибки(err: str) -> str:
     return класс
 
 def _выход_файлы(tmp: str) -> dict:
-    """Файлы результата из /work/out: {имя: base64}; превысившие кап — имя: None."""
+    """Файлы результата из /work/out (включая подпапки — так распаковка отдаёт
+    содержимое архивов): {имя: base64}; превысившие кап — имя: None."""
     out = {}; всего = 0
     корень = os.path.join(tmp, "out")
     if not os.path.isdir(корень):
         return out
-    for имя in sorted(os.listdir(корень)):
-        путь = os.path.join(корень, имя)
-        if not os.path.isfile(путь):
-            continue
+    плоско = sorted(os.path.relpath(os.path.join(дир, имя), корень).replace(os.sep, "/")
+                    for дир, _, имена in os.walk(корень) for имя in имена)
+    for отн in плоско:
+        путь = os.path.join(корень, отн)
         размер = os.path.getsize(путь)
         if размер > ВЫХ_КАП_ФАЙЛ or всего + размер > ВЫХ_КАП_ВСЕГО:
-            out[имя] = None; continue
+            out[отн] = None; continue
         всего += размер
-        out[имя] = base64.b64encode(open(путь, "rb").read()).decode("ascii")
+        out[отн] = base64.b64encode(open(путь, "rb").read()).decode("ascii")
     return out
 
 @app.post("/exec")

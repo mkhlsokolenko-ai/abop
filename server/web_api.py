@@ -415,9 +415,13 @@ app.include_router(_routes_inbox.router)
 # в томе установки — иначе заведение требовало бы пересоздания контейнера.
 from .routes import clients as _routes_clients  # noqa: E402
 from .routes import departments as _routes_departments  # noqa: E402
+# Тулы отдела для человека: каталог и запуск из шторки чата (ADR-101, срез 2). Ядро
+# исполнения то же, что у навыка и MCP — вызвать_эфемерно + артефакты; гейт — отдел.
+from .routes import tools as _routes_tools  # noqa: E402
 
 app.include_router(_routes_clients.router)
 app.include_router(_routes_departments.router)
+app.include_router(_routes_tools.router)
 
 # Конвейер первички: очередь ПОЛЕЙ для человека и качество на корпусе заказчика. Отдельный роутер,
 # потому что это рабочее место оператора, а не действие уровня руководителя (ADR-076).

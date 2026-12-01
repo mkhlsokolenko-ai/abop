@@ -40,6 +40,9 @@ def test_у_каждого_тула_контракт_stdin_json_out_stdout_json(
             assert "json.dumps" in текст and "print(" in текст, f"{имя}: выход не JSON в stdout"
             assert '"out"' in текст or "'out'" in текст or '"out/"' in текст, \
                 f"{имя}: файлы результата обязаны ложиться в out/"
+            # входные файлы раннер кладёт в /work — в stdin ключа `файлы` НЕТ (грабля 01.12:
+            # тул ждал список из stdin и молча возвращал пустоту)
+            assert 'os.listdir("/work")' in текст, f"{имя}: входные файлы берутся из /work, не из stdin"
 
 
 def test_dockerfile_везёт_скрипт_и_наследует_базу():
@@ -73,3 +76,27 @@ def test_записи_каталога_полны():
             assert т.get(поле), f"{т.get('id')}: нет поля {поле}"
         assert т["отдел"] == "общий" and т["команда"] == ["python", "/tool.py"]
         assert not т.get("сеть"), "сеть у тулов каталога выключена (решение 14.11)"
+
+
+def test_сбор_выходных_файлов_ходит_в_подпапки():
+    """Распаковка кладёт содержимое в out/<архив>/… — сборщик обязан забрать и его,
+    иначе вызов возвращал бы только имена без байтов. Раннер (ops/sandbox-runner)
+    делает то же самое — контракт один, проверяем и исходник раннера."""
+    import os
+    import tempfile
+
+    from server.sandbox import _выход_файлы
+    with tempfile.TemporaryDirectory() as tmp:
+        кор = os.path.join(tmp, "out", "данные.tar.gz")
+        os.makedirs(кор)
+        with open(os.path.join(кор, "внутри.txt"), "wb") as f:
+            f.write("строка данных".encode("utf-8"))
+        with open(os.path.join(tmp, "out", "сводка.csv"), "wb") as f:
+            f.write(b"a;b")
+        файлы = _выход_файлы(os.path.join(tmp, "out"))
+    assert sorted(файлы) == ["данные.tar.gz/внутри.txt", "сводка.csv"]
+    import base64 as _b
+    assert _b.b64decode(файлы["данные.tar.gz/внутри.txt"]).decode("utf-8") == "строка данных"
+
+    раннер = (КОРЕНЬ / "ops" / "sandbox-runner" / "runner.py").read_text(encoding="utf-8")
+    assert "os.walk" in раннер, "раннер собирает выходные файли только из корня out/"

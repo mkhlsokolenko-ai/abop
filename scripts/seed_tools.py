@@ -13,6 +13,7 @@ from __future__ import annotations
 import sys
 
 sys.path.insert(0, "/app")
+sys.path.insert(0, "/app/cli")   # dr.query тянет cli.ape, а тот импортирует checks верхним уровнем
 
 from server import dataplane_records as dr  # noqa: E402
 

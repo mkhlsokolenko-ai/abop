@@ -891,3 +891,21 @@ body { background: #060a12; margin: 0; }
 /* ── Диспетчер-строка попытки (3.1а/FR-5): task·disp — фенсинг виден, не спрятан ── */
 .disp-line { font-family: var(--font-mono); font-size: 10px; color: var(--ink-3);
   font-variant-numeric: tabular-nums; }
+
+/* ── Шторка «Инструменты»: каталог тулов ABOP (ADR-101, срез 2) — классы, не инлайны ── */
+.tl-cap { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+.tl-cap b { font-size: 11px; font-weight: 700; letter-spacing: .06em; color: var(--ink-3); }
+.tl-cap i { flex: 1; height: 1px; background: var(--line); }
+.tl-card { padding: 12px; border-radius: 13px; background: var(--panel); border: 1px solid var(--line);
+  display: flex; align-items: center; gap: 9px; }
+.tl-card .tt { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tl-card .tt b { font-size: 12.5px; font-weight: 600; }
+.tl-card .tt span { font-size: 11px; line-height: 1.4; color: var(--ink-3); }
+.tl-desc { font-size: 11.5px; line-height: 1.5; color: var(--ink-3); }
+.tl-note { font-size: 12px; color: var(--ink-3); }
+.tl-err { font-size: 12px; }
+.tl-res { display: flex; flex-direction: column; gap: 7px; padding: 10px; border-radius: 11px;
+  background: var(--hover); border: 1px solid var(--line); }
+.tl-res pre { margin: 0; font-family: var(--mono); font-size: 11px; line-height: 1.45;
+  white-space: pre-wrap; word-break: break-word; max-height: 34vh; overflow: auto; }
+.tl-res .btn { align-self: flex-start; }

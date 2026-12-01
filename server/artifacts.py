@@ -51,7 +51,7 @@ def сохранить(файлы: dict, *, отдел: str, тул: str, про
     from . import dataplane_records as dr
     карточки, потеряны = [], []
     for имя, b64 in (файлы or {}).items():
-        if not b64:
+        if b64 is None:   # превысил кап раннера; пустая строка — ПУСТОЙ файл, он законен (скан без текста)
             потеряны.append(str(имя))
             continue
         ид = "арт-" + uuid.uuid4().hex[:10]

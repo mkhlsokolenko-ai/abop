@@ -2036,6 +2036,55 @@ export async function mount(root, ctx) {
     catch (e) { run.content = "Ошибка: " + humanError(e); }
     setBusy(false); render(); scrollDown(true); loadThreads(); loadQuota();
   }
+  // ── Инструменты ABOP в шторке (ADR-101, срез 2): каталог отдела + запуск от человека ──
+  function fileB64(f) {
+    return new Promise((res, rej) => {
+      const r = new FileReader();
+      r.onload = () => res(String(r.result).split(",")[1] || "");
+      r.onerror = () => rej(new Error("не читается файл"));
+      r.readAsDataURL(f);
+    });
+  }
+
+  function renderToolResult(r) {
+    if (!r || r.ok === false) return `<div class="danger-ink tl-err">${esc((r && r.ошибка) || "тул не ответил")}</div>`;
+    const arts = (r.артефакты || []).map((a) => `<button type="button" class="btn sm" data-art="${esc(a.id)}">📥 ${esc(a.имя)} · ${(a.размер / 1024).toFixed(1)} КБ</button>`).join("");
+    const lost = (r.потеряны || []).length ? `<div class="tl-note">Превысили кап и не сохранились: ${esc((r.потеряны || []).join(", "))}</div>` : "";
+    return `<div class="tl-res"><pre>${esc(JSON.stringify(r.результат, null, 2))}</pre>${lost}${arts}</div>`;
+  }
+
+  function toolRunDialog(т) {
+    const ov = modal(`🧰 ${esc(т.название)}`, `<div class="tl-desc">${esc(т.описание || "")}</div>
+      <textarea id="tlIn" rows="4" placeholder='Вход JSON, напр. {"в": "md"} — файлы прикладываются кнопкой ниже'></textarea>
+      <input type="file" id="tlFile" multiple/>
+      <div id="tlRes"></div>`,
+      async () => {
+        const box = ov.querySelector("#tlRes");
+        const raw = ov.querySelector("#tlIn").value.trim();
+        let вход = {};
+        if (raw) {
+          try { вход = JSON.parse(raw); } catch (e) { toast("Вход не JSON: " + e.message, "warn"); return false; }
+        }
+        const файлы = {};
+        for (const f of ov.querySelector("#tlFile").files) файлы[f.name] = await fileB64(f);
+        box.style.display = "block";
+        box.innerHTML = `<div class="faint tl-note">Работаю — тул исполняется в песочнице ABOP…</div>`;
+        let r;
+        try { r = await api(M + "/abop-tools/run", { method: "POST", body: JSON.stringify({ тул: т.id, вход, файлы }) }); }
+        catch (e) { box.innerHTML = `<div class="danger-ink tl-err">${esc(humanError(e))}</div>`; return false; }
+        box.innerHTML = renderToolResult(r);
+        box.querySelectorAll("[data-art]").forEach((x) => x.onclick = async () => {
+          x.disabled = true; const t = x.textContent; x.textContent = "…";
+          try {
+            const s = await api(M + "/abop-artifact/" + encodeURIComponent(x.dataset.art) + "/save", { method: "POST" });
+            if (s && s.ok) ctx.fileToast("Сохранено в «Загрузки»", s.path); else toast("Не удалось: " + ((s && s.error) || ""), "danger");
+          } catch (e) { toast(humanError(e), "danger"); }
+          x.disabled = false; x.textContent = t;
+        });
+        return false;   // модалку не закрываем: результат и артефакты остаются перед глазами
+      }, "Пустить", { width: "600px", cancelLabel: "Закрыть" });
+  }
+
   async function renderDrawer() {
     $("drTabTools").style.cssText += ";" + drTabStyle(drTab === "tools");
     $("drTabAgents").style.cssText += ";" + drTabStyle(drTab === "agents");
@@ -2058,6 +2107,20 @@ export async function mount(root, ctx) {
       b.querySelector("#tlOcr").onclick = () => { closeDrawer(); ctx.open("ocr"); };
       b.querySelector("#tlSrc").onclick = () => { closeDrawer(); ctx.open("connectors"); };
       b.querySelectorAll(".expf").forEach((x) => x.onclick = () => { closeDrawer(); exportThread(x.dataset.f); });
+      // Каталог тулов ABOP: общие + своего отдела (чужих сервер не показывает — их для
+      // пользователя не существует). Тот же реестр и та же песочница, что у агентов.
+      const abopBox = document.createElement("div");
+      abopBox.style.cssText = "display:flex;flex-direction:column;gap:8px";
+      abopBox.innerHTML = `<div class="faint tl-note">Инструменты ABOP…</div>`;
+      b.appendChild(abopBox);
+      let tl = []; let tlErr = "";
+      try { tl = await api(M + "/abop-tools"); if (!Array.isArray(tl)) tl = []; } catch (e) { tlErr = humanError(e); }
+      abopBox.innerHTML = `<div class="tl-cap"><b>ИНСТРУМЕНТЫ ABOP</b><i></i></div>` +
+        (tlErr ? `<div class="danger-ink tl-err">${esc(tlErr)}</div>` :
+          tl.map((t) => `<div class="tl-card"><span class="tt"><b>${esc(t.название)}</b><span>${esc(t.описание || "")}</span></span>
+            <button type="button" class="btn sm" data-tl="${esc(t.id)}">Запустить</button></div>`).join("") ||
+          `<div class="faint tl-note">Каталог пуст: видны общие тулы и тулы вашего отдела.</div>`);
+      abopBox.querySelectorAll("[data-tl]").forEach((x) => x.onclick = () => toolRunDialog(tl.find((t) => t.id === x.dataset.tl)));
       return;
     }
     b.innerHTML = `<div class="faint">Загрузка агентов ABOP…</div>`;

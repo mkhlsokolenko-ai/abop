@@ -90,6 +90,12 @@ class RunAgentIn(BaseModel):
     scope: dict = {}            # предмет работы структурой {слот: id} — ГРАНИЦА РАСЧЁТА, не подсказка
 
 
+class ToolRunIn(BaseModel):
+    тул: str
+    вход: dict = {}
+    файлы: dict = {}   # {имя: base64} — UI кодирует FileReader-ом
+
+
 class ExportIn(BaseModel):
     format: str = "md"      # md | docx | xlsx (pdf делает Electron через printToPDF)
 
@@ -313,6 +319,30 @@ def abop_agents() -> list[dict]:
         if _AG_CACHE["data"]:
             return _AG_CACHE["data"]
         raise
+
+
+@router.get("/abop-tools")
+def abop_tools() -> list[dict]:
+    """Каталог тулов отдела (ADR-101, срез 2) — для шторки «Инструменты» чата.
+    Уровней нет: доступ определяет отдел из JWT — чужой тул на сервере не существует."""
+    return abop.tools()
+
+
+@router.post("/abop-tools/run")
+def abop_tool_run(body: ToolRunIn) -> dict:
+    """Запуск тулa отдела человеком: та же песочница, гейт и артефакты, что у агентов.
+    Таймаут большой: скан и PDF распознаются десятки секунд."""
+    return abop.tool_run(body.тул, body.вход or {}, body.файлы or None, timeout=300)
+
+
+@router.post("/abop-artifact/{art_id}/save")   # параметр ASCII: кириллическое имя {арт_id} в Starlette — мёртвый маршрут
+def abop_artifact_save(art_id: str) -> dict:
+    """Артефакт тулa → файл в «Загрузки» (как экспорт треда). Байты идут через сайдкар:
+    у веб-интерфейса токена ABOP нет, и его «Загрузки» — не папка пользователя."""
+    ф = abop.artifact_file(art_id)
+    out = _downloads() / (_safe(ф["имя"]) or ("артефакт-" + art_id))
+    out.write_bytes(ф["байты"])
+    return {"ok": True, "path": str(out)}
 
 
 def _run_summary(agent_id: str, run: dict) -> dict:

@@ -141,22 +141,23 @@ async def исполнить(код: str, *, файлы: dict[str, str] | None =
 def _выход_файлы(корень: str) -> dict:
     """Файлы результата из рабочей папки: {имя: base64}. Превышшие кап — имя со значением
     None (факт есть, содержимого нет): тула просят положить большие файлы в Data Plane
-    по частям, молча терять результат нельзя."""
+    по частям, молча терять результат нельзя. Ходим и в подпапки: распаковка архивов
+    кладёт содержимое в out/<архив>/… — иначе результат возвращал бы только имена."""
     out: dict = {}
     всего = 0
     if not os.path.isdir(корень):
         return out
-    for имя in sorted(os.listdir(корень)):
-        путь = os.path.join(корень, имя)
-        if not os.path.isfile(путь):
-            continue
+    плоско = sorted(os.path.relpath(os.path.join(дир, имя), корень).replace(os.sep, "/")
+                    for дир, _, имена in os.walk(корень) for имя in имена)
+    for отн in плоско:
+        путь = os.path.join(корень, отн)
         размер = os.path.getsize(путь)
         if размер > ВЫХ_КАП_ФАЙЛ or всего + размер > ВЫХ_КАП_ВСЕГО:
-            out[имя] = None
+            out[отн] = None
             continue
         всего += размер
         with open(путь, "rb") as f:
-            out[имя] = base64.b64encode(f.read()).decode("ascii")
+            out[отн] = base64.b64encode(f.read()).decode("ascii")
     return out
 
 

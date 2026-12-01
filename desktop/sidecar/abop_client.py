@@ -154,6 +154,45 @@ def agents(contract: str = "", archived: bool = False) -> list:
     return (r or {}).get("agents", []) if isinstance(r, dict) else (r or [])
 
 
+# ── Тулы отдела (ADR-101, срез 2) ────────────────────────────────────────────────────────────
+# Каталог и запуск — данные реестра `тул`, исполнение в песочнице сервера. Сайдкар только
+# передаёт ввод: гейт отдела (чужой тул не существует) и лимиты решает ABOP по JWT.
+
+def tools() -> list:
+    """Каталог тулов, видимых отделу пользователя: общие + своего отдела."""
+    r = _req("GET", "/api/tools", timeout=30)
+    return (r or {}).get("tools", []) if isinstance(r, dict) else []
+
+
+def tool_run(tool_id: str, вход: dict, файлы: dict | None = None, timeout: int = 300) -> dict:
+    """Запустить тул: вход — параметры JSON, файлы — {имя: base64}.
+
+    Ответ — наблюдение без байтов + карточки артефактов; сами файлы — artifact_file,
+    отдельно: артефакт бывает мегабайтным, и в JSON наблюдения ему не место.
+    """
+    тело = {"вход": вход or {}}
+    if файлы:
+        тело["файлы"] = файлы
+    return _req("POST", "/api/tools/" + urllib.request.quote(tool_id) + "/run", тело, timeout=timeout)
+
+
+def artifact_file(арт_id: str) -> dict:
+    """Байты артефакта: {имя, mime, байты}. Имя — из Content-Disposition сервера."""
+    url = config.ABOP.rstrip("/") + urllib.parse.quote("/api/artifacts/" + арт_id, safe="/")
+    req = urllib.request.Request(url, headers=_заголовки())
+    try:
+        with config.открыть(req, timeout=120) as r:
+            disp = r.headers.get("Content-Disposition") or ""
+            имя = арт_id
+            if "filename*=UTF-8''" in disp:
+                имя = urllib.parse.unquote(disp.split("filename*=UTF-8''")[-1].strip('"; '))
+            return {"имя": имя, "mime": r.headers.get("Content-Type") or "", "байты": r.read()}
+    except urllib.error.HTTPError as e:
+        raise AbopError(e.code, e.read().decode("utf-8", "replace")[:200]) from None
+    except Exception as e:  # noqa: BLE001 — сеть/таймаут → понятная ошибка наверх
+        raise AbopError(0, f"{type(e).__name__}: {e}") from None
+
+
 # ── Реестр обслуживаемых клиентов ────────────────────────────────────────────────────────────
 # У аутсорсера в одной установке сотни обслуживаемых компаний, и подключение каждой должно быть
 # записью в реестре, а не работой с сервером. Считает и решает платформа: десктоп показывает и

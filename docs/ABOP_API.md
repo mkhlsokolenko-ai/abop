@@ -56,6 +56,8 @@ web_api НЕ дублирует логику — только выставляе
 | `GET /api/data/query/{entity}?limit` | `data_query` | `{entity, records[]}` (свежие, freshness-гейт) | §5 предпросмотр |
 | `GET /api/artifacts?предел` | `artifacts.список` | `{артефакты:[{id,имя,mime,размер,отдел,тул,прогон}]}` — карточки без b64, отдел-ABAC | ADR-101 артефакты |
 | `GET /api/artifacts/{id}` | `artifacts.карточка`+байты | файл байтами (`Content-Disposition`), чужой отдел = 404 | ADR-101 артефакты |
+| `GET /api/tools` | `department_tools.тулы_для` | `{tools:[{id,название,описание}]}` — общие + отдела из JWT | ADR-101 каталог |
+| `POST /api/tools/{id}/run` `{вход,файлы}` | `вызвать_эфемерно`→`artifacts` | `{ok,результат,артефакты[],потеряны[]}`; **404** чужому отделу; отказ среды — `{ok:false,ошибка}` | ADR-101 запуск из чата |
 | `POST /api/plan` `{goal}` | `detect_families`/`route_family` | `{goal, families[], preview_waves[[{task,family}]]}` | §9.1 запуск |
 | `GET /api/data/rules` | пакеты вертикалей + `check_rules` | `{наборы:[{id,название,предмет,правил,коды[],правка,версия_правки,кто,когда,валиден,ошибки[]}], предикатов}` | Данные → Правила |
 | `GET /api/data/predicates` | `checks.ПРЕДИКАТЫ` | `{предикаты:[{имя,описание,параметры,по_набору}]}` | форма редактора правила |

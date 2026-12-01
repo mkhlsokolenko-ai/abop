@@ -2,7 +2,8 @@
 """Тул распаковки архивов (ADR-101). Контракт: вход JSON в stdin, выход JSON в stdout,
 содержимое — файлами в /work/out/<имя-архива без расширения>/.
 
-    {"файлы": {"реестр.zip": …}, "пароль": null}
+Архивы раннер кладёт в /work (ключ `файлы` вызова в stdin НЕ приходит); stdin —
+только параметры: {"пароль": null}.
     → {"распаковано": {"реестр.zip": ["a.csv", "b.xlsx"]}, "ошибки": {}}
 """
 import json
@@ -16,10 +17,8 @@ os.makedirs("out", exist_ok=True)
 распаковано: dict = {}
 ошибки: dict = {}
 
-for имя in sorted((d.get("файлы") or {})):
+for имя in sorted(f for f in os.listdir("/work") if f != "out" and os.path.isfile(os.path.join("/work", f))):
     путь = os.path.join("/work", имя)
-    if not os.path.isfile(путь):
-        continue
     if not имя.lower().endswith((".zip", ".7z", ".tar", ".gz", ".tgz", ".rar", ".bz2", ".xz")):
         continue
     куда = os.path.join("out", os.path.splitext(имя)[0])
