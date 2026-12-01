@@ -65,6 +65,15 @@ def test_цены_из_реестра_кормят_f7():
     assert pricing.cost_rub("qwen/qwen3-30b-a3b-instruct-2507", 1_000_000, 0) == 18.0
 
 
+def test_цены_находят_модель_с_префиксом_провайдера():
+    """Журнал пишет «deepseek/deepseek-v4-pro», реестр хранит «deepseek-v4-pro» — тариф один."""
+    ps = _реестр([{"id": "routeai", "base_url": "https://x", "api_key": "k", "enabled": True,
+                   "models": [{"id": "deepseek-v4-pro", "input_rub": 39, "output_rub": 78}]}])
+    assert ps.цены("deepseek-v4-pro") == (39.0, 78.0)
+    assert ps.цены("deepseek/deepseek-v4-pro") == (39.0, 78.0)
+    assert ps.цены("deepseek-v4-flash") is None
+
+
 def test_маршрут_в_clients_смотрит_реестр_перед_routeai(monkeypatch):
     from server import clients, providers_store as ps
     ps._MEM = [{"id": "moonshot", "name": "Kimi", "base_url": "https://api.moonshot.cn/v1",
