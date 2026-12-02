@@ -1158,6 +1158,10 @@ export async function mount(root, ctx) {
   // Очередь нельзя молча обнулять: «ничего не ждёт подтверждения» вместо реально висящих
   // писем и задач - самая дорогая ложь в приложении. При сбое показываем это прямо.
   let hitlError = "";
+  // Очередь режется по рабочему месту (ADR-99): админ видит все семьи, и полэкрана чужих
+  // цепочек — шум, а не помощь (просьба владельца 02.12). Фильтр НЕ прячет работу: «все отделы»
+  // возвращает полный список, а смена места в шапке меняет срез.
+  let hitlAllDepts = false;
   async function loadHitlQueue() {
     try { const q = await api(A_AG + "/hitl"); hitlQueue = Array.isArray(q) ? q : []; hitlError = ""; }
     catch (e) { hitlError = humanError(e); }
@@ -1165,14 +1169,27 @@ export async function mount(root, ctx) {
   }
   function renderHitlBar() {
     const bar = $("hitlBar"); if (!bar) return;
-    if (ctx.setHitlCount) ctx.setHitlCount(hitlError ? 0 : hitlQueue.length);   // видно из любого раздела
+    const место = (ctx.отдел_места ? ctx.отдел_места() : "") || "";
+    const видно = (!место || hitlAllDepts) ? hitlQueue
+      : hitlQueue.filter((h) => String(h.family || "") === место);
+    const скрыто = hitlQueue.length - видно.length;
+    if (ctx.setHitlCount) ctx.setHitlCount(hitlError ? 0 : видно.length);   // видно из любого раздела
     if (hitlError) {
       bar.innerHTML = `<div class="hitl-row" style="justify-content:space-between"><span style="font-size:12px;color:var(--danger-ink)">Очередь подтверждений не загрузилась: ${esc(hitlError)}</span><button type="button" class="btn sm hqRetry">Повторить</button></div>`;
       const rb = bar.querySelector(".hqRetry"); if (rb) rb.onclick = () => loadHitlQueue();
       return;
     }
     if (!hitlQueue.length) { bar.innerHTML = ""; return; }
-    const rows = hitlQueue.slice(0, 6).map((h) => `<div class="hitl-row">
+    const клавишаОтдела = (метка, все) => `<button type="button" id="${все ? "hqDeptAll" : "hqDeptMine"}" class="btn sm">${метка}</button>`;
+    const фильтрАктивен = !!место && !hitlAllDepts;
+    const отделКнопка = фильтрАктивен && скрыто
+      ? клавишаОтдела(`все отделы · ${hitlQueue.length}`, true)
+      : (hitlAllDepts && место ? клавишаОтдела(`только отдел «${esc(место)}»`, false) : "");
+    if (!видно.length) {
+      bar.innerHTML = `<div class="hitl-panel"><div class="hitl-head">🛡 Отдел «${esc(место)}»: ваших подтверждений нет${скрыто ? ` · чужих отделов ${скрыто}` : ""}
+        <span class="hitl-tools">${отделКнопка}</span></div></div>`;
+    } else {
+    const rows = видно.slice(0, 6).map((h) => `<div class="hitl-row">
       <span style="font-size:15px;flex:none" aria-hidden="true">${CH_ICON(h.channel)}</span>
       <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px">
         <span style="font-size:12.5px;font-weight:600;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(h.title || h.channel || "Внешнее действие")}</span>
@@ -1182,15 +1199,18 @@ export async function mount(root, ctx) {
         : `<button type="button" class="btn sm ok hqOk" data-id="${esc(h.id)}">Посмотреть и подтвердить</button>`}
       <button type="button" class="ico hqNo" data-id="${esc(h.id)}" title="Отклонить" aria-label="Отклонить">${icon("close")}</button></div>`).join("");
     bar.innerHTML = `<div class="hitl-panel">
-      <div class="hitl-head">🛡 Требуют вашего подтверждения · ${hitlQueue.length}
-        ${hitlQueue.length > 1 ? `<button type="button" id="hqAllOk" class="btn sm" style="margin-left:auto">Подтвердить все…</button>` : ""}</div>
-      <div style="display:flex;flex-direction:column;gap:6px;max-height:236px;overflow-y:auto">${rows}${hitlQueue.length > 6 ? `<span style="font-size:11.5px;color:var(--ink-3)">…и ещё ${hitlQueue.length - 6}</span>` : ""}</div></div>`;
+      <div class="hitl-head">🛡 Требуют вашего подтверждения · ${видно.length}${фильтрАктивен ? ` · отдел «${esc(место)}»` : ""}
+        <span class="hitl-tools">${отделКнопка}${видно.length > 1 ? `<button type="button" id="hqAllOk" class="btn sm">Подтвердить все…</button>` : ""}</span></div>
+      <div style="display:flex;flex-direction:column;gap:6px;max-height:236px;overflow-y:auto">${rows}${видно.length > 6 ? `<span style="font-size:11.5px;color:var(--ink-3)">…и ещё ${видно.length - 6}</span>` : ""}</div></div>`;
+    }
+    const да = bar.querySelector("#hqDeptAll"); if (да) да.onclick = () => { hitlAllDepts = true; renderHitlBar(); };
+    const нет = bar.querySelector("#hqDeptMine"); if (нет) нет.onclick = () => { hitlAllDepts = false; renderHitlBar(); };
     bar.querySelectorAll(".hqOk").forEach((b) => b.onclick = () => previewAndDecide([b.dataset.id], b));
     bar.querySelectorAll(".hqView").forEach((b) => b.onclick = () => previewOnly(b.dataset.id));
     bar.querySelectorAll(".hqNo").forEach((b) => b.onclick = () => decideHitl([b.dataset.id], "reject", b));
     const all = bar.querySelector("#hqAllOk"); if (all) all.onclick = async () => {
-      const list = hitlQueue.map((h) => `• ${CH_ICON(h.channel)} ${esc(h.title || h.channel)}${h.to_addr ? " → " + esc(h.to_addr) : ""}`).join("<br>");
-      if (await confirmDialog({ title: `Подтвердить все действия (${hitlQueue.length})?`, kicker: "действия наружу", text: `Отправятся наружу без просмотра каждого:<br><br>${list}`, okLabel: "Подтвердить все", danger: false })) decideHitl(hitlQueue.map((h) => h.id), "approve", all);
+      const list = видно.map((h) => `• ${CH_ICON(h.channel)} ${esc(h.title || h.channel)}${h.to_addr ? " → " + esc(h.to_addr) : ""}`).join("<br>");
+      if (await confirmDialog({ title: `Подтвердить все действия (${видно.length})?`, kicker: "действия наружу", text: `Отправятся наружу без просмотра каждого:<br><br>${list}`, okLabel: "Подтвердить все", danger: false })) decideHitl(видно.map((h) => h.id), "approve", all);
     };
   }
   async function previewOnly(id) {

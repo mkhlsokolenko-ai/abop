@@ -9,6 +9,7 @@ Docker-образы собираются только на server-1 — здес
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -20,11 +21,17 @@ TOOLBOX = КОРЕНЬ / "ops" / "toolbox"
 
 
 def test_science_тул_исполняет_код_и_печатает_json(tmp_path):
-    """Живой прогон без docker: код из входа исполняется, вход доступен, stdout — JSON."""
+    """Живой прогон без docker: код из входа исполняется, вход доступен, stdout — JSON.
+
+    Кодировка закреплена с обеих сторон: тулу — PYTHONIOENCODING=utf-8, чтение — utf-8.
+    Без этого контракт зависел от консоли: стоило запустить прогон с PYTHONIOENCODING=utf-8
+    (так весь прогон и гоняют на Windows), как ребёнок печатал utf-8, а родитель читал cp1251, и
+    «сумма» превращалась в «СЃСѓРјРјР°» — падение не о туле, а о способе чтения."""
     код = "import json\nprint(json.dumps({'сумма': вход['a'] + вход['b']}, ensure_ascii=False))"
     p = subprocess.run([sys.executable, str(TOOLBOX / "science" / "tool.py")],
                        input=json.dumps({"код": код, "вход": {"a": 40, "b": 2}}),
-                       capture_output=True, text=True, cwd=tmp_path, timeout=30)
+                       capture_output=True, text=True, encoding="utf-8", cwd=tmp_path, timeout=30,
+                       env={**os.environ, "PYTHONIOENCODING": "utf-8"})
     assert p.returncode == 0, p.stderr
     assert json.loads(p.stdout) == {"сумма": 42}, "контракт тулa: код печатает JSON в stdout"
 

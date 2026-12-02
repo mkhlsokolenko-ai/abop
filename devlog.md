@@ -359,3 +359,61 @@ Docker MCP Toolkit, Manus, ChatGPT CI) → предложение каталог
 - Изучить deslop-please (репо deterministic-machines): режим запуска (MCP/CLI), какие правки вносит, на чём основан (llm.txt). Решить: гонять по исходникам `desktop/ui` + `webapp`, НЕ по прод-бандлам (docker cp-патчи подхватит ребилд).
 - План аудита: (1) deslop-проход; (2) ревью функций по модулям (рейл/отделы/чат/конверт/флот — как docs/AUDIT_DESKTOP_2026-11-23.md, но свежее и с вебом); (3) мёртвый код/дубли/CSS-трупы grep-ом; (4) тесты 3029 держать зелёными, каждую чистку проводить прогоном; отчёт в docs/AUDIT_*_2026-12-02.md.
 - Учесть грабли: прод-бандл webapp патчится docker cp (docs/DEPLOY.md), тесты-сторожи (баннер, очередь, тулы) ловят регресс — не ломать контракты.
+
+## 2026-12-02 11:32 · session-20261202-1132.md
+
+### Решения
+- field-leak ×13 `Decision::*` — ПРИНЯТ: value-объект, поля = интерфейс (as_dict/объясни);
+  акцессоры = механическое прятанье, запрещённое самим инструментом.
+- wide-directory ×3, long-file ×2 — приняты (плоская раскладка сознательна; ape.py — курсовое
+  наследие; run_exec — кандидат на вынос отчётной секции, см. «Дальше» в отчёте).
+- Конфликт keyframes веба решён в пользу ТЕКУЩЕГО вида (Overlays), а не «первого объявления».
+- `термин()` удалён вместе со сторожем-утверждением трупа (тест переписан на живой
+  `ctx.вертикаль`); вертикали-раздел удалён 01.12 — потребителя терминов не осталось.
+
+### Исправления
+- server/report_form.py, report_store.py, run_exec.py (seat_ops), routes/process.py,
+  skill_tools.py (+удалён tool_facade.py), web_api.py (импорт seat_ops), orchestrator.py
+  (объясни), routes/plan.py; desktop/ui: core/app.js, core/cards.js, core/theme.css,
+  11 панелей (esc); webapp/src: template.html, 5 компонентов, index.html пересобран;
+  tests: process_liveness, orchestrator, tool_facade (5 ссылок), shell_profile.
+- docs/RASKLADKA_SERVERA.md §6: перекрёстные ссылки «по имени у владельца» (was: у роутера).
+
+### Саммери
+# Сессия 02.12 (аудит deslop-please)
+
+## Goal
+Полный аудит десктоп- и веб-версий (код, функции, дизайн, мусор) инструментом
+deslop-please + собственное ревью — после фикса трёх production-багов по репорту Димы 01.12.
+
+## Done
+- Изучен deslop-please (v0.2.0): структурный линтер tree-sitter БЕЗ LLM; Windows-бинарника
+  нет, Rust нет — гонял musl-бинарником на server-1 (`/tmp/deslop/`) по tar-архиву исходников.
+- Прогон 1: 22 замечания, все в Python; JS структурно чист. Прогон 2 (после правок): циклов/tangle ноль.
+- Циклы закрыты: `label/is_number` → report_form (report_store — потребитель); `seat_ops` →
+  run_exec (routes/process больше не владелец); tool_facade (107 строк) СЛИТ в skill_tools секцией
+  FR-10, файл удалён; `Decision.объясни()` вместо модульного explain().
+- Десктоп вычищен: 30 строк CSS-трупов theme.css (sheen, rail-narrow, лестница b-*, ika-scale,
+  dept-*, ape-toast/overlay/h1/iconbtn, tile-row, state-zone…), мёртвые overlayOpen/термин/TAG/
+  реэкспорты app.js, `esc` ×11 консолидирован в общий импорт (opslens/security — было БЕЗ
+  экранирования кавычек). verticals/ — второй потребитель cards.js/theme.css, сверял с ним.
+- Веб вычищен: applyLayout/assignsIn, 4 мёртвых keyframes, дубли keyframes компонентов;
+  конфликт ab-slide-in (24↔28px) и ab-drop (−14↔−16) разрешён ЕДИНСТВЕННЫМ источником в
+  template.html со значениями Overlays (которые сегодня и выигрывали) — вид не меняется;
+  фантомные `<script src="./support.js">` ×5 убраны; `build.py build` — ок.
+- Полный прогон: **3035 passed**. Коммиты: **e116ba2** (аудит), **0cbef6c** (журнал).
+- Отчёт: `docs/AUDIT_2026-12-02.md`; долг: `.deslop-please.allow` в корне с обоснованием.
+
+## In progress
+- **Деплой e116ba2 на прод остановлен системой разрешений** (git archive → scp → deploy-webapi.sh
+  не выполнены). Ждёт слова владельца. Вместе с кодом аудита образ закрепит вчерашние
+  docker cp-патчи UI (бандл dc79ed1ba0cd) постоянными.
+
+## Next steps
+- Слово владельца → раскатка: `git archive HEAD cli server skills webapp demo Dockerfile.webapi
+  ops desktop/ui -o _deploy.tar` → scp на /opt/abop → `bash ops/deploy-webapi.sh` → проверить
+  health + бандл-версию /desktop-ui-bundle.
+- Дальше по отчёту аудита: вынос отчётной секции из run_exec.py; судьба cli/ape.py (11k строк).
+- Бэклог §9 (вторая реплика API) — по-прежнему заморожен до конца аудита (аудит завершён,
+  можно размораживать).
+- Дима должен перезапустить десктоп, чтобы получить фиксы 3b4538a (Путь А).
