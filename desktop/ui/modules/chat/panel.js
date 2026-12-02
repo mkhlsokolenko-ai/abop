@@ -91,7 +91,7 @@ const NEW_TITLE = "Новый чат";
 export async function mount(root, ctx) {
   const { api, mascot, modal, confirm: confirmDialog, toast, humanError } = ctx;
   let threads = [], cur = null, messages = [], skills = [], roles = [], search = "", curAbort = null, abopAgents = [];
-  let schedules = [], _schedSeen = {}, pipelines = [], hitlQueue = [], quota = null, kbFiles = [];
+  let schedules = [], _schedSeen = {}, pipelines = [], hitlQueue = [], quota = null, kbFiles = [], _tlCache = null;
   // Общая доска — не чат: это долгая память человека и его отдела. Держим её состояние отдельно от
   // переписки, чтобы открытие доски не трогало открытый разговор и набранный текст.
   let boardMode = false, boardKind = "user", boardRows = [], boardErr = "", boardAt = "";
@@ -1386,7 +1386,7 @@ export async function mount(root, ctx) {
     if (t.length < 5) { box.innerHTML = ""; return; }
     const seq = ++_sugSeq;
     let matched = [];
-    try { const r = await api(M + "/match", { method: "POST", body: JSON.stringify({ q: t }) }); matched = ((r && r.matches) || []).filter((m) => (m.score || 0) >= 0.3).slice(0, 3); } catch { /* подсказка не критична */ }
+    try { const r = await api(M + "/match", { method: "POST", body: JSON.stringify({ q: задачаСВложениями(t) }) }); matched = ((r && r.matches) || []).filter((m) => (m.score || 0) >= 0.3).slice(0, 3); } catch { /* подсказка не критична */ }
     if (seq !== _sugSeq || !box.isConnected) return;
     box.innerHTML = matched.map((a) => `<button type="button" class="agSug chip" data-id="${esc(a.id)}" data-name="${esc(a.name)}" title="Запустить агента «${esc(a.name)}» по этой задаче (совпадение ${Math.round((a.score || 0) * 100)}%)" style="padding:6px 11px;border-color:var(--ok-line);background:var(--ok-bg);color:var(--ok-ink);font-family:var(--ui);font-size:11.5px;font-weight:600">${icon("play")} #${esc(a.name)}</button>`).join("");
     box.querySelectorAll(".agSug").forEach((b) => b.onclick = () => runAbopAgentDeliver(b.dataset.id, b.dataset.name || b.dataset.id, $("inp").value.trim(), ""));
@@ -1501,9 +1501,18 @@ export async function mount(root, ctx) {
   const ЭТО_ВОПРОС = /(что такое|что за|зачем|почему|отчего|как работает|как устроен|в ч[ёе]м разница|расскажи|объясни|поясни|какой бывает|чем отлича)/i;
   const ЭТО_ДЕЙСТВИЕ = /(сверь|свери|провер|посчит|рассчит|запусти|провед|собер|разбер|отдай|подготов|состав|найди|выгруз|отправ|сделай|исправ|закрой|завед)/i;
   const выглядитВопросом = (t) => ЭТО_ВОПРОС.test(t) || (/\?\s*$/.test(t.trim()) && !ЭТО_ДЕЙСТВИЕ.test(t));
+  // Вложения — часть задачи для ПОДБОРА (02.12): «сверь акты» с приложенными файлами — работа
+  // ПО ДОКУМЕНТАМ, а не диагностика 1С выбранного клиента. Имена файлов уходят в запрос
+  // оркестратору и /match, чтобы агент сверки по вложениям опережал «Сверщика расхождений»;
+  // сам прогон файлы уже получил целиком — сайдкар кладёт их в контекст («ПРИЛОЖЕННЫЕ
+  // ДОКУМЕНТЫ»). В карточках и переписке остаётся исходный текст человека: метка — только
+  // сигнал подбору, а не новое сообщение.
+  const задачаСВложениями = (t) => kbFiles.length
+    ? t + "\n[к сообщению приложены файлы: " + kbFiles.map((f) => f.name).join("; ") + "]"
+    : t;
   async function routeMessage(text, очистить) {
     if (выглядитВопросом(text)) { await sendPrompt(text, очистить); return; }
-    const d = await decide(text);
+    const d = await decide(задачаСВложениями(text));
     if (d) {
       if (d.kind === "agent" && d.agent_id) {
         const top = { id: d.agent_id, name: d.agent_name, score: (d.facts || {})["подбор_агента"] };
@@ -1572,7 +1581,7 @@ export async function mount(root, ctx) {
     // Оркестратора нет (старый сайдкар или сервер недоступен) — работаем как прежде.
     let matches = [], need = null;
     try {
-      const r = await api(M + "/match", { method: "POST", body: JSON.stringify({ q: task }) });
+      const r = await api(M + "/match", { method: "POST", body: JSON.stringify({ q: задачаСВложениями(task) }) });
       matches = (r && r.matches) || [];
       if (r && r.need_more) need = r.sufficiency || {};
     } catch { /* без подсказки */ }
@@ -2131,13 +2140,7 @@ export async function mount(root, ctx) {
       // пользователя не существует). Тот же реестр и та же песочница, что у агентов.
       const abopBox = document.createElement("div");
       abopBox.style.cssText = "display:flex;flex-direction:column;gap:8px";
-      abopBox.innerHTML = `<div class="faint tl-note">Инструменты ABOP…</div>`;
       b.appendChild(abopBox);
-      let tl = []; let tlErr = "";
-      try {
-        tl = await api(M + "/abop-tools");
-        if (!Array.isArray(tl)) { tlErr = String((tl && tl.ошибка) || "каталог недоступен"); tl = []; }
-      } catch (e) { tlErr = humanError(e); }
       // Тулы ABOP — те же карточки, что и фиксированные инструменты выше (решение
       // владельца: единый вид, без заголовка-подсекции), иконка по id из сида,
       // незнакомым — шестерёнка. «ocr-скан» скрыт: дубль карточки «Распознать»
@@ -2145,14 +2148,33 @@ export async function mount(root, ctx) {
       const ТУЛ_ИКОНКА = { "расчёт-python": "ml", "архивы-распаковка": "download", "документы-конверт": "doc",
                            "таблицы-сводка": "board", "веб-запрос": "search", "pdf-таблицы": "doc" };
       const СКРЫТЫЕ_ТУЛЫ = new Set(["ocr-скан"]);
-      tl = tl.filter((t) => !СКРЫТЫЕ_ТУЛЫ.has(t.id));
-      abopBox.innerHTML =
-        (tlErr ? `<div class="danger-ink tl-err">${esc(tlErr)}</div>` :
-          (tl.length
-            ? tl.map((t) => tool(icon(ТУЛ_ИКОНКА[t.id] || "gear", "lg"), esc(t.название), esc(t.описание || ""),
+      // Каталог не должен исчезать из-за таймаута воркера (репорт 1.0.57: «инструменты не
+      // подгружаются», сайдкар ждал /api/tools 30 с): последняя живая копия остаётся на
+      // экране с пометкой сбоя, а тупика «текст ошибки и ни одной кнопки» больше нет.
+      const нарисоватьТулы = (tl, tlErr) => {
+        const видимые = tl.filter((t) => !СКРЫТЫЕ_ТУЛЫ.has(t.id));
+        abopBox.innerHTML =
+          (tlErr ? `<div class="danger-ink tl-err">${esc(tlErr)}</div>` : "") +
+          (видимые.length
+            ? видимые.map((t) => tool(icon(ТУЛ_ИКОНКА[t.id] || "gear", "lg"), esc(t.название), esc(t.описание || ""),
                 `<button type="button" class="btn" data-tl="${esc(t.id)}">Запустить</button>`)).join("")
-            : `<div class="faint tl-note">Каталог пуст: видны общие тулы и тулы вашего отдела.</div>`));
-      abopBox.querySelectorAll("[data-tl]").forEach((x) => x.onclick = () => toolRunDialog(tl.find((t) => t.id === x.dataset.tl)));
+            : `<div class="faint tl-note">${tlErr ? "Каталог не загрузился — повторите через минуту." : "Каталог пуст: видны общие тулы и тулы вашего отдела."}</div>`) +
+          (tlErr ? `<button type="button" class="btn sm tl-retry">${видимые.length ? "Обновить каталог" : "Повторить"}</button>` : "");
+        abopBox.querySelectorAll("[data-tl]").forEach((x) => x.onclick = () => toolRunDialog(видимые.find((t) => t.id === x.dataset.tl)));
+        const rt = abopBox.querySelector(".tl-retry"); if (rt) rt.onclick = () => загрузитьТулы();
+      };
+      const загрузитьТулы = async () => {
+        if (_tlCache && _tlCache.length) нарисоватьТулы(_tlCache, "");
+        else abopBox.innerHTML = `<div class="faint tl-note">Инструменты ABOP…</div>`;
+        let tl = []; let tlErr = "";
+        try {
+          tl = await api(M + "/abop-tools");
+          if (!Array.isArray(tl)) { tlErr = String((tl && tl.ошибка) || "каталог недоступен"); tl = []; }
+        } catch (e) { tlErr = humanError(e); }
+        if (!tlErr) _tlCache = tl;
+        нарисоватьТулы(tlErr ? (_tlCache || []) : tl, tlErr);
+      };
+      await загрузитьТулы();
       return;
     }
     b.innerHTML = `<div class="faint">Загрузка агентов ABOP…</div>`;
