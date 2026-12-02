@@ -195,7 +195,8 @@ const _ipcС = (p, ms = 6000) => Promise.race([
 // Файл сохранён — сразу предлагаем открыть его или показать в папке. Раньше человеку доставался
 // только путь в уведомлении, а открыть файл из приложения было нечем.
 export function fileToast(msg, path) {
-  const name = String(path || "").split(/[\/]/).pop();
+  // оба вида слэшей: Windows-путь с обратными иначе не резался, и тост нёс весь C:\Users\…
+  const name = String(path || "").split(/[\\/]/).pop();
   if (window.ape && window.ape.openFile) {
     toast(msg + (name ? ": " + name : ""), "ok", { ttl: 9000, action: { label: "Открыть", run: async () => {
       // Репорт 02.12: «кнопка открытия отчёта не работает». invoke мог реджектиться (старый

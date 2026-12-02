@@ -538,6 +538,11 @@ button:disabled { cursor: default; }
 @keyframes ape-fade { from { opacity: 0; } to { opacity: 1; } }
 /* стек тостов (вместо одного слота) */
 #apeToasts { position: fixed; left: 50%; top: 66px; transform: translateX(-50%); z-index: 400; display: flex; flex-direction: column; gap: 8px; align-items: center; pointer-events: none; max-width: 80vw; }   /* сверху — не перекрывает композер */
+/* контейнер прозрачен для кликов (не крадёт их у контента под ним) — но сама карточка тоста
+   кликабельна: без этой строки кнопка «Открыть» в тосте существует, а клик проходит сквозь неё
+   (репорт 02.12: «кнопка не рабочая, просто не подключена»). a935268 держал auto на .ape-toast —
+   класс переименовали в .toast (стили abop.css), auto потерялся. */
+#apeToasts .toast { pointer-events: auto; }
 /* кнопка-иконка: цель ≥ 30px (аудит: 15–22px) */
 .ico { width: 32px; height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: var(--r-sm); background: transparent; color: var(--ink-2); font-size: 13px; transition: background .15s, color .15s, border-color .15s; }
 .ico:hover { background: var(--hover); color: var(--ink); border-color: var(--line-2); }
