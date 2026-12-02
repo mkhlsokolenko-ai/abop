@@ -2079,24 +2079,74 @@ export async function mount(root, ctx) {
     if (!r || r.ok === false) return `<div class="danger-ink tl-err">${esc((r && r.ошибка) || "тул не ответил")}</div>`;
     const arts = (r.артефакты || []).map((a) => `<button type="button" class="btn sm" data-art="${esc(a.id)}">📥 ${esc(a.имя)} · ${(a.размер / 1024).toFixed(1)} КБ</button>`).join("");
     const lost = (r.потеряны || []).length ? `<div class="tl-note">Превысили кап и не сохранились: ${esc((r.потеряны || []).join(", "))}</div>` : "";
-    return `<div class="tl-res"><pre>${esc(JSON.stringify(r.результат, null, 2))}</pre>${lost}${arts}</div>`;
+    // Ответ тулом человеком: короткая строка — крупно, полный JSON — свернут, а не в лицо
+    // (репорт 02.12: «кликаешь — страшно становиться»)
+    const res = r.результат;
+    const кратко = typeof res === "string" ? res : (res && typeof res.ответ === "string" ? res.ответ : "");
+    return `<div class="tl-res">${кратко ? `<div class="tl-answer">${esc(кратко)}</div>` : ""}
+      <details class="tl-contract"><summary>полный ответ тула (JSON)</summary><pre>${esc(JSON.stringify(res, null, 2))}</pre></details>${lost}${arts}</div>`;
   }
 
+  // Поля тулов — понятная форма вместо сырого JSON (репорт владельца 02.12). Ключи = контракту
+  // тулов (ops/toolbox/*/tool.py); файлы в карте не объявлены — их выбирают кнопкой, раннер
+  // кладёт их в /work. Тул вне карты открывает запасное JSON-поле — контракт не теряется.
+  const ТУЛ_ПОЛЯ = {
+    "расчёт-python": [
+      { k: "код", label: "Код на Python", type: "code", ph: "import json\nprint(json.dumps({'сумма': вход['a'] + вход['b']}))", req: true },
+      { k: "вход", label: "Данные для кода (JSON)", type: "json", ph: '{"a": 40, "b": 2}' },
+    ],
+    "архивы-распаковка": [{ k: "пароль", label: "Пароль архива — если запакован", type: "text" }],
+    "документы-конверт": [{ k: "в", label: "Формат результата", type: "choice", opts: ["md", "txt", "html", "docx"] }],
+    "таблицы-сводка": [
+      { k: "группировки", label: "Группировать по — колонки через запятую", type: "csv", ph: "регион, менеджер" },
+      { k: "меры", label: "Меры: имя → колонка (JSON)", type: "json", ph: '{"сумма": "сумма", "количество": "количество"}' },
+      { k: "фильтр", label: "Фильтр (без скобок и ;)", type: "text", ph: "регион = 'Москва'" },
+      { k: "сортировка", label: "Сортировка", type: "text", ph: "сумма DESC" },
+    ],
+    "веб-запрос": [
+      { k: "url", label: "Адрес", type: "text", ph: "https://www.cbr-xml-daily.ru/daily_json.js", req: true },
+      { k: "метод", label: "Метод", type: "choice", opts: ["GET", "POST"] },
+      { k: "параметры", label: "Query-параметры (JSON)", type: "json", ph: "{}" },
+    ],
+    "pdf-таблицы": [{ k: "страницы", label: "Страницы (all или 1-4)", type: "text", ph: "all" }],
+  };
+
   function toolRunDialog(т) {
-    const ov = modal(`🧰 ${esc(т.название)}`, `<div class="tl-desc">${esc(т.описание || "")}</div>
-      <textarea id="tlIn" rows="4" placeholder='Вход JSON, напр. {"в": "md"} — файлы прикладываются кнопкой ниже'></textarea>
-      <input type="file" id="tlFile" multiple/>
-      <div id="tlRes"></div>`,
+    const поля = ТУЛ_ПОЛЯ[т.id] || [{ k: "", label: "Вход JSON (у этого тула ещё нет формы)", type: "json", ph: "{}" }];
+    // id полей — по индексу: у ключей тулов есть кириллица («в», «код»), она не дружит с id-lookup
+    const вид = (f, i) => {
+      const общий = `id="tlf_${i}" placeholder="${esc(f.ph || "")}"`;
+      if (f.type === "choice")
+        return `<select ${общий}>${(f.opts || []).map((o) => `<option value="${esc(o)}">${esc(o)}</option>`).join("")}</select>`;
+      if (f.type === "code" || f.type === "json")
+        return `<textarea ${общий} rows="${f.type === "code" ? 5 : 2}"></textarea>`;
+      return `<input type="text" ${общий}/>`;
+    };
+    const ov = modal(`${esc(т.название)}`, `<div class="tl-form">
+      <div class="tl-desc">${esc(т.описание || "")}</div>
+      ${поля.map((f, i) => `<label class="tl-field"><span>${esc(f.label)}${f.req ? " · нужно" : ""}</span>${вид(f, i)}</label>`).join("")}
+      <div class="tl-files"><input type="file" id="tlFile" multiple/>
+        <button type="button" class="btn sm" id="tlPick">📎 Файлы для тула</button>
+        <span class="tl-fnames" id="tlFnames"></span></div>
+      ${т.контракт ? `<details class="tl-contract"><summary>контракт тула</summary><code>${esc(т.контракт)}</code></details>` : ""}
+      <div id="tlRes"></div></div>`,
       async () => {
         const box = ov.querySelector("#tlRes");
-        const raw = ov.querySelector("#tlIn").value.trim();
         let вход = {};
-        if (raw) {
-          try { вход = JSON.parse(raw); } catch (e) { toast("Вход не JSON: " + e.message, "warn"); return false; }
+        for (const [i, f] of поля.entries()) {
+          const el = ov.querySelector("#tlf_" + i);
+          const v = (el && el.value || "").trim();
+          if (!f.k) {                          // запасной JSON-вход: тул без карты полей
+            if (v) { try { вход = JSON.parse(v); } catch (e) { toast("Вход не JSON: " + e.message, "warn"); return false; } }
+            continue;
+          }
+          if (!v) { if (f.req) { toast(`Заполните «${f.label}»`, "warn"); el && el.focus(); return false; } continue; }
+          if (f.type === "json") { try { вход[f.k] = JSON.parse(v); } catch (e) { toast(`«${f.label}» не JSON: ${e.message}`, "warn"); el.focus(); return false; } }
+          else if (f.type === "csv") вход[f.k] = v.split(",").map((s) => s.trim()).filter(Boolean);
+          else вход[f.k] = v;
         }
         const файлы = {};
         for (const f of ov.querySelector("#tlFile").files) файлы[f.name] = await fileB64(f);
-        box.style.display = "block";
         box.innerHTML = `<div class="faint tl-note">Работаю — тул исполняется в песочнице ABOP…</div>`;
         let r;
         try { r = await api(M + "/abop-tools/run", { method: "POST", body: JSON.stringify({ тул: т.id, вход, файлы }) }); }
@@ -2111,7 +2161,10 @@ export async function mount(root, ctx) {
           x.disabled = false; x.textContent = t;
         });
         return false;   // модалку не закрываем: результат и артефакты остаются перед глазами
-      }, "Пустить", { width: "600px", cancelLabel: "Закрыть" });
+      }, "Пустить", { width: "560px", cancelLabel: "Закрыть" });
+    const pick = ov.querySelector("#tlPick"), fin = ov.querySelector("#tlFile"), fnames = ov.querySelector("#tlFnames");
+    if (pick) pick.onclick = () => fin.click();
+    if (fin) fin.onchange = () => { fnames.textContent = Array.from(fin.files).map((f) => f.name).join(" · "); };
   }
 
   async function renderDrawer() {
