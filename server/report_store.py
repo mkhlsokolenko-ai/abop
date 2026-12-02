@@ -18,6 +18,8 @@ import re
 from pathlib import Path
 
 from .config import settings
+from . import report_form
+from .report_form import is_number, label
 
 REPORTS_DIR = Path(os.environ.get("APE_REPORTS_DIR") or (Path(__file__).resolve().parent.parent / "reports"))
 
@@ -135,7 +137,6 @@ def render(template: dict, ctx: dict) -> str:
     # в контексте служебным ключом — он не плейсхолдер и в документ попасть не должен.
     _res = data.pop("_result", None)
     if template.get("layout"):
-        from . import report_form
         data["blank"] = report_form.render(template.get("layout"), _res or {}, data)
         if not data["blank"].strip():
             # Форму поставили прогону не её навыков: графы бланка пусты. Пустой документ хуже
@@ -359,25 +360,8 @@ _BADGE_KEYS = ("id", "класс", "ранг", "статус", "критично
 _NORM_KEYS = ("норма", "основание", "статья")
 
 
-def label(key) -> str:
-    """Имя поля человеку: «часы_план_факт» → «часы план факт». В отчёте имя колонки базы неуместно."""
-    return str(key if key is not None else "").replace("_", " ").strip()
-
-
-def is_number(x) -> bool:
-    """Значение — число? Нужно для выключки вправо: столбец цифр читается только так."""
-    if isinstance(x, bool):
-        return False
-    if isinstance(x, (int, float)):
-        return True
-    t = str(x or "").strip().replace(" ", "").replace("\u00a0", "").replace(",", ".")
-    if not t:
-        return False
-    try:
-        float(t)
-        return True
-    except ValueError:
-        return False
+# Примитивы показа значений (label, is_number) живут в движке форм report_form —
+# хранилище только потребитель, своего круга импортов у модулей нет.
 
 
 def kpi_html(d: dict, esc) -> str:

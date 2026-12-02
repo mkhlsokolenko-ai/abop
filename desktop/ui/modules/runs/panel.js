@@ -4,7 +4,7 @@
 // сравнение прогонов и выбор шаблона отчёта были доступны только в вебе.
 //
 // Выборка и фильтры считаются на сервере (Postgres — источник истины), панель ничего не хранит.
-import { CARD, LBL, INP, BTN, BTN_OK, kpis } from "../../core/cards.js";
+import { BTN, BTN_OK, CARD, INP, LBL, esc, kpis } from "../../core/cards.js";
 // Значок — из общего набора ядра: панель не заводит своих символов.
 import { icon } from "../../core/icons.js";
 // Печать отчёта — без всплывающих окон: окно в оболочке блокируется (репорт Димы 01.12).
@@ -12,7 +12,6 @@ import { printDocument } from "../../core/print.js";
 // Стили — из ядра: шесть разных карточек и пять разных подписей в панелях были
 // расхождением, а не выбором (DIZAJN, раздел 2).
 const R = "/api/modules/runs";
-const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 const fmtDate = (s) => {
   const d = new Date(s);

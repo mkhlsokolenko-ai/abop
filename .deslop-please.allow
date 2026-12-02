@@ -1,0 +1,33 @@
+# Existing architectural debt suppressed by `deslop-please --allow`.
+# Fixing an entry here never fails CI; new issues not listed here fail.
+#
+# Аудит 2026-12-02 (docs/AUDIT_2026-12-02.md): три module-cycle и tangle ЧИНЯТСЯ в этом же
+# коммите — их здесь нет. Ниже — долг, осознанно принятый, с причиной:
+#
+# field-leak server.orchestrator.Decision::* — Decision это value-объект решения (DTO):
+# его поля и есть интерфейс (as_dict сериализует, объясни показывает). Писать поля в decide()
+# и читать в одном потребителе — сам паттерн dataclass; акцессоры на 13 полей были бы
+# механическим прятаньем, которое сам deslop-please запрещает.
+# wide-directory — плоская раскладка сознательна: server/ = сторы+движок по доменам,
+# routes/ = по доменам API; переупаковка в подпакеты = churn без выгоды.
+# long-file cli/ape.py — курсовой CLI (унаследован из ai-product-engineer), 11k строк;
+# long-file server/run_exec.py — движок прогонов; кандидат на вынос отчётной секции,
+# см. «Дальше» в отчёте аудита.
+field-leak server.orchestrator.Decision::agent_id
+field-leak server.orchestrator.Decision::agent_name
+field-leak server.orchestrator.Decision::alt_agent
+field-leak server.orchestrator.Decision::alt_skills
+field-leak server.orchestrator.Decision::alternatives
+field-leak server.orchestrator.Decision::editor
+field-leak server.orchestrator.Decision::facts
+field-leak server.orchestrator.Decision::form
+field-leak server.orchestrator.Decision::gaps
+field-leak server.orchestrator.Decision::kind
+field-leak server.orchestrator.Decision::questions
+field-leak server.orchestrator.Decision::skills
+field-leak server.orchestrator.Decision::why
+wide-directory desktop/sidecar/modules/
+wide-directory server/
+wide-directory server/routes/
+long-file cli/ape.py
+long-file server/run_exec.py

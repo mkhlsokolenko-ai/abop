@@ -15,7 +15,6 @@
 const M = "/api/modules/chat";
 const A_AG = "/api/modules/agents";
 const A_CAB = "/api/modules/cabinet";
-const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ── markdown → HTML (заголовки, жирный/курсив, код, ссылки, списки, таблицы) ──
 function mdInline(t) {
@@ -68,6 +67,7 @@ const TEMPLATES = [
 const PROFILES = [["standard", "Обычный ответ"], ["code", "Код и таблицы"], ["research", "Исследование"]];
 const DELIVER_LABEL = { chat: "в чат", email: "на почту", redmine: "в Redmine", bookstack: "в BookStack", system: "в систему" };
 // Значки — из общего набора ядра (`core/icons.js`): одна линия на всё приложение.
+import { esc } from "../../core/cards.js";
 import { icon } from "../../core/icons.js";
 
 // Канал доставки значком из общего набора. Таблица эмодзи («🎫», «📚», «✉») жила здесь

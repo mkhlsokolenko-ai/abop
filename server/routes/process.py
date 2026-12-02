@@ -522,20 +522,6 @@ async def _area_of_revision(rev_id: str) -> str:
     raise HTTPException(404, "нет открытой редакции с таким идентификатором")
 
 
-async def _seat_ops(agent: dict) -> list[str]:
-    """Операции, которые закрывает агент: его действующие посадки. Прогон запоминает их, иначе
-    подтвердить AS-IS нечем — ни одна таблица прогонов операции не знала (ADR-044)."""
-    audit_id = str(agent.get("contract_audit_id") or str(agent.get("id") or "").split(".v")[0])
-    if not audit_id:
-        return []
-    try:
-        return sorted({s["op_id"] for s in await process_store.seats_by_agent(audit_id)})
-    except Exception as ex:  # noqa: BLE001 — прогон из-за карты падать не должен
-        obs.log_event("warn", "process.seat_ops_fail", agent=agent.get("id"),
-                      error=f"{type(ex).__name__}: {ex}")
-        return []
-
-
 async def _deploy_seated(посадки: list[dict], *, actor: str) -> list[str]:
     """Тот же хук, что у переноса со старого стенда, — см. server/process_deploy.py."""
     return await process_deploy.deploy_seated(посадки, actor=actor)

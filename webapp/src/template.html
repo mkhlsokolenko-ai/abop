@@ -695,21 +695,17 @@
   ::-webkit-scrollbar { width: 10px; height: 10px; }
   ::-webkit-scrollbar-thumb { background: var(--w12); border-radius: 9999px; }
   @keyframes ab-spin { to { transform: rotate(360deg); } }
-  @keyframes ab-spin-rev { to { transform: rotate(-360deg); } }
   @keyframes ab-wave { 0%, 100% { transform: scaleY(.32); opacity: .45; } 50% { transform: scaleY(1); opacity: 1; } }
   @keyframes ab-dot { 0%, 100% { opacity: .22; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
   @keyframes ab-scan { 0% { transform: translateY(-7px); } 50% { transform: translateY(7px); } 100% { transform: translateY(-7px); } }
-  @keyframes ab-stripe { to { background-position: 28px 0; } }
   @keyframes ab-sheen { 0% { transform: translateX(-120%); } 60%, 100% { transform: translateX(320%); } }
   @keyframes ab-pulse { 0%, 100% { opacity: .35; transform: scale(.86); } 50% { opacity: 1; transform: scale(1); } }
   @keyframes ab-shimmer { to { background-position: 220% 0; } }
   @keyframes ab-orbit { to { transform: rotate(360deg); } }
   @keyframes ab-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
-  @keyframes ab-drawer-in { from { transform: translateX(360px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
-  @keyframes ab-drawer-out { from { transform: translateX(0); opacity: 1; } to { transform: translateX(360px); opacity: 0; } }
   @keyframes ab-slide-left { from { opacity: 0; transform: translateX(-24px); } to { opacity: 1; transform: none; } }
-  @keyframes ab-slide-in { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
-  @keyframes ab-drop { from { opacity: 0; transform: translateY(-14px); } to { opacity: 1; transform: none; } }
+  @keyframes ab-slide-in { from { transform: translateX(28px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+  @keyframes ab-drop { from { transform: translateY(-16px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
   @media (prefers-reduced-motion: reduce) { * { animation-duration: .001ms !important; animation-iteration-count: 1 !important; } }
 
   /* ── Адаптив. Интерфейс написан инлайновыми стилями без единого класса, поэтому зацепиться
@@ -3465,13 +3461,6 @@ class Component extends DCLogic {
     });
     var w=PAD*2+(maxCol+1)*(NW+GX), h=PAD*2+maxRows*(NH+GY);
     return { nodes: laid, w: w, h: h };
-  }
-
-  applyLayout() {
-    var L=this.layoutFlow(this.state.canvasNodes||[], this.state.edges||[]);
-    this.setState({ canvasNodes:L.nodes, surfaceW:Math.max(1560,L.w), surfaceH:Math.max(1200,L.h), canvasDirty:true });
-    var self=this; setTimeout(function(){ self.fitZoom(); }, 60);
-    this.showToast('Схема выровнена по потоку');
   }
 
   // Трасса последнего прогона (как рассуждал / откуда данные) — открывает модалку результата,
@@ -7247,12 +7236,6 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
     if (!node.children || !node.children.length) { out.push(node.id); return out; }
     node.children.forEach(c => this.leafIds(c, out));
     return out;
-  }
-
-  assignsIn(node, layer) {
-    const leaves = this.leafIds(node);
-    return (this.state.procSeats || []).filter(s =>
-      (layer === 'TO-BE' ? true : (s.state || 'actual') !== 'planned') && leaves.indexOf(s.op_id) >= 0);
   }
 
   // Живых экземпляров на участке. Посадка ссылается на агента БЕЗ версии (audit_id), а флот отдаёт

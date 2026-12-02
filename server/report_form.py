@@ -26,7 +26,26 @@ from __future__ import annotations
 import html as _html
 import re
 
-from . import report_store
+
+def label(key) -> str:
+    """Имя поля человеку: «часы_план_факт» → «часы план факт». В отчёте имя колонки базы неуместно."""
+    return str(key if key is not None else "").replace("_", " ").strip()
+
+
+def is_number(x) -> bool:
+    """Значение — число? Нужно для выключки вправо: столбец цифр читается только так."""
+    if isinstance(x, bool):
+        return False
+    if isinstance(x, (int, float)):
+        return True
+    t = str(x or "").strip().replace(" ", "").replace(" ", "").replace(",", ".")
+    if not t:
+        return False
+    try:
+        float(t)
+        return True
+    except ValueError:
+        return False
 
 _MAX_ROWS = 60                     # столько строк реестра показываем, остальное — счётчиком
 _EMPTY = (None, "", [], {}, "не удалось определить", "—")
@@ -141,7 +160,7 @@ def _flat(v) -> str:
     if isinstance(v, list):
         return " · ".join(_flat(x) for x in v if x not in _EMPTY)
     if isinstance(v, dict):
-        return " · ".join(f"{report_store.label(k)}: {_flat(x)}" for k, x in v.items() if x not in _EMPTY)
+        return " · ".join(f"{label(k)}: {_flat(x)}" for k, x in v.items() if x not in _EMPTY)
     if isinstance(v, bool):
         return "да" if v else "нет"
     return _дата(v if v is not None else "")
@@ -228,7 +247,7 @@ def _b_attrs(b: dict, result: dict, ctx: dict) -> str:
         # Деньги в реквизитах разряжаются так же, как в таблицах: «7231800» рядом с «7 231 800»
         # в одном документе читается как два разных числа из разных источников.
         текст = _flat(v)
-        if report_store.is_number(текст):
+        if is_number(текст):
             текст = _деньги(текст)
         rows.append(f"<tr><th>{esc(lbl)}</th><td>{esc(текст) or 'не указано'}</td></tr>")
     if not filled:
@@ -276,7 +295,7 @@ def _b_kpi(b: dict, result: dict, ctx: dict) -> str:
             continue
         if isinstance(v, list):
             v = len(v)
-        показ = _деньги(_flat(v)) if report_store.is_number(v) else _flat(v)
+        показ = _деньги(_flat(v)) if is_number(v) else _flat(v)
         cells.append(f"<div class='kpi'><span class='k'>{esc(lbl)}</span><span class='v'>{esc(показ)}</span></div>")
     return (_h2(b) + f"<div class='kpis'>{''.join(cells)}</div>") if cells else ""
 
@@ -385,7 +404,7 @@ def _b_register(b: dict, result: dict, ctx: dict) -> str:
     num = set()
     for lbl, fld in cols:
         vals = [field(it, fld) for it in items if str(field(it, fld) or "").strip() != ""]
-        if vals and all(report_store.is_number(x) for x in vals):
+        if vals and all(is_number(x) for x in vals):
             num.add(fld)
     # Графа, у которой ВСЕ значения короткие (код строки, счёт, дата), прижимается по содержимому
     # и не переносится. Раньше это делалось по позиции — «первая графа» — и ломало реестры, где

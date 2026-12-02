@@ -44,7 +44,6 @@ export const S_TAG = "display:inline-flex;align-items:center;gap:5px;font-family
 export const CARD = S_CARD;
 export const LBL = S_LBL;
 export const EYE = S_EYE;
-export const TAG = S_TAG;
 export const INP = "padding:7px 10px;border-radius:9px;border:1px solid var(--line);background:var(--field);color:var(--ink);font-size:12.5px";
 export const BTN = "display:inline-flex;align-items:center;gap:7px;padding:7px 13px;border-radius:9px;border:1px solid var(--line-2);background:var(--panel-2);color:var(--ink);font-size:12.5px;font-weight:600;cursor:pointer";
 // Тихая кнопка: отказ, отмена, «потом». Отличается от обычной тем, что не спорит за внимание —

@@ -58,7 +58,7 @@ def test_готовый_агент_берётся_когда_умеет_нужн
     assert d.kind == "agent" and d.agent_id == "a1", d.why
     assert d.alternatives and d.alternatives[0]["name"] == "Секретарь"
     assert any("умеет то, что нужно" in w for w in d.why), d.why
-    assert "Почтовик" in orchestrator.explain(d)
+    assert "Почтовик" in d.объясни()
 
 
 def test_похожий_но_не_умеющий_агент_не_выигрывает():

@@ -1,12 +1,11 @@
 // Модуль «Безопасность» (AdminScreens) — рецепты 1:1 из ДС: панель-карточки, mono-лейблы,
 // политика роль→разрешено/запрещено, периметр/эскалация/ре-аттестация/аудит + демо approve/deny.
-import { LBL, CARD, head } from "../../core/cards.js";
+import { CARD, LBL, esc, head } from "../../core/cards.js";
 // Значки — из общего набора ядра: панель не заводит своих символов.
 import { icon } from "../../core/icons.js";
 // Стили — из ядра: шесть разных карточек и пять разных подписей в панелях были
 // расхождением, а не выбором (DIZAJN, раздел 2).
 const S = "/api/modules/security";
-const esc = (s) => (s || "").replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
 
 export async function mount(root, ctx) {
   const { api, gate, toast } = ctx;

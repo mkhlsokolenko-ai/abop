@@ -5,14 +5,13 @@
 // UX-аудит 25.09: D-H6 — «▶ Запустить» открывает чат и запускает агента там (одна поверхность
 // результата, HITL и «сделать регулярной» в карточке чата); D-C1 — 401 показывается как «войдите»,
 // а не как «у вас нет агентов»; D-H9 — удаление через модалку подтверждения; D-H14 — токены цветов.
-import { CARD, head } from "../../core/cards.js";
+import { CARD, esc, head } from "../../core/cards.js";
 import { icon } from "../../core/icons.js";
 // Печать отчёта клиента — без всплывающих окон: окно в оболочке блокируется (репорт Димы 01.12).
 import { printDocument } from "../../core/print.js";
 // Стили — из ядра: шесть разных карточек и пять разных подписей в панелях были
 // расхождением, а не выбором (DIZAJN, раздел 2).
 const A = "/api/modules/agents";
-const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 export async function mount(root, ctx) {
   const { api, toast, humanError, confirm: confirmDialog } = ctx;

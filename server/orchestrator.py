@@ -87,6 +87,21 @@ class Decision:
     why: list = field(default_factory=list)            # трасса решения, человеческими словами
     facts: dict = field(default_factory=dict)          # числа решения: счёт, подсказки, порог
 
+    def объясни(self) -> str:
+        """Одна строка для человека: что сделано. Подробности — в `why`, их показывают по запросу.
+
+        Нативность на входе не означает непрозрачности на выходе: человек не выбирает навыки, но
+        должен иметь возможность проверить выбор.
+        """
+        if self.kind == "ask":
+            return "Нужно уточнить задачу: " + "; ".join(self.questions[:2])
+        if self.kind == "agent":
+            return f"Запускаю готового агента «{self.agent_name}»"
+        if self.kind == "build":
+            ed = {"added": " + редактор отчёта", "cached": ""}.get(self.editor, "")
+            return f"Собираю исполнителя из навыков ({len(self.skills)}){ed}: " + " → ".join(self.skills)
+        return "Отвечаю в чате: отдельный исполнитель не нужен"
+
     def as_dict(self) -> dict:
         return {"kind": self.kind, "task": self.task, "questions": self.questions,
                 "agent_id": self.agent_id, "agent_name": self.agent_name,
@@ -257,19 +272,3 @@ def decide(task: str, *, catalog: dict, entities: set, slots: set, matches: list
                      if cached_layout else
                      "навыков больше одного: добавляем редактор отчёта, он сложит разделы в один документ")
     return d
-
-
-def explain(d: Decision) -> str:
-    """Одна строка для человека: что сделано. Подробности — в `why`, их показывают по запросу.
-
-    Нативность на входе не означает непрозрачности на выходе: человек не выбирает навыки, но должен
-    иметь возможность проверить выбор.
-    """
-    if d.kind == "ask":
-        return "Нужно уточнить задачу: " + "; ".join(d.questions[:2])
-    if d.kind == "agent":
-        return f"Запускаю готового агента «{d.agent_name}»"
-    if d.kind == "build":
-        ed = {"added": " + редактор отчёта", "cached": ""}.get(d.editor, "")
-        return f"Собираю исполнителя из навыков ({len(d.skills)}){ed}: " + " → ".join(d.skills)
-    return "Отвечаю в чате: отдельный исполнитель не нужен"

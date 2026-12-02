@@ -24,7 +24,7 @@ def test_два_тула_объявлены_для_модели():
 
 
 def test_поиск_возвращает_кандидатов_не_весь_список(monkeypatch):
-    from server import tool_facade as tf
+    from server import skill_tools as tf
 
     async def _все():
         return [{"id": "redmine", "title": "Redmine", "note": "задачи",
@@ -48,7 +48,7 @@ def test_поиск_возвращает_кандидатов_не_весь_сп
 def test_abac_не_возвращает_чужое(monkeypatch):
     """Система вне scope семьи не должна появляться в кандидатах — иначе модель
     выберет то, что run_tool отвергнет, и фасад станет ложью."""
-    from server import tool_facade as tf
+    from server import skill_tools as tf
 
     async def _все():
         return [{"id": "secret", "title": "Секретная система", "note": "только audit",
@@ -66,7 +66,7 @@ def test_abac_не_возвращает_чужое(monkeypatch):
 def test_run_tool_фасада_идёт_через_guardrails(monkeypatch):
     """run_tool → system:email → governed-путь: письмо контрагента блокируется.
     Фасад не обходитель guardrails, а дверь в те же самые проверки."""
-    from server import tool_facade as tf
+    from server import skill_tools as tf
 
     async def _governed(*a, **kw):
         return "GOVERNED-OK"
@@ -79,7 +79,7 @@ def test_run_tool_фасада_идёт_через_guardrails(monkeypatch):
 
 
 def test_builtin_через_фасад_без_изменений():
-    from server import tool_facade as tf
+    from server import skill_tools as tf
     итог = asyncio.run(tf.вызвать("data_query", {"entity": "неСуществует"},
                                    навык="researcher", actor="тест"))
     assert isinstance(итог, str), "builtin-вызов сломался"
@@ -88,7 +88,7 @@ def test_builtin_через_фасад_без_изменений():
 def test_тулы_отдела_в_поиске_чужие_не_утекают(monkeypatch):
     """Срез 2 (ADR-101): фасад индексирует тулы отдела — иначе поиск не показывал то, что
     run_tool разрешит (прямое имя работало, а поиск — нет). Чужой тул в поиск не попадает."""
-    from server import tool_facade as tf
+    from server import skill_tools as tf
     from server import department_tools as dt
 
     async def _пусто():

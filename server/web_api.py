@@ -45,7 +45,7 @@ from .run_exec import (  # noqa: E402,F401  (часть имён — реэкс�
     _build_report_html, _data_fingerprint, _deliver_out_nodes, _deliver_templates,
     _gate_agent_data, _html_to_text, _input_received, _INPUT_KEEP, _out_nodes,
     _refresh_source_data, _run_cache_key, _send_channel, _structured_html, _template_for_run,
-    execute_agent_run, run_summary)
+    execute_agent_run, run_summary, seat_ops)
 
 from .report_context import (  # noqa: E402
     _audit_cards_html, _labels_ctx, _report_context, _report_footer_html, _requisites_html,
@@ -349,7 +349,7 @@ _agent_for_skills = _routes_plan._agent_for_skills
 BIZ_FAMILIES = _routes_families.BIZ_FAMILIES
 
 # Операции участка по агенту: нужны прогонам, чтобы записать op_ids и подтвердить карту (ADR-044).
-_seat_ops = _routes_process._seat_ops
+_seat_ops = seat_ops
 
 
 

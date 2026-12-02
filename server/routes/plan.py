@@ -115,7 +115,7 @@ async def orchestrate(body: dict, u: dict = Depends(user)) -> dict:
                             slots=slots_given, matches=matches, plan=plan, cached_layout=cached,
                             max_steps=max_steps)
     out = d.as_dict()
-    out["итог"] = orchestrator.explain(d)
+    out["итог"] = d.объясни()
     # Журнал решений: по нему видно, почему выбран этот исполнитель. Именно это дважды позволило
     # поймать неверный подбор — незаметный оркестратор выдал бы гладкий документ не по задаче.
     await audit_store.record(u.get("name") or u.get("sub") or "dev", "orchestrator.decide",

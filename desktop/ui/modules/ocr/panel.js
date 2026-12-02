@@ -1,12 +1,11 @@
 // Модуль «Распознать» (OCR) — локально (RapidOCR), под правами пользователя.
 // Перетащи/выбери картинку или скан → текст → «Добавить в чат» (текст попадает в контекст чата). Вёрстка по ДС.
-import { LBL, CARD, head } from "../../core/cards.js";
+import { CARD, LBL, esc, head } from "../../core/cards.js";
 // Значки — из общего набора ядра: панель не заводит своих символов.
 import { icon } from "../../core/icons.js";
 // Стили — из ядра: шесть разных карточек и пять разных подписей в панелях были
 // расхождением, а не выбором (DIZAJN, раздел 2).
 const O = "/api/modules/ocr";
-const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 export async function mount(root, ctx) {
   const { api, mascot, toast, humanError } = ctx;

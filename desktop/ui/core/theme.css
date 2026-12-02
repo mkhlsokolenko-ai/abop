@@ -218,7 +218,6 @@
 @keyframes ape-caret { 0%, 45% { opacity: 1; } 50%, 100% { opacity: 0; } }
 @keyframes ape-dot { 0%, 100% { transform: translateY(0); opacity: .55; } 50% { transform: translateY(-3px); opacity: 1; } }
 @keyframes ape-scan { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(10px); } }
-@keyframes ape-sheen { from { transform: translateX(-120%); } to { transform: translateX(320%); } }
 @keyframes ab-dot { 0%, 100% { transform: translateY(0); opacity: .55; } 50% { transform: translateY(-3px); opacity: 1; } }
 @keyframes ab-scan { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(10px); } }
 @keyframes ape-drop { from { transform: translateY(-14px) scale(.98); opacity: 0; } to { transform: none; opacity: 1; } }
@@ -242,8 +241,8 @@ button, input, textarea, select { font-family: inherit; }
    стоимость) прыгали по ширине при каждом обновлении — в числах, которые человек сравнивает глазами,
    это читается как дрожание интерфейса. */
 body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
-.mono, .ape-label, .chip, .dock-chip, .drow-score, .dcard-kicker, code, pre { font-variant-numeric: tabular-nums; }
-h1, h2, h3, .ape-h1, .dcard-title { text-wrap: balance; }
+.mono, .chip, .dock-chip, .dcard-kicker, code, pre { font-variant-numeric: tabular-nums; }
+h1, h2, h3, .dcard-title { text-wrap: balance; }
 ::selection { background: var(--sel); color: var(--ink); }
 textarea { resize: none; }
 /* Ссылка — текст, ей нужны 4.5:1. --accent-2 (#818cf8) даёт 3.39:1 в тёмной и 2.85:1 в светлой,
@@ -304,11 +303,6 @@ a { color: var(--accent-ink-2); } a:hover { color: var(--accent-ink); }
 }
 /* Узкий рейл: подписи уходят, полоса превращается во внутреннюю метку — иначе при центровке
    иконки полоса слева съедала её середину. */
-.rail-narrow .navitem { justify-content: center; padding: 9px 4px; border-radius: var(--r-md); border-left-color: transparent; }
-.rail-narrow .navitem.on { box-shadow: inset 3px 0 0 var(--accent-2); }
-.rail-narrow .navitem .lbl, .rail-narrow .railcap { display: none; }
-.rail-narrow .navitem .bdg { position: absolute; top: 3px; right: 5px; padding: 0 5px; }
-.railcap { font: 500 9.5px/1 var(--mono); letter-spacing: .13em; text-transform: uppercase; color: var(--ink-3); padding: 0 4px; }
 
 /* каркас старой оболочки (#app/#rail/#topbar) удалён — раскладку держит abop.css */
 
@@ -317,9 +311,6 @@ a { color: var(--accent-ink-2); } a:hover { color: var(--accent-ink); }
 /* Капсы — «гравировка на приборах» (допрос 21.11): один рецепт, одно имя (.lbl).
    Синоним .ape-label выведен из употребления (волна 3: 39 использований перенесены на .lbl). */
 .lbl { font: 500 9.5px/1 var(--mono); letter-spacing: .13em; text-transform: uppercase; color: var(--ink-3); }
-.ape-h1 { margin: 0; font-size: 26px; font-weight: 800; letter-spacing: -.7px; }
-.ape-iconbtn { width: 30px; height: 30px; flex: none; border: 1px solid var(--line); border-radius: 9px; background: transparent; color: var(--ink-2); font-size: 13px; cursor: pointer; }
-.ape-iconbtn:hover { background: var(--hover); color: var(--ink); }
 
 /* ── значки (core/icons.js) ──
    Цвет берётся от текста, поэтому один значок живёт в обеих темах и внутри любой роли кнопки.
@@ -443,13 +434,12 @@ input:hover, textarea:hover, select:hover { border-color: var(--ink-3); }
 input:focus, textarea:focus, select:focus { border-color: var(--accent-ink-2); box-shadow: var(--ring); }
 
 /* стекло на инлайновых поверхностях модулей */
-.bcontent, #drawer, #composer, #files, #updateBar { backdrop-filter: var(--blur); }
+#drawer, #composer, #files, #updateBar { backdrop-filter: var(--blur); }
 #drawer { box-shadow: var(--shadow-2); backdrop-filter: var(--blur-strong); animation: ape-drawer .2s ease; }
 .bubble { animation: ape-in .2s ease; }
 
-/* ── обогащение дизайн-языка из webapp (аудит 2026-09-25): статус-halo · sheen · прогресс · элевации ── */
+/* ── обогащение дизайн-языка из webapp (аудит 2026-09-25): статус-halo · прогресс · элевации ── */
 @keyframes ab-pulse { 0%, 100% { transform: scale(1); opacity: .85; } 50% { transform: scale(1.12); opacity: 1; } }
-@keyframes ab-stripe { to { background-position: 28px 0; } }
 @keyframes gwire-flow { to { stroke-dashoffset: -26; } }   /* поток данных по рёбрам графа (семантика webapp) */
 @keyframes ape-stage { 0%, 100% { fill: #fbbf24; } 33% { fill: #818cf8; } 66% { fill: #34d399; } }  /* маячок «думает»: жёлтый→синий→зелёный */
 
@@ -461,15 +451,10 @@ input:focus, textarea:focus, select:focus { border-color: var(--accent-ink-2); b
 .dot.crit { background: #f87171; box-shadow: 0 0 0 3px var(--danger-glow); }
 .dot.run { background: var(--accent-2); box-shadow: 0 0 0 3px var(--accent-bg); animation: ab-pulse 1.6s ease-in-out infinite; }
 
-/* прогресс-бар: cubic-bezier + анимированные полосы (как в webapp) */
+/* прогресс-бар: cubic-bezier (как в webapp) */
 .bar { height: 6px; border-radius: 6px; background: var(--hover); overflow: hidden; }
 .bar > .fill { height: 100%; border-radius: 6px; background: var(--grad); transition: width .26s cubic-bezier(.4, 0, .2, 1); }
-.bar.stripe > .fill { background-image: linear-gradient(90deg, var(--accent), var(--violet)); background-size: 28px 28px; animation: ab-stripe .8s linear infinite; }
 
-/* sheen — ТОЛЬКО на загрузке (допрос 21.11): блик по данным выглядит как «здесь что-то бежит»,
-   хотя ничего не бежит. Класс зовётся с `.load`, иначе эффекта нет. */
-.sheen { position: relative; overflow: hidden; }
-.sheen.load::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .1), transparent); transform: translateX(-120%); animation: ape-sheen 1.8s ease-in-out infinite; }
 
 /* элевации: карточки/кнопки/модалки богаче (шкала теней webapp) */
 .ape-card { box-shadow: var(--shadow-1); transition: border-color .15s, box-shadow .2s; }
@@ -505,7 +490,6 @@ input:focus, textarea:focus, select:focus { border-color: var(--accent-ink-2); b
 button { cursor: pointer; }
 button:disabled { cursor: default; }
 /* оверлей + модалка (стек, Esc закрывает верхний, фокус-ловушка — core/app.js openOverlay) */
-.ape-overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(2, 6, 23, .55); backdrop-filter: blur(3px); animation: ape-fade .16s ease; }
 /* Прокручивается ТЕЛО, а не окно целиком: в длинном окне (подтверждение показывает предмет
    решения целиком) ряд действий уезжал под обрез, и человек не находил кнопку «Подтвердить».
    Поймано владельцем на живом экране 27.10.2026. */
@@ -529,9 +513,6 @@ button:disabled { cursor: default; }
 @keyframes ape-fade { from { opacity: 0; } to { opacity: 1; } }
 /* стек тостов (вместо одного слота) */
 #apeToasts { position: fixed; left: 50%; top: 66px; transform: translateX(-50%); z-index: 400; display: flex; flex-direction: column; gap: 8px; align-items: center; pointer-events: none; max-width: 80vw; }   /* сверху — не перекрывает композер */
-.ape-toast { pointer-events: auto; display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-radius: var(--r-md); background: rgba(15, 23, 42, .94); color: #fff; font-size: 12.5px; line-height: 1.45; box-shadow: 0 12px 40px rgba(0, 0, 0, .4); border: 1px solid rgba(255, 255, 255, .12); animation: ape-in .2s ease-out; max-width: 80vw; }
-.ape-toast.ok { border-color: var(--ok-line); } .ape-toast.warn { border-color: var(--warn-line); } .ape-toast.danger { border-color: var(--danger-line); }
-.ape-toast button { border: 1px solid rgba(255, 255, 255, .25); background: rgba(255, 255, 255, .1); color: #fff; border-radius: 8px; padding: 5px 10px; font-size: 12px; font-weight: 600; }
 /* кнопка-иконка: цель ≥ 30px (аудит: 15–22px) */
 .ico { width: 32px; height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: var(--r-sm); background: transparent; color: var(--ink-2); font-size: 13px; transition: background .15s, color .15s, border-color .15s; }
 .ico:hover { background: var(--hover); color: var(--ink); border-color: var(--line-2); }
@@ -592,7 +573,6 @@ button:disabled { cursor: default; }
 .drow-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .drow-name { font-size: 12.5px; font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .drow-sub { font-size: 11px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.drow-score { font-family: var(--mono); font-size: 11px; color: var(--ink-3); flex: none; }
 .drow.pick { cursor: pointer; text-align: left; width: 100%; }
 .drow.pick:hover { border-color: var(--accent); background: var(--hover); }
 .drow.on { border-color: var(--accent); background: var(--accent-bg); }
@@ -709,8 +689,6 @@ button:disabled { cursor: default; }
 .stage.run .n, .stage.run .st { color: var(--accent-ink); }
 /* «Устарело» — не ошибка и не успех: данные приехали ПОСЛЕ расчёта. Отдельное состояние, которого
    у экрана не было вовсе, и из-за этого вчерашние числа выдавались за сегодняшние. */
-.stage.cold { border-color: var(--warn-line); background-color: var(--warn-bg); background-image: none; }
-.stage.cold .n, .stage.cold .st { color: var(--warn-ink); }
 /* «Стоит» рисуем пунктиром: ступень не работает, и это видно до чтения подписи. */
 .stage.stop { border-style: dashed; background-image: none; }
 .stage.stop .n { color: var(--ink-3); }
@@ -823,7 +801,6 @@ button:disabled { cursor: default; }
 .sevbar.l { background: var(--line-2); }
 .sevtext.h { color: var(--danger-ink); font-weight: 700; }
 .sevtext.m { color: var(--warn-ink); font-weight: 600; }
-.agent-chip { color: #fff; background-image: var(--grad); border-color: transparent; font-weight: 700; }
 
 /* Строка входящего ЭДО (мокап 20.11): полоса значимости, документ, состояние, время.
    Разделитель через «+» — строки обёртки не знают, какая из них последняя. */
@@ -849,54 +826,21 @@ button:disabled { cursor: default; }
    ИКА-карточка = герой зоны: число + шкала с тиками границ автономии (70/90, ADR-085).
    Плитки — те же честные числа сводки. Дельт «сегодня» нет, пока их не отдаёт сервер:
    правило переноса — только реальные цифры и эндпоинты (решение владельца 21.11). */
-.state-zone { display: grid; grid-template-columns: minmax(260px, 320px) 1fr; gap: 12px; align-items: stretch; }
-@media (max-width: 980px) { .state-zone { grid-template-columns: 1fr; } }
 .ika-card { padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--r-md);
             background-color: var(--panel); background-image: var(--panel-grad);
             display: flex; flex-direction: column; gap: 7px; min-width: 0; }
 .ika-card.ok  { border-color: var(--ok-line); }
 .ika-card.mid { border-color: var(--warn-line); }
 .ika-card.sev { border-color: var(--danger-line); }
-.hero-num { font: 600 34px/1 var(--mono); font-variant-numeric: tabular-nums; }
-.ika-scale { position: relative; height: 5px; border-radius: 3px; background: var(--line); }
-.ika-scale > i { display: block; height: 100%; border-radius: 3px; }
-.ika-scale.ok > i { background: var(--ok-ink); }
-.ika-scale.mid > i { background: var(--warn-ink); }
-.ika-scale.sev > i { background: var(--danger-ink); }
-.ika-scale > b { position: absolute; top: -3px; width: 1px; height: 11px; background: var(--line-2); }
 .delta { font-size: 10.5px; color: var(--ink-3); }
 .delta.ok { color: var(--ok-ink); }
 .delta.warn { color: var(--warn-ink); }
-.tile-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px 12px; min-width: 0; }
-.tile-num { font: 600 15px/1.3 var(--mono); font-variant-numeric: tabular-nums; color: var(--ink); }
-@media (max-width: 640px) { .tile-row { grid-template-columns: repeat(2, 1fr); } }
 /* шапка экрана пульта: ярлыки справа (мокап-dark .head-links); ввод задачи — крупнее тела */
 .head-links { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; }
 .input-lg { flex: 1; min-width: 0; padding: 9px 12px; border-radius: 9px; font-size: 13px; }
 .grp-chev { color: var(--ink-3); flex: none; }
 .bad-note { font-size: 11px; color: var(--danger-ink); }
-/* адресат на кнопке «наружу» — подпись строчными, без капса словаря */
-.btn.b-out .lbl { text-transform: none; letter-spacing: 0; font-weight: 500; }
 
-/* ── Лестница ответственности — грамматика кнопок (допрос 21.11; словарь классов общий
-   с webapp/verstak/blocks.css: b-do/b-out/b-irr/b-calc — один язык, два материала).
-   Ступень видна ДО нажатия. «Внутри» — плоская кнопка по умолчанию, класс в разметке
-   нужен для сторожа. primary — не ступень, а флаг главной цели экрана; ставится
-   РЯДОМ со ступенью и никогда вместо неё. ── */
-.btn.b-do { /* внутри — обратимое действие в системе: жать смело */ }
-.btn.b-calc { /* расчёт — детерминированно считает код: станочная двойная рамка */
-  background-color: transparent; border-color: rgba(139, 92, 246, .35);
-  box-shadow: inset 0 0 0 3px var(--panel), inset 0 0 0 4px rgba(139, 92, 246, .22);
-}
-.btn.b-calc:hover { border-color: var(--accent); background-color: var(--hover); }
-.btn.b-out { /* наружу — адресат обязан стоять на подписи кнопки (STYLE_APP_DESKTOP §3) */
-  border-color: var(--line-2);
-}
-.btn.b-irr { /* необратимое — штриховка и предохранитель: цена решения видна по виду */
-  background-image: repeating-linear-gradient(135deg, rgba(248, 113, 113, .09) 0 7px, transparent 7px 14px);
-  border-color: var(--danger-line); color: var(--danger-ink);
-}
-.btn.b-irr:hover { border-color: var(--danger-ink); background-color: var(--danger-bg); }
 
 .foot-note { font-size: 11px; color: var(--ink-3); line-height: 1.5; padding: 4px 2px 0; }
 

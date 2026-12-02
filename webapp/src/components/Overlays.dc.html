@@ -3,16 +3,11 @@
 <head>
 <meta charset="utf-8">
 <title>Overlays</title>
-<script src="./support.js"></script>
 </head>
 <body>
 <x-dc>
 <helmet>
   <style>
-    @keyframes ab-slide-in { from { transform: translateX(28px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
-    @keyframes ab-drop { from { transform: translateY(-16px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
-    @keyframes ab-in { from { transform: translateY(10px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
-    @keyframes ab-spin { to { transform: rotate(360deg); } }
   </style>
 </helmet>
 <sc-if value="{{ ov.launchModal }}" hint-placeholder-val="{{ false }}">

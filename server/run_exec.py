@@ -17,8 +17,8 @@
   после подтверждения человека (ADR-014).
 
 Зависимости наружу: сторы, ядро `ape`, контекст отчёта (`report_context`) и посадки карты
-(`routes.process._seat_ops` — прогон записывает участки, которые подтвердил). `web_api` отсюда не
-импортируется: это и был смысл выноса.
+(`seat_ops` ниже — прогон записывает участки, которые подтвердил). `web_api` и `routes` отсюда не
+импортируются: это и был смысл выноса.
 """
 from __future__ import annotations
 
@@ -42,7 +42,21 @@ from . import run_store, runner, schema_store, skill_store, skill_templates, ski
 from . import slava, systems_store
 from .config import settings
 from .report_context import _labels_ctx, _report_context
-from .routes.process import _seat_ops
+
+
+async def seat_ops(agent: dict) -> list[str]:
+    """Операции, которые закрывает агент: его действующие посадки. Прогон запоминает их, иначе
+    подтвердить AS-IS нечем — ни одна таблица прогонов операции не знала (ADR-044).
+    Живёт в движке, а не в маршрутах: спросить могут и прогон, и очередь — HTTP тут ни при чём."""
+    audit_id = str(agent.get("contract_audit_id") or str(agent.get("id") or "").split(".v")[0])
+    if not audit_id:
+        return []
+    try:
+        return sorted({s["op_id"] for s in await process_store.seats_by_agent(audit_id)})
+    except Exception as ex:  # noqa: BLE001 — прогон из-за карты падать не должен
+        obs.log_event("warn", "process.seat_ops_fail", agent=agent.get("id"),
+                      error=f"{type(ex).__name__}: {ex}")
+        return []
 
 
 async def _gate_agent_data(agent: dict, fam_key: str, actor: str) -> tuple[set, list]:
@@ -775,7 +789,7 @@ async def _deliver_out_nodes(agent: dict, result: dict, actor: str, deliver_filt
             кому = actor
             if у >= 3:
                 кому = ""
-                for _op in (await _seat_ops(agent)):
+                for _op in (await seat_ops(agent)):
                     кому = await process_store.владелец(_op)
                     if кому:
                         break
@@ -2366,7 +2380,7 @@ async def execute_agent_run(agent: dict, contract: dict, started_by: str, *, sta
     # Какие операции карты закрывает этот прогон. Берём их у посадок агента и только когда запуск
     # пришёл от триггера: ручной запуск с холста идёт без операций, и это честный признак «вне
     # карты» — для черновиков так и должно быть (ADR-044).
-    _ops_прогона = await _seat_ops(agent) if trigger else []
+    _ops_прогона = await seat_ops(agent) if trigger else []
     blocked, data_denied = await _gate_agent_data(agent, fam_key, started_by)  # ABAC на данных
     # КЭШ результатов (multi-user): тот же агент+данные+конфиг → отдаём сохранённый вывод без LLM/доставки.
     _cache_key = None

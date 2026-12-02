@@ -2,7 +2,6 @@
 // Примитивы карточки живут отдельным модулем (`core/cards.js`): там они чистые функции,
 // и правило числа проверяется их ВЫЗОВОМ, а не поиском имени переменной в этом файле.
 import { card, tile, kpi, kpis, head, origin, esc } from "./cards.js";
-export { card, tile, kpi, kpis, head, origin, esc };
 // Модули НЕ хардкодятся: берём список из /api/modules и динамически импортируем панель.
 // Добавить фичу = новый backend-модуль + ui/modules/<id>/panel.js. Ядро не меняется.
 //
@@ -14,7 +13,6 @@ export { card, tile, kpi, kpis, head, origin, esc };
 import { apeLogo, apeMascot } from "./ape.js";
 // Значки: один набор на приложение, спрайт вставляется при старте (см. core/icons.js).
 import { icon, установитьСпрайт } from "./icons.js";
-export { icon };
 
 const API = new URLSearchParams(location.search).get("api") || "http://127.0.0.1:8799";
 
@@ -107,7 +105,6 @@ export function openOverlay({ html, onClose, closeOnBackdrop = true, label = "Д
   if (className) ov.classList.add(className);
   return ov;
 }
-export function overlayOpen() { return overlays.length > 0; }
 // Esc — на фазе захвата, чтобы модуль (напр. чат) не остановил стрим, закрывая модалку.
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape" || !overlays.length) return;
@@ -312,7 +309,6 @@ export const ctx = {
   login: () => startLogin(),
   // Слова вертикали: в графике предмет — «пункт», в потоке разработки — «задача». Панель,
   // которая говорит своими словами, в чужой вертикали читается как чужая.
-  термин,
   // Включить представление: пересобирает рейл, слова и начальный экран на месте. Витрина
   // шаблонов в «Отделах» зовёт именно её — своей копии у неё быть не должно.
   включитьПредставление,
@@ -337,10 +333,6 @@ async function загрузитьМесто() {
   } catch { МЕСТО = null; /* нет места — полный рейл, не ошибка */ }
 }
 function вертикаль() { return МЕСТО || ПРОФИЛЬ.активная || null; }
-export function термин(ключ, если_нет) {
-  const т = (вертикаль() || {}).термины || {};
-  return т[ключ] || если_нет || ключ;
-}
 
 const $ = (id) => document.getElementById(id);
 let MODULES = [];
