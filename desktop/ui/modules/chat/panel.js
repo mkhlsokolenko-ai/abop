@@ -92,6 +92,10 @@ export async function mount(root, ctx) {
   const { api, mascot, modal, confirm: confirmDialog, toast, humanError } = ctx;
   let threads = [], cur = null, messages = [], skills = [], roles = [], search = "", curAbort = null, abopAgents = [];
   let schedules = [], _schedSeen = {}, pipelines = [], hitlQueue = [], quota = null, kbFiles = [], _tlCache = null;
+  // Черновик вложений (репорт 02.12): файлы, приложенные К СООБЩЕНИЮ — как в обычных чатах.
+  // Лежат чипами у строки ввода и уходят в контекст только при отправке; kbFiles — уже
+  // отправленные (они и только они видны подборе и конвейеру первички).
+  let staged = [];
   // Общая доска — не чат: это долгая память человека и его отдела. Держим её состояние отдельно от
   // переписки, чтобы открытие доски не трогало открытый разговор и набранный текст.
   let boardMode = false, boardKind = "user", boardRows = [], boardErr = "", boardAt = "";
@@ -119,7 +123,7 @@ export async function mount(root, ctx) {
     </aside>
     <section id="chatSec" style="flex:1;display:flex;flex-direction:column;min-width:0;min-height:0;position:relative">
       <div id="dropHint" style="display:none;position:absolute;inset:14px;z-index:8;flex-direction:column;align-items:center;justify-content:center;gap:12px;border:2px dashed var(--accent-2);border-radius:18px;background:var(--accent-bg);backdrop-filter:blur(6px);pointer-events:none">
-        ${mascot("scan", 52)}<span style="font-size:15px;font-weight:600;color:var(--accent-ink)">Отпустите файл — добавлю в контекст чата</span>
+        ${mascot("scan", 52)}<span style="font-size:15px;font-weight:600;color:var(--accent-ink)">Отпустите файлы — приложу их к сообщению</span>
       </div>
       <div id="scroll" style="flex:1;overflow-y:auto;padding:22px 26px 8px;min-height:0">
         <div id="col" role="log" aria-live="polite" class="feed-scroll" style="max-width:820px;margin:0 auto"></div>
@@ -130,7 +134,9 @@ export async function mount(root, ctx) {
           <div id="dock" class="dock"></div>
           <div class="composer">
             <div id="tools" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"></div>
+            <div id="staged" style="display:flex;flex-wrap:wrap;gap:6px"></div>
             <div style="display:flex;align-items:flex-end;gap:10px">
+              <button id="attBtn" class="ico" title="Прикрепить файлы — уйдут в контекст вместе с сообщением" aria-label="Прикрепить файлы" style="width:44px;height:44px;flex:none">${icon("clip", "lg")}</button>
               <textarea id="inp" rows="2" class="composer-input" aria-label="Сообщение" placeholder="Опишите задачу…  (Enter — отправить, Shift+Enter — перенос)" style="flex:1;min-width:0"></textarea>
               <button id="sendBtn" class="send-btn" title="Отправить · Enter" aria-label="Отправить">${icon("send", "lg")}</button>
             </div>
@@ -236,7 +242,13 @@ export async function mount(root, ctx) {
   const sec = $("chatSec");
   sec.addEventListener("dragover", (e) => { e.preventDefault(); $("dropHint").style.display = "flex"; });
   sec.addEventListener("dragleave", (e) => { if (!sec.contains(e.relatedTarget)) $("dropHint").style.display = "none"; });
-  sec.addEventListener("drop", async (e) => { e.preventDefault(); $("dropHint").style.display = "none"; for (const f of [...(e.dataTransfer.files || [])]) if (/\.(txt|md|csv|json|pdf|docx|xlsx)$/i.test(f.name)) await attachFile(f); });
+  sec.addEventListener("drop", (e) => {
+    e.preventDefault(); $("dropHint").style.display = "none";
+    // Брошенное — в ЧЕРНОВИК сообщения, как в обычных чатах (репорт 02.12): файл уходит
+    // в контекст только вместе с отправкой, а не в момент броска. Лимита на число файлов нет.
+    const fs = [...(e.dataTransfer.files || [])].filter((f) => /\.(txt|md|csv|json|pdf|docx|xlsx)$/i.test(f.name));
+    if (fs.length) stageFiles(fs);
+  });
 
   if (window.__apeChatKey) document.removeEventListener("keydown", window.__apeChatKey);
   window.__apeChatKey = (e) => {
@@ -337,12 +349,12 @@ export async function mount(root, ctx) {
   async function ensureThread(title) {
     if (cur) return cur;
     const t = await api(M + "/threads", { method: "POST", body: JSON.stringify({ title: title || NEW_TITLE, profile: pendingProfile, skills: pendingSkills }) });
-    cur = { ...t, skills: t.skills || pendingSkills }; messages = []; kbFiles = [];
+    cur = { ...t, skills: t.skills || pendingSkills }; messages = []; kbFiles = []; staged = []; renderStaged();
     remember(LS_OPEN, String(t.id));
     await loadThreads(); renderTools();
     return cur;
   }
-  async function newChat() { boardMode = false; cur = null; messages = []; kbFiles = []; pendingProfile = "standard"; pendingSkills = []; remember(LS_OPEN, NEW_MARK); renderThreads(); render(); renderTools(); renderDock(); $("inp").focus(); }
+  async function newChat() { boardMode = false; cur = null; messages = []; kbFiles = []; staged = []; renderStaged(); pendingProfile = "standard"; pendingSkills = []; remember(LS_OPEN, NEW_MARK); renderThreads(); render(); renderTools(); renderDock(); $("inp").focus(); }
   // Служебное сообщение ассистента с meta → в историю (D-H3)
   async function note(content, meta) {
     const m = { role: "assistant", content: content || "", meta: meta || {} };
@@ -1162,6 +1174,9 @@ export async function mount(root, ctx) {
   // цепочек — шум, а не помощь (просьба владельца 02.12). Фильтр НЕ прячет работу: «все отделы»
   // возвращает полный список, а смена места в шапке меняет срез.
   let hitlAllDepts = false;
+  // Полоса свёрнута до ОДНОЙ строки (репорт 02.12: оранжевая полоса не должна отжимать
+  // разговор). Список — по кнопке раскрытия; решения — и по одному, и сразу всем.
+  let hitlOpen = false;
   async function loadHitlQueue() {
     try { const q = await api(A_AG + "/hitl"); hitlQueue = Array.isArray(q) ? q : []; hitlError = ""; }
     catch (e) { hitlError = humanError(e); }
@@ -1188,8 +1203,11 @@ export async function mount(root, ctx) {
     if (!видно.length) {
       bar.innerHTML = `<div class="hitl-panel"><div class="hitl-head">🛡 Отдел «${esc(место)}»: ваших подтверждений нет${скрыто ? ` · чужих отделов ${скрыто}` : ""}
         <span class="hitl-tools">${отделКнопка}</span></div></div>`;
-    } else {
-    const rows = видно.slice(0, 6).map((h) => `<div class="hitl-row">
+      const да = bar.querySelector("#hqDeptAll"); if (да) да.onclick = () => { hitlAllDepts = true; renderHitlBar(); };
+      const нет = bar.querySelector("#hqDeptMine"); if (нет) нет.onclick = () => { hitlAllDepts = false; renderHitlBar(); };
+      return;
+    }
+    const rows = видно.map((h) => `<div class="hitl-row">
       <span style="font-size:15px;flex:none" aria-hidden="true">${CH_ICON(h.channel)}</span>
       <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px">
         <span style="font-size:12.5px;font-weight:600;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(h.title || h.channel || "Внешнее действие")}</span>
@@ -1198,19 +1216,25 @@ export async function mount(root, ctx) {
         ? `<span style="font-size:11px;color:var(--ink-3)" title="Подтверждать внешние действия может сотрудник с правами менеджера">только просмотр</span><button type="button" class="btn sm hqView" data-id="${esc(h.id)}">Посмотреть</button>`
         : `<button type="button" class="btn sm ok hqOk" data-id="${esc(h.id)}">Посмотреть и подтвердить</button>`}
       <button type="button" class="ico hqNo" data-id="${esc(h.id)}" title="Отклонить" aria-label="Отклонить">${icon("close")}</button></div>`).join("");
+    // Свёрнутая полоса — ровно одна строка: счётчик, отдел, «подтвердить все», «отменить все»
+    // и раскрытие списка. Развёрнутая — та же голова плюс список с прокруткой.
     bar.innerHTML = `<div class="hitl-panel">
       <div class="hitl-head">🛡 Требуют вашего подтверждения · ${видно.length}${фильтрАктивен ? ` · отдел «${esc(место)}»` : ""}
-        <span class="hitl-tools">${отделКнопка}${видно.length > 1 ? `<button type="button" id="hqAllOk" class="btn sm">Подтвердить все…</button>` : ""}</span></div>
-      <div style="display:flex;flex-direction:column;gap:6px;max-height:236px;overflow-y:auto">${rows}${видно.length > 6 ? `<span style="font-size:11.5px;color:var(--ink-3)">…и ещё ${видно.length - 6}</span>` : ""}</div></div>`;
-    }
+        <span class="hitl-tools">${отделКнопка}${ctx.canApprove === false ? "" :
+          `${видно.length > 1 ? `<button type="button" id="hqAllOk" class="btn sm">Подтвердить все…</button><button type="button" id="hqAllNo" class="btn sm">Отменить все…</button>` : ""}`}<button type="button" id="hqFold" class="btn sm" title="${hitlOpen ? "Свернуть до одной строки" : "Показать список"}" aria-label="${hitlOpen ? "Свернуть очередь" : "Развернуть очередь"}">${hitlOpen ? "▴" : "▾"} ${hitlOpen ? "свернуть" : "раскрыть"}</button></span></div>
+      ${hitlOpen ? `<div style="display:flex;flex-direction:column;gap:6px;max-height:236px;overflow-y:auto">${rows}</div>` : ""}</div>`;
     const да = bar.querySelector("#hqDeptAll"); if (да) да.onclick = () => { hitlAllDepts = true; renderHitlBar(); };
     const нет = bar.querySelector("#hqDeptMine"); if (нет) нет.onclick = () => { hitlAllDepts = false; renderHitlBar(); };
+    const fold = bar.querySelector("#hqFold"); if (fold) fold.onclick = () => { hitlOpen = !hitlOpen; renderHitlBar(); };
     bar.querySelectorAll(".hqOk").forEach((b) => b.onclick = () => previewAndDecide([b.dataset.id], b));
     bar.querySelectorAll(".hqView").forEach((b) => b.onclick = () => previewOnly(b.dataset.id));
     bar.querySelectorAll(".hqNo").forEach((b) => b.onclick = () => decideHitl([b.dataset.id], "reject", b));
     const all = bar.querySelector("#hqAllOk"); if (all) all.onclick = async () => {
       const list = видно.map((h) => `• ${CH_ICON(h.channel)} ${esc(h.title || h.channel)}${h.to_addr ? " → " + esc(h.to_addr) : ""}`).join("<br>");
       if (await confirmDialog({ title: `Подтвердить все действия (${видно.length})?`, kicker: "действия наружу", text: `Отправятся наружу без просмотра каждого:<br><br>${list}`, okLabel: "Подтвердить все", danger: false })) decideHitl(видно.map((h) => h.id), "approve", all);
+    };
+    const none = bar.querySelector("#hqAllNo"); if (none) none.onclick = async () => {
+      if (await confirmDialog({ title: `Отменить все действия (${видно.length})?`, kicker: "действия наружу", text: `Все заявки очереди будут отклонены — агенты получат отказ и пойдут пересматривать шаг.`, okLabel: "Отменить все" })) decideHitl(видно.map((h) => h.id), "reject", none);
     };
   }
   async function previewOnly(id) {
@@ -1358,12 +1382,13 @@ export async function mount(root, ctx) {
     const onChips = sk.map((sid) => { const s = skills.find((x) => x.id === sid) || { id: sid }; return `<button type="button" class="skc chip on" data-id="${esc(sid)}" title="${esc(s.hint || "")} · снять" style="padding:6px 11px;font-family:var(--ui);font-size:11.5px;font-weight:600;display:inline-flex;align-items:center;gap:6px">${esc(s.title || sid)}${icon("close", "sm")}</button>`; }).join("");
     const moreBtn = `<button type="button" id="skMore" title="Каталог навыков" style="display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border:1px dashed var(--line-2);border-radius:9999px;background:transparent;color:var(--ink-2);font-size:11.5px;font-weight:600">${icon("plus", "sm")}навыки</button>`;
     const ic = (id, зн, ti) => `<button type="button" id="${id}" class="ico" title="${ti}" aria-label="${ti}">${icon(зн, "lg")}</button>`;
-    $("tools").innerHTML = profSel + onChips + moreBtn + `<span id="agentSug" style="display:flex;gap:6px;flex-wrap:wrap"></span>` + `<span style="margin-left:auto;display:flex;align-items:center;gap:6px">${ic("tRag", "clip", "Прикрепить файл")}${ic("tAgents", "agents", "Агенты ABOP")}${ic("tExport", "export", "Экспорт чата")}</span><input type="file" id="fileIn" accept=".txt,.md,.csv,.json,.pdf,.docx,.xlsx" style="display:none"/>`;
+    $("tools").innerHTML = profSel + onChips + moreBtn + `<span id="agentSug" style="display:flex;gap:6px;flex-wrap:wrap"></span>` + `<span style="margin-left:auto;display:flex;align-items:center;gap:6px">${ic("tRag", "clip", "Прикрепить файлы")}${ic("tAgents", "agents", "Агенты ABOP")}${ic("tExport", "export", "Экспорт чата")}</span><input type="file" id="fileIn" accept=".txt,.md,.csv,.json,.pdf,.docx,.xlsx" multiple style="display:none"/>`;
     $("prof").onchange = async (e) => { if (cur) { cur.profile = e.target.value; await saveThread(cur); renderThreads(); } else pendingProfile = e.target.value; };
     $("tools").querySelectorAll(".skc").forEach((c) => c.onclick = async () => { const arr = cur ? cur.skills : pendingSkills; const i = arr.indexOf(c.dataset.id); if (i >= 0) arr.splice(i, 1); if (cur) await saveThread(cur); renderTools(); });
     $("skMore").onclick = openSkillPicker;
     $("tRag").onclick = () => $("fileIn").click();
-    $("fileIn").onchange = async (e) => { const f = e.target.files[0]; await attachFile(f); e.target.value = ""; };
+    $("fileIn").onchange = (e) => { stageFiles([...e.target.files]); e.target.value = ""; };
+    const ab = $("attBtn"); if (ab) ab.onclick = () => { const fi = $("fileIn"); if (fi) fi.click(); };
     $("tAgents").onclick = () => openAgents("agents");
     $("tExport").onclick = openExport;
     renderAgentSuggest($("inp") ? $("inp").value : "");
@@ -1394,8 +1419,34 @@ export async function mount(root, ctx) {
 
   const BINARY_RE = /\.(pdf|docx|xlsx)$/i;
   function _b64(buf) { let s = ""; const b = new Uint8Array(buf); for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]); return btoa(s); }
+  // ── черновик вложений: чипы у строки ввода, отправка уносит их в контекст ──
+  function renderStaged() {
+    const box = $("staged"); if (!box) return;
+    box.innerHTML = staged.map((f, i) => `<span class="staged-chip" title="${esc(f.name)} · уйдёт в контекст вместе с сообщением">${icon("clip")}<span style="max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(f.name)}</span><button type="button" class="stgrm" data-i="${i}" aria-label="Убрать ${esc(f.name)}" title="Убрать из сообщения" style="display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border:none;border-radius:9999px;background:var(--hover);color:var(--ink-3)">${icon("close", "sm")}</button></span>`).join("");
+    box.querySelectorAll(".stgrm").forEach((b) => b.onclick = () => { staged.splice(+b.dataset.i, 1); renderStaged(); });
+  }
+  function stageFiles(fs) {
+    for (const f of (fs || [])) {
+      if (!f || staged.some((x) => x.name === f.name && x.size === f.size)) continue;
+      staged.push(f);   // лимита на число файлов нет — человек сам решает, сколько приложить
+    }
+    renderStaged();
+    const t = $("inp"); if (t) t.focus();
+  }
+  async function flushStaged() {
+    // Отправка: сначала все файлы черновика — в контекст, потом текст. Не приложился хоть
+    // один — сообщение не уходит: подбор и навыки работали бы без обещанных документов.
+    const остаток = [];
+    for (const f of [...staged]) {
+      if (await attachFile(f)) continue;
+      остаток.push(f);
+    }
+    staged = остаток; renderStaged();
+    await loadKb();   // kbFiles кормит подбор (задачаСВложениями) — он обязан увидеть свежие
+    return !остаток.length;
+  }
   async function attachFile(f) {
-    if (!f) return;
+    if (!f) return false;
     await ensureThread("Документ: " + f.name.slice(0, 40));
     const wait = { role: "assistant", content: `📎 прикрепляю «${f.name}»…`, meta: {} }; messages.push(wait); render(); scrollDown(true);
     let r;
@@ -1409,6 +1460,7 @@ export async function mount(root, ctx) {
     await note(r.ok ? okMsg : "Не удалось приложить файл: " + (r.error || ""), { notice: { icon: r.ok ? "📎" : "⚠" } });
     if (!r.ok) toast("Не удалось приложить файл: " + (r.error || ""), "danger");
     render(); scrollDown(true); loadKb();
+    return !!(r && r.ok);
   }
   // текст из «Источников»/«Распознать» приходит намерением (D-H8)
   async function attachText(name, text) {
@@ -1433,7 +1485,9 @@ export async function mount(root, ctx) {
   }
   async function sendFromInput() {
     if (busy) { toast(curAbort ? "Ответ ещё печатается — дождитесь или остановите (Esc)" : "Дождитесь завершения запуска", "warn"); return; }
-    const v = ($("inp") ? $("inp").value : "").trim(); if (!v) return;
+    const v = ($("inp") ? $("inp").value : "").trim();
+    if (!v && !staged.length) return;
+    if (!v) { toast("Опишите задачу — приложенные файлы уйдут в контекст вместе с сообщением", "warn"); $("inp").focus(); return; }
     if (boardMode) closeBoard();   // работа идёт в разговоре, доска — только память
     // Поле чистится только тем путём, где текст уже принят (команда ушла, переписка взяла сообщение);
     // если человек успел подправить набранное — его правка не трогается.
@@ -1455,6 +1509,10 @@ export async function mount(root, ctx) {
       // сообщение дальше идёт общим нативным путём.
       const задача = v.replace(/^\/[ \t]*(work|задача|агент)\b\s*/i, "").trim();
       if (!задача) { await note("Опишите задачу сразу в сообщении — исполнитель подберётся сам, карточкой.", { notice: { icon: "🛠" } }); render(); return; }
+      // Черновик вложений уходит ВМЕСТЕ с сообщением (репорт 02.12): сначала файлы в контекст,
+      // потом текст — подбор уже видит их имена (задачаСВложениями). Не приложился хоть один —
+      // сообщение не уходит, текст остаётся в поле.
+      if (staged.length && !(await flushStaged())) { toast("Файл не приложился — сообщение не отправлено", "warn"); return; }
       await routeMessage(задача, очистить);
     } catch (e) {
       // Не ушло — набранное остаётся у человека, а на экране называется причина. Раньше поле
@@ -2207,13 +2265,13 @@ export async function mount(root, ctx) {
           <span style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-size:13px;font-weight:600">${title}</span><span style="font-size:11.5px;line-height:1.4;color:var(--ink-3)">${note_}</span></span></div>${inner || ""}</div>`;
       const fmts = ["md", "pdf", "docx", "xlsx"].map((f) => `<button type="button" class="expf chip" data-f="${f}" style="padding:6px 11px;font-weight:600">${f}</button>`).join("");
       b.innerHTML =
-        tool(icon("clip", "lg"), "Вложения", "файл → контекст чата, ответы с опорой на него", `<button type="button" id="tlRag" class="btn" style="border-color:var(--accent);background:var(--accent-bg);color:var(--accent-ink)">Прикрепить файл</button>`) +
+        tool(icon("clip", "lg"), "Вложения", "файлы → к сообщению, в контекст уходят при отправке", `<button type="button" id="tlRag" class="btn" style="border-color:var(--accent);background:var(--accent-bg);color:var(--accent-ink)">Прикрепить файлы</button>`) +
         tool(icon("ocr", "lg"), "Распознать", "скан или картинка → текст → в контекст чата", `<button type="button" id="tlOcr" class="btn">Открыть «Распознать»</button>`) +
         tool(icon("connectors", "lg"), "Источники", "коннекторы и рецепты ABOP, локальные файлы", `<button type="button" id="tlSrc" class="btn">Открыть «Источники»</button>`) +
         tool("📥", "Экспорт чата", "сохранить в «Загрузки»", `<div style="display:flex;gap:6px;flex-wrap:wrap">${fmts}</div>`);
-      const fileIn = document.createElement("input"); fileIn.type = "file"; fileIn.accept = ".txt,.md,.csv,.json,.pdf,.docx,.xlsx"; fileIn.style.display = "none"; b.appendChild(fileIn);
+      const fileIn = document.createElement("input"); fileIn.type = "file"; fileIn.accept = ".txt,.md,.csv,.json,.pdf,.docx,.xlsx"; fileIn.multiple = true; fileIn.style.display = "none"; b.appendChild(fileIn);
       b.querySelector("#tlRag").onclick = () => fileIn.click();
-      fileIn.onchange = async (e) => { const f = e.target.files[0]; closeDrawer(); await attachFile(f); e.target.value = ""; };
+      fileIn.onchange = (e) => { closeDrawer(); stageFiles([...e.target.files]); e.target.value = ""; };
       b.querySelector("#tlOcr").onclick = () => { closeDrawer(); ctx.open("ocr"); };
       b.querySelector("#tlSrc").onclick = () => { closeDrawer(); ctx.open("connectors"); };
       b.querySelectorAll(".expf").forEach((x) => x.onclick = () => { closeDrawer(); exportThread(x.dataset.f); });

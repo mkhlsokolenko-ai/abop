@@ -191,8 +191,18 @@ export function fileToast(msg, path) {
   const name = String(path || "").split(/[\/]/).pop();
   if (window.ape && window.ape.openFile) {
     toast(msg + (name ? ": " + name : ""), "ok", { ttl: 9000, action: { label: "Открыть", run: async () => {
-      const r = await window.ape.openFile(path);
-      if (!r || !r.ok) { if (window.ape.revealFile) window.ape.revealFile(path); toast("Не удалось открыть файл — показали папку", "warn"); }
+      // Репорт 02.12: «кнопка открытия отчёта не работает». invoke мог реджектиться (старый
+      // билд, сбой preload) — тогда промис улетал в никуда и клик выглядел мёртвым. Ловим всё:
+      // спадение openFile → показать в папке; спадение и его — честный путь текстом.
+      try {
+        const r = await window.ape.openFile(path);
+        if (!r || !r.ok) throw new Error((r && r.error) || "не открылся");
+      } catch {
+        try {
+          if (window.ape.revealFile) { await window.ape.revealFile(path); toast("Не удалось открыть — показали файл в папке", "warn"); return; }
+        } catch { /* и его нет — путь текстом */ }
+        toast("Файл сохранён: " + path, "ok", { ttl: 12000 });
+      }
     } } });
   } else {
     toast(msg + (path ? ": " + path : ""), "ok", { ttl: 9000 });
@@ -251,8 +261,11 @@ export function toast(msg, kind = "", opts = {}) {
   if (!box) { box = document.createElement("div"); box.id = "apeToasts"; box.className = "toasts"; box.setAttribute("aria-live", "polite"); document.body.appendChild(box); }
   const t = document.createElement("div");
   t.className = "toast";
-  t.innerHTML = `<span style="min-width:0">${esc(msg)}</span>${opts.action ? `<button type="button">${esc(opts.action.label)}</button>` : ""}`;
-  if (opts.action) t.querySelector("button").onclick = () => { try { opts.action.run(); } finally { t.remove(); } };
+  t.innerHTML = `<span style="min-width:0">${esc(msg)}</span>${opts.action ? `<button type="button" class="toast-act">${esc(opts.action.label)}</button>` : ""}`;
+  if (opts.action) t.querySelector("button").onclick = () => {
+    // run() бывает async: его реджект — не «ничего не произошло» молча, а видимый отказ
+    try { Promise.resolve(opts.action.run()).catch((er) => toast(humanError(er), "warn")); } finally { t.remove(); }
+  };
   box.appendChild(t);
   while (box.children.length > 4) box.firstChild.remove();
   const ttl = opts.ttl || (opts.action ? 7000 : 4200);

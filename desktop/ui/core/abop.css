@@ -655,7 +655,7 @@ body { background: #060a12; margin: 0; }
 
 .chat-grid { flex: 1; display: grid; grid-template-columns: 202px minmax(0, 1fr); min-height: 0; }
 .chat-grid.with-tools { grid-template-columns: 202px minmax(0, 1fr) 386px; }
-.treads { width: 202px; flex: none; border-right: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0; background: color-mix(in oklab, var(--bg), var(--panel) 18%); }
+.treads { width: 404px; max-width: 42vw; flex: none; border-right: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0; background: color-mix(in oklab, var(--bg), var(--panel) 18%); }
 .treads-cap { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 12px 10px 4px; }
 .treads.min { width: 52px; }
 .treads.min .treads-hide, .treads.min .treads-cap .cap, .treads.min .treads-lbl { display: none; }
