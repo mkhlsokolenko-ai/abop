@@ -30,12 +30,15 @@ def test_science_тул_исполняет_код_и_печатает_json(tmp_p
 
 
 def test_у_каждого_тула_контракт_stdin_json_out_stdout_json():
-    for имя in ("science", "ocr", "arch", "docs"):
+    for имя in ("science", "ocr", "arch", "docs", "tables", "web", "pdf"):
         текст = (TOOLBOX / имя / "tool.py").read_text(encoding="utf-8")
         assert "json.load(sys.stdin)" in текст, f"{имя}: вход не JSON-ом в stdin"
         if имя == "science":
             # science сам JSON не печатает — его печатает КОД из входа (контракт выше)
             assert "exec(" in текст and "вход" in текст, "science не исполняет код с входом"
+        elif имя == "web":
+            # web — без файлов: весь вход (url, заголовки) в stdin, результат — тело + out/ответ
+            assert "json.dumps" in текст and "print(" in текст, f"{имя}: выход не JSON в stdout"
         else:
             assert "json.dumps" in текст and "print(" in текст, f"{имя}: выход не JSON в stdout"
             assert '"out"' in текст or "'out'" in текст or '"out/"' in текст, \
@@ -45,13 +48,21 @@ def test_у_каждого_тула_контракт_stdin_json_out_stdout_json(
             assert 'os.listdir("/work")' in текст, f"{имя}: входные файлы берутся из /work, не из stdin"
 
 
+def test_у_таблиц_фильтр_не_пускает_сырой_sql():
+    """Сводка декларативна: фильтр без скобок/; — иначе модель протаскивает вызовы SQL."""
+    текст = (TOOLBOX / "tables" / "tool.py").read_text(encoding="utf-8")
+    assert '(";", "--", "/*", "(", ")")' in текст, "фильтр обязан теряться на скобках и ;"
+    assert "if any(s in фильтр for s in ЗАПРЕЩЕНО)" in текст, "проверка фильтра потерялась"
+
+
 def test_dockerfile_везёт_скрипт_и_наследует_базу():
-    for имя in ("science", "ocr", "arch", "docs"):
+    for имя in ("science", "ocr", "arch", "docs", "tables", "web", "pdf"):
         док = (TOOLBOX / имя / "Dockerfile").read_text(encoding="utf-8")
         assert "COPY tool.py /tool.py" in док, f"{имя}: образ не везёт скрипт тула"
         assert "WORKDIR /work" in док, f"{имя}: рабочая папка обязана быть /work (раннер монтирует том)"
-    assert "FROM abop-sandbox:latest" in (TOOLBOX / "science" / "Dockerfile").read_text(encoding="utf-8"), \
-        "science обязан наследовать базовую песочницу (pandas уже там)"
+        # база: abop-sandbox (наследники, pandas уже внутри) или python-slim (старые тулы)
+        assert ("FROM abop-sandbox:latest" in док) or ("FROM python:3.12-slim" in док), \
+            f"{имя}: неизвестная база образа"
 
 
 def test_сид_перезаливает_только_каталог():
@@ -63,7 +74,8 @@ def test_сид_перезаливает_только_каталог():
     dr.append("тул", КАТАЛОГ, reset=True, recipe="каталог-тулов")
     имена = {r.get("id") for r in dr.query("тул", None, None, 50)}
     assert "чужой-тул" in имена, "пересев каталога стёр рукописный тул"
-    assert {"расчёт-python", "ocr-скан", "архивы-распаковка", "документы-конверт"} <= имена
+    assert {"расчёт-python", "ocr-скан", "архивы-распаковка", "документы-конверт",
+            "таблицы-сводка", "веб-запрос", "pdf-таблицы"} <= имена
     # повторный посев — те же записи, без дублей (дедуп по id в чтении)
     dr.append("тул", КАТАЛОГ, reset=True, recipe="каталог-тулов")
     assert len(dr.query("тул", None, None, 50)) == len(имена)
@@ -75,7 +87,11 @@ def test_записи_каталога_полны():
         for поле in ("id", "название", "отдел", "образ", "команда", "таймаут", "память", "цпу", "описание"):
             assert т.get(поле), f"{т.get('id')}: нет поля {поле}"
         assert т["отдел"] == "общий" and т["команда"] == ["python", "/tool.py"]
-        assert not т.get("сеть"), "сеть у тулов каталога выключена (решение 14.11)"
+        # сеть — только у «веб-запроса» и только с доменами: периметр держит раннер
+        # (ADR-102, срез 4: fail-closed, пустые домены = 403 всем)
+        if т.get("сеть"):
+            assert т["id"] == "веб-запрос" and т.get("домены"), \
+                f"{т['id']}: сеть разрешена только веб-запросу и только с доменами"
 
 
 def test_сбор_выходных_файлов_ходит_в_подпапки():
