@@ -744,6 +744,8 @@ button:disabled { cursor: default; }
             text-transform: uppercase; color: var(--ink-3); }
 .r5 { grid-template-columns: 1.6fr 1fr .8fr .7fr auto; }
 .r4 { grid-template-columns: 1.4fr 1fr .9fr auto; }
+/* журнал прогонов: шапка и строки делят одну раскладку — колонки совпадают до пикселя */
+.rl { grid-template-columns: 74px 110px minmax(140px, 1.4fr) max-content minmax(16px, 1fr) 64px 86px max-content max-content; }
 .two { display: grid; grid-template-columns: 1.25fr .75fr; gap: 14px; align-items: start; }
 .meter { width: 44px; height: 5px; border-radius: 5px; background: var(--hover); overflow: hidden; }
 .meter span { display: block; height: 100%; background-image: var(--grad); }
@@ -770,7 +772,7 @@ button:disabled { cursor: default; }
 @media (max-width: 760px) {
   .flow { grid-template-columns: 1fr; }
   .market { grid-template-columns: 1fr; }
-  .r5, .r4 { grid-template-columns: 1fr auto; }
+  .r5, .r4, .rl { grid-template-columns: 1fr auto; }
   .row > :nth-child(n+2):not(:last-child) { display: none; }
   .mrow { grid-template-columns: 1fr; gap: 4px 0; }
 }

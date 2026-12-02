@@ -155,7 +155,7 @@ def test_рецепты_макетов_живут_в_теме():
     """
     for рецепт in (".h-screen", ".h-screen h3", ".card {", ".card.calm", ".card.top",
                    ".card-head", ".card-head .t", ".why", ".ev", ".acts", ".origin",
-                   ".market", ".vcard", ".vstat", ".rows", ".row.head", ".r5", ".r4",
+                   ".market", ".vcard", ".vstat", ".rows", ".row.head", ".r5", ".r4", ".rl",
                    ".two", ".mrow", ".mitem", ".mbox", ".filters", ".tabs"):
         assert рецепт in ТЕМА, f"рецепт «{рецепт}» из макета не перенесён в тему"
 
@@ -168,7 +168,7 @@ def test_четыре_экрана_зовут_рецепты_а_не_рисую�
     """
     ждём = {
         "decisions": ['class="screen"', 'class="screen-head"', 'class="zone-state"', 'class="grp"'],
-        "runs": ['class="rows"', 'class="row head r5"', "kpis(", 'class="tabs"'],
+        "runs": ['class="rows"', 'class="row head rl"', 'class="row row-static rl"', "kpis(", 'class="tabs"'],
         "verticals": ['class="market"', 'class="vcard', 'class="vstat '],
         "cabinet": ['class="tile"'],
     }

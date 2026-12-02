@@ -7,6 +7,8 @@
 import { CARD, LBL, INP, BTN, BTN_OK, kpis } from "../../core/cards.js";
 // Значок — из общего набора ядра: панель не заводит своих символов.
 import { icon } from "../../core/icons.js";
+// Печать отчёта — без всплывающих окон: окно в оболочке блокируется (репорт Димы 01.12).
+import { printDocument } from "../../core/print.js";
 // Стили — из ядра: шесть разных карточек и пять разных подписей в панелях были
 // расхождением, а не выбором (DIZAJN, раздел 2).
 const R = "/api/modules/runs";
@@ -167,22 +169,24 @@ export async function mount(root, ctx) {
   // Строка журнала — рецепт `.row` из макета: колонки одной ширины на весь список, разделители
   // рисует таблица, а не каждая строка сама. Раньше это были кнопки-карточки со своими рамками:
   // одинаковые записи выглядели как набор отдельных плиток, и глазу не на что было опереться.
+  // Шапка и строки делят одну раскладку `.rl` — до 02.12 шапка жила в `.r5` с чужими колонками
+  // и сбивалась к левому краю (репорт Димы: «ПРОГОН АГЕНТ ОТДЕЛ ЦЕНА ИТОГ сбились»).
   function rowHTML(r) {
     const ok = r.verdict_ok;
     const ид = String(r.id || "");
-    return `<div class="row row-static" style="cursor:pointer" data-open-run="${esc(ид)}">
-      <span class="grp-code" style="width:74px;flex:none">#${esc(ид.slice(0, 8))}</span>
-      <span class="num-sm" style="width:110px;flex:none">${esc(r.family || "—")}</span>
-      <span class="doc-name muted" style="min-width:120px;font-weight:600">${esc(r.agent_name || r.agent_id)}</span>
+    return `<div class="row row-static rl" style="cursor:pointer" data-open-run="${esc(ид)}">
+      <span class="grp-code">#${esc(ид.slice(0, 8))}</span>
+      <span class="num-sm">${esc(r.family || "—")}</span>
+      <span class="doc-name muted" style="font-weight:600">${esc(r.agent_name || r.agent_id)}</span>
       <span class="num-sm dim">${esc(fmtDate(r.created_at))}</span>
-      <span class="spacer"></span>
-      <span class="num-sm" style="width:64px;text-align:right">${esc(фмд(r.seconds))}</span>
-      <span class="num" style="width:86px;text-align:right">${esc(fmtCost(r.cost))}</span>
+      <span aria-hidden="true"></span>
+      <span class="num-sm" style="text-align:right">${esc(фмд(r.seconds))}</span>
+      <span class="num" style="text-align:right">${esc(fmtCost(r.cost))}</span>
       <span class="tag${ok ? " tag-ok" : " tag-warn"}">${ok ? "пройден" : "замечания"}</span>
       <span class="row-actions">
         <button type="button" class="btn btn-out btn-sm" data-rreport="${esc(ид)}" title="Отчёт прогона — печатный документ">Отчёт<span class="addr">бухгалтеру</span></button>
       </span>
-    </div>${(hits[r.id] || []).length ? `<div class="row row-static" style="padding-top:0"><span class="num-sm dim" style="display:block;line-height:1.45">${hits[r.id].map((h) => "…" + esc(h) + "…").join("<br>")}</span></div>` : ""}`;
+    </div>${(hits[r.id] || []).length ? `<div class="row row-static" style="padding-top:0"><span class="num-sm dim" style="grid-column:1/-1;display:block;line-height:1.45">${hits[r.id].map((h) => "…" + esc(h) + "…").join("<br>")}</span></div>` : ""}`;
   }
 
   function listHTML() {
@@ -201,7 +205,7 @@ export async function mount(root, ctx) {
         ${q || agentId || verdict || days ? `<button class="btn sm" id="rClear">Сбросить фильтры</button>` : ""}</div>`;
     }
     return `<div class="rows">
-      <div class="row head r5"><span>прогон</span><span>агент</span><span>отдел</span><span>цена</span><span>итог</span></div>
+      <div class="row head rl"><span>прогон</span><span>отдел</span><span>агент</span><span>дата</span><span aria-hidden="true"></span><span style="text-align:right">время</span><span style="text-align:right">цена</span><span>итог</span><span aria-hidden="true"></span></div>
       ${runs.map(rowHTML).join("")}</div>`;
   }
 
@@ -437,8 +441,10 @@ export async function mount(root, ctx) {
         + (rm.limits ? `<div style="${LBL};margin:14px 0 6px">лимиты, по которым шёл прогон</div>
             <div style="font-size:12px;color:var(--ink-2)">ответ навыка ${esc(rm.limits.max_tokens)} · со схемой ${esc(rm.limits.max_tokens_template)} · рассуждающий ${esc(rm.limits.max_tokens_free)} · шаги инструментов ${esc(rm.limits.tool_steps)} · параллельность ${esc(rm.limits.concurrency)}<br>источник: ${esc(rm.limits.source || "по умолчанию")}</div>` : "");
     }
+    // «авто» — форма по прогону: сервер сшивает бланк его навыков (audit1c и т.п.). Первый
+    // шаблон из списка молча подставлял чужую форму — отчёт не совпадал с ожидаемым (репорт 01.12).
     const tplOpts = templates.length
-      ? `<select id="oTpl" style="${INP}">${templates.map((t) => `<option value="${esc(t.id)}">${esc(t.name || t.id)}</option>`).join("")}</select>` : "";
+      ? `<select id="oTpl" title="Вид отчёта" style="${INP}"><option value="">авто · форма прогона</option>${templates.map((t) => `<option value="${esc(t.id)}">${esc(t.name || t.id)}</option>`).join("")}</select>` : "";
     return `<div style="${CARD}">
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
         <button class="ico" id="oBack" title="К журналу" aria-label="Вернуться к журналу прогонов">${icon("left", "lg")}</button>
@@ -471,17 +477,13 @@ export async function mount(root, ctx) {
   };
 
   // Отчёт прогона — печатный HTML из ручки report-html: реальный документ, а не скриншот.
+  // Печать идёт через скрытый iframe: window.open оболочка блокирует, и человек получал
+  // «разрешите всплывающие окна» вместо отчёта (репорт Димы 01.12).
   async function отчётПрогона(id) {
     busy = id; render();
     try {
       const р = await api(R + "/report-html/" + encodeURIComponent(id));
-      const окно = window.open("", "_blank");
-      // null при заблокированных всплывающих окнах: без проверки TypeError «Cannot read
-      // properties of null» уходил в toast вместо отчёта. PDF-кнопке окно не нужно вовсе.
-      if (!окно) { toast("Окно отчёта заблокировано — разрешите всплывающие окна или скачайте «Отчёт PDF»", "warn"); return; }
-      окно.document.write((р || {})["html"] || "<html><body>отчёт пуст</body></html>");
-      окно.document.close();
-      setTimeout(() => { try { окно.print(); } catch { /* печать по Ctrl+P */ } }, 400);
+      printDocument((р || {})["html"] || "<html><body>отчёт пуст</body></html>");
     } catch (e) { toast(humanError(e), "danger"); }
     finally { busy = ""; render(); }
   }
