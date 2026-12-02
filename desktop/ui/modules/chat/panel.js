@@ -1219,7 +1219,7 @@ export async function mount(root, ctx) {
     // Свёрнутая полоса — ровно одна строка: счётчик, отдел, «подтвердить все», «отменить все»
     // и раскрытие списка. Развёрнутая — та же голова плюс список с прокруткой.
     bar.innerHTML = `<div class="hitl-panel">
-      <div class="hitl-head">🛡 Требуют вашего подтверждения · ${видно.length}${фильтрАктивен ? ` · отдел «${esc(место)}»` : ""}
+      <div class="hitl-head">🛡 Требуют подтверждения · <b>${видно.length}</b>${фильтрАктивен ? ` · отдел «${esc(место)}»` : ""}
         <span class="hitl-tools">${отделКнопка}${ctx.canApprove === false ? "" :
           `${видно.length > 1 ? `<button type="button" id="hqAllOk" class="btn sm">Подтвердить все…</button><button type="button" id="hqAllNo" class="btn sm">Отменить все…</button>` : ""}`}<button type="button" id="hqFold" class="btn sm" title="${hitlOpen ? "Свернуть до одной строки" : "Показать список"}" aria-label="${hitlOpen ? "Свернуть очередь" : "Развернуть очередь"}">${hitlOpen ? "▴" : "▾"} ${hitlOpen ? "свернуть" : "раскрыть"}</button></span></div>
       ${hitlOpen ? `<div style="display:flex;flex-direction:column;gap:6px;max-height:236px;overflow-y:auto">${rows}</div>` : ""}</div>`;
