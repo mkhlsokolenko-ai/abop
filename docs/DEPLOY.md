@@ -42,7 +42,7 @@ vLLM с **Qwen3-30B-A3B-Instruct-2507-FP8** (`http://95.3.33.46:44633/v1`, мо�
 
 ## 2. Раскатка кода = пересборка образа `abop-webapi`
 
-Каноничный скрипт: [`../ops/deploy-webapi.sh`](../ops/deploy-webapi.sh) — жёстко фиксирует том `abop_ape`, env-файл, health-check. В образ (`Dockerfile.webapi`) копируются `server/ cli/ skills/ webapp/ demo/ desktop/ui` — то есть **навыки (`SKILL.md` + `template.json`) и UI десктопа едут вместе с кодом**; их правка на диске без пересборки живёт до пересоздания контейнера (`docker cp` — только для горячей проверки).
+Каноничный скрипт: [`../ops/deploy-webapi.sh`](../ops/deploy-webapi.sh) — жёстко фиксирует том `abop_ape`, env-файл, health-check. В образ (`Dockerfile.webapi`) копируются `server/ cli/ skills/ reports/ scripts/ verticals/ webapp/ demo/ desktop/ui` — то есть **навыки (`SKILL.md` + `template.json`), бланки отчётов, сиды и UI десктопа едут вместе с кодом**; их правка на диске без пересборки живёт до пересоздания контейнера (`docker cp` — только для горячей проверки).
 
 ```bash
 # на server-1
@@ -80,10 +80,11 @@ curl -s -X POST http://127.0.0.1:8091/mcp/ -H 'Content-Type: application/json'  
 
 ### Деплой с локальной машины (как в разработке)
 ```bash
-git archive HEAD cli server skills webapp demo Dockerfile.webapi ops desktop/ui -o _deploy.tar
+git archive HEAD cli server skills reports scripts verticals webapp demo Dockerfile.webapi ops desktop/ui -o _deploy.tar
 scp _deploy.tar root@5.129.192.63:/opt/abop/
 ssh root@5.129.192.63 'cd /opt/abop && tar -xf _deploy.tar && bash ops/deploy-webapi.sh'
 ```
+> Список путей = тому, что копирует `Dockerfile.webapi` (server/cli/skills/reports/scripts/verticals/webapp/demo/desktop/ui + docs/guide): узкий tar без `reports`/`scripts` оставлял бы на сервере старые бланки и сиды — образ собирался бы из вперемешку.
 > `/opt/abop` на сервере — не git-клон, а распакованный архив. `desktop/ui` в архиве нужен для **сайдкар-UI-прокси** (§10): ABOP отдаёт свежий UI десктопа через `/desktop-ui-bundle`. Перед раскаткой: `python webapp/build.py check` (бандл веба собран из `webapp/src`) и `ABOP_DEV_AUTH=1 pytest -q` — см. [`RELEASE_DISCIPLINE.md`](RELEASE_DISCIPLINE.md).
 
 ### 2а. Раскатка шаблонов навыков БЕЗ пересборки образа
