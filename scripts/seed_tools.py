@@ -40,7 +40,8 @@ from server import dataplane_records as dr  # noqa: E402
      "образ": "abop-toolbox-docs:1", "команда": ["python", "/tool.py"],
      "таймаут": 90, "память": "512m", "цпу": "0.5",
      "описание": "docx/rtf/html/pptx → md/txt/html/docx",
-     "контракт": "вход {файлы, в: 'md'}, результат — в out/"},
+     "контракт": "берёт docx/rtf/html/odt/epub/md → md/txt/html/docx, pptx → текст слайдов в md; "
+                 "PDF и XLSX НЕ берёт (им тулы «Таблицы из PDF» и «Таблицы-сводка»); результат — в out/"},
     {"id": "таблицы-сводка", "название": "Сводка таблиц", "отдел": "общий", "тип": "docker",
      "образ": "abop-toolbox-tables:1", "команда": ["python", "/tool.py"],
      "таймаут": 60, "память": "512m", "цпу": "0.5",

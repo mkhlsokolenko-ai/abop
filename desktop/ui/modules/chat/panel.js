@@ -2075,16 +2075,44 @@ export async function mount(root, ctx) {
     });
   }
 
+  // Краткая строка из ответа тула: тулы отвечают РАЗНЫМИ ключами (ответ, конвертировано,
+  // строк, статус…), а человек читает строку, не JSON. Репорт 02.12 («влезает какой-то джсон,
+  // кнопка пустить ничего не делает»): тул отработал, но файл неподдерживаемого формата ушёл
+  // в «пропущены» — ни строки ответа, ни артефактов, и единственное, что видел человек, был
+  // свёрнутый JSON. Ошибка тулa ДАННЫМИ (exit 0, ключ «ошибка») — тоже провал, а не «успех
+  // с JSON»: фильтр таблиц и лимиты веба отказывают именно так.
+  function tlКратко(res) {
+    if (res == null) return { текст: "тул отработал — деталей нет, полный ответ под катом", провал: false };
+    if (typeof res === "string") return { текст: res, провал: false };
+    if (typeof res.ошибка === "string" && res.ошибка.trim()) return { текст: res.ошибка, провал: true };
+    if (typeof res.ответ === "string" && res.ответ.trim()) return { текст: res.ответ, провал: false };
+    const ч = [];
+    const conv = res.конвертировано;
+    if (conv && typeof conv === "object" && !Array.isArray(conv)) {
+      const имена = Object.keys(conv);
+      ч.push(имена.length ? "конвертировано: " + имена.join(", ") : "не конвертировано ни одного файла");
+    }
+    if (Array.isArray(res.распаковано)) ч.push("распаковано: " + (res.распаковано.join(", ") || "ничего"));
+    if (Array.isArray(res.пропущены) && res.пропущены.length) ч.push("пропущены (формат не берёт): " + res.пропущены.join(", "));
+    if (Array.isArray(res.ошибки) && res.ошибки.length) ч.push("ошибки: " + res.ошибки.join("; "));
+    if (Number.isFinite(res.строк)) ч.push("строк: " + res.строк + (Number.isFinite(res.колонок) ? ", колонок: " + res.колонок : ""));
+    if (Number.isFinite(res.страниц)) ч.push("страниц: " + res.страниц);
+    if (Number.isFinite(res.статус)) ч.push("HTTP " + res.статус + (Number.isFinite(res.байт) ? ", " + res.байт + " байт" : ""));
+    return { текст: ч.join(" · ") || "тул отработал — полный ответ под катом", провал: false };
+  }
+
   function renderToolResult(r) {
     if (!r || r.ok === false) return `<div class="danger-ink tl-err">${esc((r && r.ошибка) || "тул не ответил")}</div>`;
-    const arts = (r.артефакты || []).map((a) => `<button type="button" class="btn sm" data-art="${esc(a.id)}">📥 ${esc(a.имя)} · ${(a.размер / 1024).toFixed(1)} КБ</button>`).join("");
+    const arts = (r.артефакты || []).map((a) => `<button type="button" class="btn sm" data-art="${esc(a.id)}">📥 ${esc(a.имя)}${Number.isFinite(a.размер) ? " · " + (a.размер / 1024).toFixed(1) + " КБ" : ""}</button>`).join("");
     const lost = (r.потеряны || []).length ? `<div class="tl-note">Превысили кап и не сохранились: ${esc((r.потеряны || []).join(", "))}</div>` : "";
     // Ответ тулом человеком: короткая строка — крупно, полный JSON — свернут, а не в лицо
     // (репорт 02.12: «кликаешь — страшно становиться»)
-    const res = r.результат;
-    const кратко = typeof res === "string" ? res : (res && typeof res.ответ === "string" ? res.ответ : "");
-    return `<div class="tl-res">${кратко ? `<div class="tl-answer">${esc(кратко)}</div>` : ""}
-      <details class="tl-contract"><summary>полный ответ тула (JSON)</summary><pre>${esc(JSON.stringify(res, null, 2))}</pre></details>${lost}${arts}</div>`;
+    const { текст, провал } = tlКратко(r.результат);
+    const head = провал
+      ? `<div class="danger-ink tl-err">${esc(текст)}</div>`
+      : `<div class="tl-answer">${esc(текст)}</div>`;
+    return `<div class="tl-res">${head}
+      <details class="tl-contract"><summary>полный ответ тула (JSON)</summary><pre>${esc(JSON.stringify(r.результат, null, 2))}</pre></details>${lost}${arts}</div>`;
   }
 
   // Поля тулов — понятная форма вместо сырого JSON (репорт владельца 02.12). Ключи = контракту
