@@ -185,6 +185,13 @@ export function apeGate(action) {
 }
 
 // ── стек тостов (D-H16: один слот 2.6 с терял итог платного прогона) ────────────────────────────
+// IPC-вызов с таймаутом: зависший invoke (обработчик молчит) неотличим от мёртвой кнопки —
+// репорт 02.12 «кнопка Открыть не рабочая» мог быть именно им. 6 с без ответа = отказ.
+const _ipcС = (p, ms = 6000) => Promise.race([
+  Promise.resolve(p),
+  new Promise((_, rej) => setTimeout(() => rej(new Error("время вышло")), ms)),
+]);
+
 // Файл сохранён — сразу предлагаем открыть его или показать в папке. Раньше человеку доставался
 // только путь в уведомлении, а открыть файл из приложения было нечем.
 export function fileToast(msg, path) {
@@ -192,14 +199,14 @@ export function fileToast(msg, path) {
   if (window.ape && window.ape.openFile) {
     toast(msg + (name ? ": " + name : ""), "ok", { ttl: 9000, action: { label: "Открыть", run: async () => {
       // Репорт 02.12: «кнопка открытия отчёта не работает». invoke мог реджектиться (старый
-      // билд, сбой preload) — тогда промис улетал в никуда и клик выглядел мёртвым. Ловим всё:
-      // спадение openFile → показать в папке; спадение и его — честный путь текстом.
+      // билд, сбой preload) или висеть без ответа — в обоих случаях клик выглядел мёртвым.
+      // Ловим всё: спадение openFile → показать в папке; спадение и его — честный путь текстом.
       try {
-        const r = await window.ape.openFile(path);
+        const r = await _ipcС(window.ape.openFile(path));
         if (!r || !r.ok) throw new Error((r && r.error) || "не открылся");
       } catch {
         try {
-          if (window.ape.revealFile) { await window.ape.revealFile(path); toast("Не удалось открыть — показали файл в папке", "warn"); return; }
+          if (window.ape.revealFile) { await _ipcС(window.ape.revealFile(path)); toast("Не удалось открыть — показали файл в папке", "warn"); return; }
         } catch { /* и его нет — путь текстом */ }
         toast("Файл сохранён: " + path, "ok", { ttl: 12000 });
       }

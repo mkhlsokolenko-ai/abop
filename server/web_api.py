@@ -527,6 +527,9 @@ async def _startup() -> None:
     await matrix_store.init()
     await ncr_store.init()
     await dept_tasks.init()
+    # Мост методолог→супервайзер: правки инструкций агентов (HITL-применение, guard осцилляции).
+    from . import instruction
+    await instruction.init()
     # FR-3 (ADR-087): заявки подтверждения со сроком и единственным ответом.
     from . import approval_store
     await approval_store.init()

@@ -130,10 +130,10 @@ async def ответить(approval_id: str, ответ: str, кем: str) -> di
         async with _conn() as conn:
             cur = await conn.execute(
                 "UPDATE approval_requests SET status='answered', answer=%s, answered_by=%s, answered_at=now() "
-                "WHERE approval_id=%s AND status='open' RETURNING approval_id,subtask_id,status,answer",
+                "WHERE approval_id=%s AND status='open' RETURNING approval_id,subtask_id,kind,status,answer",
                 (ответ, кем, approval_id))
             r = await cur.fetchone()
-            return _row(r, ("approval_id", "subtask_id", "status", "answer")) if r else None
+            return _row(r, ("approval_id", "subtask_id", "kind", "status", "answer")) if r else None
     з = _MEM.get(approval_id)
     if not з or з["status"] != "open":
         return None

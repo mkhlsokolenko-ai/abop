@@ -203,6 +203,61 @@ async def methodology_agent_seed(u: dict = Depends(user)) -> dict:
                       "role": агент.get("role"), "status": агент.get("status")}}
 
 
+@router.post("/api/methodology/bridge")
+async def methodology_bridge(u: dict = Depends(user)) -> dict:
+    """Мост методолог→супервайзер (саморекурсия, шаги 5–8): заявки патруля «назначение»
+    становятся правками инструкций агентов в руках супервайзеров отделов — заявкой в HITL,
+    применяет человек. Guard: две правки без роста ИКА — эскалация. manager+."""
+    require_level(u, "manager")
+    actor = u.get("name") or u.get("sub") or "dev"
+    await methodology.методолог_агент(actor)
+    итог = await methodology.мост(actor=actor)
+    await audit_store.record(actor, "methodology.bridge", "мост", итог)
+    return итог
+
+
+@router.get("/api/instruction/edits")
+async def instruction_edits(fid: str = "", u: dict = Depends(user)) -> dict:
+    """Правки инструкций агентов (мост методолог→супервайзер): дифф, статус, заявка HITL.
+    Открытые и решённые; по отделу — если указан. manager+."""
+    require_level(u, "manager")
+    from .. import instruction
+    if fid and not can_see_family(u, fid):
+        raise HTTPException(403, "отдел другого отдела")
+    return {"правки": await instruction.правки(fid or None)}
+
+
+@router.post("/api/instruction/edits/{eid}/apply")
+async def instruction_apply(eid: str, u: dict = Depends(user)) -> dict:
+    """Подтвердить правку: новая версия агента разворачивается (врата назначения внутри),
+    прежняя уходит в Лимб. Ответ на заявку HITL закрывается approve. manager+, ABAC отдела."""
+    require_level(u, "manager")
+    from .. import instruction
+    правка = await instruction.взять(eid)
+    if not правка:
+        raise HTTPException(404, "правки нет")
+    if not can_see_family(u, правка.get("отдел") or ""):
+        raise HTTPException(403, "отдел другого отдела")
+    итог = await instruction.применить(eid, u.get("name") or u.get("sub") or "dev")
+    if not итог.get("применено"):
+        raise HTTPException(409, итог.get("почему") or "не применилось")
+    return итог
+
+
+@router.post("/api/instruction/edits/{eid}/deny")
+async def instruction_deny(eid: str, body: dict, u: dict = Depends(user)) -> dict:
+    """Отклонить правку: агент не трогается, заявка HITL закрывается deny. manager+, ABAC."""
+    require_level(u, "manager")
+    from .. import instruction
+    правка = await instruction.взять(eid)
+    if not правка:
+        raise HTTPException(404, "правки нет")
+    if not can_see_family(u, правка.get("отдел") or ""):
+        raise HTTPException(403, "отдел другого отдела")
+    return await instruction.отклонить(eid, u.get("name") or u.get("sub") or "dev",
+                                       str((body or {}).get("почему") or ""))
+
+
 @router.post("/api/audit/{fid}/run")
 async def audit_run(fid: str, u: dict = Depends(user)) -> dict:
     """Прогон аудита качества по отделу (шаг 7, §8 плана): формат, полнота, свежесть,
@@ -368,7 +423,14 @@ async def approvals_answer(aid: str, body: dict, u: dict = Depends(user)) -> dic
         return {"решено": False, "почему": "заявка уже закрыта — первый ответ побеждает (FR-3)"}
     await audit_store.record(u.get("name") or "dev", "approval.answer", aid,
                              {"исход": итог.get("answer"), "подзадача": итог.get("subtask_id")})
-    return {"решено": True, **итог}
+    # Мост методолог→супервайзер: ответ на правку инструкции — не отметка, а действие:
+    # approve разворачивает новую версию агента, deny оставляет агента как есть.
+    продолжение = {}
+    if (итог or {}).get("kind") == "instruction":
+        from .. import instruction
+        продолжение = await instruction.решено(aid, итог.get("answer") or "",
+                                               u.get("name") or u.get("sub") or "dev")
+    return {"решено": True, **итог, "правка": продолжение or None}
 
 
 # ── FR-1 (ADR-092): статусная доска — единый агрегат для десктопа, веба и бота ───────────────

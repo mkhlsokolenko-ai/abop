@@ -369,6 +369,10 @@
   ],
   [
     "GET",
+    "/api/instruction/edits"
+  ],
+  [
+    "GET",
     "/api/llm/status"
   ],
   [
@@ -965,6 +969,14 @@
   ],
   [
     "POST",
+    "/api/instruction/edits/{eid}/apply"
+  ],
+  [
+    "POST",
+    "/api/instruction/edits/{eid}/deny"
+  ],
+  [
+    "POST",
     "/api/me/kb"
   ],
   [
@@ -982,6 +994,10 @@
   [
     "POST",
     "/api/methodology/agent"
+  ],
+  [
+    "POST",
+    "/api/methodology/bridge"
   ],
   [
     "POST",
