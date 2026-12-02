@@ -134,9 +134,9 @@ export async function mount(root, ctx) {
           <div id="dock" class="dock"></div>
           <div class="composer">
             <div id="tools" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"></div>
-            <div id="staged" style="display:flex;flex-wrap:wrap;gap:6px"></div>
+            <div id="staged" class="staged-row"></div>
             <div style="display:flex;align-items:flex-end;gap:10px">
-              <button id="attBtn" class="ico" title="Прикрепить файлы — уйдут в контекст вместе с сообщением" aria-label="Прикрепить файлы" style="width:44px;height:44px;flex:none">${icon("clip", "lg")}</button>
+              <button id="attBtn" class="ico att-btn" title="Прикрепить файлы — уйдут в контекст вместе с сообщением" aria-label="Прикрепить файлы">${icon("clip", "lg")}</button>
               <textarea id="inp" rows="2" class="composer-input" aria-label="Сообщение" placeholder="Опишите задачу…  (Enter — отправить, Shift+Enter — перенос)" style="flex:1;min-width:0"></textarea>
               <button id="sendBtn" class="send-btn" title="Отправить · Enter" aria-label="Отправить">${icon("send", "lg")}</button>
             </div>

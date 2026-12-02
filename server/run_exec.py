@@ -1150,6 +1150,37 @@ def run_summary(result: dict, limit: int = 4) -> list[str]:
     return out
 
 
+async def авто_память_прогона(saved: dict, result: dict, agent: dict) -> list[dict]:
+    """Итоги УДАЧНОГО прогона — сами на блекборд отдела агента (репорт владельца 02.12:
+    «человек будет часто забывать» жать «вынести на доску»).
+
+    Подход — как авто-память в чате: по одному факту на навык, значение дословное,
+    автор — агент (его утверждение о данных, не человека), происхождение — run_id.
+    put_fact — upsert по (scope, key, author): повторные прогоны того же агента
+    УТОЧНЯЮТ факт, а не копят его стопкой. Провальные прогоны память не пишут:
+    «итог» неудачи — не факт, а шум; их и так видно в журнале. Раскладку редактора
+    отчёта не записываем — это служебная структура сборки, не знание.
+    """
+    fam = str((agent or {}).get("family") or "").strip()
+    if not fam or not ((result or {}).get("verdict") or {}).get("ok"):
+        return []
+    scope = blackboard.family_scope(fam)
+    put: list[dict] = []
+    имя = str(agent.get("name") or agent.get("id") or "агент")
+    for so in (result.get("skill_outputs") or []):
+        sid = str(so.get("skill") or "")
+        st = so.get("structured")
+        if not sid or sid == report_compose.EDITOR_SKILL or not isinstance(st, dict) or not st:
+            continue
+        row = await blackboard.put_fact(
+            scope, sid, st, author=f"{имя} · {sid}",
+            note=f"авто-итог прогона {saved.get('id') or ''}".strip(),
+            run_id=str(saved.get("id") or ""))
+        if row:
+            put.append({"key": row["key"]})
+    return put
+
+
 # Сколько входного блока храним в записи прогона: достаточно, чтобы увидеть, с чем работал агент,
 # и не столько, чтобы журнал превратился в свалку.
 _INPUT_KEEP = 20000
@@ -2859,6 +2890,17 @@ async def execute_agent_run(agent: dict, contract: dict, started_by: str, *, sta
     _ft = (result.get("findings_summary") or {}).get("total")
     if _ft:
         obs.inc("abop_findings_total", val=float(_ft))
+    # Авто-память отдела: итоги удачного прогона сами ложатся на блекборд — без кнопки
+    # «вынести на доску», которую человек забывает нажать (репорт 02.12). Кэш-хиты
+    # возвращаются раньше и сюда не доходят — факт не дублируется. Отказ доски —
+    # предупреждение, прогон из-за памяти не падает.
+    try:
+        _авто = await авто_память_прогона(saved, result, agent)
+        if _авто:
+            obs.inc("abop_board_autofacts_total", val=float(len(_авто)), family=_fam)
+    except Exception as _aex:  # noqa: BLE001 — память — усиление, не часть результата
+        obs.log_event("warning", "board.autofact_failed", run=str(saved.get("id")),
+                      error=f"{type(_aex).__name__}: {str(_aex)[:200]}")
     _cost = ((result.get("run_metrics") or {}).get("cost") or {}).get("rub") or 0
     if _cost:
         obs.inc("abop_run_cost_rub_total", val=float(_cost))
