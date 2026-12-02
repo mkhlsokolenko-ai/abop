@@ -61,6 +61,10 @@ def test_resolve_entity_route(client, monkeypatch):
     d = r.json()
     assert d["entity"] == "zz-no-such-entity" and d["mode"] == "empty" and d["candidates"] == []
     assert client.get("/api/resolve/.,!").status_code == 422        # после очистки имени не осталось (дефис разрешён)
+    # Сущность слота сверки — «клиент», кириллицей: чистка имени стирала её в пустоту, и подбор
+    # предмета падал 422 «нужна сущность» вместо списка клиентов (репорт Димы 02.12).
+    r = client.get("/api/resolve/клиент")
+    assert r.status_code == 200 and r.json()["entity"] == "клиент"
     from cli import ape
     monkeypatch.setattr(ape, "data_query", lambda *a, **k: [
         {"id": "p1", "name": "МетаО3"}, {"id": "p2", "name": "Новороссийский цемент"}])
