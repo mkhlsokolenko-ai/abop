@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Верстак — язык приложения ABOP</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600&family=PT+Sans+Narrow:wght@400;700&family=JetBrains+Mono:wght@400;600&display=swapfamily=IBM+Plex+Mono:wght@400;500;600https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600&family=PT+Sans+Narrow:wght@400;700&family=JetBrains+Mono:wght@400;600&display=swapdisplay=swap">
+<link rel="stylesheet" href="fonts.css">
 <link rel="stylesheet" href="tokens.css">
 <link rel="stylesheet" href="blocks.css">
 <style>
@@ -13,7 +13,7 @@
   .wrap{max-width:1120px; margin-inline:auto}
   .head{display:flex; gap:var(--vk-gap); align-items:flex-end; flex-wrap:wrap; margin-bottom:26px}
   .mark{display:flex; align-items:baseline; gap:10px}
-  .mark h1{margin:0; font:700 var(--vk-t-h1)/1 var(--vk-f-label); letter-spacing:.02em; color:var(--vk-ink)}
+  .mark h1{margin:0; font:800 var(--vk-t-h1)/1.05 var(--vk-f-ui); letter-spacing:.01em; color:var(--vk-ink)}
   .mark .dot{width:9px; height:9px; background:var(--vk-accent); border-radius:50%}
   .mark p{margin:6px 0 0; color:var(--vk-ink-2); font-size:13.5px; max-width:52ch}
   .head .slotbox{margin-left:auto}
@@ -67,11 +67,11 @@ var ДАННЫЕ = {
   },
   прогон: {
     стадии: [
-      { шаг: "Очередь",    кто: "код",     что: "задание принято, воркер свободен" },
-      { шаг: "Расчёт",     кто: "код",     что: "808 расхождений · правил 11" },
-      { шаг: "Объяснение", кто: "модель",  что: "названы 8 видов из 8" },
-      { шаг: "Документ",   кто: "код",     что: "девять разделов, числа от расчёта" },
-      { шаг: "Доставка",   кто: "человек", что: "ждёт решения" }
+      { шаг: "Очередь",    кто: "код",     что: "задание принято, воркер свободен",  состояние: "пройдена" },
+      { шаг: "Расчёт",     кто: "код",     что: "808 расхождений · правил 11",       состояние: "пройдена" },
+      { шаг: "Объяснение", кто: "модель",  что: "названы 8 видов из 8",              состояние: "пройдена" },
+      { шаг: "Документ",   кто: "код",     что: "девять разделов, числа от расчёта", состояние: "пройдена" },
+      { шаг: "Доставка",   кто: "человек", что: "ждёт решения",                      состояние: "текущая" }
     ],
     пары: [["считал", "44,4 с"], ["модель", "local/qwen3-30b-a3b"], ["стоимость", "0 ₽"],
            ["период", "01.01 — 01.11.2026"]]

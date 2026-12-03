@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Клиенты — реестр обслуживаемых компаний</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600&family=PT+Sans+Narrow:wght@400;700&family=JetBrains+Mono:wght@400;600&display=swapfamily=IBM+Plex+Mono:wght@400;500;600https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600&family=PT+Sans+Narrow:wght@400;700&family=JetBrains+Mono:wght@400;600&display=swapdisplay=swap">
+<link rel="stylesheet" href="fonts.css">
 <link rel="stylesheet" href="tokens.css">
 <link rel="stylesheet" href="blocks.css">
 <style>
@@ -13,13 +13,27 @@
   .wrap{max-width:1120px; margin-inline:auto}
   .head{display:flex; gap:var(--vk-gap); align-items:flex-end; flex-wrap:wrap; margin-bottom:22px}
   .mark{display:flex; align-items:baseline; gap:10px}
-  .mark h1{margin:0; font:700 var(--vk-t-h1)/1 var(--vk-f-label); letter-spacing:.02em; color:var(--vk-ink)}
+  .mark h1{margin:0; font:800 var(--vk-t-h1)/1.05 var(--vk-f-ui); letter-spacing:.01em; color:var(--vk-ink)}
   .mark .dot{width:9px; height:9px; background:var(--vk-accent); border-radius:50%}
   .mark p{margin:6px 0 0; color:var(--vk-ink-2); font-size:13.5px; max-width:62ch}
   .head .back{margin-left:auto}
-  .head .back a{color:var(--vk-accent); font-size:13px}
+  .head .back a{color:var(--vk-accent-2); font-size:13px}
+  /* тулбар реестра: строк сотни — без поиска и фильтра экран не сканируется */
+  .rt{display:flex; gap:10px; align-items:center; flex-wrap:wrap;
+      padding-bottom:10px; border-bottom:var(--vk-line) solid var(--vk-groove)}
+  .rt input{flex:1; min-width:220px; padding:7px 11px; border-radius:var(--vk-r-sharp);
+            border:var(--vk-line) solid var(--vk-groove-2); background:var(--vk-field);
+            color:var(--vk-ink); font:400 var(--vk-t-small)/1 var(--vk-f-ui)}
+  .rt input::placeholder{color:var(--vk-ink-3)}
+  .rt-f{display:flex; gap:6px}
+  .rt-f button{padding:6px 10px; border-radius:var(--vk-r-sharp); cursor:pointer;
+               border:var(--vk-line) solid var(--vk-groove); background:none; color:var(--vk-ink-2);
+               font:600 var(--vk-t-micro)/1 var(--vk-f-label); letter-spacing:.06em; text-transform:uppercase}
+  .rt-f button[aria-pressed="true"]{background:var(--vk-accent-dim);
+                                    border-color:transparent; color:var(--vk-accent-ink)}
+  .rt .n{margin-left:auto; font-family:var(--vk-f-mono); font-size:var(--vk-t-micro); color:var(--vk-ink-3)}
   .where{margin-top:20px; padding:14px 16px; border:var(--vk-line) solid var(--vk-groove);
-         border-radius:var(--vk-radius); background:var(--vk-bench); color:var(--vk-ink-2);
+         border-radius:var(--vk-r-soft); background:var(--vk-bench); color:var(--vk-ink-2);
          font-size:13px; line-height:1.55; max-width:76ch}
   .where b{color:var(--vk-ink)}
   footer{margin-top:34px; padding-top:14px; border-top:var(--vk-line) solid var(--vk-groove);
@@ -42,7 +56,19 @@
     <div class="back"><a href="/">← в ABOP</a></div>
   </div>
 
-  <section class="vk-panel" id="реестр" aria-label="Реестр клиентов"></section>
+  <section class="vk-panel" aria-label="Реестр клиентов">
+    <div class="rt" role="search">
+      <input id="поиск" type="search" placeholder="поиск: название или адрес"
+             aria-label="Поиск клиента по названию или адресу">
+      <div class="rt-f" id="фильтр" role="group" aria-label="Фильтр по состоянию">
+        <button type="button" data-f="все" aria-pressed="true">все</button>
+        <button type="button" data-f="активные" aria-pressed="false">активные</button>
+        <button type="button" data-f="выключенные" aria-pressed="false">выключенные</button>
+      </div>
+      <span class="n" id="счётчик"></span>
+    </div>
+    <div id="реестр"></div>
+  </section>
 
   <p class="where">
     <b>Подключают клиента в приложении на компьютере</b> — раздел «Клиенты» в десктопе ABOP.
@@ -70,7 +96,8 @@
    браузер. Веб принимает эти данные и учитывает их в прогонах; завести клиента отсюда нельзя
    намеренно, а не потому, что экран недоделан — поэтому страница говорит об этом словами.
    ─────────────────────────────────────────────────────────────────────────────────────────────── */
-var СОСТОЯНИЕ = { клиенты: [], занято: "", сказано: "", сказано_вид: "", пусто: "" };
+var СОСТОЯНИЕ = { клиенты: [], занято: "", сказано: "", сказано_вид: "", пусто: "читаю реестр клиентов…",
+                  поиск: "", фильтр: "все" };
 
 function токен() { try { return localStorage.getItem("abop.token") || ""; } catch (e) { return ""; } }
 
@@ -118,15 +145,30 @@ function зов(путь, опции, повтор) {
 }
 
 /* ── раскладка: какой блок и откуда берёт данные ─────────────────────────────────────────────── */
+function видимые() {
+  var запрос = (СОСТОЯНИЕ.поиск || "").trim().toLowerCase();
+  return (СОСТОЯНИЕ.клиенты || []).filter(function (к) {
+    var выключен = String(к.состояние) === "выключен";
+    if (СОСТОЯНИЕ.фильтр === "активные" && выключен) { return false; }
+    if (СОСТОЯНИЕ.фильтр === "выключенные" && !выключен) { return false; }
+    if (!запрос) { return true; }
+    var где = ((к.организация || к.название || "") + " " + (к.адрес || "")).toLowerCase();
+    return где.indexOf(запрос) >= 0;
+  });
+}
+
 function нарисовать(реестр) {
+  var все = СОСТОЯНИЕ.клиенты || [];
+  var строки = видимые();
   var данные = {
     реестр: {
-      строки: (СОСТОЯНИЕ.клиенты || []).map(function (к) {
+      строки: строки.map(function (к) {
         return {
           клиент: к.название, организация: к.организация || к.название, адрес: к.адрес,
           схема: к.схема_учёта || "базовая", система: к.система, секрет: к.секрет,
           состояние: к.состояние,
           период: (к.период_с || "—") + " — " + (к.период_по || "—"),
+          занято: СОСТОЯНИЕ.занято || "",
           обновить: function () { обновить(к.id); },
           переключить: function () {
             состояние(к.id, String(к.состояние) === "выключен" ? "активен" : "выключен");
@@ -135,9 +177,11 @@ function нарисовать(реестр) {
       }),
       сказано: СОСТОЯНИЕ.занято || СОСТОЯНИЕ.сказано || "",
       сказано_вид: СОСТОЯНИЕ.сказано_вид || "",
-      почему_пусто: СОСТОЯНИЕ.пусто
-        || "в реестре нет ни одного клиента: подключите первого в приложении на компьютере — "
-         + "раздел «Клиенты» в десктопе ABOP"
+      почему_пусто: !все.length
+        ? (СОСТОЯНИЕ.пусто
+           || "в реестре нет ни одного клиента: подключите первого в приложении на компьютере — "
+            + "раздел «Клиенты» в десктопе ABOP")
+        : "по этому запросу и фильтру не подошёл ни один клиент"
     }
   };
   var раскладка = { "реестр": [{ блок: "список_клиентов", данные: "реестр" }] };
@@ -146,6 +190,12 @@ function нарисовать(реестр) {
     узел.innerHTML = "";
     Верстак.собрать(реестр, раскладка[куда], данные, узел);
   });
+  var счётчик = document.getElementById("счётчик");
+  if (счётчик) {
+    счётчик.textContent = все.length
+      ? ("показаны " + строки.length + " из " + все.length + (все.length % 10 === 1 && все.length % 100 !== 11 ? " клиента" : " клиентов"))
+      : "";
+  }
 }
 
 function сказать(текст, вид) {
@@ -192,7 +242,11 @@ function загрузить() {
 var РЕЕСТР_БЛОКОВ = null;
 fetch("blocks.json")
   .then(function (о) { return о.json(); })
-  .then(function (реестр) { РЕЕСТР_БЛОКОВ = реестр; return загрузить(); })
+  .then(function (реестр) {
+    РЕЕСТР_БЛОКОВ = реестр;
+    нарисовать(реестр);          // до первого ответа экран говорит «читаю», а не молчит пустотой
+    return загрузить();
+  })
   .catch(function (e) {
     // Реестр блоков не прочитался — экран обязан сказать это словами, а не остаться пустым.
     var б = document.createElement("div");
@@ -200,6 +254,21 @@ fetch("blocks.json")
     б.textContent = "Реестр блоков не прочитан: " + e;
     document.getElementById("реестр").appendChild(б);
   });
+
+/* тулбар реестра: строк сотни — поиск и фильтр решают, сканируется экран или нет */
+document.getElementById("поиск").addEventListener("input", function () {
+  СОСТОЯНИЕ.поиск = this.value;
+  нарисовать(РЕЕСТР_БЛОКОВ);
+});
+document.getElementById("фильтр").addEventListener("click", function (е) {
+  var кнопка = е.target.closest("button[data-f]");
+  if (!кнопка) { return; }
+  СОСТОЯНИЕ.фильтр = кнопка.dataset.f;
+  this.querySelectorAll("button[data-f]").forEach(function (б) {
+    б.setAttribute("aria-pressed", б === кнопка ? "true" : "false");
+  });
+  нарисовать(РЕЕСТР_БЛОКОВ);
+});
 </script>
 </body>
 </html>

@@ -28,6 +28,7 @@ sys.path.insert(0, str(КОРЕНЬ))
 БЛОКИ_CSS = (ВЕРСТАК / "blocks.css").read_text(encoding="utf-8")
 РЕЕСТР = json.loads((ВЕРСТАК / "blocks.json").read_text(encoding="utf-8"))
 СТРАНИЦА = (ВЕРСТАК / "index.html").read_text(encoding="utf-8")
+СТРАНИЦА_КЛИЕНТЫ = (ВЕРСТАК / "clients.html").read_text(encoding="utf-8")
 СБОРЩИК = (ВЕРСТАК / "render.js").read_text(encoding="utf-8")
 
 ЦВЕТ = re.compile(r"#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(")
@@ -200,3 +201,30 @@ def test_каждый_блок_реестра_имеет_сборщик_и_ви�
         assert f'"{имя}"' in СБОРЩИК, f"{имя}: нет сборщика в render.js"
         assert f".{б['css']}" in БЛОКИ_CSS or f"{б['css']}" in БЛОКИ_CSS, (
             f"{имя}: класс {б['css']} не описан в blocks.css")
+
+
+def test_страницы_не_ссылаются_на_необъявленные_токены():
+    """Ссылка на несуществующий токен инвалидирует свойство молча: у страницы просто
+    пропадает радиус (так и случилось — var(--vk-radius) при живом --vk-r-soft)."""
+    голый = re.search(r":root\{(.*?)\n\}", ТОКЕНЫ, flags=re.S)
+    assert голый, "в tokens.css нет голого блока :root"
+    объявлены = set(re.findall(r"(--[a-z0-9-]+)\s*:", голый.group(1)))
+    for имя, текст in (("index.html", СТРАНИЦА), ("clients.html", СТРАНИЦА_КЛИЕНТЫ),
+                       ("blocks.css", БЛОКИ_CSS)):
+        использованы = set(re.findall(r"var\((--[a-z0-9-]+)", _без_комментариев(текст)))
+        нет = sorted(использованы - объявлены)
+        assert not нет, f"{имя}: ссылки на необъявленные токены: {нет}"
+
+
+def test_гарнитуры_подключены_локально():
+    """Google Fonts в верстаке не подключается: внешняя ссылка однажды склеилась в один
+    битый URL и отбилась целиком — экран молча уехал на системные фолбэки, и «эталон
+    вида» рендерился не в Manrope/IBM Plex Mono. Пара живёт в бандле, как в десктопе."""
+    for имя, текст in (("index.html", СТРАНИЦА), ("clients.html", СТРАНИЦА_КЛИЕНТЫ)):
+        assert "fonts.googleapis" not in текст, f"{имя}: внешняя ссылка на Google Fonts"
+        assert 'href="fonts.css"' in текст, f"{имя}: локальные гарнитуры не подключены"
+    шрифты = (ВЕРСТАК / "fonts.css").read_text(encoding="utf-8")
+    for гарнитура in ("Manrope", "IBM Plex Mono"):
+        assert гарнитура in шрифты, f"fonts.css не объявляет {гарнитура}"
+    файлы = list((ВЕРСТАК / "fonts").glob("*.woff2")) if (ВЕРСТАК / "fonts").is_dir() else []
+    assert файлы, "каталог webapp/verstak/fonts пуст — гарнитурам нечем загрузиться"
