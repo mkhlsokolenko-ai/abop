@@ -369,7 +369,7 @@ body { background: #060a12; margin: 0; }
 .insp-sec.pad-b0 { border-bottom: none; }
 
 /* группы причин */
-.grp { border-bottom: 1px solid var(--border-soft); }
+.grp { border-bottom: 1px solid var(--border-soft); scroll-margin-top: 54px; } /* 54 — высота залипающего .flow-head: scrollIntoView группы не должен уезжать под чипы */
 .grp-head {
   width: 100%;
   display: grid;

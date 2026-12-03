@@ -704,7 +704,14 @@ export async function mount(root, ctx) {
     root.querySelectorAll("[data-gn]").forEach((b) => b.onclick = () => решитьПакетом(идыГруппы(b.dataset.gn), "отклонено"));
     root.querySelectorAll("[data-gp]").forEach((b) => b.onclick = () => отложить(идыГруппы(b.dataset.gp)));
     root.querySelectorAll("[data-gx]").forEach((b) => b.onclick = () => {
-      раскрытаГруппа = раскрытаГруппа === b.dataset.gx ? "" : b.dataset.gx; render();
+      const код = b.dataset.gx;
+      раскрытаГруппа = раскрытаГруппа === код ? "" : код; render();
+      // Перерисовка пересоздаёт .flow, и его скролл падает в верх — раскрытая группа уезжала
+      // за экран. Возвращаем взгляд на строку, по которой кликнули (и при сворачивании тоже:
+      // там контент над ней сжимается, и скролл клампится так же).
+      const строка = Array.from(root.querySelectorAll(".grp-head"))
+        .find((г) => г.dataset.gx === код);
+      if (строка) строка.scrollIntoView({ block: "start", behavior: "instant" });
     });
     if (root.querySelector("#dAll")) root.querySelector("#dAll").onclick = () => { всеНаходки = true; render(); };
     root.querySelectorAll("[data-fn]").forEach((b) => b.onclick = () => решитьНаходку(b.dataset.fn, "отклонено"));
