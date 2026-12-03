@@ -2,6 +2,12 @@
    ВЕРСТАК · слой блоков. Ни одного цветового литерала — только токены из `tokens.css`.
    Это проверяется тестом, а не доверием: `tests/test_verstak_ui.py`.
 
+   Вид синхронизирован с десктопом 03.12.2026 (слово владельца: «чтобы потом не было
+   расхождений»): значения токенов сняты с `desktop/ui/core/theme.css`, а здесь форма блоков
+   повторяет живые классы десктопа — панель собирается как `.card` (градиент + кромка света),
+   гейт — как `.card.warn` (тёплая подложка + рамка), кнопки — как `btn-primary` / стекло /
+   `btn-fuse`. Семантика лестницы НЕ менялась — только кожа.
+
    Главное решение этого слоя — КНОПКИ. У нас есть лестница ответственности (`server/levels.py`:
    внутри / наружу / необратимое), она решает, можно ли запускать агента из канала и нужна ли
    заявка человеку. Но в интерфейсе её не видно: кнопка «Отправить» и кнопка «Пересчитать»
@@ -9,9 +15,12 @@
    Здесь форма кнопки говорит класс:
 
      .b-calc  расчёт        — детерминированно, обратимо, без модели: станочная двойная рамка
-     .b-do    внутри (У1)   — обратимое действие в системе: плотная латунь, нажимать смело
+                              (стекло десктопа + внутренний контур акцентом)
+     .b-do    внутри (У1)   — обратимое действие в системе: сплошная заливка акцентом, как
+                              btn-primary десктопа, — единственная «настоящая» кнопка
      .b-out   наружу (У2)   — адрес стоит НА кнопке: куда уйдёт, видно до нажатия
-     .b-irr   необратимое (У3) — штриховка и предохранитель: включается после подтверждения цены
+     .b-irr   необратимое (У3) — штриховка и предохранитель (как btn-fuse десктопа):
+                              включается после подтверждения цены
      .gate    ждёт человека — не кнопка вовсе, а место для подписи
 
    Класс кнопки в разметке обязан совпадать с классом действия в реестре `blocks.json`, а тот —
@@ -38,15 +47,16 @@
   text-transform:uppercase;
   margin:34px 0 14px;
 }
-.vk :focus-visible{outline:2px solid var(--vk-accent); outline-offset:2px}
+.vk :focus-visible{outline:2px solid var(--vk-accent-2); outline-offset:2px}
 
-/* ── панель: любая рабочая поверхность ───────────────────────────────────────────────────────── */
+/* ── панель: любая рабочая поверхность — собирается как .card десктопа ──────────────────────── */
 .vk-panel{
-  background:var(--vk-bench);
+  background-color:var(--vk-bench);
+  background-image:var(--vk-panel-grad);
   border:var(--vk-line) solid var(--vk-groove);
   border-radius:var(--vk-r-soft);
-  padding:var(--vk-pad) calc(var(--vk-pad) + 2px);
-  box-shadow:var(--vk-shadow);
+  padding:var(--vk-pad) calc(var(--vk-pad) + 4px);
+  box-shadow:var(--vk-shadow),var(--vk-edge);
 }
 
 /* ── слот предмета работы: «чьи данные считаем» ──────────────────────────────────────────────── */
@@ -75,7 +85,7 @@
 .vk-stages .st:first-child{border-left:0; padding-left:2px}
 .vk-stages .st b{display:block; font:700 12px/1.2 var(--vk-f-label); letter-spacing:.1em; text-transform:uppercase}
 .vk-stages .st span{display:block; color:var(--vk-ink-3); font-size:12.5px; margin-top:4px}
-.vk-stages .st.by-code b{color:var(--vk-accent)}      /* считает код */
+.vk-stages .st.by-code b{color:var(--vk-accent-2)}   /* считает код — светлый тон акцента, как текстовая роль акцента в десктопе */
 .vk-stages .st.by-model b{color:var(--vk-code)}      /* объясняет модель */
 .vk-stages .st.waiting b{color:var(--vk-warn)}       /* ждёт человека */
 .vk-runmeta{
@@ -106,8 +116,8 @@
 }
 .vk-find .name{font-weight:600; font-size:14px}
 .vk-find .fig{display:flex; align-items:baseline; gap:10px; margin-top:2px}
-.vk-find .n{font:600 22px/1 var(--vk-f-mono); font-variant-numeric:tabular-nums}
-.vk-find .rub{font-family:var(--vk-f-mono); color:var(--vk-accent); font-size:14px}
+.vk-find .n{font:600 17px/1.1 var(--vk-f-mono); font-variant-numeric:tabular-nums}
+.vk-find .rub{font-family:var(--vk-f-mono); color:var(--vk-accent-ink); font-size:13px}
 .vk-find .gap{font-size:12px; color:var(--vk-warn)}
 .vk-find .gap.ok{color:var(--vk-ink-3)}
 
@@ -117,54 +127,56 @@
 .vk-act{display:grid; gap:8px}
 .vk-act .why{font-size:12.5px; color:var(--vk-ink-3)}
 
-.b-calc{                                   /* РАСЧЁТ: считает код */
+.b-calc{                                   /* РАСЧЁТ: считает код — стекло десктопа + внутренний контур */
   width:100%; display:flex; align-items:center; gap:10px;
-  background:transparent; color:var(--vk-ink);
-  border:var(--vk-line) solid var(--vk-accent-soft); border-radius:var(--vk-r-sharp);
-  padding:11px 16px; font:600 13.5px/1 var(--vk-f-ui);
-  box-shadow:inset 0 0 0 3px var(--vk-bench), inset 0 0 0 4px var(--vk-accent-soft);
+  background:var(--vk-bench-2); color:var(--vk-ink);
+  border:var(--vk-line) solid var(--vk-groove-2); border-radius:var(--vk-r-sharp);
+  padding:8px 12px; font:600 var(--vk-t-body)/1.2 var(--vk-f-ui);
+  box-shadow:var(--vk-edge), inset 0 0 0 3px var(--vk-bench-2), inset 0 0 0 4px var(--vk-accent-soft);
 }
-.b-calc .tag{font:600 10px/1 var(--vk-f-mono); color:var(--vk-accent); letter-spacing:.08em}
+.b-calc .tag{font:600 var(--vk-t-micro)/1 var(--vk-f-mono); color:var(--vk-accent-ink); letter-spacing:.08em}
 .b-calc:hover{border-color:var(--vk-accent)}
 
-.b-do{                                     /* ВНУТРИ: обратимое */
+.b-do{                                     /* ВНУТРИ: обратимое — заливка акцентом, как btn-primary */
   width:100%;
-  background:var(--vk-accent); color:var(--vk-desk);
-  border:var(--vk-line) solid var(--vk-accent); border-radius:var(--vk-r-sharp);
-  padding:12px 16px; font:600 14px/1 var(--vk-f-ui);
+  background:var(--vk-accent); color:var(--vk-accent-contrast);
+  border:var(--vk-line) solid transparent; border-radius:var(--vk-r-sharp);
+  padding:8px 13px; font:600 var(--vk-t-body)/1.2 var(--vk-f-ui);
 }
 .b-do:hover{filter:brightness(1.07)}
 
 .b-out{                                    /* НАРУЖУ: адрес виден на кнопке */
   width:100%; display:flex; align-items:center; gap:10px; text-align:left;
-  background:var(--vk-bench-2); color:var(--vk-ink);
-  border:var(--vk-line) solid var(--vk-groove); border-radius:var(--vk-r-sharp);
-  padding:9px 12px;
+  background:var(--vk-field); color:var(--vk-ink);
+  border:var(--vk-line) solid var(--vk-groove-2); border-radius:var(--vk-r-sharp);
+  padding:7px 11px;
 }
-.b-out .ico{width:26px; height:26px; flex:none; border-radius:2px; background:var(--vk-code); opacity:.22}
+.b-out .ico{width:24px; height:24px; flex:none; border-radius:2px; background:var(--vk-code); opacity:.22}
 .b-out .lbl{display:grid; gap:2px}
-.b-out .lbl b{font-size:13.5px}
+.b-out .lbl b{font-size:12.5px}
 .b-out .addr{font:400 var(--vk-t-micro)/1 var(--vk-f-mono); color:var(--vk-code)}
-.b-out:hover{border-color:var(--vk-code)}
+.b-out:hover{border-color:var(--vk-accent)}
 
-.b-irr{                                    /* НЕОБРАТИМОЕ: с предохранителем */
+.b-irr{                                    /* НЕОБРАТИМОЕ: штриховка предохранителя, как btn-fuse десктопа */
   width:100%;
-  background:repeating-linear-gradient(135deg,var(--vk-bench-2) 0 7px,transparent 7px 14px);
+  background-color:var(--vk-bad-dim);
+  background-image:repeating-linear-gradient(-45deg,var(--vk-bad-hatch) 0 4px,transparent 4px 9px);
   color:var(--vk-ink);
-  border:var(--vk-line) solid var(--vk-bad); border-radius:var(--vk-r-sharp);
-  padding:12px 16px; font:600 14px/1 var(--vk-f-ui);
+  border:var(--vk-line) solid var(--vk-bad-line); border-radius:var(--vk-r-sharp);
+  padding:8px 13px; font:600 var(--vk-t-body)/1.2 var(--vk-f-ui);
 }
 .b-irr[disabled]{opacity:.5; cursor:not-allowed}
 .vk-guard{display:flex; align-items:center; gap:9px; font-size:12.5px; color:var(--vk-ink-2)}
 .vk-guard input{width:16px; height:16px; accent-color:var(--vk-bad)}
 
-/* ── гейт: место для подписи человека, а не кнопка ───────────────────────────────────────────── */
+/* ── гейт: место для подписи человека, а не кнопка — тон «ждёт» десктопа (.card.warn) ────────── */
 .vk-gate{
   grid-column:1/-1;
   display:flex; align-items:center; gap:var(--vk-gap); flex-wrap:wrap;
-  background:var(--vk-bench);
-  border:var(--vk-line) dashed var(--vk-warn); border-radius:var(--vk-r-sharp);
-  padding:14px var(--vk-pad);
+  background-color:var(--vk-warn-dim);
+  background-image:none;
+  border:var(--vk-line) solid var(--vk-warn-line); border-radius:var(--vk-r-sharp);
+  padding:12px var(--vk-pad);
 }
 .vk-gate .stamp{
   width:112px; height:52px; flex:none;
@@ -228,8 +240,10 @@
 .vk-clients .row{
   display:grid; grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) auto; gap:var(--vk-gap-2);
   align-items:center;
-  background:var(--vk-bench); border:var(--vk-line) solid var(--vk-groove);
+  background-color:var(--vk-bench); background-image:var(--vk-panel-grad);
+  border:var(--vk-line) solid var(--vk-groove);
   border-radius:var(--vk-r-soft); padding:var(--vk-pad);
+  box-shadow:var(--vk-edge);
 }
 .vk-clients .row.off{opacity:.55}
 .vk-clients .who{display:grid; gap:3px; min-width:0}
