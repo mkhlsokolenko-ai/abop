@@ -211,3 +211,100 @@ def test_мост_из_патруля_в_правки(monkeypatch):
     повтор = asyncio.run(methodology.мост(actor="тест"))
     assert len(повтор["создано"]) == 1 and повтор["создано"][0]["дубликат"], \
         "повторный мост не плодит вторую очередь на того же агента"
+
+
+def test_дифф_ростера_объявляет_роль_по_живому_графу():
+    """Автохилл «роль не объявлена в ростере»: навыки роли = навыки живого графа агента,
+    не копия похожей чужой роли. Без навыков или без имени роли — None, заявку читает человек."""
+    from server import instruction
+    агент = _агент({"nodes": [{"id": "n-a", "kind": "skill", "skill": "a"},
+                              {"id": "n-b", "kind": "skill", "skill": "b"}], "edges": []},
+                   role="auditor-1c")
+    вердикт = {"серьёзность": "warn", "отсутствуют": [], "лишние": [],
+               "фактическая_семья": "finance", "фактическая_роль": "auditor-1c",
+               "причина": "роль «auditor-1c» отдела «audit» в ростере не объявлена"}
+    правка = asyncio.run(instruction.дифф_ростера(агент, вердикт))
+    assert правка and правка["дифф"]["ростер"] == {"auditor-1c": ["a", "b"]}, \
+        "навыки объявляемой роли — из графа агента, в стабильном порядке"
+    assert правка["граф"] == {}, "граф агента ростер-правка не меняет"
+    пустой = _агент({"nodes": [], "edges": []}, role="")
+    assert asyncio.run(instruction.дифф_ростера(пустой, вердикт)) is None
+
+
+def test_применение_ростер_правки_объявляет_роль(monkeypatch):
+    """Применение ростер-правки: роль появляется в members семьи, соседние роли не тронуты,
+    заявка HITL закрыта approve, агент не тронут (версия/статус на месте)."""
+    from server import agent_store, families_store, instruction, ika
+
+    async def _ика(family, дней=30):
+        return {"ика": None}
+
+    monkeypatch.setattr(ika, "ика", _ика)
+    asyncio.run(families_store.save("audit", {"title": "Аудит", "kind": "business",
+                                              "members": {"auditor": ["Аудитор", ["a"]]}},
+                                    editor="тест"))
+    граф = {"nodes": [{"id": "n-x", "kind": "skill", "skill": "x"}], "edges": []}
+    агент = asyncio.run(agent_store.save(
+        name="ростер", audit_id="roster-case", version=7, graph=граф, autonomy_max="A1",
+        created_by="тест", family="audit", role="auditor-1c", source="authored"))
+    asyncio.run(agent_store.set_status(агент["id"], "deployed"))
+
+    правка = asyncio.run(instruction.создать(
+        отдел="audit", агент=агент["id"], причина="роль не объявлена в ростере отдела",
+        дифф={"ростер": {"auditor-1c": ["x"]}}, граф={}, кем="супервайзер · мост",
+        заявка_тип="ростер"))
+    assert правка["approval_id"], "ростер-правка обязана идти через HITL"
+
+    итог = asyncio.run(instruction.применить(правка["id"], "Иванова"))
+    assert итог.get("применено"), итог
+    fam = asyncio.run(families_store.get("audit"))
+    assert fam["members"]["auditor-1c"][1] == ["x"], "роль объявлена в ростере"
+    assert fam["members"]["auditor"] == ["Аудитор", ["a"]], "соседние роли не тронуты"
+    живой = asyncio.run(agent_store.get(агент["id"]))
+    assert живой["status"] == "deployed" and живой["version"] == 7, \
+        "ростер-правка не трогает агента и его версии"
+    после = asyncio.run(instruction.взять(правка["id"]))
+    assert после["статус"] == "применена" and после["answered_by"] == "Иванова"
+    снова = asyncio.run(instruction.применить(правка["id"], "Петров"))
+    assert not снова.get("применено"), "вторая попытка применить решённую правку"
+
+
+def test_мост_необъявленная_роль_даёт_ростер_правку(monkeypatch):
+    """Мост: вердикт «роль не объявлена в ростере своей семьи» (warn без отсутствующих,
+    с фактической семьёй) больше не пропуск — строится ростер-правка с HITL-заявкой."""
+    from server import agent_store, assignment_audit, ika, methodology, supervisor
+
+    async def _ика(family, дней=30):
+        return {"ика": None}
+
+    monkeypatch.setattr(ika, "ика", _ика)
+
+    граф = {"nodes": [{"id": "n-x", "kind": "skill", "skill": "x"}], "edges": []}
+    агент = asyncio.run(agent_store.save(
+        name="необъявленная роль", audit_id="roster-bridge", version=13, graph=граф,
+        autonomy_max="A1", created_by="тест", family="audit", role="auditor-1c",
+        source="authored"))
+    asyncio.run(agent_store.set_status(агент["id"], "deployed"))
+
+    async def _патруль(отделы=None):
+        return {"заявки": [{"тип": "назначение", "агент": агент["id"],
+                            "серьёзность": "warn", "причина": "роль не объявлена"}],
+                "счёт": {"назначение": 1}, "всего": 1}
+
+    async def _проверка(graph, family, role):
+        return {"ok": False, "серьёзность": "warn", "причина": "роль не объявлена",
+                "отсутствуют": [], "лишние": [], "фактическая_семья": "finance",
+                "фактическая_роль": "auditor-1c"}
+
+    async def _суп(отдел, actor="система"):
+        return {"id": "sup-mock", "name": "Супервайзер отдела"}
+
+    monkeypatch.setattr(methodology, "патруль", _патруль)
+    monkeypatch.setattr(assignment_audit, "проверка", _проверка)
+    monkeypatch.setattr(supervisor, "супервайзер_отдела", _суп)
+
+    итог = asyncio.run(methodology.мост(actor="тест"))
+    assert len(итог["создано"]) == 1 and not итог["пропущено"], итог
+    правка = итог["создано"][0]
+    assert правка["дифф"]["ростер"] == {"auditor-1c": ["x"]}, \
+        "навыки роли — из живого графа агента"

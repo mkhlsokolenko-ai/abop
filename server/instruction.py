@@ -100,9 +100,14 @@ async def создать(*, отдел: str, агент: str, причина: st
     approval_id = ""
     if not эскалация:
         from . import approval_store
+        subject = ("правка инструкции агента %s — %s" % (агент, str(причина)[:160])
+                   if заявка_тип != "ростер" else
+                   "правка ростера отдела «%s»: объявить роль «%s» — %s"
+                   % (отдел, ", ".join(sorted((дифф or {}).get("ростер") or {})),
+                      str(причина)[:120]))
         з = await approval_store.создать(
             job_id=eid, kind="instruction",
-            subject="правка инструкции агента %s — %s" % (агент, str(причина)[:160]),
+            subject=subject,
             кем=кем, payload={"edit_id": eid, "агент": агент, "отдел": отдел,
                               "дифф": дифф})
         approval_id = з["approval_id"]
@@ -214,6 +219,22 @@ async def дифф_назначения(агент: dict, вердикт: dict) 
     return {"дифф": дифф, "граф": новый_граф}
 
 
+async def дифф_ростера(агент: dict, вердикт: dict) -> dict | None:
+    """Правка РОСТЕРА отдела для вердикта «роль не объявлена в ростере своей семьи» —
+    автохилл пропуска моста: конфигурация лечится заявкой, а не тупиком.
+
+    Навыки объявляемой роли — навыки живого графа агента (машинный факт: граф прошёл врата
+    назначения). Копировать ростер похожей чужой роли не берём — «как у соседа» это суждение
+    методолога, а не факт. Вердикт здесь только сигнал (фактическая_семья), расчёт не влияет.
+    """
+    from . import assignment_audit
+    навыки = sorted(assignment_audit.навыки_графа((агент or {}).get("graph")))
+    роль = str((агент or {}).get("role") or "").strip()
+    if not навыки or not роль:
+        return None
+    return {"дифф": {"ростер": {роль: навыки}}, "граф": {}}
+
+
 async def осцилляция(агент: str, отдел: str) -> dict:
     """Guard §12: две применённые правки без роста ИКА — стоп, эскалация человеку."""
     применённые = [п for п in await правки() if п.get("агент") == агент
@@ -247,6 +268,8 @@ async def применить(eid: str, кем: str) -> dict:
     правка = await взять(eid)
     if not правка or правка.get("статус") != ОТКРЫТ:
         return {"применено": False, "почему": "правки нет или она уже решена"}
+    if правка.get("заявка_тип") == "ростер":
+        return await _применить_ростер(правка, кем)
     from . import agent_store, approval_store, assignment_audit, audit_store
     агент = await agent_store.get(правка["агент"])
     if not агент or агент.get("status") == "retired":
@@ -276,6 +299,33 @@ async def применить(eid: str, кем: str) -> dict:
                              {"агент": правка["агент"], "новая_версия": новая["id"],
                               "старая": агент["id"]})
     return {"применено": True, "новая_версия": новая["id"], "старая_в_лимбе": агент["id"]}
+
+
+async def _применить_ростер(правка: dict, кем: str) -> dict:
+    """Применить ростер-правку: роль объявляется в ростере отдела (families_store — реестр
+    сильнее сида кода, следующая сверка видит её сразу). Агент и его версия не трогаются.
+    Как у методолога: семья уходит из сида кода в ручной режим состава."""
+    from . import approval_store, audit_store, families_store
+    ростер = ((правка.get("дифф") or {}).get("ростер")) or {}
+    fam = await families_store.get(правка["отдел"])
+    if not fam or not ростер:
+        return {"применено": False, "почему": "отдел исчез или правка пуста"}
+    members = dict(fam.get("members") or {})
+    for роль, навыки in ростер.items():
+        был = members.get(роль)
+        титул = (был[0] if isinstance(был, (list, tuple)) and был else None) or роль
+        members[роль] = [титул, list(навыки or [])]
+    await families_store.save(правка["отдел"], {**fam, "members": members},
+                              editor="мост · подтвердил: " + кем,
+                              builtin=bool(fam.get("builtin")))
+    await _обновить(правка["id"], статус="применена",
+                    answered_by=кем, answered_at=_time.strftime("%Y-%m-%dT%H:%M:%S"))
+    if правка.get("approval_id"):
+        await approval_store.ответить(правка["approval_id"], "approve", кем)
+    await audit_store.record(кем, "instruction.apply_roster", правка["id"],
+                             {"отдел": правка["отдел"], "роли": sorted(ростер)})
+    return {"применено": True, "отдел": правка["отдел"], "роли": sorted(ростер),
+            "цена": "состав отдела ушёл из сида кода в ручной режим"}
 
 
 async def отклонить(eid: str, кем: str, почему: str = "") -> dict:
