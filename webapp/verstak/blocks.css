@@ -312,3 +312,162 @@
   .vk-clients .acts{justify-content:flex-start}
 }
 
+/* ── экран отдела («Менеджмент», мокап утверждён 03.12 как стартовый набор) ────────────────────
+   Единица работы менеджера — ПОРУЧЕНИЕ, не находка: разговор → поручение → трекер → исполнение
+   → отчёт. Ядро экрана — реестр поручений; стадии прогона, плитки находок и паспорт расчёта
+   здесь намеренно НЕТ — это логика экранов расчёта, и дублировать её значило бы два экрана
+   об одном. ИКА живёт только в полосе отдела: в шапке была копия — экран повторял сам себя. */
+.vk-col{display:flex; flex-direction:column; gap:var(--vk-gap); min-width:0}
+.vk h2.vk-in{                          /* заголовок секции внутри панели: та же типографика,
+                                          что vk-section, но без отступа сверху */
+  font:700 var(--vk-t-h2)/1 var(--vk-f-label);
+  letter-spacing:.12em; text-transform:uppercase;
+  margin:0 0 10px;
+}
+
+/* полоса_отдела: здоровье числами недели — ИКА крупно, счётчики сеткой */
+.vk-hp{display:grid; grid-template-columns:auto 1fr; gap:22px; align-items:center}
+.vk-hp .lead{display:grid; gap:2px}
+.vk-hp .lead b{font:600 var(--vk-t-display)/1 var(--vk-f-mono); color:var(--vk-warn)}
+.vk-hp .lead b.bad{color:var(--vk-bad)}
+.vk-hp .lead span{font-size:var(--vk-t-small); color:var(--vk-ink-3)}
+.vk-hp .nums{display:grid; grid-template-columns:repeat(5,1fr); gap:4px 18px}
+.vk-hp .nums div{display:grid; gap:2px}
+.vk-hp .nums span{font-size:var(--vk-t-small); color:var(--vk-ink-3)}
+.vk-hp .nums b{font:600 var(--vk-t-h3)/1.2 var(--vk-f-mono)}
+.vk-hp .nums b.warn{color:var(--vk-warn)}
+.vk-hp .nums b.bad{color:var(--vk-bad)}
+
+/* тулбар_отдела: роли семьи ghost-кожей + постановка задачи. «Отдать отделу» — единственная
+   полная заливка экрана; «работает» — точка перед именем, не глиф (▶ неустойчив по гарнитурам) */
+.vk-crew{display:flex; flex-direction:column; gap:9px}
+.vk-crew .row{display:flex; gap:8px; align-items:center; flex-wrap:wrap}
+.vk-role{
+  font:600 var(--vk-t-body)/1 var(--vk-f-ui); padding:6px 10px; border-radius:var(--vk-r-sharp);
+  background:var(--vk-accent-dim); color:var(--vk-accent-ink);
+  border:var(--vk-line) solid transparent; cursor:pointer;
+}
+.vk-role:hover{background:color-mix(in oklab,var(--vk-accent-dim) 55%,var(--vk-accent) 45%); color:var(--vk-accent-2)}
+.vk-role .on{display:inline-block; width:6px; height:6px; border-radius:50%;
+             background:var(--vk-accent-2); margin-right:7px}
+.vk-role.idle{background:var(--vk-bench-2); color:var(--vk-ink-2); border-color:var(--vk-groove)}
+.vk-role.new{background:none; color:var(--vk-ink-2); border-style:dashed; border-color:var(--vk-groove)}
+.vk-task{
+  flex:1; min-width:260px; padding:9px 12px; border-radius:var(--vk-r-sharp);
+  border:var(--vk-line) solid var(--vk-groove-2); background:var(--vk-field);
+  color:var(--vk-ink); font:400 var(--vk-t-h2)/1.4 var(--vk-f-ui);
+}
+.vk-task::placeholder{color:var(--vk-ink-3)}
+.vk-crew .b-do{width:auto; padding:9px 14px}
+
+/* утро_отдела: календарь слева, дайджест почты справа */
+.vk-day{display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr); gap:var(--vk-gap-2)}
+.vk-day .ev{
+  display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:10px; align-items:baseline;
+  padding:7px 0; border-bottom:var(--vk-line) solid var(--vk-groove); font-size:var(--vk-t-plus);
+}
+.vk-day .ev:last-child{border-bottom:0}
+.vk-day .ev time{font-family:var(--vk-f-mono); font-size:var(--vk-t-body); color:var(--vk-ink-3)}
+.vk-day .ev .what b{font-weight:600}
+.vk-day .ev .what span{display:block; font-size:var(--vk-t-body); color:var(--vk-ink-2)}
+.vk-day .ev .mark{font-size:var(--vk-t-body); color:var(--vk-ink-3)}
+.vk-day .ev .mark.warn{color:var(--vk-warn)}
+.vk-day .ev .b-do{width:auto; padding:7px 11px; font-size:var(--vk-t-body)}
+.vk-day .digest{display:grid; gap:var(--vk-gap-2); align-content:start}
+.vk-day .digest .n{font:600 var(--vk-t-h1)/1 var(--vk-f-mono)}
+.vk-day .digest .was{font-size:var(--vk-t-body); color:var(--vk-ink-2)}
+.vk-day .digest p{margin:0; font-size:var(--vk-t-body); color:var(--vk-ink-2)}
+.vk-day .digest .b-do{width:auto; padding:8px 12px; justify-self:start}
+
+/* реестр_поручений: ядро экрана — edge-полоса состояния, hover реестра как у клиентов */
+.vk-ord{display:grid; gap:0}
+.vk-ord .row{
+  display:grid; grid-template-columns:3px minmax(0,1.5fr) minmax(0,.9fr) auto auto;
+  gap:12px; align-items:center; padding:9px 2px;
+  border-bottom:var(--vk-line) solid var(--vk-groove);
+}
+.vk-ord .row:last-child{border-bottom:0}
+.vk-ord .row:hover{background:color-mix(in oklab,var(--vk-bench),var(--vk-desk) 40%)}
+.vk-ord .edge{width:3px; height:30px; background:var(--vk-ink-3)}
+.vk-ord .row.late .edge{background:var(--vk-bad)}
+.vk-ord .row.stuck .edge{background:var(--vk-warn)}
+.vk-ord .row.done .edge{background:var(--vk-ok)}
+.vk-ord .what{min-width:0}
+.vk-ord .what b{font-size:var(--vk-t-plus); font-weight:600; display:block}
+.vk-ord .what span{font-size:var(--vk-t-body); color:var(--vk-ink-3)}
+.vk-ord .who{font-size:var(--vk-t-body); color:var(--vk-ink-2)}
+.vk-ord .due{font-family:var(--vk-f-mono); font-size:var(--vk-t-body); color:var(--vk-ink-2); white-space:nowrap}
+.vk-ord .row.late .due{color:var(--vk-bad)}
+.vk-ord .st{
+  font:600 var(--vk-t-micro)/1.2 var(--vk-f-mono); letter-spacing:.04em;
+  text-transform:uppercase; color:var(--vk-ink-3); text-align:right;
+}
+.vk-ord .row.late .st{color:var(--vk-bad)}
+.vk-ord .row.stuck .st{color:var(--vk-warn)}
+.vk-ord .row.done .st{color:var(--vk-ok)}
+
+/* график_вех: план/прогноз/резерв/путь; прогноз тоньше плана подсвечен — расхождение и есть вопрос */
+.vk-mile table{width:100%; border-collapse:collapse; font-size:var(--vk-t-body)}
+.vk-mile th{
+  text-align:left; padding:5px 8px; font:700 var(--vk-t-micro)/1 var(--vk-f-label);
+  letter-spacing:.1em; text-transform:uppercase; color:var(--vk-ink-3);
+  border-bottom:var(--vk-line) solid var(--vk-groove);
+}
+.vk-mile td{padding:7px 8px; border-bottom:var(--vk-line) solid var(--vk-groove)}
+.vk-mile td.r{font-family:var(--vk-f-mono); font-variant-numeric:tabular-nums; white-space:nowrap}
+.vk-mile .bad{color:var(--vk-bad)}
+.vk-mile .warn{color:var(--vk-warn)}
+.vk-mile .note{margin:var(--vk-gap-2) 0 0; font-size:var(--vk-t-body); color:var(--vk-ink-3)}
+.vk-mile + .vk-gate{margin-top:var(--vk-gap)}   /* гейт — отдельный блок: следом за таблицей вех */
+
+/* ветки_решения: обе ветки бинарного вопроса гейта. Кнопки СУЩЕСТВУЮЩИХ ступеней, width:auto;
+   обёртка кнопки_необратимого разворачивается в строку (display:contents) — гейт-acts одна
+   строка решений, а не сетка на весь экран */
+.vk-gate-acts{display:flex; gap:var(--vk-gap-2); align-items:center; margin-top:var(--vk-gap-2); flex-wrap:wrap}
+.vk-gate-acts .b-do,
+.vk-gate-acts .b-calc,
+.vk-gate-acts .b-irr{width:auto}
+.vk-gate-acts .vk-act{display:contents}
+
+/* карточки_портфеля: тон — полоса слева, не цвет текста; хвост свёрнут до «развернуть» */
+.vk-port{display:grid; gap:10px}
+.vk-port .p{
+  display:grid; grid-template-columns:3px minmax(0,1fr) auto; gap:12px; align-items:center;
+  background:var(--vk-bench-2); border:var(--vk-line) solid var(--vk-groove);
+  border-radius:var(--vk-r-sharp); padding:11px 13px;
+}
+.vk-port .edge{width:3px; height:34px; background:var(--vk-ok)}
+.vk-port .p.warn .edge{background:var(--vk-warn)}
+.vk-port .p.risk .edge{background:var(--vk-bad)}
+.vk-port .p b{font-size:var(--vk-t-plus); display:block}
+.vk-port .facts{font-size:var(--vk-t-body); color:var(--vk-ink-2)}
+.vk-port .wait{font:600 var(--vk-t-micro)/1.3 var(--vk-f-mono); color:var(--vk-warn); text-align:right}
+.vk-port .wait.off{color:var(--vk-ink-3)}
+.vk-port .p .b-do{width:auto; padding:7px 11px}
+
+/* очередь_писем: кнопки наружу, адрес на кнопке */
+.vk-mail{display:grid; gap:10px}
+
+/* связи_отдела: systems_store словами — направление связи часть смысла */
+.vk-links dl{margin:0; display:grid; gap:9px}
+.vk-links dt{
+  font:700 var(--vk-t-micro)/1 var(--vk-f-label); letter-spacing:.12em;
+  text-transform:uppercase; color:var(--vk-ink-3);
+}
+.vk-links dd{margin:2px 0 0; font-size:var(--vk-t-plus)}
+.vk-links dd small{display:block; color:var(--vk-ink-3); font-size:var(--vk-t-body)}
+
+@media (max-width:860px){
+  .vk-hp{grid-template-columns:1fr}
+  .vk-hp .nums{grid-template-columns:repeat(2,1fr)}
+  .vk-day{grid-template-columns:1fr}
+  /* поручение в две линии: предмет + строка «срок · исполнитель», никого не пряча —
+     прежняя колонка 3px выдавливала статус в ширину полосы */
+  .vk-ord .row{grid-template-columns:3px minmax(0,1fr) auto}
+  .vk-ord .edge{grid-row:1/3}
+  .vk-ord .what{grid-column:2}
+  .vk-ord .st{grid-column:3; align-self:start}
+  .vk-ord .due{grid-column:2}
+  .vk-ord .who{grid-column:3; justify-self:end; text-align:right}
+}
+
