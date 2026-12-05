@@ -456,6 +456,14 @@ async def admin_providers_list(u: dict = Depends(user)) -> dict:
     return {"провайдеры": await providers_store.список_для_api()}
 
 
+@router.get("/api/admin/secrets")
+async def admin_secrets_status(u: dict = Depends(user)) -> dict:
+    """Где живут секреты и готов ли менеджер (P0-4). Значений здесь нет — только состояние."""
+    require_level(u, "manager")
+    from .. import secrets
+    return secrets.здоровье()
+
+
 @router.post("/api/admin/providers")
 async def admin_providers_save(body: dict, u: dict = Depends(user)) -> dict:
     """Создать/обновить провайдера: {id?, name, base_url, api_key?, enabled, модели:[{id,
@@ -463,10 +471,13 @@ async def admin_providers_save(body: dict, u: dict = Depends(user)) -> dict:
     Тест-вызов — отдельной ручкой: сохранить можно и недоступного (например, ключ выдадут позже)."""
     require_level(u, "manager")
     from .. import providers_store, audit_store
+    from ..secrets import SecretStoreError
     try:
         итог = await providers_store.сохранить(body or {}, кем=u.get("name") or u.get("sub") or "dev")
     except ValueError as ex:
         raise HTTPException(422, str(ex))
+    except SecretStoreError as ex:
+        raise HTTPException(503, f"хранилище секретов недоступно: {ex}")
     await audit_store.record(u.get("name") or "dev", "admin.provider.save", итог.get("id", ""),
                              {"base_url": итог.get("base_url")})
     return {"ок": True, **итог}
@@ -486,9 +497,10 @@ async def admin_providers_test(body: dict, u: dict = Depends(user)) -> dict:
         key = ""
         try:
             from .. import providers_store
+            from .. import secrets as _sec
             for п in providers_store.все_включённые():
                 if str(п.get("base_url") or "").rstrip("/") == base:
-                    key = str(п.get("api_key") or "")
+                    key = _sec.разрешить(п.get("api_key"))  # ключ из менеджера, если ссылка
                     break
         except Exception:  # noqa: BLE001 — реестра нет — без ключа
             pass

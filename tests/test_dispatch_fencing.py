@@ -125,6 +125,33 @@ def test_флаг_выключен_поведение_не_меняется(monk
     asyncio.run(m())
 
 
+def test_фенсинг_включён_по_умолчанию():
+    """P0-1 (05.12): чистая установка не должна зависеть от ручного флага.
+    Выключение — осознанный ABOP_DISPATCH_FENCING=0, не тишина по умолчанию."""
+    код = (КОРЕНЬ / "server" / "run_queue.py").read_text(encoding="utf-8")
+    assert 'os.getenv("ABOP_DISPATCH_FENCING", "1")' in код
+    assert "make_interval(secs =>" in код and "make_interval(seqs =>" not in код
+
+
+def test_задание_без_dispatch_закрывается_только_своим_воркером(monkeypatch):
+    """Задание взято до включения фенсинга (dispatch не записан): завершение принимается
+    от владельца и НЕ принимается от чужого воркера — иначе опоздавший закрыл бы чужое."""
+    rq = _вкл(monkeypatch)
+    _положить(rq)
+
+    async def m():
+        # захват «старым воркером»: dispatch нет
+        rq._MEM["job-r"].update({"status": "running", "locked_by": "w1", "attempts": 1})
+        rq.CURRENT_WORKER.set("w2")
+        rq.CURRENT_DISPATCH.set(None)
+        await rq.finish("job-r", "run-чужой", None)
+        assert rq._MEM["job-r"]["status"] == "running", "чужой воркер закрыл задание без dispatch"
+        rq.CURRENT_WORKER.set("w1")
+        await rq.finish("job-r", "run-свой", None)
+        assert rq._MEM["job-r"]["status"] == "done" and rq._MEM["job-r"]["run_id"] == "run-свой"
+    asyncio.run(m())
+
+
 def test_преамбула_попытки_видна_в_контексте():
     """PRD FR-5: воркер получает идентификаторы попытки и границы действий."""
     import server.run_queue as rq

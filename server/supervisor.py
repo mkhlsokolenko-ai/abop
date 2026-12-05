@@ -188,6 +188,8 @@ async def запустить_подзадачу(отдел: str, task_id: str, �
                                           "data_scope": _data_scope_отдела(предмет) or None,
                                           "budget": None, "limits": None,
                                           "actor_sub": actor, "channel": "",
+                                          # P0-5: объяснение прогона называет источник правды.
+                                          "источник": f"подзадача отдела «{отдел}»",
                                           "trace_id": current_trace_id()})
     await run_bus.bus().publish_request(job, current_trace_id())
     await dept_tasks.обновить_подзадачу(под["id"], агент=исп["id"], прогон=job["id"],

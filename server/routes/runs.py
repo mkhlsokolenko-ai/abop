@@ -34,7 +34,7 @@ from fastapi.responses import JSONResponse
 from .. import agent_store, arbiter, assembly, audit_store, blackboard, channel_tokens, contract_store, finding_store
 from .. import findings, hitl_store, identity_store, levels
 from .. import observability as obs
-from .. import pipeline_graph, report_store, run_bus, run_queue, run_store, runner, schema_store
+from .. import pipeline_graph, report_store, run_bus, run_explain, run_queue, run_store, runner, schema_store
 from .. import skill_contract
 from ..deps import _sub, _uid_of, can_see_family, require_level, user, уровень_не_ниже
 from ..report_context import _labels_ctx, _report_context
@@ -424,6 +424,14 @@ async def run_start(body: dict, u: dict = Depends(user),
                                                # подтверждение человеком, и решает это доставка,
                                                # а не маршрут.
                                                "channel": str(u.get("channel") or ""),
+                                               # P0-5: след выбора (кто выбран, кого отвергли и
+                                               # почему) — его передаёт интерфейс подбора; без него
+                                               # объяснение честно скажет, что следа нет.
+                                               "explain": (body or {}).get("explain")
+                                               if isinstance((body or {}).get("explain"), dict) else None,
+                                               "источник": str((body or {}).get("trigger")
+                                                               or (body or {}).get("source")
+                                                               or "ручной запуск")[:80],
                                                "trace_id": obs.current_trace_id()},
                                       priority=_prio)
         await run_bus.bus().publish_request(job, obs.current_trace_id())
@@ -462,6 +470,29 @@ async def run_job_status(job_id: str, u: dict = Depends(user)) -> dict:
         out["pipeline"] = (job.get("payload") or {}).get("pid")
         out["name"] = (job.get("payload") or {}).get("name")
         out["steps"] = cp.get("steps") or []
+    # P0-5: у каждого прогона — строка «почему он здесь» рядом со статусом.
+    out["объяснение"] = run_explain.коротко(job)
+    return out
+
+
+@router.get("/api/runs/jobs/{job_id}/explain")
+async def run_job_explain(job_id: str, u: dict = Depends(user)) -> dict:
+    """Почему задание стоит/ждёт/упало: правило, кандидаты, заявки, следующий шаг (P0-5)."""
+    job = await run_queue.get(job_id)
+    if not job:
+        raise HTTPException(404, "нет такого задания")
+    actor = u.get("name") or u.get("sub") or "dev"
+    if job["actor"] != actor and u.get("level") not in ("admin", "support"):
+        raise HTTPException(403, "чужое задание")
+    return await run_explain.объяснить_задание(job_id, job) or {}
+
+
+@router.get("/api/runs/{run_id}/explain")
+async def run_explain_endpoint(run_id: str, u: dict = Depends(user)) -> dict:
+    """Почему прогон такой: триггер/ручной, след подбора, ожидающие карточки, стоимость."""
+    out = await run_explain.объяснить_прогон(run_id)
+    if not out:
+        raise HTTPException(404, "нет такого прогона")
     return out
 
 

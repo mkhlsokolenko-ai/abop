@@ -113,6 +113,10 @@
   ],
   [
     "GET",
+    "/api/admin/secrets"
+  ],
+  [
+    "GET",
     "/api/admin/staff"
   ],
   [
@@ -298,6 +302,10 @@
   [
     "GET",
     "/api/departments/{fid}/memorandum"
+  ],
+  [
+    "GET",
+    "/api/departments/{fid}/screen"
   ],
   [
     "GET",
@@ -549,6 +557,10 @@
   ],
   [
     "GET",
+    "/api/runs/jobs/{job_id}/explain"
+  ],
+  [
+    "GET",
     "/api/runs/queue"
   ],
   [
@@ -566,6 +578,10 @@
   [
     "GET",
     "/api/runs/{run_id}/diff"
+  ],
+  [
+    "GET",
+    "/api/runs/{run_id}/explain"
   ],
   [
     "GET",

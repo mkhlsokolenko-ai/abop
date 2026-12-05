@@ -8,8 +8,9 @@ API под кредами пользователя (с Identity Map это RCE).
 
 Границы (NFR-1): сеть выключена, файлы хоста недоступны, память и pids лимитированы.
 Whitelisted-расчёты (compute.py) остаются быстрым путём — песочница для того, чего
-в наборе нет (pandas/numpy и прочее). Флаг ABOP_SANDBOX: пусто — тул честно говорит,
-что песочница не включена; без docker тул отказывает, а не падает.
+в наборе нет (pandas/numpy и прочее). Песочница включена ПО УМОЛЧАНИЮ (05.12, P0-2):
+чистая установка не исполняет код в процессе API. ABOP_SANDBOX=0 — осознанное выключение;
+без docker/раннера тул отказывает данными, а не падает.
 """
 from __future__ import annotations
 
@@ -25,7 +26,8 @@ import threading
 import time
 from contextlib import contextmanager
 
-ENABLED = os.getenv("ABOP_SANDBOX", "0").strip().lower() not in ("0", "", "нет", "off", "false")
+# P0-2: включена по умолчанию; выключение — явный ABOP_SANDBOX=0.
+ENABLED = os.getenv("ABOP_SANDBOX", "1").strip().lower() not in ("0", "", "нет", "off", "false")
 # Прод: HTTP-runner (ADR-090) — API-контейнер не получает docker-socket. Пусто →
 # локальный docker (dev/тесты). Секрет общий: ABOP_RUNNER_KEY.
 RUNNER = os.getenv("ABOP_SANDBOX_RUNNER", "").strip().rstrip("/")
@@ -130,7 +132,7 @@ async def исполнить(код: str, *, файлы: dict[str, str] | None =
     """
     if not ENABLED:
         return {"error_class": "SandboxDisabled",
-                "traceback": "песочница не включена (ABOP_SANDBOX); whitelisted-расчёты — тул compute",
+                "traceback": "песочница выключена (ABOP_SANDBOX=0); whitelisted-расчёты — тул compute",
                 "exit_code": 511, "секунд": 0}
     with слот() as есть_место:
         if not есть_место:

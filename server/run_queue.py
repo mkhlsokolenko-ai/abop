@@ -94,8 +94,9 @@ PRIORITY_CLASSES = {1: "интерактив", 3: "hitl", 5: "ручной", 7: 
 # Лимит одновременных прогонов на отдел (семью агентов); 0 — выключен. Задания без семьи
 # (цепочки) лимитом не считаются: у них нет «отдела», который мог бы выжать чужую очередь.
 FAMILY_CONCURRENT = max(0, int(os.getenv("ABOP_FAMILY_CONCURRENT", "4")))
-# FR-5 (ADR-089): фенсинг за флагом — включается env-ом, поведение без него не меняется.
-FENCING = os.getenv("ABOP_DISPATCH_FENCING", "0").strip().lower() not in ("0", "", "нет", "off", "false")
+# FR-5 (ADR-089): фенсинг попыток включён ПО УМОЛЧАНИЮ (05.12, P0-1). Флаг остаётся
+# выключателем для отладки: ABOP_DISPATCH_FENCING=0 возвращает прежнее поведение.
+FENCING = os.getenv("ABOP_DISPATCH_FENCING", "1").strip().lower() not in ("0", "", "нет", "off", "false")
 _MEM_DISPATCHES: dict[str, dict] = {}
 CURRENT_DISPATCH: contextvars.ContextVar[str | None] = contextvars.ContextVar("abop_current_dispatch", default=None)
 CURRENT_WORKER: contextvars.ContextVar[str | None] = contextvars.ContextVar("abop_current_worker", default=None)
@@ -298,6 +299,25 @@ def _владелец_жив(job: dict, worker_id: str) -> bool:
     return bool(job) and job.get("status") == "running" and job.get("locked_by") == worker_id
 
 
+async def _итог_попытки(job_id: str, статус: str, note: str, где: str) -> bool:
+    """Засчитать завершение только живому владельцу попытки.
+
+    Обычный путь — закрыть свой dispatch (active → settled). Если dispatch нет (задание
+    взято воркером до включения фенсинга / старый процесс), падаем на проверку владельца
+    задания: чужая попытка всё равно не закрывается, а своя не остаётся в running навсегда."""
+    did = CURRENT_DISPATCH.get() or ""
+    if did:
+        if await _закрыть_диспатч(did, статус, note):
+            return True
+        _конфликт(did, job_id, CURRENT_WORKER.get() or "", где)
+        return False
+    j = await get(job_id)
+    if _владелец_жив(j, CURRENT_WORKER.get() or ""):
+        return True
+    _конфликт("", job_id, CURRENT_WORKER.get() or "", где + ":без-dispatch")
+    return False
+
+
 def преамбула_попытки(job: dict, dispatch_id: str) -> str:
     """Префейс воркеру (PRD FR-5): идентификаторы попытки, её границы и запрет
     побочных действий. Едет в user_context — модель видит ЧЬЮ попытку она исполняет."""
@@ -412,11 +432,8 @@ async def finish(job_id: str, run_id: str | None, checkpoint: dict | None = None
     """Принять завершение. Фенсинг (FR-5): только владелец ЖИВОЙ попытки — задание всё
     ещё running за этим воркером, а его dispatch ещё active. Опоздавший повтор (после
     requeue/отмены) уходит в журнал разногласий, а не закрывает чужую попытку."""
-    if FENCING:
-        did = CURRENT_DISPATCH.get() or ""
-        if not await _закрыть_диспатч(did, "settled", f"run={run_id or '-'}"):
-            _конфликт(did, job_id, CURRENT_WORKER.get() or "", "finish")
-            return
+    if FENCING and not await _итог_попытки(job_id, "settled", f"run={run_id or '-'}", "finish"):
+        return
     if not _has_pg():
         j = _MEM.get(job_id)
         if j:
@@ -444,12 +461,9 @@ async def fail(job_id: str, error: str, *, requeue: bool = False) -> None:
     requeue = bool(requeue and _fc.retriable(код))
     status = "queued" if requeue else "failed"
     _obs.inc("abop_run_failures_total", code=код)
-    if FENCING:
+    if FENCING and not await _итог_попытки(job_id, "settled", f"ошибка: {код}", "fail:" + код):
         # FR-5: своя попытка закрывается честно (ошибкой); чужая/протухшая — конфликт.
-        did = CURRENT_DISPATCH.get() or ""
-        if not await _закрыть_диспатч(did, "settled", f"ошибка: {код}"):
-            _конфликт(did, job_id, CURRENT_WORKER.get() or "", "fail:" + код)
-            return
+        return
     if not _has_pg():
         j = _MEM.get(job_id)
         if j:
@@ -613,7 +627,7 @@ async def requeue_stale() -> int:
                 "UPDATE run_jobs SET status=CASE WHEN attempts < %s THEN 'queued' ELSE 'failed' END, "
                 "error='воркер не отвечал (heartbeat протух)', locked_by=NULL, "
                 "finished_at=CASE WHEN attempts < %s THEN NULL ELSE now() END "
-                "WHERE status='running' AND COALESCE(heartbeat_at, started_at, created_at) < now() - make_interval(seqs => %s)",
+                "WHERE status='running' AND COALESCE(heartbeat_at, started_at, created_at) < now() - make_interval(secs => %s)",
                 (MAX_ATTEMPTS, MAX_ATTEMPTS, STALE_AFTER))
             # FR-11 (ADR-096): возобновляемые (requeued) запоминают точку остановки —
             # готовые части и прогресс уже в стора́х, здесь фиксируем сам факт паузы.

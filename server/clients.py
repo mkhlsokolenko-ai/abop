@@ -156,13 +156,18 @@ def _route(model: str) -> tuple[str, str, str]:
         key = o.get("api_key") or settings.local_llm_api_key
         real = o.get("model") or settings.local_llm_model or model.removeprefix("local/")
         return base, key, real
+    п = None
     try:
         from . import providers_store as _ps
         п = _ps.найти_модель(model)
-        if п:
-            return п["base_url"], п.get("api_key") or "", п.get("real_model") or model
     except Exception:  # noqa: BLE001 — реестра нет/пуст — мир как раньше
         pass
+    if п:
+        # P0-4: в реестре может лежать ссылка vault:<имя> — значение берём в менеджере.
+        # Недоступен менеджер → SecretStoreError (fail-closed), а не тихий откат на другой ключ.
+        from . import secrets as _sec
+        ключ = _sec.разрешить(п.get("api_key"))
+        return п["base_url"], ключ, п.get("real_model") or model
     return settings.routeai_base_url, settings.routeai_api_key, model
 
 

@@ -102,10 +102,14 @@ def цены(модель: str) -> tuple[float, float] | None:
 
 
 async def список_для_api() -> list[dict]:
-    """Реестр для интерфейса: ключи маской, реальный ключ не покидает сервер."""
+    """Реестр для интерфейса: ключи маской, реальный ключ не покидает сервер.
+    Для ссылки `vault:<имя>` маска не раскрывает даже префикс ключа — только склад."""
+    from . import secrets as _sec
     await _ensure()
     return [{"id": п["id"], "name": п["name"], "base_url": п["base_url"],
-             "ключ": маска(п.get("api_key")), "enabled": п["enabled"],
+             "ключ": "***" if _sec.это_ссылка(п.get("api_key")) else маска(п.get("api_key")),
+             "секрет_в": "vault" if _sec.это_ссылка(п.get("api_key")) else "pg",
+             "enabled": п["enabled"],
              "модели": п.get("models") or [], "note": п.get("note", "")}
             for п in _MEM]
 
@@ -116,6 +120,7 @@ async def сохранить(провайдер: dict, кем: str = "dev") -> d
     import secrets as _secrets
     if not _has_pg():
         raise RuntimeError("реестр провайдеров требует Postgres")
+    from . import secrets as _sec
     from .db import _conn
     pid = str(провайдер.get("id") or "").strip() or ("prov-" + _secrets.token_hex(3))
     base = str(провайдер.get("base_url") or "").strip().rstrip("/")
@@ -126,8 +131,12 @@ async def сохранить(провайдер: dict, кем: str = "dev") -> d
                "output_rub": м.get("output_rub")} for м in модели if str(м.get("id") or "").strip()]
     async with _conn() as conn:
         ключ = str(провайдер.get("api_key") or "").strip()
-        if ключ and (маскирован(ключ) or not ключ):
-            ключ = ""   # маска или пусто — не трогаем существующий ключ
+        if ключ and (маскирован(ключ) or _sec.это_ссылка(ключ) or not ключ):
+            ключ = ""   # маска/ссылка/пусто — не трогаем существующий ключ
+        if ключ and _sec.бэкенд() == "vault":
+            # P0-4: значение — в менеджер, в PG — только ссылка. Нет Vault — ошибка
+            # сохраняется как есть (fail-closed), ключ в базу не попадает.
+            ключ = _sec.записать(f"providers/{pid}", ключ)
         if ключ:
             await conn.execute(
                 "INSERT INTO llm_providers(id,name,base_url,api_key,enabled,models,note,added_by) "
@@ -161,9 +170,20 @@ def маскирован(ключ: str) -> bool:
 async def удалить(pid: str) -> None:
     if not _has_pg():
         return
+    from . import secrets as _sec
     from .db import _conn
     async with _conn() as conn:
+        cur = await conn.execute("SELECT api_key FROM llm_providers WHERE id=%s", (pid,))
+        r = await cur.fetchone()
         await conn.execute("DELETE FROM llm_providers WHERE id=%s", (pid,))
+    # Секрет провайдера в менеджере удаляем вместе с записью; ошибка склада не
+    # отменяет удаление из реестра (иначе запись осталась бы висеть).
+    if r and _sec.это_ссылка(r[0]):
+        try:
+            _sec.удалить(str(r[0])[len("vault:"):])
+        except Exception as ex:  # noqa: BLE001
+            from . import observability as _obs
+            _obs.log_event("warn", "secrets.delete_failed", provider=pid, error=str(ex)[:120])
     await перезагрузить()
     try:
         from . import cachebus

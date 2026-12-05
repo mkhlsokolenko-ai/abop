@@ -78,6 +78,8 @@ commands` → задачи `/work_packages/47` и `/48` за 1,6 с и 0,5 с.
 
 Секреты только у коннектора: `REDMINE_BASE/REDMINE_API_KEY/REDMINE_PROJECT`, `BOOKSTACK_URL/BOOKSTACK_TOKEN`, `MAILPIT_HOST/MAILPIT_PORT`, `ABOP_KAFKA_*`. Адреса систем для сервера-2 — публичные (`http://5.129.192.63:3000`, `:6875`, `:1025`), не `127.0.0.1` из `.env` сервера-1. `ABOP_CONNECTOR_DRY_RUN=1` — ничего наружу, только события.
 
+Внешний менеджер (P0-4, 05.12): при `ABOP_SECRETS_BACKEND=vault` коннектор при старте читает KV-путь `ABOP_CONNECTOR_VAULT_PATH` (по умолчанию `connectors`) из `VAULT_ADDR` с `VAULT_TOKEN` — плоский словарь «имя env → значение»; `systems.env` тогда хранит только не-секретные адреса. Явно заданный env сильнее менеджера. Недоступный Vault при включённом бэкенде — выход коннектора (fail-closed), а не работа без ключей.
+
 ## Проверено на стенде 26.09
 
 `POST /api/bus/publish` → `redmine/echo` — `command.done` за 5 мс; `mailpit/email.send` — письмо в Mailpit; `redmine/nope.do` — `command.failed` + запись в DLQ с текстом ошибки; `redmine/issue.create` и `bookstack/page.publish` — реальные задача и страница (см. ниже в отчёте сессии). Триггеры на `command.*` не сработали (`fired: 0`).

@@ -117,7 +117,7 @@ def открыть(*, отдел: str, владелец: str, прогон: str 
     """Новая сессия. Квоты: отдел ≤ ДЕП_ЛИМИТ открытых, всего ≤ ЛИМИТ — сессии это
     долгоживущий ресурс одного докер-хоста, отказ по квоте — данные, не исключение."""
     if not sandbox.ENABLED:
-        return _отказ("SandboxDisabled", "песочница не включена (ABOP_SANDBOX)")
+        return _отказ("SandboxDisabled", "песочница выключена (ABOP_SANDBOX=0)")
     свои = [r for r in _открытые() if str(r.get("отдел") or "общий") == str(отдел or "общий")]
     if len(свои) >= ДЕП_ЛИМИТ:
         return _отказ("SessionQuota", f"у отдела «{отдел}» уже {len(свои)} открытых сессий "
@@ -152,7 +152,7 @@ def исполнить(ид: str, *, код: str, файлы: dict | None = None
     if str(rec.get("статус")) != "открытая":
         return _отказ("SessionClosed", f"сессия «{ид}» закрыта ({rec.get('причина') or 'владельцем'}) — откройте новую")
     if not sandbox.ENABLED:
-        return _отказ("SandboxDisabled", "песочница не включена (ABOP_SANDBOX)")
+        return _отказ("SandboxDisabled", "песочница выключена (ABOP_SANDBOX=0)")
     if not str(код or "").strip():
         return _отказ("ПустойКод", "пустой код — нечего исполнять")
     if not sandbox.занять_слот():

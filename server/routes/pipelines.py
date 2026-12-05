@@ -82,6 +82,7 @@ async def pipeline_run(pid: str, body: dict, u: dict = Depends(user),
         # цепочка через очередь: шаги — задания воркера, HITL-пауза между шагами, чекпоинт переживает рестарт
         job = await run_queue.enqueue(agent_id=str((steps[0] or {}).get("agent_id") or pid), actor=actor, kind="pipeline",
                                       payload={"pid": pid, "name": p.get("name"), "context": base_ctx,
+                                               "источник": "конвейер отдела",
                                                "trace_id": obs.current_trace_id()})
         await run_bus.bus().publish_request(job, obs.current_trace_id())
         obs.inc("abop_run_jobs_total", status="queued")

@@ -42,6 +42,16 @@ def test_выключена_отказ_данными_а_не_исключени
         assert "ABOP_SANDBOX" in out["traceback"] or "docker" in out["traceback"].lower()
 
 
+def test_песочница_включена_по_умолчанию():
+    """P0-2 (05.12): свежая установка не повторяет RCE-риск exec() без ручного флага.
+    Выключение — только явный ABOP_SANDBOX=0."""
+    код = (КОРЕНЬ / "server" / "sandbox.py").read_text(encoding="utf-8")
+    assert 'os.getenv("ABOP_SANDBOX", "1")' in код
+    деплой = (КОРЕНЬ / "ops" / "deploy-webapi.sh").read_text(encoding="utf-8")
+    assert "deploy-sandbox-runner.sh" in деплой and "8790/health" in деплой, \
+        "деплой не подсказывает, что песочнице нужен раннер"
+
+
 def test_тул_в_реестре_навыков():
     """sandbox_python объявлен; разрешение — через конверт навыка (tools: в frontmatter),
     мимо конверта тул не берётся — это проверка границ, а не неудача."""

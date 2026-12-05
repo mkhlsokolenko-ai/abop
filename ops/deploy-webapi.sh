@@ -46,3 +46,10 @@ else
   echo "[deploy] ВНИМАНИЕ: health-check не прошёл" >&2
   exit 1
 fi
+
+# P0-2: песочница включена по умолчанию — без раннера расчёты получат честный отказ
+# SandboxUnavailable. Не валим деплой (API жив и без неё), но говорим, что сделать.
+if ! curl -sf http://127.0.0.1:8790/health >/dev/null; then
+  echo "[deploy] ВНИМАНИЕ: раннер песочницы 127.0.0.1:8790 не отвечает —" >&2
+  echo "[deploy]            запустите: bash ops/deploy-sandbox-runner.sh  (или ABOP_SANDBOX=0 в .env)" >&2
+fi

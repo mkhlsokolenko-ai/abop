@@ -413,7 +413,7 @@ ABOP_RUN_LLM_TRUNCATE=0</code></pre>
     <tr><td>ABOP_SCHEDULER</td><td>1</td><td>Планировщик регулярных запусков. Ноль — выключить</td></tr>
     <tr><td>ABOP_DISPATCH_FENCING</td><td>0</td><td><b>На проде 1.</b> Фенсинг попыток: завершение задания принимается только парой задание+попытка, опоздавший повтор — в журнал разногласий</td></tr>
     <tr><td>ABOP_APPROVAL_TTL_SEC</td><td>86400</td><td>Срок жизни заявки подтверждения (24 ч). Правило — данные: меняется без деплоя</td></tr>
-    <tr><td>ABOP_SANDBOX</td><td>0</td><td>Песочница sandbox_python (docker без сети, лимиты). Для исполнения нужен runner (ABOP_SANDBOX_RUNNER)</td></tr>
+    <tr><td>ABOP_SANDBOX</td><td>1</td><td>Песочница sandbox_python (docker без сети, лимиты), включена по умолчанию. Для исполнения нужен runner (ABOP_SANDBOX_RUNNER); ABOP_SANDBOX=0 — осознанное выключение</td></tr>
     <tr><td>ABOP_LOKI_URL</td><td>(пусто)</td><td>Адрес Loki для событий трассировки (например http://127.0.0.1:3100). Пусто — выкл</td></tr>
     <tr><td>ABOP_LLM_COOLDOWN_SEC</td><td>300</td><td>Cooldown участника пула моделей после провала (неповторяемый — ×6)</td></tr>
   </tbody>

@@ -2442,6 +2442,14 @@ async def execute_agent_run(agent: dict, contract: dict, started_by: str, *, sta
             result["summary_lines"] = run_summary(result)
 
             result["op_ids"] = _ops_прогона
+            if job_id:  # P0-5: след подбора переживает кэш-хит
+                try:
+                    _jp = (await run_queue.get(job_id)) or {}
+                    _ex = (_jp.get("payload") or {}).get("explain")
+                    if isinstance(_ex, dict):
+                        result["explain"] = _ex
+                except Exception:  # noqa: BLE001
+                    pass
             saved = await run_store.save(result)
             _dt = time.perf_counter() - _t0
             obs.inc("abop_run_cache_total", hit="true")
@@ -2845,6 +2853,16 @@ async def execute_agent_run(agent: dict, contract: dict, started_by: str, *, sta
     if trigger:  # прогон запущен триггером — фиксируем происхождение (наблюдаемость цепочек)
         result["trigger"] = {"id": trigger.get("id"), "type": (trigger.get("trig") or {}).get("type"),
                              "title": trigger.get("title")}
+    # P0-5: след подбора ехал с заданием — сохраняем в прогоне, чтобы объяснение не
+    # зависело от того, жива ли ещё запись очереди.
+    if job_id and "explain" not in result:
+        try:
+            _jp = (await run_queue.get(job_id)) or {}
+            _ex = (_jp.get("payload") or {}).get("explain")
+            if isinstance(_ex, dict):
+                result["explain"] = _ex
+        except Exception:  # noqa: BLE001 — объяснение опционально, прогон из-за него не падает
+            pass
     # Observability: сквозной trace_id + тайминг + мягкие ошибки прогона (НЕ падаем молча — см. ниже).
     result["trace_id"] = _trace
     _dur = time.perf_counter() - _t0

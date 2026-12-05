@@ -60,6 +60,8 @@ def test_fail_гейтит_requeue_по_флагу():
     классификации и гейта общая, SQL — зеркало.)"""
     from server import run_queue
     run_queue._MEM.clear()
+    _было = run_queue.FENCING
+    run_queue.FENCING = False   # здесь проверяется гейт кода отказа, фенсинг — в test_dispatch_fencing
     try:
         run_queue._MEM["job-x"] = {"id": "job-x", "status": "running", "created_at": "2026-11-29T00:00:00Z"}
         run_queue._MEM["job-y"] = {"id": "job-y", "status": "running", "created_at": "2026-11-29T00:00:01Z"}
@@ -75,6 +77,7 @@ def test_fail_гейтит_requeue_по_флагу():
         # общая память очереди — не наша: болванки не должны течь в чужие наборы
         # (поймано полным прогоном: list_jobs флота сортирует по created_at)
         run_queue._MEM.clear()
+        run_queue.FENCING = _было
 
 
 def test_цена_по_моделям_и_провайдерам():

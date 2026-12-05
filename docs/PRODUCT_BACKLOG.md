@@ -28,6 +28,13 @@ bus factor = 1. Разрыв 0,27 при темпе Archestra +1,28/нед. ис
 **Влияние на линейку:** P0-1 закрывает M12 фенсинг (+0,10) → 10,07. Остальные пункты
 балла не дают — они защищают вердикт и снимают риски.
 
+**Сделано 05.12:** P0-1 (`ABOP_DISPATCH_FENCING` default-on, fallback для заданий без
+попытки, runbook §6е), P0-2 (`ABOP_SANDBOX` default-on, проверка раннера в деплое,
+§6г), P0-5 (`server/run_explain.py`, `GET /api/runs/jobs/{id}/explain` и
+`/api/runs/{id}/explain`, строка в статусе задания), P0-4
+(`server/secrets.py`, Vault KV v2, в PG — ссылка `vault:`, коннектор грузит секреты из
+менеджера, `GET /api/admin/secrets`). Остался P0-3 (организационный).
+
 **Спринты.** 1: P0-1, P0-2, старт P0-5. 2: P0-3, P0-4, финал P0-5, пересчёт линейки №1.
 
 ---
@@ -106,12 +113,13 @@ bus factor = 1. Разрыв 0,27 при темпе Archestra +1,28/нед. ис
 | Failure-таксономия B-9 | ✅ `server/failure_codes.py` (12 кодов, `retriable`), `run_jobs.failure_code` (ADR-088, 29.11) |
 | Пулы моделей B-10 | ✅ `server/model_pools.py`: cooldown по типу ошибки, hard/soft лимиты, 402/429 + Retry-After (ADR-097) |
 | Resume B-8 | ✅ ядро `server/resume_store.py` (ADR-096); остаток — P1-2 |
-| «Нужен человек» B-1 | ✅ агрегат `server/status_board.py` + `/api/status/board` (ADR-092); остаток — explain P0-5 |
-| Фенсинг B-2 | ⚙️ механизм и `run_dispatches` есть, флаг 0 → P0-1 |
-| Песочница B-6 | ⚙️ на проде с 01.12, default 0 → P0-2 |
+| «Нужен человек» B-1 | ✅ агрегат `server/status_board.py` + `/api/status/board` (ADR-092); explain прогона — ✅ `server/run_explain.py` (P0-5, 05.12) |
+| Фенсинг B-2 | ✅ default-on 05.12 (P0-1): fallback для заданий без dispatch, runbook §6е |
+| Песочница B-6 | ✅ default-on 05.12 (P0-2): без раннера — честный `SandboxUnavailable`, деплой предупреждает |
 | Каталог тулов B-7, Telegram B-11, события B-3, approvals B-4, guardrails B-5 | ✅ закрыты (см. журнал решений и ADR) |
 | Cron-расписания (bb automations) | ⚙️ триггер «расписание» есть; остаток — P2-9 |
-| SCIM, OTel, Helm, Vault, worktrees, пул аккаунтов | ❌ нет в коде — P0-4, P1-1…P1-8, P2-7 |
+| Vault / внешний менеджер секретов | ✅ 05.12 (P0-4): `server/secrets.py`, в PG только ссылка `vault:`, коннектор читает `abop/connectors`, `/api/admin/secrets` |
+| SCIM, OTel, Helm, worktrees, пул аккаунтов | ❌ нет в коде — P1-2…P1-8, P2-7 |
 
 ## Текущий продуктовый фронт (не из отчётов, 05.12)
 

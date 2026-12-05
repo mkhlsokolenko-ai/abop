@@ -37,6 +37,43 @@ from aiokafka import AIOKafkaConsumer, AIOKafkaProducer
 logging.basicConfig(level=logging.INFO, format="%(message)s")
 log = logging.getLogger("abop.connector")
 
+
+def _подтянуть_секреты() -> None:
+    """P0-4: секреты коннектора — из внешнего менеджера, если он включён.
+
+    Один KV-путь (по умолчанию `abop/connectors`) — плоский словарь «имя env → значение».
+    Явно заданный env сильнее менеджера (локальная отладка), но при
+    ABOP_SECRETS_BACKEND=vault недоступный менеджер — это выход, а не тихий откат:
+    иначе коннектор пошёл бы в системы без ключей и «работал» пустыми запросами.
+    """
+    if os.getenv("ABOP_SECRETS_BACKEND", "db").strip().lower() != "vault":
+        return
+    addr = os.getenv("VAULT_ADDR", "").strip().rstrip("/")
+    token = os.getenv("VAULT_TOKEN", "").strip()
+    mount = os.getenv("ABOP_VAULT_MOUNT", "secret").strip().strip("/") or "secret"
+    path = os.getenv("ABOP_CONNECTOR_VAULT_PATH", "connectors").strip().strip("/")
+    if not addr or not token:
+        raise SystemExit("[connector] ABOP_SECRETS_BACKEND=vault, но VAULT_ADDR/VAULT_TOKEN не заданы")
+    try:
+        r = httpx.get(f"{addr}/v1/{mount}/data/{path}",
+                      headers={"X-Vault-Token": token}, timeout=10)
+    except httpx.HTTPError as ex:
+        raise SystemExit(f"[connector] Vault недоступен: {type(ex).__name__}: {ex}")
+    if r.status_code == 404:
+        raise SystemExit(f"[connector] в Vault нет секретов по пути {mount}/{path}")
+    if r.status_code != 200:
+        raise SystemExit(f"[connector] Vault отказал: {r.status_code} {r.text[:120]}")
+    data = (r.json() or {}).get("data", {}).get("data", {}) or {}
+    for имя, значение in data.items():
+        if not str(имя).replace("_", "").isalnum():
+            log.warning("секрет с недопустимым именем пропущен: %r", имя)
+            continue
+        os.environ.setdefault(str(имя), str(значение))
+    log.info("секреты коннектора загружены из Vault: %s/%s (%d)", mount, path, len(data))
+
+
+_подтянуть_секреты()
+
 BROKERS = [b.strip() for b in (os.getenv("ABOP_KAFKA_BROKERS") or "127.0.0.1:9092").split(",") if b.strip()]
 SASL_USER = os.getenv("ABOP_KAFKA_SASL_USER") or ""
 SASL_PASS = os.getenv("ABOP_KAFKA_SASL_PASSWORD") or ""
