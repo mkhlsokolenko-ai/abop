@@ -45,6 +45,16 @@ def test_маршрут_модели_из_реестра_работает_для
     assert "deepseek" in base and real == "deepseek-v4-pro"
 
 
+def test_ui_даёт_выбрать_основной_профиль():
+    """Прогоны агентов и чат идут profile="standard" (runner.py, routes/chat.py). Пока в
+    «Настройках → Модели» не было строки standard, выбрать DeepSeek было негде — ключ
+    провайдера лежал в реестре, а работа шла на локальном Qwen (найдено 05.12.2026)."""
+    for имя in (КОРЕНЬ / "webapp" / "src" / "template.html", КОРЕНЬ / "webapp" / "index.html"):
+        текст = имя.read_text(encoding="utf-8")
+        assert "{ key: 'standard', label: 'Основной профиль'" in текст, \
+            f"{имя.name}: в Настройках нет строки основного профиля (или бандл не пересобран)"
+
+
 def test_обновление_кэша_из_pg(monkeypatch):
     from server import clients as cl, admin_store as adm
 

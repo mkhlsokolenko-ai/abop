@@ -2716,7 +2716,7 @@ class Component extends DCLogic {
     linkFrom: null, dropHover: false, issues: {}, inspectorOpen: true,
     linkKind: 'seq', skillEdits: {}, role: 'admin', secTab: 'RBAC', secFilter: 'все',
     escThresholds: { cost: '0.50 ₽', egress: 'всегда', autonomy: 'L3', data: '1000 записей' },
-    modelCfg: { research: { model: 'deepseek-v3', temp: '0.2' }, code: { model: 'gpt-oss-120b', temp: '0.0' }, perimeter: { model: 'local-qwen-32b', temp: '0.2' } },
+    modelCfg: { standard: { model: 'local/qwen3-30b-a3b', temp: '0.2' }, research: { model: 'deepseek-v3', temp: '0.2' }, code: { model: 'gpt-oss-120b', temp: '0.0' }, perimeter: { model: 'local-qwen-32b', temp: '0.2' } },
     defaultProfile: 'research', connState: {}, tenantMode: { a: 'shared', b: 'byo' },
     quotaLimit: '4 000 ₽', quotaPolicy: 'ask', rightsAudit: '', billing: null, systemsList: [], modelsInfo: null, skillMeta: {}, skillList: SKILLS.map(k => Object.assign({}, k)), deletedSkills: [], newSourceName: '', newSourceAdapter: 'csv',
     agentStatus: 'draft', savedAt: null, savedLocalAt: null, canvasDirty: false, confirmText: '', confirmKind: null, pendingDelItem: null, delImpact: null, delImpactBusy: false, srcBind: null, rebindWarn: null,
@@ -6804,6 +6804,9 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
       isTenantTab: s.settingsTab === 'Арендаторы',
       isBillTab: s.settingsTab === 'Биллинг',
       modelRows: [
+        // standard — профиль ПРОГОНОВ агентов и чата (runner.py, routes/chat.py); без него
+        // выбор пользователя не доезжал до работы, хотя выборка модели уже читала modelCfg.
+        { key: 'standard', label: 'Основной профиль', note: 'прогоны агентов и чат — модель по умолчанию' },
         { key: 'research', label: 'Профиль research', note: 'аналитика, синтез, поиск закономерностей' },
         { key: 'code', label: 'Профиль code', note: 'генерация и правка кода, рецепты' },
         { key: 'perimeter', label: 'Периметровый профиль', note: 'без выхода наружу — для чувствительных данных' }
