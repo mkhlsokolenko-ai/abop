@@ -13,7 +13,7 @@ import json as _json
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from .. import audit_store, autonomy, budget_store, dept_tasks, ika, matrix_store, methodology, ncr_store, quality_audit, run_store, supervisor
+from .. import audit_store, autonomy, budget_store, dept_screen, dept_tasks, ika, matrix_store, methodology, ncr_store, quality_audit, run_store, supervisor
 from ..deps import can_see_family, require_level, user
 
 router = APIRouter()
@@ -105,6 +105,18 @@ async def subtask_retry(fid: str, tid: str, sid: str, u: dict = Depends(user)) -
     await audit_store.record(u.get("name") or u.get("sub") or "dev", "dept.subtask.retry", sid,
                              {"статус": итог.get("статус")})
     return итог
+
+
+@router.get("/api/departments/{fid}/screen")
+async def department_screen(fid: str, u: dict = Depends(user)) -> dict:
+    """Данные рабочего экрана отдела для Верстака: ИКА, поручения, письма, роли, связи.
+
+    Экран читает ОДИН эндпоинт вместо пяти и не подставляет образец: блок без живого
+    источника возвращается в `не_подключено` с причиной. Только чтение сторов, ABAC семьи.
+    """
+    if not can_see_family(u, fid):
+        raise HTTPException(403, "отдел другого отдела")
+    return await dept_screen.собрать(fid)
 
 
 @router.get("/api/methodology/patrol")

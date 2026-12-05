@@ -23,6 +23,23 @@
   footer{margin-top:6px; padding-top:14px; border-top:var(--vk-line) solid var(--vk-groove);
          font-size:12.5px; color:var(--vk-ink-3); display:grid; gap:6px}
   footer b{color:var(--vk-ink-2)}
+  /* черновик наружу: отправка только после того, как человек увидел, ЧТО уйдёт */
+  .draft{position:fixed; inset:0; background:rgba(6,10,18,.72); display:flex;
+         align-items:center; justify-content:center; padding:20px; z-index:50}
+  .draft-box{background:var(--vk-bench); border:1px solid var(--vk-groove);
+             border-radius:11px; max-width:760px; width:100%; max-height:86vh;
+             display:flex; flex-direction:column; gap:10px; padding:16px}
+  .draft-head{display:flex; gap:10px; align-items:baseline; flex-wrap:wrap; color:var(--vk-ink)}
+  .draft-body{overflow:auto; background:var(--vk-paper); color:var(--vk-paper-ink);
+              border-radius:9px; padding:14px; font-size:13px; line-height:1.45}
+  .draft-act{display:flex; gap:10px; justify-content:flex-end}
+  /* кнопки диалога: это не блок реестра, поэтому кожа своя, на тех же токенах */
+  .draft-act button{font:600 13px var(--vk-f-ui); border-radius:9px; padding:7px 14px;
+                    cursor:pointer; border:1px solid var(--vk-groove); background:transparent;
+                    color:var(--vk-ink)}
+  .draft-act button.send{background:var(--vk-accent-fill); border-color:var(--vk-accent-fill);
+                         color:var(--vk-accent-contrast)}
+  .draft-act button:disabled{opacity:.55; cursor:default}
   @media (max-width:860px){ .head .back{margin-left:0} }
 </style>
 </head>
@@ -35,8 +52,8 @@
     <div class="mark">
       <span class="dot" aria-hidden="true"></span>
       <div>
-        <h1>МЕНЕДЖМЕНТ</h1>
-        <p>Встречи→действия, задачи и статусы в трекере, письма и отчёты — на фактах, адресно.
+        <h1 id="имя">МЕНЕДЖМЕНТ</h1>
+        <p id="миссия">Встречи→действия, задачи и статусы в трекере, письма и отчёты — на фактах, адресно.
            Экран держит одно: что поручено, что сместилось, что ждёт моего слова.</p>
       </div>
     </div>
@@ -67,7 +84,9 @@
     расчёта и здесь не дублируются.
     <b>Состав:</b> экран собран из реестра blocks.json (полоса, тулбар, утро, поручения, график,
     ветки, портфель, письма, связи, справка) — разметкой здесь блоки не рисуются.
-    Числа — образец: живой экран будет считать их из Redmine, OpenProject, почты и Gitea.
+    Числа: при входе в ABOP — живые (ИКА, поручения, письма, связи из сторов); без входа —
+    образец, и экран говорит об этом. Трекер, OpenProject и календарь появятся, когда у отдела
+    будут читающие коннекторы, — до тех пор секции честно «не подключены».
   </footer>
 </div>
 
@@ -78,14 +97,157 @@
    менеджера — поручение, не находка, поэтому ядровый блок здесь реестр поручений, а стадии
    прогона и плитки находок остались экранам расчёта.
 
-   Данные ниже — образец серверной формы (как их будет отдавать отделной эндпоинт: ИКА из
-   /api/families/{семья}/health, поручения из трекера, письма из очереди черновиков). Живые
-   ручки подключаются заменой ДАННЫЕ на ответ сервера — раскладка и блоки не меняются.
+   Данные берутся из ОДНОГО эндпоинта `/api/departments/{отдел}/screen` (ИКА, поручения,
+   письма из очереди HITL, роли, связи отдела). Пока ответа нет — на экране образец, и экран
+   говорит об этом в строке исхода. Блоки без живого источника сервер называет в
+   `не_подключено`: секция честно пишет, чего ждёт, вместо правдоподобных нулей.
    ─────────────────────────────────────────────────────────────────────────────────────────────── */
-var СОСТОЯНИЕ = { портфель_свёрнут: true };
+var ОТДЕЛ = (function () {
+  try { return new URLSearchParams(location.search).get("отдел") || "management"; }
+  catch (e) { return "management"; }
+}());
+var СОСТОЯНИЕ = { портфель_свёрнут: true, пакет: null };
 
 function сообщить(текст) {
   document.getElementById("исход").textContent = текст || "";
+}
+
+/* ── вход: токен тот же, что у приложения (localStorage, тот же origin) ──────────────────────
+   Экран живёт на том же домене, что и /api, поэтому повторяет обновление токена из clients.html:
+   401 → refresh → повтор. Не вошли — экран остаётся образцом и говорит это словами. */
+function токен() { try { return localStorage.getItem("abop.token") || ""; } catch (e) { return ""; } }
+
+function обновитьТокен() {
+  var rt = null;
+  try { rt = localStorage.getItem("abop.refresh"); } catch (e) {}
+  if (!rt) { return Promise.resolve(false); }
+  return fetch("/api/auth/refresh", { method: "POST", headers: { "Content-Type": "application/json" },
+                                      body: JSON.stringify({ refresh_token: rt }) })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (j) {
+      if (!j || !j.access_token) { return false; }
+      try {
+        localStorage.setItem("abop.token", j.access_token);
+        if (j.refresh_token) { localStorage.setItem("abop.refresh", j.refresh_token); }
+      } catch (e) {}
+      return true;
+    })
+    .catch(function () { return false; });
+}
+
+function зов(путь, опции, повтор) {
+  опции = опции || {};
+  var заг = { "Content-Type": "application/json" };
+  var т = токен();
+  if (т) { заг.Authorization = "Bearer " + т; }
+  try {
+    var арендатор = localStorage.getItem("abop.tenant");
+    if (арендатор) { заг["X-ABOP-Tenant"] = арендатор; }
+  } catch (e) {}
+  return fetch(путь, { method: опции.method || "GET", headers: заг,
+                       body: опции.body ? JSON.stringify(опции.body) : undefined })
+    .then(function (r) {
+      if (r.status === 401 && !повтор) {
+        return обновитьТокен().then(function (ок) {
+          if (!ок) { throw new Error("нужно войти в ABOP: откройте приложение и повторите"); }
+          return зов(путь, опции, true);
+        });
+      }
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (!r.ok) { throw new Error(j.detail || ("сервер ответил " + r.status)); }
+        return j;
+      });
+    });
+}
+
+/* Черновик наружу показывается ДО отправки: человек видит, что уйдёт, и только потом жмёт
+   «Отправить». Кнопка на экране — вход в этот просмотр, а не выстрел вслепую. */
+function показатьЧерновик(ид, адрес) {
+  сообщить("читаю черновик…");
+  зов("/api/hitl/" + encodeURIComponent(ид)).then(function (з) {
+    сообщить("");
+    var слой = document.createElement("div");
+    слой.className = "draft";
+    var окно = document.createElement("div");
+    окно.className = "draft-box";
+    окно.setAttribute("role", "dialog");
+    окно.setAttribute("aria-modal", "true");
+    var шапка = document.createElement("div");
+    шапка.className = "draft-head";
+    var т = document.createElement("b");
+    т.textContent = (з.subject || з.title || "Черновик") + " → " + (адрес || з.to || "");
+    var вид = document.createElement("span");
+    вид.textContent = з.html_почему || "";
+    шапка.appendChild(т); шапка.appendChild(вид);
+    var тело = document.createElement("div");
+    тело.className = "draft-body";
+    тело.innerHTML = з.html || "<p>содержимое не приложено — проверьте заявку в ABOP</p>";
+    var действия = document.createElement("div");
+    действия.className = "draft-act";
+    var отмена = document.createElement("button");
+    отмена.type = "button"; отмена.className = "close"; отмена.textContent = "Закрыть";
+    var отправить = document.createElement("button");
+    отправить.type = "button"; отправить.className = "send"; отправить.textContent = "Отправить";
+    function убрать() { if (слой.parentNode) { слой.parentNode.removeChild(слой); } }
+    отмена.addEventListener("click", убрать);
+    отправить.addEventListener("click", function () {
+      отправить.disabled = true;
+      зов("/api/hitl/" + encodeURIComponent(ид) + "/approve",
+          { method: "POST", body: { decision: "approve" } })
+        .then(function () {
+          убрать();
+          сообщить("ушло: " + (адрес || з.to || ""));
+          перезагрузить();
+        })
+        .catch(function (e) { отправить.disabled = false; сообщить("не ушло: " + e.message); });
+    });
+    действия.appendChild(отмена); действия.appendChild(отправить);
+    окно.appendChild(шапка); окно.appendChild(тело); окно.appendChild(действия);
+    слой.appendChild(окно);
+    слой.addEventListener("click", function (e) { if (e.target === слой) { убрать(); } });
+    document.body.appendChild(слой);
+    отправить.focus();
+  }).catch(function (e) { сообщить("черновик не прочитан: " + e.message); });
+}
+
+/* Сервер отдаёт данные, обработчики кладёт экран: функции по HTTP не ходят. */
+function сЖивымиДействиями(пакет) {
+  var д = пакет.данные || {};
+  var т = д.тулбар || {};
+  if (т.задача) {
+    т.задача.подсказка = т.задача.подсказка || "Что поручить отделу";
+    т.задача.отдать = function (текст) {
+      текст = (текст || "").trim();
+      if (!текст) { сообщить("сначала скажите, что поручить"); return; }
+      сообщить("отдаю задачу отделу…");
+      зов("/api/departments/" + encodeURIComponent(ОТДЕЛ) + "/tasks",
+          { method: "POST", body: { текст: текст } })
+        .then(function (j) {
+          var н = (j.подзадачи || []).length;
+          сообщить(н ? "задача ушла отделу: разложена на " + н + " подзадач"
+                     : "задача ушла отделу, но не разложилась: " + (j.почему_пусто || "уточните предметы"));
+          перезагрузить();
+        })
+        .catch(function (e) { сообщить("задача не ушла: " + e.message); });
+    };
+  }
+  ((д.письма || {}).письма || []).forEach(function (п) {
+    if (п.заявка) {
+      п.отправить = function () { показатьЧерновик(п.заявка, п.адрес); };
+    }
+  });
+  return пакет;
+}
+
+function перезагрузить() {
+  return зов("/api/departments/" + encodeURIComponent(ОТДЕЛ) + "/screen")
+    .then(function (j) {
+      СОСТОЯНИЕ.пакет = сЖивымиДействиями(j);
+      if (j.заголовок) { document.getElementById("имя").textContent = j.заголовок; }
+      if (j.миссия) { document.getElementById("миссия").textContent = j.миссия; }
+      if (РЕЕСТР_БЛОКОВ) { нарисовать(РЕЕСТР_БЛОКОВ); }
+    })
+    .catch(function (e) { сообщить("данные отдела не прочитаны — на экране образец: " + e.message); });
 }
 
 /* хвост портфеля: на живом экране его вернёт сервер одной выдачей */
@@ -287,10 +449,20 @@ var РАСКЛАДКА = {
 var РЕЕСТР_БЛОКОВ = null;
 
 function нарисовать(реестр) {
-  var данные = ДАННЫЕ_ОБРАЗЕЦ();
+  var пакет = СОСТОЯНИЕ.пакет;
+  var данные = пакет ? пакет.данные : ДАННЫЕ_ОБРАЗЕЦ();
+  var пропуски = (пакет && пакет.не_подключено) || {};
   Object.keys(РАСКЛАДКА).forEach(function (куда) {
     var узел = document.getElementById(куда);
     узел.innerHTML = "";
+    if (!(куда in данные)) {
+      // Нет живого источника — блок не рисуется вовсе, а секция говорит, чего ждёт.
+      var б = document.createElement("div");
+      б.className = "vk-panel";
+      б.textContent = "не подключено: " + (пропуски[куда] || "нет источника данных");
+      узел.appendChild(б);
+      return;
+    }
     Верстак.собрать(реестр, РАСКЛАДКА[куда], данные, узел);
   });
 }
@@ -299,7 +471,13 @@ fetch("blocks.json")
   .then(function (о) { return о.json(); })
   .then(function (реестр) {
     РЕЕСТР_БЛОКОВ = реестр;
+    // Сначала блоки на образце, затем живые данные заменяют образец (или поясняют, почему нет).
     нарисовать(реестр);
+    return перезагрузить().then(function () {
+      if (СОСТОЯНИЕ.пакет) {
+        сообщить("данные отдела прочитаны вживую");
+      }
+    });
   })
   .catch(function (e) {
     // Экран обязан сказать словами, что не собрался, — а не остаться пустым.
