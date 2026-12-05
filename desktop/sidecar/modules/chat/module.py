@@ -479,9 +479,10 @@ def run_job_status(thread_id: int, job_id: str, agent_id: str = "") -> dict:
         return {"ok": True, "done": True, "run": summary}
     if st in ("failed", "cancelled"):
         db.run("DELETE FROM pending_runs WHERE job_id=?", (job_id,))
-        return {"ok": False, "done": True, "status": st, "error": j.get("error") or ("прогон отменён" if st == "cancelled" else "прогон не выполнен")}
+        return {"ok": False, "done": True, "status": st, "error": j.get("error") or ("прогон отменён" if st == "cancelled" else "прогон не выполнен"),
+                "объяснение": j.get("объяснение") or ""}
     out = {"ok": True, "done": False, "status": st, "position": j.get("position") or 0,
-           "progress": j.get("progress")}
+           "progress": j.get("progress"), "объяснение": j.get("объяснение") or ""}
     _JOB_CACHE[job_id] = (_t.time(), out)
     # Кэш не должен расти бесконечно: заданий за день бывает много, а нужен только последний десяток.
     if len(_JOB_CACHE) > 64:

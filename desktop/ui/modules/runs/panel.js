@@ -513,6 +513,7 @@ export async function mount(root, ctx) {
         <span class="origin">с запуска</span>
         ${герой["job_id"] ? `<button type="button" class="btn btn-run btn-sm" id="heroCancel" data-job="${esc(String(герой["job_id"] || ""))}" ${busy === герой["job_id"] ? "disabled" : ""}>Отменить</button>` : ""}
       </div>
+      ${герой["объяснение"] ? `<div class="origin" title="по какому правилу задание попало сюда и что дальше">${esc(герой["объяснение"])}</div>` : ""}
       <div class="origin">стоимость прогона появится в журнале по завершении · тарификация по факту, без подписки</div>
     </section>`;
     const бюджетСтр = бюджет == null ? "" : `<div class="empty" style="padding:12px 20px 20px">

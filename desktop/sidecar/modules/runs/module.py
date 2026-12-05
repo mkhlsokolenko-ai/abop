@@ -181,6 +181,7 @@ def live():
             "шаг": шаг, "run_id": j.get("run_id") or "",
             "начато": j.get("started_at") or j.get("created_at") or "",
             "место": int(j.get("position") or 0),
+            "объяснение": j.get("объяснение") or "",
         })
     return {"живое": строки}
 

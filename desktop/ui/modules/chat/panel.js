@@ -2005,7 +2005,7 @@ export async function mount(root, ctx) {
         run.content = "[агент " + agentId + "]"; run.meta = { run_agent: { ...r.run, agent_name: r.run.agent_name || agentNm, task: task || "", deliver: deliver || "", scope: scope || {} } };
         const waits = ((r.run || {}).delivery || []).some((d) => d.mode === "awaiting_hitl");
         toast(waits ? "Агент подготовил внешнее действие — подтвердите в карточке" : `Агент «${agentNm}» завершил: находок ${r.run.findings_total ?? 0}`, waits ? "warn" : "ok");
-      } else { const msg = humanError(r.error || "не удалось"); run.content = (r.status === "cancelled" ? "Прогон отменён" : "Не удалось выполнить прогон: " + msg); run.meta = { notice: { icon: r.status === "cancelled" ? "⏹" : "⚠" } }; if (r.status !== "cancelled") toast(msg, "danger"); }
+      } else { const msg = humanError(r.error || "не удалось"); run.content = (r.status === "cancelled" ? "Прогон отменён" : "Не удалось выполнить прогон: " + msg) + (r.объяснение ? " · " + r.объяснение : ""); run.meta = { notice: { icon: r.status === "cancelled" ? "⏹" : "⚠" } }; if (r.status !== "cancelled") toast(msg, "danger"); }
     };
     try {
       const r = await api(M + "/threads/" + cur.id + "/run-agent", { method: "POST", body: JSON.stringify({ agent_id: agentId, context: task || "", deliver: deliver || "", no_cache: !!isRerun, scope: scope || {} }) });
@@ -2046,9 +2046,11 @@ export async function mount(root, ctx) {
           if (j.status === "queued" && sec > 30) _requeued = 1;
           const _said = skillSaid((j.progress || {}).run);
           if (_said) { status(`${progressText((j.progress || {}).run)} · ${sec} с — ${_said}`); continue; }
+          // P0-5: рядом со статусом — правило очереди и попытка, чтобы «стоит» не было без «почему».
+          const _why = j.объяснение ? ` · ${esc(j.объяснение)}` : "";
           status(j.status === "queued"
-            ? (_requeued ? `попытка прервалась по времени — продолжаю с готовых частей · ${sec} с`
-                         : `в очереди · впереди ${Math.max(0, (j.position || 1) - 1)} · ${sec} с`)
+            ? (_requeued ? `попытка прервалась по времени — продолжаю с готовых частей · ${sec} с${_why}`
+                         : `в очереди · впереди ${Math.max(0, (j.position || 1) - 1)} · ${sec} с${_why}`)
             : `агент «${esc(agentNm)}» ${progressText((j.progress || {}).run)} · ${sec} с`);
         }
         finish(res || { ok: false, error: "прогон идёт дольше 40 минут — ожидание в чате закрыто, результат появится в карточке прогона и в разделе «Прогоны»" });
