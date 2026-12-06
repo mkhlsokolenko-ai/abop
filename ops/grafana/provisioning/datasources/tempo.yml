@@ -1,0 +1,10 @@
+apiVersion: 1
+
+# Имя «Tempo» фиксировано: на него смотрит ссылка «OpenTelemetry» в рейле ABOP
+# (webapp/src/template.html, obsLinks.otel → Grafana Explore, TraceQL по traceId).
+datasources:
+  - name: Tempo
+    type: tempo
+    access: proxy
+    url: http://tempo:3200
+    editable: true

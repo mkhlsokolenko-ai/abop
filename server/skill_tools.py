@@ -198,6 +198,34 @@ def parse_action(text: str) -> dict | None:
 
 async def run_tool(sid: str, name: str, args: dict, *, actor: str = "", trace_id: str = "", safety: dict | None = None,
                    family: str = "") -> str:
+    """Обёртка P1-7: спан инструмента с исходом (ok / dry_run / blocked / denied / error).
+    Само исполнение — `_run_tool_core`; обёртка не меняет ни решения, ни ответ."""
+    from . import otel as _otel
+    async with _otel.span("abop.tool",
+                          **{"abop.tool.name": name, "abop.skill": sid,
+                             "abop.actor": actor or "", "abop.department": family or ""}) as _sp:
+        try:
+            out = await _run_tool_core(sid, name, args, actor=actor, trace_id=trace_id,
+                                       safety=safety, family=family)
+        except BaseException as ex:
+            _sp.set_error(ex)
+            raise
+        s = str(out).lstrip()
+        if "guardrail" in s and "заблокировано" in s:
+            _sp.set(**{"abop.tool.outcome": "blocked"})
+        elif s.startswith("dry_run"):
+            _sp.set(**{"abop.tool.outcome": "dry_run"})
+        elif "не разрешён навыку" in s:
+            _sp.set(**{"abop.tool.outcome": "denied"})
+        elif s.startswith("ошибка инструмента") or s.startswith("тул «"):
+            _sp.set(**{"abop.tool.outcome": "error"})
+        else:
+            _sp.set(**{"abop.tool.outcome": "ok"})
+        return out
+
+
+async def _run_tool_core(sid: str, name: str, args: dict, *, actor: str = "", trace_id: str = "", safety: dict | None = None,
+                         family: str = "") -> str:
     """Исполнить инструмент навыка. Чтение — сразу; действия — dry_run без run:true или вне режима write/action.
 
     Тул отдела (реестр `тул`) разрешён, если он общий или СВОЙ: чужой тул для агента

@@ -373,3 +373,34 @@ deslop-please + собственное ревью — после фикса тр
 1. Закоммитить и запушить P1-3 (команда выдана в чате).
 2. Следующий пункт бэклога: P1-4 SCIM + enterprise-админка (или P1-9/ P1-5 по слову владельца).
 3. P0-3 bus factor — организационный, ждёт владельца.
+
+## 2026-12-06 12:32 · session-20261206-1232.md
+
+### Решения
+- 2026-12-06 — P1-4: SCIM поверх Keycloak Admin REST, своей базы учёток нет; группа = уровень роли (новые роли из IdP не создаются, POST/DELETE Groups 501/403); отдел — enterprise-расширение → атрибут `department`; Bearer `SCIM_TOKEN` (несколько через запятую); админ-мутации только admin с аудитом. Роли-уровни создаются при первом назначении на свежем realm.
+- 2026-12-06 — P1-5: отчёт из `RunMetrics.cost`, не из Prometheus (метрика без истории и разрезов); CSV UTF-8 BOM + `;`; manager+ и ABAC; период по умолчанию — текущий месяц.
+- 2026-12-06 — Оба выкачены без `SCIM_TOKEN`: SCIM честно отвечает 503 до подключения IdP.
+
+### Исправления
+- `tests/test_scim.py:65-73` — env (KEYCLOAK_ISSUER/KC_ADMIN_PASS/SCIM_TOKEN) перенесён из импорта модуля в фикстуру с monkeypatch: при полной сюите загрязнял `test_immediate_fixes_2026_10_08` (500 на `/api/admin/rbac`).
+
+### Саммери
+# Session 2026-12-06 (12:32): P1-4 SCIM, P1-5 FinOps, деплой обоих
+
+## Goal
+Закрыть P1-4 (SCIM + enterprise-админка) и P1-5 (FinOps-экспорт), выкатить на прод.
+
+## Done
+- P1-4: `server/kc_admin.py` (Keycloak Admin REST, токен-кэш, Resp, 401-ретрай); `server/routes/scim.py` (Users/Groups, ServiceProviderConfig/ResourceTypes/Schemas, фильтры, пагинация, ошибки scim+json); админ-мутации `server/routes/admin.py:148-284`; веб: форма «Завести», роль/доступ в строке, вкладка «Лимиты» — `webapp/src/template.html:1898-1985,5271-5298`; compose env `deploy/docker-compose.yml:46-51`; `tests/test_scim.py` (14 сценариев).
+- P1-4: коммит `e1b58cb`, прод health-ok, `/scim/v2/ServiceProviderConfig` 503 (нет SCIM_TOKEN), `/api/admin/users` 401.
+- P1-5: `server/routes/finops.py` — `GET /api/billing/export.csv` (manager+, ABAC, разрезы отдел/агент/провайдер/модель + итого); `server/run_store.py:246-286` — `стоимости_за_период`; кнопка «Скачать CSV» `webapp/src/components/AdminScreens.dc.html:390-398`; `tests/test_finops_export.py` (6).
+- P1-5: коммит `7b1572d`, пуш; прод health-ok, `csv:401`, `md5sum index.html` = `c482464c…` (блоб коммита).
+- Доки: `docs/ABOP_API.md` §1.1 и §5г, `docs/PRODUCT_BACKLOG.md`, журнал `docs/DEPLOY.md`; `tests/fixtures/routes.json` +17 маршрутов. Полная сюита: 3156 → 3162 passed.
+
+## In progress
+- `docs/DEPLOY.md` — запись о выкатке P1-5 не закоммичена.
+
+## Next steps
+1. Закоммитить/запушить строку журнала о деплое P1-5.
+2. Следующий пункт: P1-7 OTel-спаны gen_ai или P1-9 Верстак (по слову владельца).
+3. Подключение IdP: `SCIM_TOKEN` в `/opt/abop/.env`, IdP → `https://<стенд>/scim/v2`.

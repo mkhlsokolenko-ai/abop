@@ -1,0 +1,30 @@
+# Tempo (P1-7): приём OTLP-спанов ABOP и хранение трейсов для Grafana.
+#
+# Один бинарник, локальное хранилище на томе abop_tempo: профиль obs поднимается без
+# внешних зависимостей. webapi шлёт OTLP/HTTP JSON на http://tempo:4318/v1/traces
+# (server/otel.py, включается ABOP_OTEL_URL). Retention — сутки: трейсы это разбор
+# «что было в прогоне», не архив; логи живут в Loki дольше.
+server:
+  http_listen_port: 3200
+
+distributor:
+  receivers:
+    otlp:
+      protocols:
+        http:
+          endpoint: 0.0.0.0:4318
+
+ingester:
+  max_block_duration: 5m
+
+compactor:
+  compaction:
+    block_retention: 24h
+
+storage:
+  trace:
+    backend: local
+    local:
+      path: /var/tempo/traces
+    wal:
+      path: /var/tempo/wal

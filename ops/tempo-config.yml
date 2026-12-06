@@ -1,0 +1,27 @@
+# Tempo (P1-7) для прод-стека наблюдаемости: OTLP/HTTP-приём спанов ABOP + хранение
+# трейсов для Grafana. webapi работает с --network host, поэтому ABOP_OTEL_URL на проде —
+# http://127.0.0.1:4318. Retention — сутки: трейсы нужны для разбора прогона, не как архив.
+server:
+  http_listen_port: 3200
+
+distributor:
+  receivers:
+    otlp:
+      protocols:
+        http:
+          endpoint: 0.0.0.0:4318
+
+ingester:
+  max_block_duration: 5m
+
+compactor:
+  compaction:
+    block_retention: 24h
+
+storage:
+  trace:
+    backend: local
+    local:
+      path: /var/tempo/traces
+    wal:
+      path: /var/tempo/wal

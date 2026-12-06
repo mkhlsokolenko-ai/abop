@@ -51,6 +51,22 @@ services:
       - /:/host:ro,rslave
     mem_limit: 128m
 
+  # Трейсы прогонов (P1-7): спаны хода/инференса/тула со стоимостью в рублях.
+  # webapi с --network host шлёт OTLP/HTTP на 127.0.0.1:4318 (ABOP_OTEL_URL в /opt/abop/.env);
+  # Grafana читает TraceQL через datasource «Tempo». Не поднят — ссылка честно пуста.
+  tempo:
+    image: grafana/tempo:2.6.1
+    container_name: abop-tempo
+    restart: unless-stopped
+    command: ["-config.file=/etc/tempo/config.yml"]
+    volumes:
+      - ./tempo-config.yml:/etc/tempo/config.yml:ro
+      - abop_tempo_data:/var/tempo
+    ports:
+      - "127.0.0.1:4318:4318"   # OTLP/HTTP от webapi (host network)
+      - "127.0.0.1:3200:3200"   # API/read для Grafana и отладки
+    mem_limit: 512m
+
   grafana:
     image: grafana/grafana:latest
     container_name: abop-grafana
@@ -80,7 +96,9 @@ services:
       - "3300:3000"
     depends_on:
       - prometheus
+      - tempo
 
 volumes:
   abop_prom_data:
   abop_grafana_data:
+  abop_tempo_data:

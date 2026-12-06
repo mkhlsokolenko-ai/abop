@@ -90,6 +90,10 @@ N идентичных воркеров в consumer-group читают `abop.run
 - **LLM-трейсы:** langfuse (уже на server-2 — переиспользуем) оборачивает `clients.chat/embed/rerank`; спан на волну/скилл с токенами/стоимостью/латентностью; линк на OTel `trace_id`.
 - **Метрики:** Prometheus-клиент + middleware: run latency (p50/p95), глубина очереди/consumer-lag, размер DLQ, cost/run, FTR, escalation-rate; эндпоинт `/metrics`; дашборды Grafana.
 - **Логи:** structured JSON c `trace_id/run_id/actor` → Loki.
+- **Реализовано (P1-7, 06.12.2026):** спаны `abop.run` (ход, итоговая стоимость прогона),
+  `gen_ai.chat` (модель, токены, `abop.cost_rub`) и `abop.tool` (исход инструмента) —
+  `server/otel.py` без SDK, OTLP/HTTP JSON в Tempo (`ABOP_OTEL_URL`); trace_id тот же, что
+  в Loki (16 hex → 32 hex дополнением нулей). `traceparent` через Kafka-заголовки — ещё нет.
 - **Метрики приёмки** (§7) считаются из `runs`/`run_metrics` + baseline и выводятся и в Grafana, и в UI ABOP («Прогоны»/«Флот»).
 
 ### 3.7 Adapter Layer (устойчивость интеграций)

@@ -72,6 +72,13 @@ ServiceProviderConfig/ResourceTypes/Schemas) поверх Keycloak Admin REST (`
 (admin+, аудит) и форма/действия в «Админ-панели» веба. `tests/test_scim.py` — 14 сценариев.
 Лимиты прогона видны и правятся в «Настройках → Прогон» (manager+).
 
+**Сделано 06.12 (P1-7, ядро):** OTel-спаны без SDK — `server/otel.py` (OTLP/HTTP JSON,
+фоновая очередь; `ABOP_OTEL_URL` пусто → no-op). Типы: `abop.run` (ход + итоговая стоимость
+прогона), `gen_ai.chat` (модель, токены, `abop.cost_rub`), `abop.tool` (исход инструмента).
+Tempo — в профиле `obs` (`deploy/`) и в прод-стеке (`ops/`), datasource `Tempo` провижинится;
+ссылка «OpenTelemetry» в рейле дополняет 16-hex trace_id до 32 hex. `chat_stream` не спанится
+(SSE без usage). Сторож — `tests/test_otel_spans.py`.
+
 **Сделано 06.12 (P1-5):** FinOps-выгрузка — `GET /api/billing/export.csv` (manager+, ABAC):
 CSV за период по отделам, агентам, провайдерам (ключам) и моделям, итог сверяется с суммой
 строк; UTF-8 BOM + `;` (Excel), период по умолчанию — текущий месяц. Кнопка «Скачать CSV» в

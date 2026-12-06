@@ -47,7 +47,7 @@ curl -s http://127.0.0.1:8091/api/health   # {"ok":true,...}
 |---|---|---|
 | — (ядро) | `postgres`, `webapi` | Прогоны, чат, HITL, находки, экраны |
 | `auth` | `keycloak` | Прод-вход вместо `ABOP_DEV_AUTH=1` |
-| `obs` | `prometheus`, `grafana`, `loki` | Метрики, дашборды, логи по `trace_id`; ссылки в рейле «наблюдаемость» оживают |
+| `obs` | `prometheus`, `grafana`, `loki`, `tempo` | Метрики, дашборды, логи и трейсы по `trace_id`; ссылки в рейле «наблюдаемость» оживают |
 | `bus` | `redpanda`, `connector` | События систем и команды навыков через шину |
 
 ```bash
@@ -57,8 +57,9 @@ docker compose --profile bus up -d        # + шина и коннектор
 ```
 
 Grafana — <http://127.0.0.1:3300> (admin / `GF_ADMIN_PASSWORD`, по умолчанию `changeme` —
-смените). Datasource`Loki` провижинится автоматически: ссылки Loki/OTel в рейле находят его
-по имени.
+смените). Datasources `Loki` и `Tempo` провижинятся автоматически: ссылки Loki/OTel в рейле
+находят их по имени. Трейсы включаются `ABOP_OTEL_URL=http://tempo:4318` в `.env` — без неё
+спаны не рождаются (накладных расходов нет), а Grafana честно скажет, что трейса нет.
 
 ## Данные и обновление
 

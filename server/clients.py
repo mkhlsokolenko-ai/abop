@@ -212,32 +212,51 @@ async def chat(
         # чтобы кодовый агент получал чистый код (vLLM пробрасывает в chat template).
         if base_url == settings.local_llm_base_url and settings.local_llm_base_url:
             payload["chat_template_kwargs"] = {"enable_thinking": False}
+        from . import otel as _otel
         try:
-            # admission control: глобальный лимит одновременных вызовов к LLM (защита бокса)
-            async with _admission():
-                async with httpx.AsyncClient(timeout=_timeout_for(base_url)) as cli:
-                    r = await cli.post(
-                        f"{base_url}/chat/completions",
-                        headers={"Authorization": f"Bearer {api_key}"},
-                        json=payload,
-                    )
-                    r.raise_for_status()
-                    data = r.json()
-            usage = data.get("usage", {})
-            choice = data["choices"][0]
-            text = choice["message"].get("content") or ""
-            # Reasoning-модели (DeepSeek-V4-pro) иногда тратят весь бюджет на "мышление"
-            # и возвращают пустой content (не ошибка). Трактуем как провал -> следующая модель.
-            if not text.strip():
-                last_err = RuntimeError(f"{m}: пустой content (reasoning исчерпал max_tokens)")
-                continue
-            return {
-                "text": text,
-                "model": m,
-                "input_tokens": int(usage.get("prompt_tokens", 0)),
-                "output_tokens": int(usage.get("completion_tokens", 0)),
-                "finish_reason": choice.get("finish_reason", ""),
-            }
+            # P1-7: спан инференса — модель, токены и стоимость в рублях прямо в трейсе Tempo.
+            async with _otel.span("gen_ai.chat",
+                                  **{"gen_ai.operation.name": "chat",
+                                     "gen_ai.request.model": m,
+                                     "abop.provider": ("local" if m.startswith("local/") else "routeai")}) as _sp:
+                # admission control: глобальный лимит одновременных вызовов к LLM (защита бокса)
+                async with _admission():
+                    async with httpx.AsyncClient(timeout=_timeout_for(base_url)) as cli:
+                        r = await cli.post(
+                            f"{base_url}/chat/completions",
+                            headers={"Authorization": f"Bearer {api_key}"},
+                            json=payload,
+                        )
+                        r.raise_for_status()
+                        data = r.json()
+                usage = data.get("usage", {})
+                choice = data["choices"][0]
+                text = choice["message"].get("content") or ""
+                _ti, _to = int(usage.get("prompt_tokens", 0)), int(usage.get("completion_tokens", 0))
+                _sp.set(**{
+                    "gen_ai.usage.input_tokens": _ti,
+                    "gen_ai.usage.output_tokens": _to,
+                    "gen_ai.response.finish_reasons": [choice.get("finish_reason", "")],
+                })
+                if _ti or _to:
+                    try:
+                        from . import pricing as _pr
+                        _sp.set(**{"abop.cost_rub": _pr.cost_rub(m, _ti, _to)})
+                    except Exception:  # noqa: BLE001 — тариф недоступен, спан всё равно полезен
+                        pass
+                # Reasoning-модели (DeepSeek-V4-pro) иногда тратят весь бюджет на "мышление"
+                # и возвращают пустой content (не ошибка). Трактуем как провал -> следующая модель.
+                if not text.strip():
+                    _sp.set(**{"abop.empty_content": True})
+                    last_err = RuntimeError(f"{m}: пустой content (reasoning исчерпал max_tokens)")
+                    continue
+                return {
+                    "text": text,
+                    "model": m,
+                    "input_tokens": _ti,
+                    "output_tokens": _to,
+                    "finish_reason": choice.get("finish_reason", ""),
+                }
         except Exception as e:  # noqa: BLE001 — каскад: падаем к следующей модели, но НЕ молча
             last_err = e
             try:

@@ -92,6 +92,7 @@ def test_переменные_примера_читаются_кодом():
     documented = {m.group(1) for m in re.finditer(r"^#?\s*([A-Z][A-Z0-9_]+)=", _example(), re.M)}
     # Служебные имена Compose/Grafana/Keycloak: их читает не код ABOP.
     compose_only = {"PG_PASSWORD", "ABOP_PORT", "PG_PORT", "PROM_PORT", "LOKI_PORT",
+                    "TEMPO_PORT", "OTEL_HTTP_PORT",
                     "GF_PORT", "KAFKA_PORT", "GF_ADMIN", "GF_ADMIN_PASSWORD",
                     "KEYCLOAK_PUBLIC_URL", "KC_ADMIN", "KC_ADMIN_PASSWORD"}
     code = "\n".join(p.read_text(encoding="utf-8", errors="ignore")
@@ -105,3 +106,10 @@ def test_datasource_loki_назван_loki():
     ds = _yaml().safe_load((DEPLOY / "grafana" / "provisioning" / "datasources" / "loki.yml")
                            .read_text(encoding="utf-8"))
     assert any(d.get("name") == "Loki" for d in ds["datasources"])
+
+
+def test_datasource_tempo_назван_tempo():
+    """Ссылка «OpenTelemetry» в рейле ищет datasource по имени Tempo (P1-7)."""
+    ds = _yaml().safe_load((DEPLOY / "grafana" / "provisioning" / "datasources" / "tempo.yml")
+                           .read_text(encoding="utf-8"))
+    assert any(d.get("name") == "Tempo" for d in ds["datasources"])

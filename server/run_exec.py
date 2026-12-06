@@ -2374,6 +2374,48 @@ async def execute_agent_run(agent: dict, contract: dict, started_by: str, *, sta
                             data_snapshot: dict | None = None, parent_trace_id: str = "",
                             limits: dict | None = None, input_from: dict | None = None,
                             из_канала: str = "") -> dict:
+    """Спан хода (P1-7): прогон целиком с итоговой стоимостью в рублях. Исполнение —
+    `_execute_agent_run`; обёртка не меняет ни решения, ни результат."""
+    from . import otel as _otel
+    async with _otel.span("abop.run", **{
+            "abop.run_id": str(job_id or ""),
+            "abop.agent": str(agent.get("id") or ""),
+            "abop.agent.name": str(agent.get("name") or ""),
+            "abop.actor": str(started_by or ""),
+            "abop.department": access.scope_key(family=agent.get("family")),
+            "abop.trigger": str((trigger or {}).get("type") or ""),
+            "abop.cache": bool(use_cache)}) as _sp:
+        try:
+            _r = await _execute_agent_run(
+                agent, contract, started_by, started_by_sub=started_by_sub, trigger=trigger,
+                use_cache=use_cache, user_context=user_context, deliver_filter=deliver_filter,
+                job_id=job_id, parts_key=parts_key, data_scope=data_scope, budget=budget,
+                board_scope=board_scope, data_snapshot=data_snapshot,
+                parent_trace_id=parent_trace_id, limits=limits, input_from=input_from,
+                из_канала=из_канала)
+        except BaseException as ex:
+            _sp.set_error(ex)
+            raise
+        try:
+            _cost = (((_r or {}).get("result") or {}).get("run_metrics") or {}).get("cost") or {}
+            _sp.set(**{
+                "abop.cost_rub_total": float(_cost.get("rub") or 0.0),
+                "abop.tokens_total": int(_cost.get("input_tokens") or 0) + int(_cost.get("output_tokens") or 0),
+                "abop.saved_run_id": str(((_r or {}).get("saved") or {}).get("id") or "")})
+        except Exception:  # noqa: BLE001 — атрибуты спана не важнее результата прогона
+            pass
+        return _r
+
+
+async def _execute_agent_run(agent: dict, contract: dict, started_by: str, *, started_by_sub: str = "",
+                             trigger: dict | None = None,
+                             use_cache: bool = True, user_context: str = "", deliver_filter: str = "",
+                             job_id: str | None = None, parts_key: str | None = None,
+                             data_scope: dict | None = None,
+                             budget: dict | None = None, board_scope: str = "",
+                             data_snapshot: dict | None = None, parent_trace_id: str = "",
+                             limits: dict | None = None, input_from: dict | None = None,
+                             из_канала: str = "") -> dict:
     """Ядро прогона (LLM-раскладка + находки audit1c + сохранение + аудит). Переиспользуется
     POST /api/runs и планировщиком триггеров (server/triggers.py). Возвращает {saved, result}.
     Кэш результатов (multi-user): при попадании возвращает сохранённый вывод без LLM/доставки.

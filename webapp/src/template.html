@@ -3848,9 +3848,10 @@ class Component extends DCLogic {
       metrics: '/metrics',
       // LogQL: события ABOP (job="abop", ADR-100), при наличии прогона — только его trace_id.
       loki: _explore('Loki', '{job="abop"}' + (_lastTrace ? ' |= "' + _lastTrace + '"' : '')),
-      // TraceQL/Tempo: трейс по тому же trace_id; стека OTel на проде пока нет — datasource
-      // появится вместе с P1-7, до тех пор Grafana честно скажет, что источника нет.
-      otel: _explore('Tempo', _lastTrace ? '{traceId="' + _lastTrace + '"}' : '{}', 'traceql'),
+      // TraceQL/Tempo (P1-7): трейс по тому же trace_id. OTel-трейс — 32 hex: лог-trace_id
+      // (16 hex) дополняется нулями в server/otel.py, ссылка делает то же — иначе Tempo
+      // не найдёт трейс. Источника нет (профиль obs не поднят) — Grafana скажет об этом.
+      otel: _explore('Tempo', _lastTrace ? '{traceId="' + (_lastTrace + '0'.repeat(32)).slice(0, 32) + '"}' : '{}', 'traceql'),
       lokiTitle: 'Loki — логи' + (_lastTrace ? ' последнего прогона' : '') + ' в Grafana Explore' +
         (_lastTrace ? ' (trace_id ' + _lastTrace.slice(0, 12) + ')' : ''),
       otelTitle: 'OpenTelemetry — трейсы' + (_lastTrace ? ' последнего прогона' : '') + ' в Grafana (Tempo)'
