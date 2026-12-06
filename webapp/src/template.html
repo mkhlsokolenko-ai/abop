@@ -811,11 +811,13 @@
 
     <div style="margin-top: auto; display: flex; flex-direction: column; gap: 6px;">
       <sc-if value="{{ navOpen }}" hint-placeholder-val="{{ true }}"><span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: .8px; text-transform: uppercase; color: var(--w60); padding: 0 4px;">наблюдаемость</span></sc-if>
-      <div style="display: flex; gap: 6px;">
-        <a href="{{ obsLinks.grafana }}" target="_blank" rel="noopener" title="Grafana — дашборд прогонов/латентности/стоимости" style="flex: 1; height: 32px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--w10); border-radius: 9px; background: var(--w3); color: var(--w55); text-decoration: none;" style-hover="background: var(--w8); color: var(--ink);"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg></a>
-        <a href="{{ obsLinks.prometheus }}" target="_blank" rel="noopener" title="Prometheus — метрики /targets" style="flex: 1; height: 32px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--w10); border-radius: 9px; background: var(--w3); color: var(--w55); text-decoration: none;" style-hover="background: var(--w8); color: var(--ink);"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"></path></svg></a>
-        <a href="{{ obsLinks.metrics }}" target="_blank" rel="noopener" title="Сырые метрики ABOP /metrics" style="flex: 1; height: 32px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--w10); border-radius: 9px; background: var(--w3); color: var(--w55); text-decoration: none;" style-hover="background: var(--w8); color: var(--ink);"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline><polyline points="17 6 23 6 23 12"></polyline></svg></a>
-        <button sc-camel-on-click="{{ openRunTrace }}" title="Трасса последнего прогона — как рассуждал / откуда данные" style="flex: 1; height: 32px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--w10); border-radius: 9px; background: var(--w3); color: var(--w55); cursor: pointer;" style-hover="background: var(--w8); color: var(--ink);"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg></button>
+      <div style="display: flex; flex-wrap: wrap; gap: 6px;">
+        <a href="{{ obsLinks.grafana }}" target="_blank" rel="noopener" title="Grafana — дашборд прогонов/латентности/стоимости" style="flex: 1; min-width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--w10); border-radius: 9px; background: var(--w3); color: var(--w55); text-decoration: none;" style-hover="background: var(--w8); color: var(--ink);"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg></a>
+        <a href="{{ obsLinks.prometheus }}" target="_blank" rel="noopener" title="Prometheus — метрики /targets" style="flex: 1; min-width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--w10); border-radius: 9px; background: var(--w3); color: var(--w55); text-decoration: none;" style-hover="background: var(--w8); color: var(--ink);"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"></path></svg></a>
+        <a href="{{ obsLinks.metrics }}" target="_blank" rel="noopener" title="Сырые метрики ABOP /metrics" style="flex: 1; min-width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--w10); border-radius: 9px; background: var(--w3); color: var(--w55); text-decoration: none;" style-hover="background: var(--w8); color: var(--ink);"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline><polyline points="17 6 23 6 23 12"></polyline></svg></a>
+        <a href="{{ obsLinks.loki }}" target="_blank" rel="noopener" title="{{ obsLinks.lokiTitle }}" style="flex: 1; min-width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--w10); border-radius: 9px; background: var(--w3); color: var(--w55); text-decoration: none;" style-hover="background: var(--w8); color: var(--ink);"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="7" x2="20" y2="7"></line><line x1="4" y1="12" x2="16" y2="12"></line><line x1="4" y1="17" x2="12" y2="17"></line></svg></a>
+        <a href="{{ obsLinks.otel }}" target="_blank" rel="noopener" title="{{ obsLinks.otelTitle }}" style="flex: 1; min-width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--w10); border-radius: 9px; background: var(--w3); color: var(--w55); text-decoration: none;" style-hover="background: var(--w8); color: var(--ink);"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><line x1="3" y1="12" x2="9" y2="12"></line><line x1="15" y1="12" x2="21" y2="12"></line></svg></a>
+        <button sc-camel-on-click="{{ openRunTrace }}" title="Трасса последнего прогона — как рассуждал / откуда данные" style="flex: 1; min-width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--w10); border-radius: 9px; background: var(--w3); color: var(--w55); cursor: pointer;" style-hover="background: var(--w8); color: var(--ink);"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg></button>
       </div>
     </div>
 
@@ -3793,11 +3795,28 @@ class Component extends DCLogic {
       ['clients', 'Клиенты', '/verstak/clients.html']
     ];
     // Жёсткие ссылки на наблюдаемость (тот же хост, что ABOP): Grafana/Prometheus/сырые метрики.
+    // Loki и OpenTelemetry ведут в ту же Grafana (Explore): логи и трейсы последнего прогона
+    // сшиваются по его trace_id — это один ключ, который уже есть в прогоне.
     const _obsHost = (window.location.hostname || '5.129.192.63');
+    const _lastTrace = String((s.lastRun && s.lastRun.trace_id) || '').trim();
+    const _explore = (ds, expr, queryType) => 'http://' + _obsHost + ':3300/explore?orgId=1&left=' +
+      encodeURIComponent(JSON.stringify({
+        datasource: ds,
+        queries: [{ refId: 'A', expr, ...(queryType ? { queryType } : {}) }],
+        range: { from: 'now-24h', to: 'now' }
+      }));
     const obsLinks = {
       grafana: 'http://' + _obsHost + ':3300/d/abop-overview',
       prometheus: 'http://' + _obsHost + ':9091/targets',
-      metrics: '/metrics'
+      metrics: '/metrics',
+      // LogQL: события ABOP (job="abop", ADR-100), при наличии прогона — только его trace_id.
+      loki: _explore('Loki', '{job="abop"}' + (_lastTrace ? ' |= "' + _lastTrace + '"' : '')),
+      // TraceQL/Tempo: трейс по тому же trace_id; стека OTel на проде пока нет — datasource
+      // появится вместе с P1-7, до тех пор Grafana честно скажет, что источника нет.
+      otel: _explore('Tempo', _lastTrace ? '{traceId="' + _lastTrace + '"}' : '{}', 'traceql'),
+      lokiTitle: 'Loki — логи' + (_lastTrace ? ' последнего прогона' : '') + ' в Grafana Explore' +
+        (_lastTrace ? ' (trace_id ' + _lastTrace.slice(0, 12) + ')' : ''),
+      otelTitle: 'OpenTelemetry — трейсы' + (_lastTrace ? ' последнего прогона' : '') + ' в Grafana (Tempo)'
     };
     // Бейдж «нарушения» считался от демо-константы REATTEST плюс выдуманная добавка за уровень
     // прав. Считаем по тому, что действительно есть: события аудита с пометкой отказа.
