@@ -36,6 +36,27 @@ web_api НЕ дублирует логику — только выставляе
 - Роли (realm_access.roles): `developer` (авторинг), `operator` (HITL), `viewer`, `admin`.
 - Ошибки: `401` нет/битый токен.
 
+### 1.1. SCIM 2.0 — провизионирование из IdP (P1-4)
+
+Личности живут в Keycloak (realm `abop`); ABOP своей базы учёток не ведёт. IdP толкает людей и
+группы по RFC 7643/7644, сервер переводит их в Keycloak Admin REST.
+
+- Авторизация — `Authorization: Bearer <SCIM_TOKEN>` (env, несколько токенов через запятую для
+  ротации). `SCIM_TOKEN` не задан → `503`.
+- `GET|POST /scim/v2/Users`, `GET|PUT|PATCH|DELETE /scim/v2/Users/{uid}`; фильтр
+  `userName|emails.value|externalId|active|department eq "…"`, `startIndex/count` (1..200).
+- Группа = уровень роли `analyst|manager|support|admin`; новые роли не создаются
+  (`POST /scim/v2/Groups` → 501). `PATCH /scim/v2/Groups/{gid}` правит членство.
+- Отдел — enterprise-расширение `urn:…:enterprise:2.0:User.department` → атрибут Keycloak
+  `department` (ABAC-область). `externalId` хранится атрибутом `externalId`.
+- Служебные: `GET /scim/v2/ServiceProviderConfig|ResourceTypes|Schemas`.
+- Ошибки — в формате SCIM (`urn:…:api:messages:2.0:Error`, `scimType`), тип
+  `application/scim+json`.
+
+**Онбординг из админки** (пока IdP не подключён): `POST /api/admin/users`
+`{username,email,name,department,role,password?}` и `PATCH /api/admin/users/{uid}` — только
+`admin`, каждое действие пишется в аудит.
+
 ---
 
 ## 2. READ-эндпоинты (реализованы, реальные данные ядра)

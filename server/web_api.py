@@ -109,7 +109,7 @@ async def _observability(request, call_next):
         resp = await call_next(request)
         dt = time.perf_counter() - t0
         path = request.url.path
-        if path.startswith("/api/"):
+        if path.startswith("/api/") or path.startswith("/scim/"):
             метка = _route_label(request)
             obs.inc("abop_http_requests_total", route=метка, status=resp.status_code)
             obs.observe("abop_http_request_seconds", dt, route=метка)
@@ -272,6 +272,13 @@ app.include_router(_routes_process.router)
 from .routes import admin as _routes_admin  # noqa: E402
 
 app.include_router(_routes_admin.router)
+
+# SCIM 2.0 (P1-4): провизионирование людей и отделов из IdP. Своя авторизация — Bearer
+# SCIM_TOKEN, а не JWT: у IdP нет учётки в ABOP. Ошибки — в формате SCIM, а не FastAPI.
+from .routes import scim as _routes_scim  # noqa: E402
+
+app.add_exception_handler(_routes_scim.ScimError, _routes_scim.error_handler)
+app.include_router(_routes_scim.router)
 
 # Ключи админ-конфига и описание уровней нужны и вне домена: первое — валидации в других ручках,
 # второе — экранам. Ссылаемся ПО ИМЕНИ у роутера, а не копией: копия со временем разойдётся.

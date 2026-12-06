@@ -42,6 +42,11 @@ services:
     environment:
       # DSN собирается из пароля: в .env его писать не нужно — одна переменная, не две.
       POSTGRES_DSN: postgresql://ape:${PG_PASSWORD}@postgres:5432/abop
+      # Админ-панель и SCIM (P1-4) ходят в Admin REST Keycloak; из контейнера — по имени сервиса.
+      KEYCLOAK_ADMIN_BASE: ${KEYCLOAK_ADMIN_BASE:-http://keycloak:8080}
+      KC_ADMIN_USER: ${KC_ADMIN:-admin}
+      KC_ADMIN_PASS: ${KC_ADMIN_PASSWORD:-}
+      SCIM_TOKEN: ${SCIM_TOKEN:-}
     volumes:
       # Канонический store Data Plane: БЕЗ этого тома рецепты/коннекторы/память
       # живут в эфемерной ФС контейнера и теряются при пересоздании.

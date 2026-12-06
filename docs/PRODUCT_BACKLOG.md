@@ -65,6 +65,13 @@ bus factor = 1. Разрыв 0,27 при темпе Archestra +1,28/нед. ис
 остальное — умолчания кода. `deploy/README.md` — процедура первого дня, `tests/test_deploy_package.py`
 сторожит обещания пакета. Helm отложен: кластера нет, непроверенный чарт дороже compose.
 
+**Сделано 06.12 (P1-4, ядро):** SCIM 2.0 — `server/routes/scim.py` (`/scim/v2/Users|Groups`,
+ServiceProviderConfig/ResourceTypes/Schemas) поверх Keycloak Admin REST (`server/kc_admin.py`);
+группа = уровень роли, отдел — enterprise-расширение, `externalId` — атрибут Keycloak,
+авторизация IdP — Bearer `SCIM_TOKEN`. Онбординг до подключения IdP — `POST/PATCH /api/admin/users`
+(admin+, аудит) и форма/действия в «Админ-панели» веба. `tests/test_scim.py` — 14 сценариев.
+Лимиты прогона видны и правятся в «Настройках → Прогон» (manager+).
+
 **Влияние:** P1-2 закрывает M13 (+0,10) → 10,17; P1-1 закрывает M19 (+0,33) → 10,50
 (потолок линейки 10,0 — цель «все 20 функций есть»).
 

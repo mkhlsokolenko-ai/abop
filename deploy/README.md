@@ -35,8 +35,11 @@ curl -s http://127.0.0.1:8091/api/health   # {"ok":true,...}
 
 1. поставьте `ABOP_DEV_AUTH=0` и укажите `KEYCLOAK_ISSUER` / `KEYCLOAK_JWKS_URI` /
    `KEYCLOAK_AUDIENCE` (realm — `keycloak/realm-export.json`);
-2. поднимите профиль `auth` и смените `KC_ADMIN_PASSWORD`;
-3. откройте порты осознанно: `ABOP_PORT=0.0.0.0:8091` (или поставьте TLS-прокси впереди).
+2. поднимите профиль `auth` и смените `KC_ADMIN_PASSWORD` (тот же пароль читают админ-панель
+   и SCIM: `KC_ADMIN_PASS` собирается из него в compose);
+3. для провизионирования из IdP задайте `SCIM_TOKEN` и направьте IdP на `/scim/v2`
+   (`docs/ABOP_API.md` §1.1; группы = уровни ролей, отдел — enterprise-расширение);
+4. откройте порты осознанно: `ABOP_PORT=0.0.0.0:8091` (или поставьте TLS-прокси впереди).
 
 ## Профили
 

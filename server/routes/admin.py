@@ -22,10 +22,12 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from .. import admin_store, audit_store, cachebus, clients, dlq_store, hitl_store
+from .. import admin_store, audit_store, cachebus, clients, dlq_store, hitl_store, kc_admin
 from .. import observability as obs
 from .. import pipeline_store, rbac_map, run_bus, run_queue, run_store, runner
 from ..deps import _LEVELS, _role_level, require_level, user
+from ..rbac_map import УРОВНИ
+from .scim import _назначить, _роли_пользователя, _снять
 
 from cli import ape
 from .. import agent_store, assembly, audit_store, contract_store, ingress
@@ -142,6 +144,144 @@ async def admin_users(u: dict = Depends(user)) -> dict:
                         "roles": roles, "level": level, "department": dept or "—"})
     out.sort(key=lambda x: (_LEVELS.index(x["level"]) * -1, x["username"] or ""))
     return {"users": out, "realm": realm}
+
+
+# ═══════════════════ Онбординг из админки: те же люди, что придут по SCIM ═══════════════════
+# SCIM — путь для IdP; эти ручки — для пилота и первичной настройки, когда IdP ещё не подключён.
+# Источник по-прежнему Keycloak: ABOP не заводит вторую базу учёток.
+
+async def _kc_user(uid: str) -> dict:
+    r = await kc_admin.call("GET", f"/admin/realms/{kc_admin.realm()}/users/{uid}")
+    if r.status == 404:
+        raise HTTPException(404, "пользователь не найден")
+    if r.status != 200 or not isinstance(r.body, dict):
+        raise HTTPException(502, f"Keycloak: не удалось получить пользователя (HTTP {r.status})")
+    return r.body
+
+
+def _имя_из_тела(b: dict) -> tuple[str, str]:
+    name = str(b.get("name") or "").strip()
+    given = str(b.get("firstName") or "").strip()
+    family = str(b.get("lastName") or "").strip()
+    if name and not (given or family):
+        части = name.split(" ", 1)
+        given, family = части[0], (части[1] if len(части) > 1 else "")
+    return given, family
+
+
+def _роль_из_тела(b: dict) -> str:
+    role = str(b.get("role") or "").strip()
+    if role and role not in УРОВНИ:
+        raise HTTPException(422, f"роль должна быть одной из: {', '.join(УРОВНИ)}")
+    return role
+
+
+async def _id_созданного(r, username: str) -> str:
+    uid = ""
+    loc = str((r.headers or {}).get("Location") or (r.headers or {}).get("location") or "")
+    if loc:
+        uid = loc.rstrip("/").rsplit("/", 1)[-1]
+    if not uid:
+        нашли = await kc_admin.call("GET", f"/admin/realms/{kc_admin.realm()}/users",
+                                    params={"username": username, "exact": "true"})
+        if нашли.status == 200 and isinstance(нашли.body, list) and нашли.body:
+            uid = str(нашли.body[0].get("id") or "")
+    if not uid:
+        raise HTTPException(502, "Keycloak создал пользователя, но не вернул id")
+    return uid
+
+
+@router.post("/api/admin/users")
+async def admin_user_create(body: dict, u: dict = Depends(user)) -> dict:
+    """Завести человека в Keycloak (admin+). Тело: {username, email?, name?|firstName+lastName?,
+    department?, role?, active?, password?}. Пароль — временный (required action), IdP его заменит.
+
+    Дублирует не SCIM, а первичную настройку: когда IdP ещё не подключён, отдел заводится отсюда.
+    После подключения SCIM источником правды остаётся IdP — ручное заведение не мешает ему.
+    """
+    require_level(u, "admin")
+    b = body or {}
+    if not _kc_configured():
+        raise HTTPException(503, _KC_НЕ_НАСТРОЕН)
+    username = str(b.get("username") or "").strip()
+    if not username:
+        raise HTTPException(422, "username обязателен")
+    role = _роль_из_тела(b)
+    given, family = _имя_из_тела(b)
+    payload: dict = {"username": username, "enabled": bool(b.get("active", True)),
+                     "firstName": given, "lastName": family}
+    email = str(b.get("email") or "").strip()
+    if email:
+        payload["email"] = email
+    attrs: dict[str, list[str]] = {}
+    if str(b.get("department") or "").strip():
+        attrs["department"] = [str(b["department"]).strip()]
+    if attrs:
+        payload["attributes"] = attrs
+    if str(b.get("password") or ""):
+        payload["credentials"] = [{"type": "password", "value": str(b["password"]),
+                                   "temporary": True}]
+
+    r = await kc_admin.call("POST", f"/admin/realms/{kc_admin.realm()}/users", json=payload)
+    if r.status == 409:
+        raise HTTPException(409, f"пользователь «{username}» уже существует")
+    if r.status not in (200, 201):
+        raise HTTPException(502, f"Keycloak: не удалось создать пользователя (HTTP {r.status})")
+    uid = await _id_созданного(r, username)
+    if role:
+        await _назначить(uid, role)
+    editor = u.get("name") or u.get("sub") or "dev"
+    await audit_store.record(editor, "admin.user.create", username,
+                             {"department": str(b.get("department") or ""), "role": role})
+    return {"ok": True, "id": uid, "username": username, "role": role or "analyst"}
+
+
+@router.patch("/api/admin/users/{uid}")
+async def admin_user_patch(uid: str, body: dict, u: dict = Depends(user)) -> dict:
+    """Изменить человека: роль, отдел, статус, почту, имя (admin+). Пустая роль снимает уровень —
+    действует умолчание кода (analyst). Остальные уровни при смене роли снимаются: уровень один."""
+    require_level(u, "admin")
+    b = body or {}
+    if not _kc_configured():
+        raise HTTPException(503, _KC_НЕ_НАСТРОЕН)
+    cur = await _kc_user(uid)
+    payload = {
+        "id": uid,
+        "username": str(b.get("username") or cur.get("username") or ""),
+        "email": str((b.get("email") if "email" in b else cur.get("email")) or ""),
+        "firstName": cur.get("firstName") or "",
+        "lastName": cur.get("lastName") or "",
+        "enabled": bool(b.get("enabled", b.get("active", cur.get("enabled", True)))),
+        "emailVerified": cur.get("emailVerified", False),
+        "attributes": dict(cur.get("attributes") or {}),
+    }
+    if any(k in b for k in ("name", "firstName", "lastName")):
+        payload["firstName"], payload["lastName"] = _имя_из_тела(b)
+    if "department" in b:
+        d = str(b.get("department") or "").strip()
+        if d:
+            payload["attributes"]["department"] = [d]
+        else:
+            payload["attributes"].pop("department", None)
+    if not payload["attributes"]:
+        payload.pop("attributes")
+    r = await kc_admin.call("PUT", f"/admin/realms/{kc_admin.realm()}/users/{uid}", json=payload)
+    if r.status not in (200, 204):
+        raise HTTPException(502, f"Keycloak: не удалось сохранить пользователя (HTTP {r.status})")
+
+    if "role" in b:
+        роль = _роль_из_тела(b)
+        текущие = await _роли_пользователя(uid)
+        for old in текущие:
+            if old != роль:
+                await _снять(uid, old)
+        if роль and роль not in текущие:
+            await _назначить(uid, роль)
+    editor = u.get("name") or u.get("sub") or "dev"
+    await audit_store.record(editor, "admin.user.update", payload["username"],
+                             {"fields": sorted(b.keys()), "role": b.get("role")})
+    return {"ok": True, "id": uid, "username": payload["username"],
+            "roles": await _роли_пользователя(uid)}
 
 
 @router.get("/api/admin/staff")

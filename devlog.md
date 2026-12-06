@@ -338,3 +338,38 @@ deslop-please + собственное ревью — после фикса тр
 1. P1-2 Resume: покрытие цепей и триггеров, включение default-on, тесты снятия правил.
 2. Релиз десктопа (sidecar) — тег `desktop-vX.Y.Z` за владельцем; после него P0-5 виден вживую.
 3. P0-3 Bus factor — организационный, ждёт владельца.
+
+## 2026-12-06 10:40 · session-20261206-1040.md
+
+### Решения
+- 2026-12-06 — P1-2: eligibility проверяется в рантайме, своя попытка Dispatch исключена; триггеры идут через очередь (приоритет 7); части цепочек ключуются `job_id#шаг`.
+- 2026-12-06 — Loki и OTel ведут в Grafana Explore с фильтром по trace_id последнего прогона; кнопка внутренней трассы остаётся.
+- 2026-12-06 — P1-3: однокомандная упаковка на Docker Compose, Helm отложен — k8s-цели нет, непроверенный чарт дороже compose.
+- 2026-12-06 — Находка «Верстак как ассемблер рабочих мест отделов» записана как P1-9.
+
+### Исправления
+- `tests/test_bus_tools.py:114-116` — тип триггера лежит в `trig.type`, а не в корне узла; тест исправлен, код был верный.
+
+### Саммери
+# Session 2026-12-06 (10:40): P1-2 Resume, ссылки Loki/OTel, релиз 1.0.60, P1-3 упаковка
+
+## Goal
+Закрыть P1-2 Resume, добавить Loki/OpenTelemetry в наблюдаемость веба, выкатить прод,
+собрать macOS-релиз, затем идти дальше по бэклогу (P1-3, запись находки P1-9).
+
+## Done
+- P1-2: eligibility-ворота в `server/run_exec.py:2661-2714`; `eligible(except_dispatch, причины)` и фолбэк в памяти — `server/resume_store.py:68-190`; точка паузы в `server/run_queue.py:467-475`; части цепочек `job_id#шаг` — `server/web_api.py:970,1072`; триггеры в очередь — `server/triggers.py:148-166`, резолв job→прогон — `server/routes/triggers.py:63-70`.
+- Тесты: целевые 28, полная сюита 3134 passed.
+- Веб-наблюдаемость: ссылки Loki/OTel в Grafana Explore с фильтром по trace_id — `webapp/src/template.html:814-820,3795-3820`; бандл собран (1 332 106 Б).
+- Коммиты `9a84a17`, `195522f`, `d9ec690`; тег `desktop-v1.0.60` → релиз `v1.0.60` (Windows, CI 3m30s); macOS-архивы в релиз не собирались.
+- Прод: `ops/deploy-webapi.sh` health-ok; путь А отдаёт маркер P0-5; главная веба содержит `explore?orgId=1`.
+- P1-9 записан в бэклог (`docs/PRODUCT_BACKLOG.md`): Верстак — реестр блоков, но раскладка в коде и сборщик не подключён к приложению.
+- P1-3 ядро: `deploy/docker-compose.yml`, `.env.example` (2 обязательных env), `deploy/README.md`, `deploy/prometheus.yml`, `deploy/loki-config.yml`, Grafana datasources, `tests/test_deploy_package.py` (8 passed).
+
+## In progress
+- Коммит P1-3 ждёт выполнения владельцем (Bash-классификатор ассистента недоступен): `git add deploy tests/test_deploy_package.py README.md docs/...`.
+
+## Next steps
+1. Закоммитить и запушить P1-3 (команда выдана в чате).
+2. Следующий пункт бэклога: P1-4 SCIM + enterprise-админка (или P1-9/ P1-5 по слову владельца).
+3. P0-3 bus factor — организационный, ждёт владельца.
