@@ -166,6 +166,41 @@ def test_подзадача_с_мусором_в_ид_отклоняется(р�
             asyncio.run(worktrees.открыть(отдел="dev", репо=репо, подзадача=мусор))
 
 
+def test_слияние_без_глобального_git_конфига(monkeypatch):
+    """Прод-грабля 06.12: в контейнере нет user.name/email в глобальном конфиге — merge-коммит
+    не создавался, слияние падало и маскировалось под «конфликт». Идентичность — флагами -c.
+
+    Git изолируем с ПЕРВОЙ команды (без autocrlf и identity), как в контейнере: включать
+    изоляцию посреди репо, созданного с autocrlf, нельзя — CRLF-файлы становятся «грязными».
+    Путь короткий (mkdtemp): лимит длины пути Windows (см. докстринг фикстуры репо).
+    """
+    короткий = tempfile.mkdtemp(prefix="abop-wtm-")
+    try:
+        monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+        monkeypatch.setenv("GIT_CONFIG_SYSTEM", os.devnull)
+        monkeypatch.setattr(worktrees, "_КОРЕНЬ", os.path.join(короткий, "wt-root"))
+        репо = os.path.join(короткий, "repo")
+        os.makedirs(репо)
+        with open(os.path.join(репо, "a.txt"), "w", encoding="utf-8") as f:
+            f.write("база\n")
+        _git(репо, "init", "-b", "main")
+        _git(репо, "add", ".")
+        # коммит исходного репо — единственный, где identity разрешаем явно (сид сценария)
+        _git(репо, "-c", "user.name=сид", "-c", "user.email=сид@abop", "commit", "-m", "база")
+
+        в = asyncio.run(worktrees.открыть(отдел="dev", репо=репо, подзадача="sub-8"))
+        e = _json(_вызов("worktree_edit", {"копия": в["id"], "путь": "a.txt",
+                                           "старый": "база\n", "новый": "исправлено\n"}))
+        assert e.get("ок"), e
+
+        итог = asyncio.run(worktrees.слить(в["id"]))
+        assert итог["ок"], итог
+        base = Path(worktrees._КОРЕНЬ) / worktrees._safe(репо) / "base"
+        assert "исправлено" in (base / "a.txt").read_text(encoding="utf-8")
+    finally:
+        shutil.rmtree(короткий, ignore_errors=True)
+
+
 def test_контекст_подзадачи_называет_копию(репо, monkeypatch):
     """Супервайзер кладёт в контекст id копии — инструмент адресуется им, не текстом пути."""
     from server import supervisor

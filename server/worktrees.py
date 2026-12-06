@@ -227,7 +227,8 @@ def _слить_sync(вт: dict) -> dict:
                             capture_output=True, timeout=30)
         if (пр.stdout or b"").decode().strip() != вт["база"]:
             _git(base, "checkout", вт["база"])
-        мерж = subprocess.run(["git", "-C", base, "merge", "--no-ff", "-m",
+        мерж = subprocess.run(["git", "-C", base, "-c", "user.name=abop",
+                               "-c", "user.email=abop@abop", "merge", "--no-ff", "-m",
                                f"merge {вт['ветка']} (ABOP {вт['subtask_id']})", вт["ветка"]],
                               capture_output=True, timeout=120)
     if мерж.returncode != 0:
