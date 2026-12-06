@@ -280,6 +280,12 @@ from .routes import scim as _routes_scim  # noqa: E402
 app.add_exception_handler(_routes_scim.ScimError, _routes_scim.error_handler)
 app.include_router(_routes_scim.router)
 
+# Приватный реестр MCP-серверов (P1-6): заявка → ревью → публикация. Утверждённые серверы
+# видит агент своего отдела; неутверждённый не существует для агента (см. mcp_client).
+from .routes import mcp_registry as _routes_mcp  # noqa: E402
+
+app.include_router(_routes_mcp.router)
+
 # Ключи админ-конфига и описание уровней нужны и вне домена: первое — валидации в других ручках,
 # второе — экранам. Ссылаемся ПО ИМЕНИ у роутера, а не копией: копия со временем разойдётся.
 _ADMIN_CONFIG_KEYS = _routes_admin._ADMIN_CONFIG_KEYS
@@ -528,6 +534,8 @@ async def _startup() -> None:
     await personal_kb.init()         # реестр личных документов (личное пространство человека)
     await systems_store.init()
     await systems_store.seed_if_empty()  # одноразовый сид реестра из server-inventory (демо-стенд)
+    from . import mcp_registry as _mcp_registry
+    await _mcp_registry.init()       # P1-6: реестр MCP-серверов + кэш утверждённых
     await identity_store.init()
     await identity_store.seed_if_empty()  # сквозной ID: связка мастер-UID → аккаунты в системах (демо)
     await families_store.init()

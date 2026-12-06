@@ -366,6 +366,32 @@ SSE-события (по мере исполнения):
 
 ---
 
+## 5д. Приватный реестр MCP-серверов (P1-6)
+
+Сервер попадает к агентам только через процесс **заявка → ревью → публикация**:
+`draft` → `review` → `approved`; отказ `rejected`, отзыв `revoked`. Правка и удаление
+утверждённого запрещены — сначала отзыв (подмена URL работающего сервера — не в один PATCH).
+
+| Ручка | Права | Что делает |
+|---|---|---|
+| `GET /api/mcp/servers` | любой вход | manager+ видит все карточки; остальные — только утверждённые в своей области |
+| `POST /api/mcp/servers` | manager+ | заявка/правка черновика (только `draft`/`rejected`) |
+| `POST /api/mcp/servers/{sid}/discover` | manager+ | опрос сервера `list_tools` — какие тулы он открывает (обязательный шаг перед ревью) |
+| `POST /api/mcp/servers/{sid}/submit` | manager+ | `draft`/`rejected` → `review`; без осмотра тулов не пускает |
+| `POST /api/mcp/servers/{sid}/approve` | admin | `review` → `approved` (аудит, severity warn) |
+| `POST /api/mcp/servers/{sid}/reject` | admin | `review` → `rejected`; причина `note` обязательна |
+| `POST /api/mcp/servers/{sid}/revoke` | admin | `approved` → `revoked`; агенты перестают видеть сервер немедленно |
+| `DELETE /api/mcp/servers/{sid}` | admin | удалить карточку, пока не утверждена |
+
+Гейты на вызове (`mcp:<сервер>:<тул>`, `server/mcp_client.py`): статус `approved`, `scope`
+сервера допускает отдел агента (пусто ⇒ всем, как у систем), guardrails — до сети. Неутверждённый
+сервер для агента неотличим от несуществующего; вызов отказывает и пишет событие `mcp.call_refused`.
+Тулы утверждённых серверов своего отдела видны в подсказке навыка и в `search_tools`; креды —
+`auth_ref` (имя env-переменной или ссылка `vault:`), значение не логируется. Экран: админ-панель →
+вкладка «MCP».
+
+---
+
 ## 6. Инкременты реализации
 
 1. **✅ READ** (families/skills/dataplane/plan) — готово, реальные вызовы ядра.

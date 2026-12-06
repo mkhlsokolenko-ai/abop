@@ -72,6 +72,13 @@ ServiceProviderConfig/ResourceTypes/Schemas) поверх Keycloak Admin REST (`
 (admin+, аудит) и форма/действия в «Админ-панели» веба. `tests/test_scim.py` — 14 сценариев.
 Лимиты прогона видны и правятся в «Настройках → Прогон» (manager+).
 
+**Сделано 06.12 (P1-6, ядро):** приватный реестр MCP-серверов — `server/mcp_registry.py`
+(статусы draft→review→approved/rejected/revoked, PG `mcp_servers`), `server/mcp_client.py`
+(выход через `fastmcp.Client` только к утверждённым серверам своей области), ручки
+`/api/mcp/servers*` (заявка/правка — manager+, решение — admin, всё в аудит), вкладка «MCP»
+в админ-панели. Гейты на вызове `mcp:<сервер>:<тул>`: статус + ABAC + guardrails до сети;
+неутверждённый сервер для агента неотличим от несуществующего. Сторож — `tests/test_mcp_registry.py`.
+
 **Сделано 06.12 (P1-7, ядро):** OTel-спаны без SDK — `server/otel.py` (OTLP/HTTP JSON,
 фоновая очередь; `ABOP_OTEL_URL` пусто → no-op). Типы: `abop.run` (ход + итоговая стоимость
 прогона), `gen_ai.chat` (модель, токены, `abop.cost_rub`), `abop.tool` (исход инструмента).

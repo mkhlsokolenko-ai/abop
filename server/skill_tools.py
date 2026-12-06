@@ -154,15 +154,19 @@ def tools_for(sid: str) -> list[str]:
 
 def prompt_block(sid: str, family: str = "") -> str:
     names = tools_for(sid)
-    from . import department_tools
+    from . import department_tools, mcp_registry
     свои = department_tools.описания_для_промпта(family)
-    if not names and not свои:
+    # P1-6: утверждённые MCP-серверы своей области — только те, что прошли заявку и ревью.
+    mcp = mcp_registry.описания_для_промпта(family)
+    if not names and not свои and not mcp:
         return ""
     core = "\n".join(f"  - {n}: {DESCRIPTIONS[n]}" for n in names)
     return ("=== ИНСТРУМЕНТЫ НАВЫКА (единый паттерн: на шаге верни РОВНО ОДИН JSON — "
             '{"tool":"<имя>","args":{...}} чтобы вызвать, или {"final":true} когда данных достаточно; '
-            "ничего кроме JSON) ===\n" + core + ("\n" if core and свои else "")
-            + (("=== ТУЛЫ ОТДЕЛА (эфемерные: поднимаются на время вызова) ===\n" + свои) if свои else "") + "\n")
+            "ничего кроме JSON) ===\n" + core + "\n"
+            + (("=== ТУЛЫ ОТДЕЛА (эфемерные: поднимаются на время вызова) ===\n" + свои + "\n") if свои else "")
+            + (("=== MCP-СЕРВЕРЫ (утверждённые для отдела; вызов — "
+                '{"tool":"mcp:<сервер>:<тул>","args":{...}}) ===\n' + mcp + "\n") if mcp else ""))
 
 
 def parse_action(text: str) -> dict | None:
@@ -224,12 +228,32 @@ async def run_tool(sid: str, name: str, args: dict, *, actor: str = "", trace_id
         return out
 
 
+async def _mcp_call(sid: str, name: str, args: dict, *, actor: str, safety: dict | None,
+                    family: str) -> str:
+    """Внешний MCP-тул под теми же guardrails, что внутренние: решение принимает код,
+    а не модель. Утверждение сервера проверяется в mcp_client на самом вызове."""
+    from . import guardrails as _gr, mcp_client
+    safety = safety or {}
+    тр = _gr.метка_источника(str(safety.get("источник") or "пользователь"))
+    ауд = str(safety.get("аудитория") or "internal")
+    гр = await _gr.проверить_вызов(name, trust=тр, audience=ауд, actor=actor or "система",
+                                   контекст=f"навык {sid} (MCP)")
+    if not гр.get("allowed"):
+        return json.dumps({"guardrail": "заблокировано", **гр}, ensure_ascii=False)[:4000]
+    return await mcp_client.вызвать_по_имени(name, args, family=family, actor=actor or "система")
+
+
 async def _run_tool_core(sid: str, name: str, args: dict, *, actor: str = "", trace_id: str = "", safety: dict | None = None,
                          family: str = "") -> str:
     """Исполнить инструмент навыка. Чтение — сразу; действия — dry_run без run:true или вне режима write/action.
 
     Тул отдела (реестр `тул`) разрешён, если он общий или СВОЙ: чужой тул для агента
     неразличим с несуществующим — оба «нет». Конверт отдела не расширяется изнутри."""
+    # P1-6: внешний MCP-тул. Разрешение — утверждённый сервер в области отдела (реестр,
+    # не frontmatter навыка): неутверждённый сервер отказывает внутри mcp_client. Guardrails
+    # отрабатывают здесь, до сети, как у любого тула.
+    if str(name).startswith("mcp:"):
+        return await _mcp_call(sid, str(name), args or {}, actor=actor, safety=safety, family=family)
     from . import department_tools
     свой_тул = department_tools.найти(name, family)
     if not свой_тул and name not in tools_for(sid):
@@ -489,6 +513,15 @@ async def _разрешённые(семья: str = "") -> list[dict]:
         карточки.append({"id": str(т.get("id") or ""), "title": str(т.get("название") or т.get("id") or ""),
                          "body": str(т.get("описание") or "")[:160], "kind": "dept",
                          "version": str(т.get("обновлён") or "")[:10] or "реестр"})
+    # P1-6: тулы утверждённых MCP-серверов своей области. Неутверждённые здесь не появляются
+    # вовсе — поиск не должен показывать то, что вызов отвергнет.
+    from . import mcp_registry as _mcp
+    for с in _mcp.утверждённые_для(семья or ""):
+        for t in с.get("tools") or []:
+            карточки.append({"id": f"mcp:{с['id']}:{t.get('name')}",
+                             "title": f"{с.get('title') or с['id']} · {t.get('name')}",
+                             "body": str(t.get("description") or "")[:160], "kind": "mcp",
+                             "version": str(с.get("checked_at") or "")[:10] or "утверждён"})
     return карточки
 
 

@@ -49,6 +49,10 @@
   ],
   [
     "DELETE",
+    "/api/mcp/servers/{sid}"
+  ],
+  [
+    "DELETE",
     "/api/me/kb/{doc_id}"
   ],
   [
@@ -382,6 +386,10 @@
   [
     "GET",
     "/api/llm/status"
+  ],
+  [
+    "GET",
+    "/api/mcp/servers"
   ],
   [
     "GET",
@@ -990,6 +998,30 @@
   [
     "POST",
     "/api/instruction/edits/{eid}/deny"
+  ],
+  [
+    "POST",
+    "/api/mcp/servers"
+  ],
+  [
+    "POST",
+    "/api/mcp/servers/{sid}/approve"
+  ],
+  [
+    "POST",
+    "/api/mcp/servers/{sid}/discover"
+  ],
+  [
+    "POST",
+    "/api/mcp/servers/{sid}/reject"
+  ],
+  [
+    "POST",
+    "/api/mcp/servers/{sid}/revoke"
+  ],
+  [
+    "POST",
+    "/api/mcp/servers/{sid}/submit"
   ],
   [
     "POST",
