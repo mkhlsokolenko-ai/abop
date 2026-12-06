@@ -19,6 +19,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
 
 from . import auth, config, db, registry
@@ -414,6 +415,78 @@ def vertical_switch(body: dict | None = None) -> dict:
     from . import abop_client as abop
     try:
         return abop.vertical_activate(str((body or {}).get("id") or ""))
+    except Exception as ex:  # noqa: BLE001
+        raise HTTPException(_код_отказа(ex), str(ex)[:400]) from ex
+
+
+# ── Экран отдела на Верстаке (P1-9): ТА ЖЕ страница webapp/verstak, отданная сайдкаром ──────
+# Десктоп открывает её у себя (origin 127.0.0.1 — один с /api), поэтому сайдкар отдаёт статику
+# Верстака и проксирует ровно те ручки, которые страница зовёт. Токен прикладывает сайдкар:
+# на этом origin у страницы нет JWT в localStorage, вход уже сделан в оболочке.
+_ВЕРСТАК_ТИПЫ = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
+                 ".js": "text/javascript; charset=utf-8", ".json": "application/json; charset=utf-8",
+                 ".woff2": "font/woff2"}
+
+
+@app.get("/verstak/{asset:path}")
+def verstak_static(asset: str) -> Response:
+    """Статика Верстака с ABOP. Путь только вперёд: «..» отсекается — прокси файловый, не веб.
+    Имя параметра — ASCII: Starlette не разбирает кириллицу в шаблоне пути (маршрут молча
+    превращается в литерал и отвечает 404 на всё)."""
+    import urllib.error
+    import urllib.parse
+    чистый = "/" + str(asset or "").lstrip("/")
+    if ".." in чистый.split("/"):
+        raise HTTPException(404, "нет такого файла")
+    url = config.ABOP.rstrip("/") + urllib.parse.quote("/verstak" + чистый, safe="/._-")
+    try:
+        with config.открыть(urllib.request.Request(url), 30) as r:
+            тело = r.read()
+    except urllib.error.HTTPError as e:
+        raise HTTPException(e.code, "Верстак не отдал файл: %s" % чистый) from None
+    except Exception as e:  # noqa: BLE001 — офлайн это состояние, не ошибка приложения
+        raise HTTPException(502, "ABOP недоступен (%s)" % type(e).__name__) from e
+    тип = _ВЕРСТАК_ТИПЫ.get(Path(чистый).suffix.lower(), "application/octet-stream")
+    return Response(тело, media_type=тип)
+
+
+@app.get("/api/departments/{fid}/screen")
+def dept_screen_api(fid: str) -> dict:
+    """Данные экрана отдела для страницы Верстака: ИКА, поручения, письма, связи + раскладка."""
+    from . import abop_client as abop
+    try:
+        return abop._req("GET", "/api/departments/" + str(fid) + "/screen", timeout=30)
+    except Exception as ex:  # noqa: BLE001
+        raise HTTPException(_код_отказа(ex), str(ex)[:400]) from ex
+
+
+@app.post("/api/departments/{fid}/tasks")
+def dept_task_api(fid: str, тело: dict | None = None) -> dict:
+    """«Отдать отделу» со страницы Верстака: супервайзер разложит и поставит подзадачи."""
+    from . import abop_client as abop
+    try:
+        return abop.dept_task_create(fid, str((тело or {}).get("текст") or ""), (тело or {}).get("предмет"))
+    except Exception as ex:  # noqa: BLE001
+        raise HTTPException(_код_отказа(ex), str(ex)[:400]) from ex
+
+
+@app.get("/api/hitl/{iid}")
+def hitl_item_api(iid: str) -> dict:
+    """Черновик письма ДО отправки: страница показывает, что уйдёт, до нажатия «Отправить»."""
+    from . import abop_client as abop
+    try:
+        return abop.hitl_item(iid)
+    except Exception as ex:  # noqa: BLE001
+        raise HTTPException(_код_отказа(ex), str(ex)[:400]) from ex
+
+
+@app.post("/api/hitl/{iid}/approve")
+def hitl_approve_api(iid: str, тело: dict | None = None) -> dict:
+    """Отправка письма наружу — решение человека; страница зовёт после просмотра черновика."""
+    from . import abop_client as abop
+    try:
+        return abop.hitl_approve(iid, str((тело or {}).get("decision") or "approve"),
+                                  str((тело or {}).get("reason") or ""))
     except Exception as ex:  # noqa: BLE001
         raise HTTPException(_код_отказа(ex), str(ex)[:400]) from ex
 

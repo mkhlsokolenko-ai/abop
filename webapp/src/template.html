@@ -3870,7 +3870,12 @@ class Component extends DCLogic {
       // приложения. «Клиенты» — первый экран, перенесённый на Верстак (docs/STYLE_APP.md:
       // экраны переносятся по одному, старые живут как есть). Подключение обслуживаемой фирмы
       // перестаёт требовать доступа к серверу, поэтому пункт нужен в рейле, а не в закладках.
-      ['clients', 'Клиенты', '/verstak/clients.html']
+      ['clients', 'Клиенты', '/verstak/clients.html'],
+      // Рабочее место отдела — тоже экран Верстака (P1-9): дверь открывает экран СВОЕГО отдела
+      // (department из JWT); без своего отдела пункта нет — админ видит пульты отдела в десктопе.
+      ...((s.me && s.me.department && s.me.department !== '*')
+        ? [['dept', 'Мой отдел', '/verstak/otdel.html?отдел=' + encodeURIComponent(s.me.department)]]
+        : [])
     ];
     // Жёсткие ссылки на наблюдаемость (тот же хост, что ABOP): Grafana/Prometheus/сырые метрики.
     // Loki и OpenTelemetry ведут в ту же Grafana (Explore): логи и трейсы последнего прогона
@@ -3903,7 +3908,7 @@ class Component extends DCLogic {
     const nav = navDefs.map(([id, label, href]) => {
       const active = s.screen === id;
       const glyphs = { overview: '◉', canvas: '⊞', skills: '✦', data: '⛁', agents: '◈', settings: '⚙', security: '⛨',
-                       clients: '⌂' };
+                       clients: '⌂', dept: '▦' };
       let badge = id === 'runs' ? (!s.startedOnce ? '' : hitlPending ? '1' : (finished ? '' : '•')) : '';
       if (id === 'canvas') badge = hitlPending ? '1' : (s.startedOnce && !finished ? '•' : '');
       // Пункта «security» в рейле нет (экран открывается из меню профиля), поэтому бейдж для

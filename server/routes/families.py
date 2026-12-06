@@ -278,7 +278,8 @@ async def family_workspace_set(fid: str, body: dict, u: dict = Depends(user)) ->
         raise HTTPException(404, "семьи нет")
     проф = (body or {}).get("профиль") or {}
     # формат тот же, что _профиль вертикали — не выдумываем второй
-    if not (проф.get("разделы") or проф.get("термины") or проф.get("панели") or проф.get("начальный_экран")):
+    if not (проф.get("разделы") or проф.get("термины") or проф.get("панели")
+            or проф.get("начальный_экран") or проф.get("раскладка")):
         # пустой профиль = полный рейл (сброс), а не «место без разделов»
         await families_store.save(fid, {**fam, "профиль_места": {}}, editor=u.get("name") or "dev")
         await audit_store.record(u.get("name") or u.get("sub") or "dev", "family.workspace", fid,
@@ -291,6 +292,12 @@ async def family_workspace_set(fid: str, body: dict, u: dict = Depends(user)) ->
                           "icon": str(п.get("icon") or "vertical"), "order": int(п.get("order") or 50)}
                          for п in (проф.get("панели") or []) if str(п.get("id") or "")],
               "название": str(проф.get("название") or fam.get("title") or fid)}
+    # P1-9: раскладка экрана отдела — тоже профиль места: имя из реестра блоков или своя.
+    заявлена = проф.get("раскладка")
+    if isinstance(заявлена, str) and заявлена.strip():
+        чистый["раскладка"] = заявлена.strip()
+    elif isinstance(заявлена, dict) and заявлена:
+        чистый["раскладка"] = заявлена
     await families_store.save(fid, {**fam, "профиль_места": чистый}, editor=u.get("name") or "dev")
     await audit_store.record(u.get("name") or u.get("sub") or "dev", "family.workspace", fid,
                              {"разделы": чистый["разделы"]})

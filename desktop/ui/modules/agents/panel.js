@@ -580,6 +580,7 @@ export async function mount(root, ctx) {
         <button type="button" class="tag" id="fieldsBtn" title="Поля первички ниже порога — ждут вашего ввода в «Решениях»">первичка ×${поляСчёт ?? 0}</button>
         <button type="button" class="tag${патрТон}" id="patrolBtn" title="Заявки методолога — патруль собирает код по расписанию">методолог</button>
         <button type="button" class="tag" id="deptCard" title="Карточка отдела: слагаемые ИКА, аудит назначения, состав ролей">карточка</button>
+        <button type="button" class="tag" id="vstBtn" title="Экран отдела на Верстаке — та же страница, что в вебе: полоса здоровья, поручения, письма; собирается раскладкой из данных (P1-9)">экран отдела</button>
         ${["manager", "support", "admin"].includes(ctx.level || "") ? `<button type="button" class="tag" id="tplBtn" title="Каталог шаблонов поставки — из них собирают рабочее место отдела (бывший раздел «Вертикали»)">шаблоны</button>` : ""}
       </div>
     </div>`;
@@ -1338,6 +1339,15 @@ export async function mount(root, ctx) {
     const pr = root.querySelector("#patrolBtn");
     if (pr) pr.ondblclick = пересчитатьМетодолога;
     const dc = root.querySelector("#deptCard"); if (dc) dc.onclick = () => openDeptCard(f);
+    // Экран отдела на Верстаке (P1-9): та же страница webapp/verstak, отданная сайдкар-прокси —
+    // один origin с /api, токен прикладывает сайдкар, поэтому второго входа не требуется.
+    // iframe, а не копия разметки: раскладка живёт данными и меняется на сервере без релиза.
+    const vb = root.querySelector("#vstBtn");
+    if (vb) vb.onclick = () => ctx.modal(
+      "Экран отдела · " + (f.title || f.id),
+      `<iframe class="vst-frame" src="${ctx.base}/verstak/otdel.html?отдел=${encodeURIComponent(f.id)}"
+        title="Рабочее место отдела на Верстаке"></iframe>`,
+      null, "Закрыть", { kicker: "Верстак · рабочее место", width: "1080px" });
     const hb = root.querySelector("#histBtn"); if (hb) hb.onclick = () => ctx.open("decisions");
     const hb2 = root.querySelector("#histBtn2"); if (hb2) hb2.onclick = () => ctx.open("decisions");
     const ir = root.querySelector("#deptIkaRetry");
