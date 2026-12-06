@@ -433,6 +433,10 @@ SKILLS = {
                        "Оценивай стоимость user-flow в токенах и деньгах, показывай расчёт."),
     "test-writer": ("Test Writer (TDD)", "тесты до кода",
                     "Сначала тесты (включая краевые случаи), потом реализация под них."),
+    "code-fix": ("Правка кода в рабочей копии", "точечная правка в ветке подзадачи",
+                 "Правь код только в своей рабочей копии (git worktree подзадачи): найди файл, "
+                 "прочитай место правки, замени минимальный фрагмент, покажи diff; слияние — "
+                 "человек через заявку, не ты."),
     "memory-architect": ("Memory Architect", "память агента",
                          "Проектируй двухуровневую память с дистилляцией, контролируй объём контекста."),
     "rag-architect": ("RAG Architect", "RAG-pipeline",
@@ -684,6 +688,7 @@ SKILL_SAFETY = {
     "eval-generator": {"mode": "write", "egress": "internal", "cite": True},           # кейсы/пороги из источника
     "mlsdd-writer": {"mode": "write", "egress": "internal", "cite": False},
     "test-writer": {"mode": "write", "egress": "internal", "cite": False},
+    "code-fix": {"mode": "write", "egress": "internal", "cite": False},   # правки в ветке подзадачи, слияние — HITL
     "icp-interviewer": {"mode": "read", "egress": "internal", "cite": True},           # не выдумывать «за ICP»
     "devils-advocate": {"mode": "read", "egress": "internal", "cite": True},           # критика на фактах
     # Редактор отчёта видит все разделы прогона (вход `from: run`), но только читает: ни данных не
@@ -1235,6 +1240,8 @@ AGENT_FAMILIES = {
             "solution-architect": ("Архитектор решения", ["architecture-chooser", "agent-design-writer", "adr-writer"]),
             "systems-architect": ("Системный архитектор", ["c4-diagram", "api-design", "mlsdd-writer"]),
             "data-architect": ("Дата-архитектор", ["rag-architect", "memory-architect", "c4-diagram"]),
+            # срез P1-1: исполнитель правок кода в рабочей копии подзадачи (git worktree)
+            "code-fixer": ("Инженер правок", ["code-fix"]),
         # супервайзер отдела (шаг 5 «Отделов агентов», ADR-083): сеется системой, живёт как любой
         # агент — версии, Пересмотр, паспорт, аудит назначения. Декомпозиция v1 — детерминированная
         # (planner по контрактам), навыки роли — методика проверки и разбор задачи.

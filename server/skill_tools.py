@@ -85,6 +85,11 @@ DESCRIPTIONS = {
     "email_send": 'письмо (Mailpit) с вложением — ДЕЙСТВИЕ, dry_run по умолчанию — args: {"to":"...","subject":"...","body":"...","run":true}',
     "bookstack_publish": 'страница в BookStack — ДЕЙСТВИЕ, dry_run по умолчанию — args: {"title":"...","html":"...","run":true}',
     "redmine_create_issue": 'задача в Redmine — ДЕЙСТВИЕ, dry_run по умолчанию — args: {"subject":"...","description":"...","run":true}',
+    # срез P1-1: агентская правка кода в своей рабочей копии подзадачи (git worktree)
+    "worktree_files": 'файлы СВОЕЙ рабочей копии репо (ветка подзадачи) — args: {"копия":"wt-… (id из блока «РАБОЧАЯ КОПИЯ» контекста)","фильтр":"подстрока имени"}',
+    "worktree_read": 'читать файл своей рабочей копии — args: {"копия":"wt-…","путь":"src/app.py","смещение":0,"строк":200}',
+    "worktree_edit": 'править файл своей рабочей копии — args: {"копия":"wt-…","путь":"…","старый":"точный фрагмент (в файле один)","новый":"…"} или {"содержимое":"…"} для записи файла целиком; правка = коммит в ветку подзадачи, слияние — только через человека',
+    "worktree_diff": 'изменения своей ветки против базы (что увидит заявка на слияние) — args: {"копия":"wt-…"}',
 }
 
 # дефолты по классу навыка (когда во frontmatter нет tools:)
@@ -271,6 +276,35 @@ async def _run_tool_core(sid: str, name: str, args: dict, *, actor: str = "", tr
                                     контекст=f"навык {sid}")
     if not гр.get("allowed"):
         return json.dumps({"guardrail": "заблокировано", **гр}, ensure_ascii=False)[:4000]
+    if name in ("worktree_files", "worktree_read", "worktree_edit", "worktree_diff"):
+        # Срез P1-1: агентская правка кода в своей рабочей копии подзадачи. Разрешение —
+        # tools_for(sid) выше (frontmatter навыка); гейт отдела и пределов пути — внутри
+        # worktrees. Не ACTION_TOOL: правки живут в ветке подзадачи, наружу не уходят,
+        # слияние — только HITL-заявкой.
+        from . import worktrees as _вт
+        копия = str(args.get("копия") or args.get("worktree") or "").strip()
+        if not копия:
+            return ('не указана копия: args: {"копия":"wt-…"} — id из блока '
+                    "«РАБОЧАЯ КОПИЯ РЕПОЗИТОРИЯ» контекста задачи")
+        try:
+            if name == "worktree_files":
+                out = await _вт.инструменты_список(копия, family, str(args.get("фильтр") or ""))
+            elif name == "worktree_read":
+                out = await _вт.инструменты_чтение(
+                    копия, family, str(args.get("путь") or ""),
+                    int(args.get("смещение") or 0), int(args.get("строк") or 200))
+            elif name == "worktree_edit":
+                out = await _вт.инструменты_правка(
+                    копия, family, str(args.get("путь") or ""),
+                    старый=str(args.get("старый") or ""), новый=str(args.get("новый") or ""),
+                    содержимое=str(args.get("содержимое") or ""), actor=actor, навык=sid)
+            else:
+                out = await _вт.инструменты_различие(копия, family)
+        except ValueError as ex:
+            return json.dumps({"error": str(ex)}, ensure_ascii=False)
+        except Exception as ex:  # noqa: BLE001 — отказ инструмента — наблюдение, не падение
+            return json.dumps({"error": f"{type(ex).__name__}: {ex}"[:400]}, ensure_ascii=False)
+        return json.dumps(out, ensure_ascii=False)[:4000]
     if name in ACTION_TOOLS:
         mode = (safety.get("mode") or "read")
         if mode not in ("write", "action"):
