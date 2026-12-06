@@ -64,7 +64,7 @@ def таймаут_разрешения() -> float:
 class _Транспорт:
     """asyncio-подпроцесс: readline() — строка движка (None = конец), send() — строка ему."""
 
-    def __init__(self, cmd: list[str], cwd: str):
+    def __init__(self) -> None:
         self._proc = None
 
     async def старт(self, cmd: list[str], cwd: str) -> "_Транспорт":
@@ -95,6 +95,20 @@ class _Транспорт:
             self._proc.terminate()
         except Exception:   # noqa: BLE001
             pass
+
+    async def закрыть(self) -> None:
+        """terminate + дождаться: неубранный подпроцесс дорабатывает в GC уже мёртвого
+        цикла событий («Event loop is closed») и оставляет зомби на проде."""
+        self.stop()
+        if self._proc is None:
+            return
+        try:
+            await asyncio.wait_for(self._proc.wait(), 5.0)
+        except Exception:   # noqa: BLE001 — завис: добить
+            try:
+                self._proc.kill()
+            except Exception:   # noqa: BLE001
+                pass
 
 
 async def _поднять_движок(cmd: list[str], cwd: str) -> _Транспорт:
@@ -186,10 +200,18 @@ class _Мост:
                      "error": {"code": -32000, "message": f"{type(ex).__name__}: {ex}"}}
         self._отправить(ответ)
 
-    def закрыть(self) -> None:
+    async def закрыть(self) -> None:
         if self._reader is not None:
             self._reader.cancel()
-        self._tr.stop()
+            try:
+                await asyncio.gather(self._reader, return_exceptions=True)
+            except Exception:   # noqa: BLE001 — ридер уже мёртв: не важно
+                pass
+        закрыть = getattr(self._tr, "закрыть", None)
+        if закрыть is not None:
+            await закрыть()
+        else:
+            self._tr.stop()
 
     def в_песочнице(self, path: str) -> pathlib.Path | None:
         """Гейт пути: абсолютный или относительный путь обязан оставаться в песочнице."""
@@ -314,7 +336,7 @@ async def execute(agent: dict, contract: dict, started_by: str, *, started_by_su
                 _инк("abop_acp_fs_total", outcome="denied")
                 raise _Отказ("путь вне песочницы прогона")
             путь.parent.mkdir(parents=True, exist_ok=True)
-            путь.write_text(str(params.get("content") or ""), encoding="utf-8")
+            путь.write_text(str(params.get("content") or ""), encoding="utf-8", newline="\n")
             await _спан_тула("fs.write_text_file", "ok", path=путь.name[:200])
             _инк("abop_acp_fs_total", outcome="ok")
             return {}
@@ -345,7 +367,7 @@ async def execute(agent: dict, contract: dict, started_by: str, *, started_by_su
             таймаут=таймаут_прогона(), отменить=_отмена)
         стоп = str(ответ.get("stopReason") or "end_turn")
     finally:
-        мост.закрыть()
+        await мост.закрыть()
 
     # Песочница → артефакты: живое содержимое прогона видно отделу и после смерти временного каталога.
     файлы = {}
