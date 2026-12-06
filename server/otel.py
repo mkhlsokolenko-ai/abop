@@ -24,6 +24,7 @@ _QUEUE_MAX = 2000
 _PENDING: list[dict] = []
 _EVENT: "asyncio.Event | None" = None
 _TASK: "asyncio.Task | None" = None
+_STOP = False
 
 _trace_var: contextvars.ContextVar[str] = contextvars.ContextVar("otel_trace", default="")
 _span_var: contextvars.ContextVar[str] = contextvars.ContextVar("otel_span", default="")
@@ -144,15 +145,16 @@ def _put(sp: dict) -> None:
 
 
 def _ensure_task(loop: asyncio.AbstractEventLoop) -> None:
-    global _TASK, _EVENT
+    global _TASK, _EVENT, _STOP
     if _TASK is not None and not _TASK.done():
         return
+    _STOP = False
     _EVENT = asyncio.Event()
     _TASK = loop.create_task(_worker())
 
 
 async def _worker() -> None:
-    while True:
+    while not _STOP:
         if _EVENT is None:
             return
         try:
@@ -161,6 +163,28 @@ async def _worker() -> None:
             pass
         _EVENT.clear()
         await flush()
+
+
+async def stop() -> int:
+    """Остановка: разбудить воркер, дождаться его выхода и дослать остаток очереди —
+    хвост спанов не теряется на shutdown (аудит 06.12). Возвращает число отправленных
+    за этот вызов спанов; ошибки отправки глотает flush(), как и в работе."""
+    global _TASK
+    _STOP = True
+    if _EVENT is not None:
+        _EVENT.set()
+    if _TASK is not None:
+        # shield: по таймауту ждущий отменяется, а воркер досылает свой пакет сам
+        with contextlib.suppress(BaseException):
+            await asyncio.wait_for(asyncio.shield(_TASK), 7.0)
+        _TASK = None
+    отправлено = 0
+    while _PENDING:
+        n = await flush()
+        if not n:
+            break   # пакет изъят и потерян (Tempo недоступен) — повтор цикла бессмыслен
+        отправлено += n
+    return отправлено
 
 
 async def flush() -> int:

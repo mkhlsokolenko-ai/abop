@@ -704,6 +704,17 @@ async def _startup() -> None:
     _asyncio.create_task(cachebus.listen_loop())
 
 
+@app.on_event("shutdown")
+async def _shutdown() -> None:
+    """Хвосты фоновых очередей не теряем: OTel-спаны дожимаются в Tempo/Collector
+    на остановке (аудит 06.12 — без этого последние спаны умирали вместе с процессом)."""
+    try:
+        from . import otel as _otel
+        await _otel.stop()
+    except Exception as _ex:  # noqa: BLE001 — наблюдаемость не имеет права ронять остановку
+        obs.log_event("warning", "otel.stop_failed", error=str(_ex)[:200])
+
+
 async def _refresh_llm_override() -> None:
     """Подтянуть self-host LLM-override из admin_config (PG) → инжект в clients (переживает рестарт)."""
     try:

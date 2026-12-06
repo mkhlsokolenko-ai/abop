@@ -97,14 +97,17 @@ ACP-мост для внешнего движка.
 (выход через `fastmcp.Client` только к утверждённым серверам своей области), ручки
 `/api/mcp/servers*` (заявка/правка — manager+, решение — admin, всё в аудит), вкладка «MCP»
 в админ-панели. Гейты на вызове `mcp:<сервер>:<тул>`: статус + ABAC + guardrails до сети;
-неутверждённый сервер для агента неотличим от несуществующего. Сторож — `tests/test_mcp_registry.py`.
+неутверждённый сервер для агента неотличим от несуществующего. Сторожи — `tests/test_mcp_registry.py`
+и `tests/test_mcp_client_format.py` (формат живого `CallToolResult` fastmcp 4.x: строка из `.data`
+не оборачивается в JSON повторно — было двойное кодирование).
 
 **Сделано 06.12 (P1-7, ядро):** OTel-спаны без SDK — `server/otel.py` (OTLP/HTTP JSON,
 фоновая очередь; `ABOP_OTEL_URL` пусто → no-op). Типы: `abop.run` (ход + итоговая стоимость
 прогона), `gen_ai.chat` (модель, токены, `abop.cost_rub`), `abop.tool` (исход инструмента).
 Tempo — в профиле `obs` (`deploy/`) и в прод-стеке (`ops/`), datasource `Tempo` провижинится;
 ссылка «OpenTelemetry» в рейле дополняет 16-hex trace_id до 32 hex. `chat_stream` не спанится
-(SSE без usage). Сторож — `tests/test_otel_spans.py`.
+(SSE без usage). На shutdown очередь дожимается (`otel.stop()`, хук в `web_api._shutdown`) —
+хвост спанов не теряется вместе с процессом. Сторож — `tests/test_otel_spans.py`.
 
 **Сделано 06.12 (P1-5):** FinOps-выгрузка — `GET /api/billing/export.csv` (manager+, ABAC):
 CSV за период по отделам, агентам, провайдерам (ключам) и моделям, итог сверяется с суммой

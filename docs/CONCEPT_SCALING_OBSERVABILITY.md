@@ -93,7 +93,8 @@ N идентичных воркеров в consumer-group читают `abop.run
 - **Реализовано (P1-7, 06.12.2026):** спаны `abop.run` (ход, итоговая стоимость прогона),
   `gen_ai.chat` (модель, токены, `abop.cost_rub`) и `abop.tool` (исход инструмента) —
   `server/otel.py` без SDK, OTLP/HTTP JSON в Tempo (`ABOP_OTEL_URL`); trace_id тот же, что
-  в Loki (16 hex → 32 hex дополнением нулей). `traceparent` через Kafka-заголовки — ещё нет.
+  в Loki (16 hex → 32 hex дополнением нулей); на shutdown очередь дожимается (`otel.stop()`),
+  хвост спанов не теряется. `traceparent` через Kafka-заголовки — ещё нет.
 - **Метрики приёмки** (§7) считаются из `runs`/`run_metrics` + baseline и выводятся и в Grafana, и в UI ABOP («Прогоны»/«Флот»).
 
 ### 3.7 Adapter Layer (устойчивость интеграций)

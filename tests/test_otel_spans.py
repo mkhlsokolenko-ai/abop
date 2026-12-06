@@ -160,6 +160,50 @@ def test_ход_несёт_итоговую_стоимость(monkeypatch):
     assert a["abop.department"] == {"stringValue": "finance"}
 
 
+def test_stop_досылает_хвост_очереди(monkeypatch):
+    """Хвост аудита 06.12: shutdown дожимает накопленное — спаны, ждущие в _PENDING
+    (воркера нет или их меньше порога пробуждения), уходят до конца очереди."""
+    otel, отправлено = _включить(monkeypatch)
+
+    async def _сцена():
+        async with otel.span("abop.run", x=1):
+            pass           # спан закрылся и лёг в _PENDING (воркер отключён настройкой)
+        assert otel._PENDING, "спан должен ждать в очереди"
+        n = await otel.stop()
+        assert n == 1, "stop обязан дослать ожидающий спан"
+        assert otel._PENDING == [] and otel._TASK is None
+
+    asyncio.run(_сцена())
+    assert _спаны(отправлено)["abop.run"]["traceId"], "хвост дошёл до OTLP-отправки"
+
+
+def test_stop_останавливает_живого_воркера(monkeypatch):
+    """stop() будит спящего воркера, тот выходит и досылает своё — воркер не остаётся
+    висеть после shutdown, очередь пустеет."""
+    from server import otel
+    отправлено: list[dict] = []
+
+    async def _post(payload):
+        отправлено.append(payload)
+
+    monkeypatch.setattr(otel, "_URL", "http://tempo:4318")
+    monkeypatch.setattr(otel, "_post", _post)
+    otel._PENDING.clear()
+    otel._TASK = None
+    otel._EVENT = None
+
+    async def _сцена():
+        async with otel.span("abop.run", x=1):
+            pass          # спанов < порога 50: воркер создан, но спит
+        assert otel._TASK is not None and not otel._TASK.done(), "воркер должен жить"
+        await otel.stop()
+        assert otel._TASK is None, "воркер обязан остановиться"
+        assert otel._PENDING == [], "очередь должна опустеть"
+
+    asyncio.run(_сцена())
+    assert len(отправлено) == 1, "спан спящего воркера должен уйти одной отправкой"
+
+
 def test_инференс_пишет_стоимость(monkeypatch):
     """clients.chat оставляет спан с моделью/токенами и посчитанной стоимостью в рублях."""
     otel, отправлено = _включить(monkeypatch)
