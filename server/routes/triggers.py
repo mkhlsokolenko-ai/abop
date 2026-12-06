@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends
 
-from .. import agent_store, audit_store, run_store, trigger_store, triggers
+from .. import agent_store, audit_store, run_queue, run_store, trigger_store, triggers
 
 from ..deps import _uid_of, require_level, user
 
@@ -61,6 +61,13 @@ async def triggers_mine(u: dict = Depends(user)) -> dict:
             at = fires[0].get("fired_at")
             if rid:
                 r = await run_store.get(rid)
+                if not r:
+                    # Прогон по триггеру теперь задание очереди: в фаере лежит job_id,
+                    # а прогон появляется после исполнения (P1-2).
+                    job = await run_queue.get(rid)
+                    if job and job.get("run_id"):
+                        rid = job["run_id"]
+                        r = await run_store.get(rid)
                 if r:
                     last_run = {"run_id": rid, "at": at,
                                 "findings": (r.get("findings_summary") or {}).get("total"),

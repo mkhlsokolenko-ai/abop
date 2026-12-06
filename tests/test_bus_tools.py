@@ -95,21 +95,27 @@ def test_worker_on_error_hook():
 
 
 def test_bus_event_fires_event_trigger():
-    from server import agent_store, systems_store, triggers
-    fired = []
+    """Триггер ставит прогон в очередь заданий (P1-2): только задание переживает рестарт."""
+    from server import agent_store, run_queue, systems_store, triggers
 
-    async def executor(agent, contract, started_by, *, trigger=None, user_context="", **kw):
-        fired.append((agent["id"], started_by, user_context))
-        return {"saved": {"id": "run-x"}}
+    async def executor(*a, **kw):
+        raise AssertionError("триггер не должен исполнять прогон напрямую")
 
     async def flow():
+        run_queue._MEM.clear()
         await systems_store.save("redmine", {"kind": "rest", "base_url": "http://x", "scope": []})
         graph = {"nodes": [{"id": "trg1", "kind": "trigger", "title": "по событию",
                             "trig": {"type": "event", "source": "redmine", "enabled": True, "spawn": {"autonomy_max": "A1"}}}]}
         a = await agent_store.save(name="Тест", audit_id="t-ev", version=1, graph=graph, autonomy_max="A1", family="management", role="pm")
         res = await triggers.on_bus_event("redmine", {"type": "issue.created", "payload": {"id": 7}}, executor)
         assert res and res[0]["status"] == "fired", res
-        assert fired and "СОБЫТИЕ ИЗ ШИНЫ" in fired[0][2] and '"id": 7' in fired[0][2]
+        job = await run_queue.get(res[0]["job_id"])
+        assert job and job["status"] == "queued" and job["actor"] == "trigger:event", job
+        ctx = (job.get("payload") or {}).get("user_context") or ""
+        assert "СОБЫТИЕ ИЗ ШИНЫ" in ctx and '"id": 7' in ctx, ctx
+        # узел триггера сам по себе несёт тип в trig.type — его и передаём прогону (op_ids)
+        trg = (job.get("payload") or {}).get("trigger") or {}
+        assert (trg.get("trig") or {}).get("type") == "event", trg
         # другая система — не стреляет
         assert await triggers.on_bus_event("bookstack", {"type": "x"}, executor) == []
     asyncio.run(flow())

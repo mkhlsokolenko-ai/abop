@@ -3,8 +3,9 @@
 Триггеры живут в графе агента (kind:'trigger', поле `trig`). Этот модуль: извлекает их, матчит
 cron, подписывается на события систем реестра (systems_store), исполняет политику spawn
 (count/per-item/dedup/HITL-на-создание, автономия ≤ потолок контракта) и крутит фоновый
-планировщик. Реальный запуск прогона — через переданный run_executor (web_api.execute_agent_run),
-чтобы не плодить циклический импорт.
+планировщик. Реальный запуск прогона — задание очереди (run_queue): прогон по триггеру должен
+переживать рестарт webapi и получать resume-счёт (FR-11). Параметр run_executor оставлен
+для совместимости прежних вызовов и не исполняет.
 
 Безопасность (реальный планировщик на общем стенде): фаерит ТОЛЬКО `trig.enabled==true`, min-interval
 на триггер, глобальный кап фаеров за тик, дедуп по курсору событий. Kill-switch ABOP_SCHEDULER=0.
@@ -113,9 +114,13 @@ async def _poll_count(system: dict, path: str) -> int | None:
     return None
 
 
-async def fire(agent: dict, trig_node: dict, reason: str, run_executor, context: str = "") -> dict:
+async def fire(agent: dict, trig_node: dict, reason: str, run_executor=None, context: str = "") -> dict:
     """Исполнить политику spawn: автономия ≤ потолок; HITL-на-создание → pending (не запускаем);
-    иначе — реальный прогон через run_executor. Пишет фаер в trigger_store."""
+    иначе — прогон ставится в очередь заданий. Пишет фаер в trigger_store.
+
+    `run_executor` оставлен для совместимости вызовов, но не исполняет: прогон по триггеру
+    теперь задание очереди. Только так он переживает рестарт webapi и получает resume-счёт
+    (FR-11, P1-2); прямой вызов исполнителя терял работу вместе с процессом."""
     trig = trig_node.get("trig") or {}
     tid = trig_node.get("id")
     spawn = trig.get("spawn") or {}
@@ -140,11 +145,25 @@ async def fire(agent: dict, trig_node: dict, reason: str, run_executor, context:
             requested_by="trigger:" + (trig.get("type") or "?"))
         await trigger_store.record_fire(agent["id"], tid, trig.get("type"), None, "pending_hitl", reason)
         return {"status": "pending_hitl", "hitl_id": item["id"], "note": "ожидает подтверждения создания (HITL)"}
-    out = await run_executor(agent, contract, "trigger:" + (trig.get("type") or "?"), trigger=trig_node,
-                             user_context=context)
-    rid = out["saved"]["id"]
-    await trigger_store.record_fire(agent["id"], tid, trig.get("type"), rid, "fired", reason)
-    return {"status": "fired", "run_id": rid, "note": reason}
+    from . import run_queue
+    ttype = str(trig.get("type") or "?")
+    # Приоритет 7 — «отдел»: человек, ждущий ответ, не должен стоять за кроном (лестница §9).
+    job = await run_queue.enqueue(
+        agent_id=agent["id"], actor="trigger:" + ttype,
+        payload={"contract_audit_id": agent.get("contract_audit_id"),
+                 # Поведение прямого вызова сохранено: кэш результатов разрешён (как раньше
+                 # у execute_agent_run по умолчанию), меняется только путь исполнения.
+                 "use_cache": True, "user_context": context or "",
+                 "trigger": trig_node, "источник": "триггер: " + ttype,
+                 "trace_id": obs.current_trace_id()},
+        priority=7, family=str(agent.get("family") or ""))
+    try:
+        from . import run_bus
+        await run_bus.bus().publish_request(job, obs.current_trace_id())
+    except Exception:  # noqa: BLE001 — шина ускоряет доставку, очередь — источник истины
+        pass
+    await trigger_store.record_fire(agent["id"], tid, ttype, job["id"], "fired", reason)
+    return {"status": "fired", "job_id": job["id"], "run_id": None, "note": reason}
 
 
 async def on_bus_event(system_id: str, event: dict, run_executor, headers: dict | None = None) -> list[dict]:

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import pathlib
 
 import pytest
 
@@ -64,6 +65,31 @@ def test_части_от_другой_версии_агента_не_берут�
         assert await run_parts_store.load("job-2", rev="новая") == {}
         await run_parts_store.drop("job-2")
     asyncio.run(go())
+
+
+def test_ключи_шагов_цепочки_независимы():
+    """Параллельные ветви делят job_id, но части у каждой свои: общий навык с разным входом
+    не должен доставаться соседу из кэша."""
+    async def go():
+        for k in ("job-s#a", "job-s#b"):
+            await run_parts_store.drop(k)
+        await run_parts_store.save("job-s#a", "alpha", {"skill": "alpha", "text": "ветвь A"}, rev="r")
+        await run_parts_store.save("job-s#b", "alpha", {"skill": "alpha", "text": "ветвь B"}, rev="r")
+        assert (await run_parts_store.load("job-s#a", rev="r"))["alpha"]["text"] == "ветвь A"
+        assert (await run_parts_store.load("job-s#b", rev="r"))["alpha"]["text"] == "ветвь B"
+        await run_parts_store.drop("job-s#a")
+        assert (await run_parts_store.load("job-s#b", rev="r"))["alpha"]["text"] == "ветвь B"
+        await run_parts_store.drop("job-s#b")
+    asyncio.run(go())
+
+
+def test_цепочки_передают_ключ_шага():
+    """Обе ветки исполнения цепочек (плоская и граф) должны ключевать части шагом, а не заданием."""
+    src = (pathlib.Path(__file__).resolve().parents[1] / "server" / "web_api.py").read_text(encoding="utf-8")
+    graph = src[src.index("async def _pipeline_graph_job"):]
+    assert 'parts_key=f"{job[\'id\']}#{sid}"' in graph, "граф-цепочка снова делит части по job_id"
+    flat = src[src.index("async def _pipeline_job"):]
+    assert 'parts_key=f"{job[\'id\']}#' in flat, "плоская цепочка снова делит части по job_id"
 
 
 def test_отпечаток_меняется_вместе_с_графом():

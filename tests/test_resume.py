@@ -8,12 +8,14 @@ PRD: гибернация/возобновление только при eligibi
 from __future__ import annotations
 
 import asyncio
+import os
 import sys
 from pathlib import Path
 
 КОРЕНЬ = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(КОРЕНЬ))
 sys.path.insert(0, str(КОРЕНЬ / "cli"))
+os.environ.pop("PG_DSN", None)   # eligibility про Dispatch проверяем на памяти очереди
 
 
 def test_токен_валидация():
@@ -72,6 +74,75 @@ def test_eligibility_живые_субагенты_нельзя(monkeypatch):
     monkeypatch.setattr(rq, "FENCING", False)
     р = asyncio.run(rs.eligible("job-a"))
     assert not р["можно"] and any("субагент" in п for п in р["почему"])
+
+
+def test_eligibility_своя_попытка_не_препятствие(monkeypatch):
+    """Текущая попытка держит активный Dispatch — это продолжение, а не чужая работа.
+    Без исключения правила отказывали бы ровно тому прогону, который просит resume."""
+    from server import resume_store as rs, run_queue as rq
+    rq._MEM.clear()
+    rq._MEM_DISPATCHES.clear()
+    rq._MEM["job-d"] = {"id": "job-d", "kind": "run", "agent_id": "a", "actor": "u",
+                        "dedupe_key": None, "payload": {}, "checkpoint": None,
+                        "status": "running", "priority": 5, "attempts": 2,
+                        "locked_by": "w", "heartbeat_at": None, "cancel_requested": False,
+                        "run_id": None, "error": None, "group_id": None,
+                        "created_at": "2026-12-06T00:00:00+00:00",
+                        "started_at": None, "finished_at": None}
+    rq._MEM_DISPATCHES["dsp-own"] = {"dispatch_id": "dsp-own", "job_id": "job-d",
+                                     "status": "active", "note": ""}
+    monkeypatch.setattr(rq, "FENCING", True)
+    р = asyncio.run(rs.eligible("job-d", except_dispatch="dsp-own"))
+    assert р["можно"], р["почему"]
+    р2 = asyncio.run(rs.eligible("job-d"))
+    assert not р2["можно"] and any("FR-5" in п for п in р2["почему"]), р2
+
+
+def test_метрики_причина_отказа_словами():
+    """Части были, eligibility не разрешил — карточка называет причину, а не молчит."""
+    from server import resume_store as rs
+    м = rs.метрики_возобновления(None, 0, причины=["активная заявка HITL"])
+    r = м["resume"]
+    assert not r["продолжен"] and not r["частей_спасено"]
+    assert "не разрешено" in r["деградация"] and "HITL" in r["деградация"]
+
+
+def test_точка_паузы_и_использование_в_памяти():
+    """Без Postgres resume-запись тоже живёт: точка паузы, отметка использования."""
+    from server import resume_store as rs
+
+    async def go():
+        await rs.сохранить("job-m", токен="sess-1", provider="vllm", частей=3)
+        row = await rs.взять("job-m")
+        assert row and row["token"] == "sess-1" and row["used"] is False
+        await rs.отметить_использование("job-m")
+        assert (await rs.взять("job-m"))["used"] is True
+        # невалидный токен не спасается: холодный старт честнее битого маркера
+        await rs.сохранить("job-m2", токен="плохой токен")
+        assert (await rs.взять("job-m2"))["token"] == ""
+    asyncio.run(go())
+
+
+def test_таймаут_попытки_пишет_точку_паузы(monkeypatch):
+    """requeue из fail (таймаут/сбой воркера) фиксирует паузу, как и протухший heartbeat."""
+    from server import resume_store as rs, run_queue as rq
+    rq._MEM.clear()
+    rs._MEM.clear()
+    rq._MEM["job-t"] = {"id": "job-t", "kind": "run", "agent_id": "a", "actor": "u",
+                        "dedupe_key": None, "payload": {}, "checkpoint": None,
+                        "status": "running", "priority": 5, "attempts": 1,
+                        "locked_by": "w", "heartbeat_at": None, "cancel_requested": False,
+                        "run_id": None, "error": None, "group_id": None,
+                        "created_at": "2026-12-06T00:00:00+00:00",
+                        "started_at": None, "finished_at": None}
+    monkeypatch.setattr(rq, "FENCING", False)
+
+    async def go():
+        await rq.fail("job-t", "таймаут (600 с) — продолжим с готовых частей", requeue=True)
+        row = await rs.взять("job-t")
+        assert row and "продолжим" in row["note"], row
+        assert rq._MEM["job-t"]["status"] == "queued"
+    asyncio.run(go())
 
 
 def test_метрики_честная_деградация():

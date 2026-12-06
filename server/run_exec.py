@@ -2368,7 +2368,8 @@ def _оддс_подменить(result: dict) -> None:
 async def execute_agent_run(agent: dict, contract: dict, started_by: str, *, started_by_sub: str = "",
                             trigger: dict | None = None,
                             use_cache: bool = True, user_context: str = "", deliver_filter: str = "",
-                            job_id: str | None = None, data_scope: dict | None = None,
+                            job_id: str | None = None, parts_key: str | None = None,
+                            data_scope: dict | None = None,
                             budget: dict | None = None, board_scope: str = "",
                             data_snapshot: dict | None = None, parent_trace_id: str = "",
                             limits: dict | None = None, input_from: dict | None = None,
@@ -2659,30 +2660,56 @@ async def execute_agent_run(agent: dict, contract: dict, started_by: str, *, sta
     # и гасится после сведения отчёта: это не долгая память (для неё доска), а страховка попытки.
     _parts = None
     _resume_metrics = None
-    if job_id:
+    # Ключ частей — задание, а у шага цепочки — задание+шаг: параллельные ветви одной цепочки
+    # делят job_id, и без разделения ветви затирали бы части друг друга (одинаковый навык,
+    # разные входы), а завершение любой ветви гасило бы кэш соседних ещё работающих.
+    _pk = parts_key or job_id
+    if _pk:
         _rev = run_parts_store.rev_of(agent)
         try:
-            _done = await run_parts_store.load(job_id, rev=_rev)
+            _done = await run_parts_store.load(_pk, rev=_rev)
         except Exception as _ex:  # noqa: BLE001 — кэш ускоряет, но не является условием работы
             obs.log_event("warning", "run.parts.read_failed", error=str(_ex)[:200])
             _done = {}
+        _причины: list[str] = []
+        if _done and job_id:
+            # FR-11: возобновлять можно только по eligibility. Своя текущая попытка
+            # исключается — она и есть продолжение; чужая работа (HITL, живые братья,
+            # незакрытый Dispatch) — повод не продолжать, а начать честно заново.
+            try:
+                from . import resume_store as _rs
+                _ok = await _rs.eligible(job_id, except_dispatch=run_queue.CURRENT_DISPATCH.get() or "")
+                if not _ok["можно"]:
+                    _причины = list(_ok["почему"])
+                    obs.log_event("info", "run.parts.held", job_id=job_id,
+                                  why="; ".join(_причины)[:200])
+                    _done = {}
+            except Exception as _ex:  # noqa: BLE001 — проверка не должна ронять прогон
+                obs.log_event("warning", "run.parts.eligibility_failed", error=str(_ex)[:200])
         if _done:
-            obs.log_event("info", "run.parts.resume", job_id=job_id, parts=len(_done))
+            obs.log_event("info", "run.parts.resume", job_id=_pk, parts=len(_done))
             # FR-11 (ADR-096): факт и экономия — в RunMetrics карточки, словами о деградации.
             # Пишем в отложенный словарь: он уйдёт в result["run_metrics"] после прогона.
             try:
                 from . import resume_store as _rs
-                _resume_row = await _rs.взять(job_id)
+                _resume_row = await _rs.взять(_pk)
                 _resume_metrics = _rs.метрики_возобновления(_resume_row, len(_done))
                 if _resume_row:
-                    await _rs.отметить_использование(job_id)
+                    await _rs.отметить_использование(_pk)
             except Exception:  # noqa: BLE001 — метрики не роняют прогон
+                _resume_metrics = None
+        elif _причины:
+            # Готовые части были, но продолжать нельзя — в карточке это видно причиной.
+            try:
+                from . import resume_store as _rs
+                _resume_metrics = _rs.метрики_возобновления(None, 0, причины=_причины)
+            except Exception:  # noqa: BLE001
                 _resume_metrics = None
         else:
             _resume_metrics = None
 
         async def _save_part(skill: str, res: dict) -> None:
-            await run_parts_store.save(job_id, skill, res, rev=_rev)
+            await run_parts_store.save(_pk, skill, res, rev=_rev)
 
         _parts = {"done": _done, "save": _save_part}
 
@@ -2719,9 +2746,9 @@ async def execute_agent_run(agent: dict, contract: dict, started_by: str, *, sta
             for d in _docs]
     # Отчёт сведён — части больше ничего не значат. Инвалидация сразу, а не по сроку: иначе кэш
     # притворяется памятью и однажды подсунет вчерашний результат на свежий запуск.
-    if job_id:
+    if _pk:
         try:
-            await run_parts_store.drop(job_id)
+            await run_parts_store.drop(_pk)
         except Exception as _ex:  # noqa: BLE001
             obs.log_event("warning", "run.parts.drop_failed", error=str(_ex)[:200])
     # Выводы ветви выкладываем в общую область, чтобы следующие ветви и сводка их увидели. Сбой записи

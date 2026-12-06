@@ -268,3 +268,73 @@ deslop-please + собственное ревью — после фикса тр
 2. Экраны: Финансы, Аналитика, Кредитование, Архитектура, Аудит.
 3. Хвосты другой сессии: HITL APR-fc67a280, 36 заявок audit, МАЙ ДЕНТАЛ 196.
 4. (опционально) тест Qwen4-35B-A3B на 80ГБ-боксе Vast после стабилизации vLLM.
+
+## 2026-12-06 00:20 · session-20261206-0020.md
+
+### Решения
+- Взят весь P0 кроме P0-3 (организационный) — слово владельца «делаем всё кроме P0-3».
+- Vault не найден ни на server-1/server-2/qwovps; «ДаБао» не подтверждён как продукт — поставлен OpenBao (форк Vault, совместимый API) по слову «ставь опенбао и переключай».
+- OpenBao на integrated raft: в v2.7.3 бэкенд `file` отсутствует; KV включается `-version=2 kv` (псевдоним `kv-v2` убран).
+- Секреты коннектора пока остаются в env server-2: OpenBao слушает только localhost server-1, безопасного сетевого пути (TLS/туннель) нет.
+
+### Исправления
+- `make_interval(seqs =>` → `secs` в `requeue_stale` — `server/run_queue.py:616` (перекладка зависших на PG падала).
+- Сторож маршрутов: добавлен `GET /api/departments/{fid}/screen` в `tests/fixtures/routes.json`.
+- OpenBao: дубль конфига убран (файл вне `/openbao/config`), `disable_mlock` не поддерживается v2.7 — удалён.
+
+### Саммери
+# Session 2026-12-06: P0 без P0-3, выкатка, OpenBao
+
+## Goal
+Взять весь P0, кроме P0-3; выкатить на прод; найти «Bao» на серверах и переключить секреты на внешний менеджер.
+
+## Done
+- P0-1: фенсинг default-on, безопасный фолбэк для заданий без dispatch, runbook §6е — `server/run_queue.py:97`, `server/run_queue.py:301` (`_итог_попытки`), `docs/DEPLOY.md`.
+- P0-2: песочница default-on, проверка раннера в деплое — `server/sandbox.py:28`, `ops/deploy-webapi.sh`, §6г.
+- P0-5: объяснение прогона — `server/run_explain.py`, ручки `server/routes/runs.py:465`, след подбора в `server/run_exec.py:2849`, «нужен человек» ведёт к объяснению — `server/status_board.py:54`.
+- P0-4: `server/secrets.py` (Vault KV v2/OpenBao), ссылки `vault:` в PG — `server/providers_store.py:104`, резолв в `server/clients.py:159`, загрузчик коннектора `connector/worker.py:40`, `GET /api/admin/secrets` — `server/routes/admin.py:459`.
+- Тесты: 3127 passed + 1 сторож маршрутов (исправлен); целевые 31 passed. Снимок `tests/fixtures/routes.json`, `docs/ABOP_API.md`.
+- Коммиты: `eff0f6d` (P0), `718d3de` (журнал деплоя).
+- Прод: `abop-webapi` пересобран health-ok; коннектор server-2 пересобран и пересоздан healthz-ok (`ops/recreate-connector.sh`).
+- OpenBao v2.7.3 на server-1: raft, 127.0.0.1:8200, KV v2 `secret/`, политика `abop`; ключи/root — `/root/openbao-init.json` 600, токен приложения — `/opt/abop/.env` (резерв `.bak-openbao`). `ops/deploy-openbao.sh`, `ops/migrate-provider-secrets.py`.
+- Миграция: 1 ключ DeepSeek перенесён; API показывает `секрет_в: vault`, ключ `***`; `clients._route('deepseek-v4-pro')` резолвит 35 символов.
+
+## In progress
+- Финальная живая проверка после `docker restart abop-webapi`: health и `GET https://api.deepseek.com/models` с ключом из OpenBao (команда выдана, ответа ещё нет).
+
+## Next steps
+1. Дождаться ответа health + DeepSeek 200; при 000 — `docker ps`/`docker logs abop-webapi`.
+2. Решить путь к секретам коннектора (TLS/iptables или SSH-туннель) и перенести `abop/connectors`.
+3. Закоммитить `ops/deploy-openbao.sh`, `ops/migrate-provider-secrets.py` и обновить §6д (`raft`, `-version=2 kv`, путь init-файла).
+4. Фронт: строка explain в карточке чата (бэкенд готов).
+5. Bus factor P0-3 — организационный, ждёт владельца.
+
+## 2026-12-06 08:39 · session-20261206-0839.md
+
+### Решения
+- 2026-12-06 — секреты коннектора server-2 идут в OpenBao по обратному SSH-туннелю (выбор владельца); отклонены TLS-листенер на внешнем адресе и сохранение в env. Токен коннектора — отдельная policy read-only.
+- 2026-12-06 — следующий пункт бэклога — P1-2 Resume (выбор владельца).
+
+### Исправления
+- В `ops/deploy-openbao.sh` уже были учтены грабли v2.7 (raft, `-version=2 kv`); в этой сессии новых исправлений не потребовалось.
+
+### Саммери
+# Session 2026-12-06: хвосты P0 — объяснение на экранах, секреты коннектора в OpenBao
+
+## Goal
+Закрыть next steps прошлого чекпоинта: P0-5 на экранах, ранбук OpenBao, секреты коннектора через внешний менеджер. Затем — следующий пункт бэклога (выбран P1-2 Resume).
+
+## Done
+- P0-5 на экранах: сайдкар пробрасывает `объяснение` задания — `desktop/sidecar/modules/chat/module.py:479`, `desktop/sidecar/modules/runs/module.py:187`; чат показывает правило/попытку — `desktop/ui/modules/chat/panel.js:2049`; hero «Прогонов» — `desktop/ui/modules/runs/panel.js:507`. Вживую появится после релиза десктопа (сайдкар едет в бандле).
+- Ранбук OpenBao: `docs/DEPLOY.md` §6д — v2.7.3, raft, только 127.0.0.1:8200, `/root/openbao-init.json`, токен в `/opt/abop/.env`, миграция провайдеров, фактический состав KV.
+- Секреты коннектора в OpenBao: обратный SSH-туннель server-1 → server-2 (`ops/deploy-openbao-tunnel.sh`, systemd `openbao-tunnel`, ключ `/root/.ssh/abop-tunnel`); policy `connector` только read + токен (`ops/openbao-connector-token.sh`, `/root/openbao-connector-token` 600); запись KV `secret/abop/connectors` (`ops/write-openbao-connector-secrets.sh`); пересоздание коннектора без секретов в env (`ops/recreate-connector-vault.sh`); вся цепочка — `ops/deploy-openbao-connector.sh`.
+- Проверка живьём: на server-2 `127.0.0.1:8200` → health 200; в логе коннектора «секреты коннектора загружены из Vault … (6)»; в env контейнера 0 секретных имён; Kafka авторизуется SCRAM паролем из Vault. Перенесены: REDMINE_API_KEY, OPENPROJECT_TOKEN, BOOKSTACK_TOKEN, MINIO_KEY, MINIO_SECRET, ABOP_KAFKA_SASL_PASSWORD (Gitea/Dolibarr/NocoDB не были заданы).
+- Коммиты: `4e72184` (OpenBao-ранбук + P0-5 фронт), `9434df3` (скрипты туннеля и переноса секретов).
+
+## In progress
+— (P0-хвосты закрыты; P0-5 UI ждёт релиза десктопа)
+
+## Next steps
+1. P1-2 Resume: покрытие цепей и триггеров, включение default-on, тесты снятия правил.
+2. Релиз десктопа (sidecar) — тег `desktop-vX.Y.Z` за владельцем; после него P0-5 виден вживую.
+3. P0-3 Bus factor — организационный, ждёт владельца.

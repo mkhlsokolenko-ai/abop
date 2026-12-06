@@ -965,7 +965,9 @@ async def _pipeline_graph_job(job: dict) -> dict:
                                               # шаг слияния видит два вывода и не знает, какой верен
                                               board_scope="job-" + str(job["id"]),
                                               data_snapshot=cp.get("data_snapshot") or None,
-                                              job_id=job["id"])
+                                              # Части — по шагу, а не по заданию: ветви одной цепочки
+                                              # идут параллельно с одним job_id (FR-11, P1-2).
+                                              job_id=job["id"], parts_key=f"{job['id']}#{sid}")
                 result = res["result"]
                 data = {o.get("skill"): o.get("structured") for o in (result.get("skill_outputs") or [])
                         if isinstance(o.get("structured"), dict)}
@@ -1066,7 +1068,8 @@ async def _pipeline_job(job: dict) -> dict:
         deliver = st.get("deliver") or ("" if last else "chat")
         try:
             res = await execute_agent_run(agent, contract, actor, use_cache=False, user_context=step_ctx,
-                                          deliver_filter=deliver, job_id=job["id"], input_from=prev_src)
+                                          deliver_filter=deliver, job_id=job["id"], input_from=prev_src,
+                                          parts_key=f"{job['id']}#{st.get('id') or ('s' + str(i + 1))}")
             result = res["result"]
             prev_ctx = _result_to_context(agent, result)
             prev_src = {"шаг": st.get("id") or ("#" + str(i + 1)), "агент": agent.get("name") or agent.get("id"),

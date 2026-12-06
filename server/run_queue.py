@@ -464,6 +464,15 @@ async def fail(job_id: str, error: str, *, requeue: bool = False) -> None:
     if FENCING and not await _итог_попытки(job_id, "settled", f"ошибка: {код}", "fail:" + код):
         # FR-5: своя попытка закрывается честно (ошибкой); чужая/протухшая — конфликт.
         return
+    if requeue:
+        # FR-11 (ADR-096): точка паузы фиксируется там, где попытка останавливается — таймаут
+        # или сбой воркера, а не только протухший heartbeat. Иначе карточка продолжения
+        # молчала бы о том, что задание уже перезапускалось.
+        try:
+            from . import resume_store as _rs
+            await _rs.сохранить(job_id, note="попытка остановлена — продолжим с готовых частей")
+        except Exception:  # noqa: BLE001 — запись не критична: части и так в сторе
+            pass
     if not _has_pg():
         j = _MEM.get(job_id)
         if j:

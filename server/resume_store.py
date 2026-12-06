@@ -41,6 +41,9 @@ CREATE TABLE IF NOT EXISTS run_resume (
 
 TOKEN_MAX = 256   # PRD: валидация (длина, размер, недопустимые символы)
 
+# Фолбэк без Postgres: тот же вид данных, только в процессе (тесты, локальный запуск).
+_MEM: dict[str, dict] = {}
+
 
 def валиден_токен(токен: str) -> bool:
     """Токен — opaque-строка провайдера: длина и алфавит. PRD прямо требует
@@ -66,10 +69,14 @@ async def сохранить(job_id: str, *, токен: str = "", provider: str
                     частей: int = 0, note: str = "") -> bool:
     """Записать resume-токен на момент паузы. Токен не обязателен: без него
     возобновление всё равно спасает готовые части (это уже экономия)."""
-    if not _has_pg() or not job_id:
+    if not job_id:
         return False
     if токен and not валиден_токен(токен):
         токен = ""   # невалидный — не спасаем в базу, холодный старт честнее битого токена
+    if not _has_pg():
+        _MEM[job_id] = {"token": токен, "provider": provider[:60], "model": model[:80],
+                        "parts": int(частей or 0), "used": False, "note": note[:200]}
+        return True
     from .db import _conn
     async with _conn() as conn:
         await conn.execute(
@@ -81,9 +88,13 @@ async def сохранить(job_id: str, *, токен: str = "", provider: str
     return True
 
 
-async def eligible(job_id: str) -> dict:
+async def eligible(job_id: str, *, except_dispatch: str = "") -> dict:
     """Можно ли возобновлять: незакрытых попыток нет (FR-5), задание не ждёт HITL,
-    активных субагентов нет (у нас субагенты = задания той же группы — считаем)."""
+    активных субагентов нет (у нас субагенты = задания той же группы — считаем).
+
+    `except_dispatch` — попытка, которая исполняет задание СЕЙЧАС. Её активный Dispatch
+    не препятствие: она и есть продолжение. Без исключения правила отказывали бы в
+    возобновлении ровно тому прогону, который его просит."""
     причины: list[str] = []
     j = await run_queue.get(job_id) or {}
     if not j:
@@ -104,15 +115,26 @@ async def eligible(job_id: str) -> dict:
             pass
     from . import run_queue as rq
     if getattr(rq, "FENCING", False):
-        # незакрытая попытка: dispatch active у мёртвого задания — возобновление закроет чужое
+        # незакрытая попытка: dispatch active у мёртвого задания — возобновление закроет чужое.
+        # Своя текущая попытка исключается: продолжает как раз она.
         try:
-            from .db import _conn
-            async with _conn() as conn:
-                cur = await conn.execute(
-                    "SELECT count(*) FROM run_dispatches WHERE job_id=%s AND status='active'", (job_id,))
-                живых = (await cur.fetchone())[0]
-                if живых:
-                    причины.append(f"незакрытых попыток: {живых} (FR-5)")
+            if not _has_pg():
+                живых = sum(1 for d in rq._MEM_DISPATCHES.values()
+                            if d.get("job_id") == job_id and d.get("status") == "active"
+                            and d.get("dispatch_id") != except_dispatch)
+            else:
+                from .db import _conn
+                async with _conn() as conn:
+                    if except_dispatch:
+                        cur = await conn.execute(
+                            "SELECT count(*) FROM run_dispatches WHERE job_id=%s AND status='active' "
+                            "AND dispatch_id<>%s", (job_id, except_dispatch))
+                    else:
+                        cur = await conn.execute(
+                            "SELECT count(*) FROM run_dispatches WHERE job_id=%s AND status='active'", (job_id,))
+                    живых = (await cur.fetchone())[0]
+            if живых:
+                причины.append(f"незакрытых попыток: {живых} (FR-5)")
         except Exception:  # noqa: BLE001
             pass
     return {"можно": not причины, "почему": причины}
@@ -122,7 +144,8 @@ async def взять(job_id: str) -> dict | None:
     """Достать сохранённое состояние (токен + счётчик частей). Одноразово не
     помечаем: попытки бывают повторные, а used — отметка факта, не замок."""
     if not _has_pg():
-        return None
+        r = _MEM.get(job_id)
+        return dict(r) if r else None
     from .db import _conn
     async with _conn() as conn:
         cur = await conn.execute(
@@ -136,19 +159,27 @@ async def взять(job_id: str) -> dict | None:
 
 async def отметить_использование(job_id: str) -> None:
     if not _has_pg():
+        if job_id in _MEM:
+            _MEM[job_id]["used"] = True
         return
     from .db import _conn
     async with _conn() as conn:
         await conn.execute("UPDATE run_resume SET used=TRUE, used_at=now() WHERE job_id=%s", (job_id,))
 
 
-def метрики_возобновления(часть: dict | None, спасено_частей: int) -> dict:
-    """Блок для RunMetrics: факт, экономия, честность деградации — словами."""
+def метрики_возобновления(часть: dict | None, спасено_частей: int,
+                          причины: list[str] | None = None) -> dict:
+    """Блок для RunMetrics: факт, экономия, честность деградации — словами.
+    `причины` — почему eligibility не разрешил возобновление: готовые части были, но
+    продолжать нельзя, и человек должен прочитать это, а не гадать по счёту."""
     часть = часть or {}
     токен = часть.get("token") or ""
+    why = list(причины or [])
     return {"resume": {"продолжен": bool(токен or спасено_частей),
                        "токен_применим": bool(токен),
                        "частей_спасено": int(спасено_частей or 0),
                        "провайдер": часть.get("provider") or "",
-                       "деградация": "" if (токен or спасено_частей) else
-                       "токен неприменим — честный холодный старт (PRD FR-11)"}}
+                       "деградация": ("возобновление не разрешено: " + "; ".join(why)
+                                      + " — честный холодный старт (PRD FR-11)") if why else
+                       ("" if (токен or спасено_частей) else
+                        "токен неприменим — честный холодный старт (PRD FR-11)")}}

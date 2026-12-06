@@ -52,6 +52,12 @@ bus factor = 1. Разрыв 0,27 при темпе Archestra +1,28/нед. ис
 | P1-7 | **OTel-спаны gen_ai с cost-атрибутами** | trace_id и Loki есть (ADR-100), спанов хода/инференса/тула нет | M | Спан каждого типа в трейсах; атрибут стоимости в рублях виден в Tempo | Archestra tracing |
 | P1-8 | **git-worktrees на подзадачу** | Два агента одного отдела в одном репо конфликтуют файлами | M | Две подзадачи одного репозитория закрываются без конфликтов и ручных разборов; слияние через HITL | Orca `orca worktree` |
 
+**Сделано 06.12:** P1-2 — eligibility стала рантайм-воротами (`run_exec` → `resume_store.eligible`,
+своя попытка Dispatch исключена), точка паузы пишется при таймауте/сбое воркера, части цепочек
+ключуются `job_id#шаг` (параллельные ветви не затирают друг друга), прогоны по триггерам идут
+через очередь заданий (приоритет 7) и переживают рестарт. Default-on, флага нет. Тесты:
+`tests/test_resume.py`, `tests/test_run_parts_cache.py`, `tests/test_bus_tools.py`.
+
 **Влияние:** P1-2 закрывает M13 (+0,10) → 10,17; P1-1 закрывает M19 (+0,33) → 10,50
 (потолок линейки 10,0 — цель «все 20 функций есть»).
 
@@ -112,7 +118,7 @@ bus factor = 1. Разрыв 0,27 при темпе Archestra +1,28/нед. ис
 |---|---|
 | Failure-таксономия B-9 | ✅ `server/failure_codes.py` (12 кодов, `retriable`), `run_jobs.failure_code` (ADR-088, 29.11) |
 | Пулы моделей B-10 | ✅ `server/model_pools.py`: cooldown по типу ошибки, hard/soft лимиты, 402/429 + Retry-After (ADR-097) |
-| Resume B-8 | ✅ ядро `server/resume_store.py` (ADR-096); остаток — P1-2 |
+| Resume B-8 | ✅ `server/resume_store.py` + рантайм-ворота eligibility, цепочки/триггеры (ADR-096, P1-2 от 06.12) |
 | «Нужен человек» B-1 | ✅ агрегат `server/status_board.py` + `/api/status/board` (ADR-092); explain прогона — ✅ `server/run_explain.py` (P0-5, 05.12) |
 | Фенсинг B-2 | ✅ default-on 05.12 (P0-1): fallback для заданий без dispatch, runbook §6е |
 | Песочница B-6 | ✅ default-on 05.12 (P0-2): без раннера — честный `SandboxUnavailable`, деплой предупреждает |
