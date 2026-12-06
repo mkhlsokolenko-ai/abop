@@ -166,6 +166,8 @@ def test_прогон_внешним_движком_полный_контрак�
     out = asyncio.run(прогнать())
 
     assert out["result"]["engine"] == "acp"
+    assert out["result"]["agent_id"] == "a1.v1", "run_store.save (PG-ветка) пишет agent_id в журнал"
+    assert out["result"]["run_metrics"]["timings"]["total_ms"] >= 0, "seconds в журнале из timings"
     assert "Готово" in out["result"]["acp"]["вывод"]
     assert out["result"]["run_metrics"]["cost"]["rub"] == 1.5
     assert out["result"]["run_metrics"]["cost"]["input_tokens"] == 100

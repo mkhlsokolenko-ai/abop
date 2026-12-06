@@ -398,6 +398,8 @@ async def execute(agent: dict, contract: dict, started_by: str, *, started_by_su
 
     result = {
         "run_id": str(run_id), "id": str(run_id),
+        "agent_id": agent.get("id") or "",          # run_store.save пишет agent_id в журнал (PG-ветка)
+        "contract_audit_id": agent.get("contract_audit_id") or "",
         "engine": "acp", "started_by": started_by, "family": agent.get("family") or "",
         "acp": {"вывод": агр.get("вывод") or "", "stop_reason": стоп,
                 "туры": агр.get("туры") or [], "usage": usage,
@@ -410,7 +412,8 @@ async def execute(agent: dict, contract: dict, started_by: str, *, started_by_su
         "run_metrics": {
             "cost": {"rub": рубли, "input_tokens": int(usage.get("used") or 0), "output_tokens": 0,
                      "валюта": стоим.get("currency") or "", "сумма": стоим.get("amount") or 0.0},
-            "engine": "acp", "duration_ms": round(_dur * 1000, 1)},
+            "engine": "acp", "duration_ms": round(_dur * 1000, 1),
+            "timings": {"total_ms": round(_dur * 1000, 1)}},   # run_store: seconds в журнале
     }
     if user_context:
         result["user_context"] = user_context[:2000]
