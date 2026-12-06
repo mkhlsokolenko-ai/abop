@@ -396,6 +396,13 @@
                       <button onClick="{{ b.act }}" style="padding: 9px 13px; border: 1px solid var(--w14); border-radius: 10px; background: var(--w5); color: var(--ink); font-size: 12px; font-weight: 600;" style-hover="background: var(--w10);">{{ b.actLabel }}</button>
                     </div>
                   </sc-for>
+                  <div style="display: flex; align-items: center; gap: 14px; padding: 13px 16px; border-radius: 12px; background: rgba(99,102,241,.06); border: 1px solid rgba(99,102,241,.25);">
+                    <div style="flex: 1; display: flex; flex-direction: column; gap: 3px;">
+                      <span style="font-size: 13px; font-weight: 600;">FinOps-выгрузка</span>
+                      <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w45);">CSV за текущий месяц: отделы, агенты, провайдеры, модели · Excel-совместимый</span>
+                    </div>
+                    <button onClick="{{ adm.exportCsv }}" style="padding: 9px 13px; border: 1px solid rgba(129,140,248,.35); border-radius: 10px; background: rgba(99,102,241,.16); color: var(--acc-ink2); font-size: 12px; font-weight: 600;">Скачать CSV</button>
+                  </div>
                 </div>
               </sc-if>
 

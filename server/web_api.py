@@ -291,6 +291,7 @@ run_limits_get = _routes_admin.run_limits_get
 # манифест области, регламент с ключом НСИ, семьи ролей. Выбраны по связности, а не по размеру:
 # в каждый не заглядывает никто, кроме него самого.
 from .routes import families as _routes_families  # noqa: E402
+from .routes import finops as _routes_finops  # noqa: E402
 from .routes import identity as _routes_identity  # noqa: E402
 from .routes import reglament as _routes_reglament  # noqa: E402
 from .routes import registry as _routes_registry  # noqa: E402
@@ -301,7 +302,7 @@ from .routes import agents as _routes_agents  # noqa: E402
 from .routes import runs as _routes_runs  # noqa: E402
 
 for _r in (_routes_identity, _routes_registry, _routes_reglament, _routes_families,
-           _routes_templates, _routes_agents, _routes_runs):
+           _routes_finops, _routes_templates, _routes_agents, _routes_runs):
     app.include_router(_r.router)
 
 # Проверка доступа нужна и прогонам (решить, можно ли агенту в систему), и подтверждениям.

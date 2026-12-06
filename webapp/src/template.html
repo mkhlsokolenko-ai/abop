@@ -6981,6 +6981,19 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
         if (ms[0]) rows.push({ label: 'Дороже всех', value: ms[0].m + ' · ' + ms[0].rub.toFixed(2) + ' ₽ (' + ms[0].calls + ' выз.)', actLabel: 'Навыки ▸', act: () => { this.setState({ screen: 'skills' }); this.route('skills'); } });
         return rows;
       })(),
+      exportCsv: () => {
+        var self = this;
+        fetch('/api/billing/export.csv').then(function(r){
+          if (!r.ok) throw new Error(r.status === 403 ? 'нужен уровень manager' : ('HTTP ' + r.status));
+          var cd = r.headers.get('content-disposition') || '', m = /filename="([^"]+)"/.exec(cd);
+          return r.blob().then(function(b){ return { blob: b, name: (m && m[1]) || 'abop-finops.csv' }; });
+        }).then(function(x){
+          var a = document.createElement('a'); a.href = URL.createObjectURL(x.blob); a.download = x.name;
+          document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(function(){ URL.revokeObjectURL(a.href); }, 1000);
+          self.showToast('Выгрузка FinOps готова: ' + x.name);
+        }).catch(function(e){ self.showToast('Выгрузка не удалась: ' + e.message); });
+      },
       roleOptionsNote: (s.adminRbac && s.adminRbac.length) ? ''
         : (s.adminRbacReason || 'Роли не загружены: нужен доступ уровня «поддержка» и настроенный Keycloak.'),
       roleOptions: (() => {

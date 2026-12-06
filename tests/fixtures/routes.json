@@ -1290,5 +1290,9 @@
   [
     "PUT",
     "/scim/v2/Users/{uid}"
+  ],
+  [
+    "GET",
+    "/api/billing/export.csv"
   ]
 ]

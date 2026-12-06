@@ -243,6 +243,42 @@ async def list_runs(agent_id: str | None = None, limit: int = 100) -> list[dict]
             for r in rows]
 
 
+async def стоимости_за_период(since: str, until: str, limit: int = 200000) -> list[dict]:
+    """Строки расхода за период [since; until] включительно — вход FinOps-выгрузки (P1-5).
+
+    Читаются ТОЛЬКО управленческие колонки и `run_metrics.cost`, без payload целиком: месячная
+    выгрузка не должна тянуть тела сотен прогонов. Границы — даты `YYYY-MM-DD`.
+    """
+    т = tenancy.текущий()
+    if not _has_pg():
+        out = []
+        for r in _MEM.values():
+            if r.get("tenant") != т:
+                continue
+            день = str(r.get("created_at") or "")[:10]
+            if not (since <= день <= until):
+                continue
+            out.append({"id": r.get("id"), "agent_id": r.get("agent_id"),
+                        "family": r.get("family"), "created_at": r.get("created_at"),
+                        "started_by": r.get("started_by"),
+                        "cost": (r.get("run_metrics") or {}).get("cost") or {},
+                        "tokens_total": int((r.get("run_metrics") or {}).get("tokens_total") or 0)})
+        out.sort(key=lambda x: x.get("created_at") or "")
+        return out[:limit]
+    from .db import _conn
+    async with _conn() as conn:
+        cur = await conn.execute(
+            "SELECT id, agent_id, family, created_at, "
+            "payload->'run_metrics'->'cost', payload->>'started_by' "
+            "FROM runs WHERE tenant=%s AND created_at >= %s::date "
+            "AND created_at < (%s::date + INTERVAL '1 day') "
+            "ORDER BY created_at LIMIT %s", (т, since, until, limit))
+        rows = await cur.fetchall()
+    return [{"id": r[0], "agent_id": r[1], "family": r[2],
+             "created_at": r[3].isoformat() if r[3] else None,
+             "cost": r[4] or {}, "started_by": r[5]} for r in rows]
+
+
 async def обновить_доставку(run_id: str, *, hitl_id: str, mode: str, result: str = "") -> bool:
     """Записать исход доставки в прогон: заявка решена — запись больше не «ждёт».
 
