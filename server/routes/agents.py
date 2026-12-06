@@ -161,6 +161,10 @@ async def agent_save(body: dict, u: dict = Depends(user)) -> JSONResponse:
         check["warnings"].append(f"контракт {audit_id}: роль сменилась "
                                  f"{prev.get('role')} → {role} — пересмотр назначения; проверьте, "
                                  "что контракт по-прежнему про то, чем назван")
+    # P1-1: engine — настройка исполнения, а не топология; канва про неё не знает и не шлёт.
+    # Сохранение сборки не должно молча возвращать агента на внутренний движок.
+    if "engine" not in graph and str(((prev or {}).get("graph") or {}).get("engine") or ""):
+        graph = {**graph, "engine": prev["graph"]["engine"]}
     # ADR-024: обычное сохранение/автосейв ПЕРЕЗАПИСЫВАЕТ draft (не плодит версии).
     # Новая версия — только при осознанном Пересмотре (revise=true) поверх НЕ-draft.
     revise = bool((body or {}).get("revise"))
@@ -1345,6 +1349,36 @@ async def agent_del_trigger(agent_id: str, trigger_id: str, u: dict = Depends(us
     await audit_store.record(u.get("name") or u.get("sub") or "dev", "agent.trigger.del", saved["id"],
                              {"trigger_id": trigger_id})
     return {"ok": True, "agent_id": saved["id"], "version": saved.get("version")}
+
+
+@router.post("/api/agents/{agent_id}/engine")
+async def agent_set_engine(agent_id: str, body: dict, u: dict = Depends(user)) -> dict:
+    """Сменный рантайм (P1-1): graph.engine = internal|acp. Внешний движок один и конфигурирует
+    ops (ABOP_ACP_COMMAND) — агент и его автор выбирают только «какой из двух»; параметров
+    движка агенту не дают. Переключение — новая версия агента, как у триггеров."""
+    require_level(u, "manager")
+    a = await agent_store.get(agent_id)
+    if not a:
+        raise HTTPException(404, "нет такого агента")
+    движок = str((body or {}).get("engine") or "internal").strip().lower()
+    if движок not in ("internal", "acp"):
+        raise HTTPException(422, "engine: internal или acp")
+    graph = dict(a.get("graph") or {})
+    if движок == "internal":
+        graph.pop("engine", None)   # собственный движок — отсутствие ключа, как было всегда
+    else:
+        graph["engine"] = движок
+    audit_id = a.get("contract_audit_id") or agent_id.split(".v")[0]
+    version = await agent_store.next_version(audit_id)
+    saved = await agent_store.save(
+        name=a.get("name") or "Агент", audit_id=audit_id, version=version, graph=graph,
+        autonomy_max=a.get("autonomy_max") or "A1", created_by=(u.get("name") or u.get("sub") or "dev"),
+        family=a.get("family") or "", role=a.get("role") or "",
+        transitions=a.get("transitions") or [], source=a.get("source") or "contract",
+        verification=a.get("verification"))
+    await audit_store.record(u.get("name") or u.get("sub") or "dev", "agent.engine.set", saved["id"],
+                             {"engine": движок, "from_version": a.get("version")})
+    return {"ok": True, "agent_id": saved["id"], "version": saved.get("version"), "engine": движок}
 
 
 @router.get("/api/agents/{agent_id}/lexicon")

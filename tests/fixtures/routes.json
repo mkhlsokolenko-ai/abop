@@ -797,6 +797,10 @@
   ],
   [
     "POST",
+    "/api/agents/{agent_id}/engine"
+  ],
+  [
+    "POST",
     "/api/agents/{agent_id}/lexicon"
   ],
   [

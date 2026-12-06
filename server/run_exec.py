@@ -2386,7 +2386,12 @@ async def execute_agent_run(agent: dict, contract: dict, started_by: str, *, sta
             "abop.trigger": str((trigger or {}).get("type") or ""),
             "abop.cache": bool(use_cache)}) as _sp:
         try:
-            _r = await _execute_agent_run(
+            from . import engine_acp as _acp
+            if _acp.выбран(agent):   # P1-1: сменный рантайм — прогон внешним движком (ACP-мост)
+                _r = await _acp.execute(agent, contract, started_by, started_by_sub=started_by_sub,
+                                        trigger=trigger, user_context=user_context, job_id=job_id)
+            else:
+                _r = await _execute_agent_run(
                 agent, contract, started_by, started_by_sub=started_by_sub, trigger=trigger,
                 use_cache=use_cache, user_context=user_context, deliver_filter=deliver_filter,
                 job_id=job_id, parts_key=parts_key, data_scope=data_scope, budget=budget,

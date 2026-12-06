@@ -242,3 +242,59 @@ P1-9 из бэклога: раскладка экрана отдела — да�
 3. Аудит-наблюдения: otel flush на shutdown; fastmcp-формат живого ответа.
 4. macOS-сборка 1.0.61 — при потребности dispatch `mac=true, publish=true` (окно 2 ч
    от тега — истекает ~16:00 UTC?; правило в RELEASE_DISCIPLINE.md).
+
+## 2026-12-06 21:15 · session-20261206-2115.md
+
+### Решения
+- 2026-12-06 — P1-1: ABOP — ACP-клиент, движок — сервер (v1, stdio); движок один и
+  конфигурирует ops (`ABOP_ACP_COMMAND`), агент выбирает «какой из двух» ручкой engine.
+  Отклонено: вшивание движков в ядро, параметры рантайма у агента, терминалы/резюм.
+- 2026-12-06 — graph.engine хранится в graph (jsonb агента): ручка engine + перенос при
+  сохранении канвы (канва про настройку исполнения не знает).
+- 2026-12-06 — Разрешение ACP ждёт человека поллингом до таймаута (ABOP_ACP_PERMISSION_
+  TIMEOUT): сессия движка не живёт днями; заявка остаётся в контуре.
+
+### Исправления
+- Windows-грабля: `tempfile.mkdtemp` даёт TEMP 8.3-коротким (кириллический юзер),
+  resolve пути — длинный → realpath-гейт ложно отказывал. Корень песочницы резолвится
+  сразу (`engine_acp.py:104`, `:318`).
+- Фейк-движок молча зависал: assert «ПРЕДМЕТ РАБОТЫ» падал внутри send, а `_отправить`
+  глотает исключения транспорта — тесты получили user_context.
+
+### Саммери
+# Session 2026-12-06 (21:15): хвосты аудита на проде + P1-1 закрыт ACP-мостом
+
+## Goal
+Деплой хвостов аудита (otel flush, fastmcp-формат) и доделка P1-1 — ACP-мост внешнего
+движка (слово владельца «деплой начинай и доделывай Р1-1»).
+
+## Done
+- Деплой `4349406` → прод: `_deploy.tar` → `/opt/abop`, deploy-webapi.sh → health-ok,
+  том жив. Live: health 200, `otel.stop` в контейнере, `mcp_client._ответ` без обёртки.
+- OTel-флаш: `server/otel.py:166` `stop()` (будит воркер, досылает хвост), хук
+  `server/web_api.py:706` `_shutdown`. Тесты +2 в `tests/test_otel_spans.py`.
+- Формат MCP: живой fastmcp 4.0.11 (in-memory) — строка в `.data` для текстовых тулов;
+  `server/mcp_client.py:93` отдаёт её как есть (было двойное JSON-кодирование).
+  Тест `tests/test_mcp_client_format.py`.
+- **ACP-мост (P1-1 закрыт):** `server/engine_acp.py` — наш процесс = ACP-клиент v1
+  (JSON-RPC/stdio, контракты сверены с официальной schema v1: fs/read_text_file,
+  write_text_file, session/request_permission, session/cancel, usage_update).
+  Ветвление `run_exec.execute_agent_run` по `graph.engine` (internal/acp), возврат
+  тот же {saved, result}; песочница с realpath-гейтом → артефакты отдела; разрешение —
+  в единый HITL (approve=allow-опция, reject=reject-опция, таймаут=отказ, заявка живёт);
+  отмена оператора → session/cancel; cost из usage_update. Тесты
+  `tests/test_engine_acp.py` (9: фейк-движок, настоящий RPC-цикл).
+- Ручка `POST /api/agents/{id}/engine` (manager+, новая версия; `routes/agents.py:1349`);
+  сохранение сборки канвы НЕ стирает engine (перенос в `routes/agents.py:165`).
+- Доки: PRODUCT_BACKLOG (P1-1 закрыт), ABOP_API (рука), DEPLOY §6 (ABOP_ACP_*),
+  журнал решений ×2.
+- Коммит `4349406` (аудит-хвосты). ACP-мост ещё НЕ закоммичен и НЕ выкачен.
+
+## In progress
+- Полная сюита крутится в фоне (последний полный прогон до правок ACP: 3208 passed).
+
+## Next steps
+1. Дождаться сюиты → коммит ACP-моста → выкатка на прод по слову владельца + live-проверки
+   (рука engine 401 без токена; `ABOP_ACP_COMMAND` пуст → честный отказ).
+2. Демо-движок: поднять один внешний ACP-адаптер (например claude-code-acp) на стенде.
+3. Хвосты: SCIM-токен при IdP; P0-3 организационный.

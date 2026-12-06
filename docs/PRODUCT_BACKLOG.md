@@ -92,6 +92,21 @@ DoD-успех создаёт заявку `channel=merge` с diff-статис�
 в путь/ветку. Сторож — `tests/test_worktree_tools.py` (настоящий git). Остаток P1-1 —
 ACP-мост для внешнего движка.
 
+**Сделано 06.12 (P1-1 закрыт, ACP-мост):** `server/engine_acp.py` — внешний агентский движок
+как сменный исполнитель прогона по Agent Client Protocol v1 (наш процесс — ACP-клиент,
+движок — сервер; JSON-RPC/stdio). Контракты не меняются: `execute_agent_run` ветвится по
+`graph.engine` (internal — по умолчанию, acp), возврат тот же `{saved, result}`; журнал —
+тот же (runs + спаны `abop.tool` на fs-гейты + метрики `abop_runs_total`). Разрешения
+движка (`session/request_permission`) идут в ЕДИНЫЙ HITL-контур (`hitl_store`, канал «acp»:
+approve = allow-опция, reject = reject-опция, таймаут молчания = движку отказ, заявка живёт).
+Файлы движка — в песочнице прогона (realpath-гейт; write/read только внутри), содержимое —
+в артефакты отдела. Отмена оператора → `session/cancel`. Стоимость/токены — из `usage_update`.
+Движок один и конфигурирует ops: `ABOP_ACP_COMMAND` (пусто — честный отказ), таймауты
+`ABOP_ACP_TIMEOUT` / `ABOP_ACP_PERMISSION_TIMEOUT`. Переключение — `POST /api/agents/{id}/engine`
+(manager+, новая версия агента). Ограничения честные: данные Data Plane в песочницу не сеются,
+терминалы и резюм сессий не поддерживаются, отказ моста = failed прогона с причиной. Сторож —
+`tests/test_engine_acp.py` (фейк-движок, настоящий JSON-RPC цикл в памяти).
+
 **Сделано 06.12 (P1-6, ядро):** приватный реестр MCP-серверов — `server/mcp_registry.py`
 (статусы draft→review→approved/rejected/revoked, PG `mcp_servers`), `server/mcp_client.py`
 (выход через `fastmcp.Client` только к утверждённым серверам своей области), ручки
