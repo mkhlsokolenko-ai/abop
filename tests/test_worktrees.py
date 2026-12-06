@@ -166,6 +166,31 @@ def test_reject_закрывает_копию_без_слияния(репо):
     assert not (base / "c.txt").exists(), "отклонение не сливает ничего"
 
 
+def test_конфликтная_копия_закрывается(репо):
+    """Фикс аудита 06.12: копия в «конфликт» обязана закрываться (reject заявки или
+    DELETE-ручкой) — раньше закрытие шло только для «открыта», и конфликтная копия
+    висела на диске навсегда: merge-заявку для неё создать нельзя (409)."""
+    в1 = asyncio.run(worktrees.открыть(отдел="audit", репо=репо, подзадача="sub-c1"))
+    в2 = asyncio.run(worktrees.открыть(отдел="audit", репо=репо, подзадача="sub-c2"))
+    _коммит_в(в1["путь"], "a.txt", "первый\n", "sub-c1")
+    _коммит_в(в2["путь"], "a.txt", "второй\n", "sub-c2")
+    assert asyncio.run(worktrees.слить(в1["id"]))["ок"]
+    assert not asyncio.run(worktrees.слить(в2["id"]))["ок"]
+    в2 = asyncio.run(worktrees.get(в2["id"]))
+    assert в2["статус"] == "конфликт"
+
+    # DELETE-ручка (тот же путь, что reject заявки): копия убрана, статус «закрыта»
+    from fastapi.testclient import TestClient
+    from server import web_api
+    with TestClient(web_api.app) as c:
+        r = c.delete(f"/api/worktrees/{в2['id']}")
+        assert r.status_code == 200 and r.json()["статус"] == "закрыта", r.text
+    в2 = asyncio.run(worktrees.get(в2["id"]))
+    assert not os.path.isdir(в2["путь"]), "конфликтная копия убрана с диска"
+    base = Path(worktrees._КОРЕНЬ) / worktrees._safe(репо) / "base"
+    assert (base / "a.txt").read_text(encoding="utf-8") == "первый\n", "закрытие не сливает ничего"
+
+
 def test_роуты_слияние_только_заявкой_и_abac(репо):
     """POST /merge СОЗДАЁТ заявку (не сливает); список — ABAC; закрытие — manager+."""
     в = asyncio.run(worktrees.открыть(отдел="audit", репо=репо, подзадача="sub-3"))
