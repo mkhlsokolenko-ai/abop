@@ -99,6 +99,10 @@ class Settings:
     # Postgres
     pg_dsn: str = os.getenv("POSTGRES_DSN", "")
 
+    # P1-8: корень git-worktree'ов подзадач (общий клон + рабочие копии)
+    worktrees_dir: str = os.getenv("ABOP_WORKTREES_DIR", "") or os.path.join(
+        __import__("tempfile").gettempdir(), "abop-worktrees")
+
     # эфемерные docker-тулы отделов (department_tools): выключение — осознанное решение среды,
     # а не флаг ради флага: тул при вызове честно скажет «выключено настройкой», не молча
     docker_tools_disabled: str = os.getenv("ABOP_DOCKER_TOOLS", "")

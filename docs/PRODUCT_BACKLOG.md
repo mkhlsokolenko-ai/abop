@@ -72,6 +72,16 @@ ServiceProviderConfig/ResourceTypes/Schemas) поверх Keycloak Admin REST (`
 (admin+, аудит) и форма/действия в «Админ-панели» веба. `tests/test_scim.py` — 14 сценариев.
 Лимиты прогона видны и правятся в «Настройках → Прогон» (manager+).
 
+**Сделано 06.12 (P1-8, ядро):** git-worktree на подзадачу — `server/worktrees.py` (общий
+клон на репо + рабочая копия `abop/<подзадача>` на подзадачу, PG `worktrees`), обвязка
+супервайзера: предмет с ключом `репо` открывает копию и кладёт путь/ветку в контекст
+исполнителя (не открылась — эскалация с причиной). Слияние — только через HITL:
+DoD-успех создаёт заявку `channel=merge` с diff-статистикой; `approve` — merge, конфликт —
+409 с файлами (заявка живёт, человек правит копию), `reject` закрывает копию. Ручки
+`/api/worktrees*` (просмотр ABAC, заявка manager+). git добавлен в Dockerfile.webapi.
+Сторож — `tests/test_worktrees.py` (настоящий git, tmp, без сети). Агентская правка кода
+в worktree — срез P1-1.
+
 **Сделано 06.12 (P1-6, ядро):** приватный реестр MCP-серверов — `server/mcp_registry.py`
 (статусы draft→review→approved/rejected/revoked, PG `mcp_servers`), `server/mcp_client.py`
 (выход через `fastmcp.Client` только к утверждённым серверам своей области), ручки

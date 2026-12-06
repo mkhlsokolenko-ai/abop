@@ -306,6 +306,14 @@ async def hitl_approve(item_id: str, body: dict = None, u: dict = Depends(user))
     actor = u.get("name") or u.get("sub") or "operator"
     payload = item.get("payload") or {}
     if decision == "reject":
+        # P1-8: отказ слияния закрывает рабочую копию (ветка остаётся в клоне — история жива)
+        if payload.get("kind") == "worktree":
+            from .. import worktrees as _wt
+            try:
+                await _wt.закрыть(str(payload.get("worktree") or ""),
+                                 причина=reason or "человек отказался от слияния", статус="отклонена")
+            except ValueError:
+                pass
         await hitl_store.decide(item_id, "rejected", actor, reason)
         await _записать_исход(item, item_id, "rejected", reason or "человек отказался от отправки")
         await audit_store.record(actor, "hitl.reject", item_id,
@@ -313,6 +321,29 @@ async def hitl_approve(item_id: str, body: dict = None, u: dict = Depends(user))
         obs.inc("abop_hitl_total", decision="reject")
         resumed = await _resume_job_after_hitl(item_id, payload, "reject")
         return JSONResponse({"id": item_id, "state": "rejected", "resumed_job": resumed})
+    # approve: слияние ветки подзадачи (P1-8). Конфликт — НЕ закрытие заявки: человек видит
+    # файлы, правит копию, повторяет решение. Слияние молча не бывает никогда.
+    if payload.get("kind") == "worktree":
+        from .. import worktrees as _wt
+        try:
+            итог = await _wt.слить(str(payload.get("worktree") or ""), actor)
+        except ValueError as ex:
+            raise HTTPException(409, str(ex))
+        if not итог.get("ок"):
+            await hitl_store.update_payload(item_id, {"конфликт_файлы": итог.get("файлы") or []})
+            raise HTTPException(409, "конфликт слияния: " + ", ".join(итог.get("файлы") or [])
+                                + " — правьте рабочую копию подзадачи и повторите решение")
+        await hitl_store.decide(item_id, "approved", actor, reason)
+        await hitl_store.update_payload(item_id, {"слито": True})
+        await audit_store.record(actor, "worktree.merge", str(payload.get("worktree") or ""),
+                                 {"ветка": payload.get("ветка"), "база": payload.get("база")}, severity="warn")
+        obs.inc("abop_hitl_total", decision="approve")
+        obs.log_event("info", "worktree.merged", worktree=str(payload.get("worktree") or ""),
+                      ветка=str(payload.get("ветка") or ""))
+        await _записать_исход(item, item_id, "real",
+                              f"ветка {payload.get('ветка')} слита в {payload.get('база')}")
+        return JSONResponse({"id": item_id, "state": "approved",
+                             "delivery": f"ветка {payload.get('ветка')} слита в {payload.get('база')}"})
     # approve: заявка на ЗАПУСК (триггер с HITL-на-создание) → прогон в очередь заданий
     if payload.get("kind") == "spawn":
         ag = await agent_store.get(item.get("agent_id") or "")

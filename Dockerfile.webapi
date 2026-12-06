@@ -16,6 +16,10 @@ RUN pip install --upgrade pip && pip install \
     openpyxl pypdf jsonschema psycopg2-binary aiokafka \
     "xmlschema>=4.3"
 
+# git — рабочие копии подзадач (P1-8): worktree/merge/закрытие исполняет webapi-процесс
+RUN apt-get update && apt-get install -y --no-install-recommends git \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY server ./server
 COPY cli ./cli
 COPY skills ./skills

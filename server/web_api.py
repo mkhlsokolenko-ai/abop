@@ -286,6 +286,12 @@ from .routes import mcp_registry as _routes_mcp  # noqa: E402
 
 app.include_router(_routes_mcp.router)
 
+# Рабочие копии репозиториев подзадач (P1-8): git-worktree на подзадачу, слияние —
+# только через HITL-заявку (approve в routes/hitl.py, kind="worktree").
+from .routes import worktrees as _routes_worktrees  # noqa: E402
+
+app.include_router(_routes_worktrees.router)
+
 # Ключи админ-конфига и описание уровней нужны и вне домена: первое — валидации в других ручках,
 # второе — экранам. Ссылаемся ПО ИМЕНИ у роутера, а не копией: копия со временем разойдётся.
 _ADMIN_CONFIG_KEYS = _routes_admin._ADMIN_CONFIG_KEYS
@@ -536,6 +542,8 @@ async def _startup() -> None:
     await systems_store.seed_if_empty()  # одноразовый сид реестра из server-inventory (демо-стенд)
     from . import mcp_registry as _mcp_registry
     await _mcp_registry.init()       # P1-6: реестр MCP-серверов + кэш утверждённых
+    from . import worktrees as _worktrees
+    await _worktrees.init()          # P1-8: реестр рабочих копий подзадач
     await identity_store.init()
     await identity_store.seed_if_empty()  # сквозной ID: связка мастер-UID → аккаунты в системах (демо)
     await families_store.init()

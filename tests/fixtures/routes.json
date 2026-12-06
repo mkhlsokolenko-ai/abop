@@ -393,6 +393,10 @@
   ],
   [
     "GET",
+    "/api/worktrees"
+  ],
+  [
+    "GET",
     "/api/me"
   ],
   [
@@ -1024,12 +1028,20 @@
     "/api/mcp/servers/{sid}/submit"
   ],
   [
+    "DELETE",
+    "/api/worktrees/{wid}"
+  ],
+  [
     "POST",
     "/api/me/kb"
   ],
   [
     "POST",
     "/api/me/kb/search"
+  ],
+  [
+    "POST",
+    "/api/worktrees/{wid}/merge"
   ],
   [
     "POST",
