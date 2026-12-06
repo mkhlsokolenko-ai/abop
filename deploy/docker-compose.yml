@@ -1,0 +1,164 @@
+# ABOP — однокомандная топология для чистой установки (P1-3).
+#
+#   cp .env.example .env        # вписать PG_PASSWORD и ROUTEAI_API_KEY
+#   docker compose up -d        # ядро: Postgres + Web API
+#
+# Профили включаются явно, чтобы «одна команда» не тащила весь стенд:
+#   docker compose --profile auth up -d   # Keycloak (прод-вход вместо ABOP_DEV_AUTH)
+#   docker compose --profile obs  up -d   # Prometheus + Grafana + Loki (ссылки в рейле)
+#   docker compose --profile bus  up -d   # Redpanda + коннектор-воркер
+#
+# Порты по умолчанию слушают 127.0.0.1: свежая установка не должна оказаться
+# в интернете с локальным администратором. Публикация — осознанная правка .env.
+name: abop
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ape
+      POSTGRES_PASSWORD: ${PG_PASSWORD:?PG_PASSWORD не задан — cp .env.example .env}
+      POSTGRES_DB: abop
+    volumes:
+      - abop_pg:/var/lib/postgresql/data
+      # БД Keycloak создаётся в этом же инстансе (профиль auth).
+      - ../db/init-keycloak.sql:/docker-entrypoint-initdb.d/10-keycloak.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ape -d abop"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    ports:
+      - "127.0.0.1:${PG_PORT:-5433}:5432"
+
+  webapi:
+    build:
+      context: ..
+      dockerfile: Dockerfile.webapi
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      # DSN собирается из пароля: в .env его писать не нужно — одна переменная, не две.
+      POSTGRES_DSN: postgresql://ape:${PG_PASSWORD}@postgres:5432/abop
+    volumes:
+      # Канонический store Data Plane: БЕЗ этого тома рецепты/коннекторы/память
+      # живут в эфемерной ФС контейнера и теряются при пересоздании.
+      - abop_ape:/root/.ape
+    ports:
+      - "127.0.0.1:${ABOP_PORT:-8091}:8091"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8091/api/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+  keycloak:
+    profiles: ["auth"]
+    image: quay.io/keycloak/keycloak:26.0
+    restart: unless-stopped
+    command: ["start", "--import-realm"]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: ape
+      KC_DB_PASSWORD: ${PG_PASSWORD:?PG_PASSWORD не задан}
+      KC_HOSTNAME: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8080}
+      KC_HTTP_ENABLED: "true"
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KC_ADMIN:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_ADMIN_PASSWORD:-changeme}
+    volumes:
+      - ../keycloak/realm-export.json:/opt/keycloak/data/import/realm.json:ro
+    ports:
+      - "127.0.0.1:${KC_PORT:-8080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  prometheus:
+    profiles: ["obs"]
+    image: prom/prometheus:v2.54.1
+    restart: unless-stopped
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - abop_prom:/prometheus
+    ports:
+      - "127.0.0.1:${PROM_PORT:-9091}:9090"
+
+  loki:
+    profiles: ["obs"]
+    image: grafana/loki:3.2.0
+    restart: unless-stopped
+    command: ["-config.file=/etc/loki/config.yml"]
+    volumes:
+      - ./loki-config.yml:/etc/loki/config.yml:ro
+      - abop_loki:/loki
+    ports:
+      - "127.0.0.1:${LOKI_PORT:-3100}:3100"
+
+  grafana:
+    profiles: ["obs"]
+    image: grafana/grafana:11.2.0
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GF_ADMIN:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GF_ADMIN_PASSWORD:-changeme}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      # Дашборды — те же, что в ops/: один источник правды для стенда и прода.
+      - ../ops/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - abop_grafana:/var/lib/grafana
+    ports:
+      - "127.0.0.1:${GF_PORT:-3300}:3000"
+    depends_on:
+      - prometheus
+      - loki
+
+  redpanda:
+    profiles: ["bus"]
+    image: docker.redpanda.com/redpandadata/redpanda:v24.2.7
+    restart: unless-stopped
+    command: >
+      redpanda start --overprovisioned --smp 1 --memory 1G --reserve-memory 0M
+      --node-id 0 --check=false
+      --kafka-addr PLAINTEXT://0.0.0.0:9092
+      --advertise-kafka-addr PLAINTEXT://redpanda:9092
+    volumes:
+      - abop_redpanda:/var/lib/redpanda/data
+    ports:
+      - "127.0.0.1:${KAFKA_PORT:-9092}:9092"
+
+  connector:
+    profiles: ["bus"]
+    build:
+      context: ../connector
+    restart: unless-stopped
+    environment:
+      ABOP_BUS: kafka
+      ABOP_KAFKA_BROKERS: redpanda:9092
+      CONNECTOR_PORT: "9105"
+    volumes:
+      - abop_connector:/data
+    depends_on:
+      - redpanda
+    ports:
+      - "127.0.0.1:${CONNECTOR_PORT:-9105}:9105"
+
+volumes:
+  abop_pg:
+  abop_ape:
+    # Имя фиксировано: пересоздание стека не должно терять канонический store
+    # (на проде он тоже называется abop_ape — перенос тома остаётся возможным).
+    name: abop_ape
+  abop_prom:
+  abop_loki:
+  abop_grafana:
+  abop_redpanda:
+  abop_connector:

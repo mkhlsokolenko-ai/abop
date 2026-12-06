@@ -1,0 +1,10 @@
+apiVersion: 1
+
+# Имя «Loki» фиксировано: на него смотрит ссылка в рейле «наблюдаемость»
+# (webapp/src/template.html, obsLinks.loki → Grafana Explore).
+datasources:
+  - name: Loki
+    type: loki
+    access: proxy
+    url: http://loki:3100
+    editable: true

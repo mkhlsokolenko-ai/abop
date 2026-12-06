@@ -1,0 +1,10 @@
+# Prometheus профиля obs: одна цель — сам webapi внутри сети стека.
+# Коннектор и Redpanda добавляются профилем bus; на проде цели шире (ops/prometheus.yml).
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: abop-webapi
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["webapi:8091"]

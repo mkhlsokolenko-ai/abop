@@ -1,6 +1,10 @@
 # ABOP — разворачивание, восстановление, настройка (runbook)
 
 > Актуально на 2026-09-27. Прод: **server-1 `5.129.192.63`** (API, БД, auth, мониторинг) + **server-2 `201.51.5.24`** (шина Redpanda, коннектор-воркер, sLAVA) + арендованный **GPU-бокс** с LLM. Полный список эндпоинтов/портов — в [`API_ENDPOINTS_PORTS.md`](API_ENDPOINTS_PORTS.md). Инструкция для пользователя (как запускать агентов) — [`INSTRUKCIYA_ZAPUSK_AGENTA.md`](INSTRUKCIYA_ZAPUSK_AGENTA.md). Индекс документации — [`README.md`](README.md).
+>
+> **Чистая установка «с нуля»** — не этот runbook, а [`deploy/README.md`](../deploy/README.md):
+> `cd deploy && cp .env.example .env && docker compose up -d --build`. Обязательных значений
+> два (`PG_PASSWORD`, `ROUTEAI_API_KEY`); профили `auth`/`obs`/`bus` включаются явно.
 
 ---
 
@@ -616,6 +620,8 @@ echo "VAST_API_KEY=$(cat /root/.vast_api_key)" >> /opt/abop/.env && docker resta
 Без кредита бокс останавливают, и прогоны молча уходят в облачный каскад — баннер это показывает («откатов на облако: N»).
 
 ## Журнал решений
+
+- 2026-12-06 — P1-3 «однокомандная упаковка» закрыт ядром на **Docker Compose**, Helm отложен (решение в работе по бэклогу): кластера Kubernetes нет ни на проде, ни у заказчика — непроверенный чарт хуже отсутствующего, а приёмка «стенд поднимается одной процедурой» закрывается `deploy/docker-compose.yml` + `deploy/README.md`. Обязательных env — **два** (`PG_PASSWORD`, `ROUTEAI_API_KEY`), `POSTGRES_DSN` собирается из пароля; профили `auth`/`obs`/`bus` включаются явно, порты по умолчанию только на 127.0.0.1. Том `abop_ape` назван явно, чтобы пересоздание стека не теряло Data Plane. Сторож — `tests/test_deploy_package.py`.
 
 - 2026-12-06 — P1-2 и ссылки Loki/OpenTelemetry ВЫКАЧЕНЫ на прод (слово владельца «сам коммить и тег десктопа + провер обновление десктопа по пути А»): `_deploy.tar` из `195522f` → server-1 → `ops/deploy-webapi.sh`, том `abop_ape` сохранён, `health-ok`. Живая проверка: `/api/health` 200; `/desktop-ui-bundle` содержит маркер P0-5 (свежий `desktop/ui` — путь А работает без пересборки .exe); главная веба содержит `explore?orgId=1` (ссылки Loki и OTel в рейле «наблюдаемость»). Релиз десктопа `v1.0.60` собран CI по тегу `desktop-v1.0.60` (Windows, 3m30s, success). macOS — не собирался (Windows-only тег).
 
