@@ -1980,6 +1980,26 @@
                 <button sc-camel-on-click="{{ lr.reset }}" title="Вернуть значение по умолчанию" style="padding: 7px 10px; border: 1px solid var(--w12); border-radius: 9px; background: transparent; color: var(--w55); font-size: 12px;">сбросить</button>
               </div>
             </sc-for>
+            <sc-if value="{{ parallelOn }}" hint-placeholder-val="{{ false }}">
+              <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 11px 14px; border-radius: 12px; background: var(--s50); border: 1px solid var(--w7);">
+                <div style="display: flex; flex-direction: column; gap: 2px; min-width: 240px; flex: 1;">
+                  <span style="font-size: 12.5px; color: var(--ink);">{{ parallelRow.label }}</span>
+                  <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w45);">{{ parallelRow.hint }}</span>
+                </div>
+                <input value="{{ parallelRow.value }}" onChange="{{ parallelRow.set }}" aria-label="Одновременных прогонов" placeholder="0..64" style="width: 96px; padding: 7px 10px; border-radius: 9px; border: 1px solid var(--w14); background: var(--s80); color: var(--ink); font-family: 'JetBrains Mono', monospace; font-size: 12px;"/>
+                <button sc-camel-on-click="{{ parallelRow.apply }}" style="padding: 7px 12px; border: 1px solid var(--w14); border-radius: 9px; background: var(--w6); color: var(--ink); font-size: 12px; font-weight: 600;">Применить</button>
+              </div>
+            </sc-if>
+            <sc-if value="{{ tzOn }}" hint-placeholder-val="{{ false }}">
+              <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 11px 14px; border-radius: 12px; background: var(--s50); border: 1px solid var(--w7);">
+                <div style="display: flex; flex-direction: column; gap: 2px; min-width: 240px; flex: 1;">
+                  <span style="font-size: 12.5px; color: var(--ink);">{{ tzRow.label }}</span>
+                  <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w45);">{{ tzRow.hint }}</span>
+                </div>
+                <input value="{{ tzRow.value }}" onChange="{{ tzRow.set }}" aria-label="Таймзона расписаний" placeholder="Europe/Moscow" style="width: 170px; padding: 7px 10px; border-radius: 9px; border: 1px solid var(--w14); background: var(--s80); color: var(--ink); font-family: 'JetBrains Mono', monospace; font-size: 12px;"/>
+                <button sc-camel-on-click="{{ tzRow.apply }}" style="padding: 7px 12px; border: 1px solid var(--w14); border-radius: 9px; background: var(--w6); color: var(--ink); font-size: 12px; font-weight: 600;">Применить</button>
+              </div>
+            </sc-if>
           </div>
           </sc-if>
           <sc-if value="{{ isAM }}" hint-placeholder-val="{{ false }}">
@@ -2778,7 +2798,7 @@ class Component extends DCLogic {
   dragging = null;
   dragKind = null;
   state = {
-    screen: this.props.startScreen ?? 'overview', me: null, userMenu: false, tenantView: (function(){ try{ return localStorage.getItem('abop.tenant')||''; }catch(e){ return ''; } })(), loginEmail: '', loginPass: '', loginJwt: '', toasts: [], hitlQueue: [], hitlPreview: null, pendingDelete: null, planWavesReal: null, dataView: null, adminTab: 'users', adminUsers: [], adminStaff: [], adminLoading: false, adminErr: '', mcpServers: [], mcpDraft: { id: '', title: '', url: '', scope: '' }, paletteCollapsed: {}, scenPickerOpen: true, runsList: [], runsLoading: false, opsWide: false, settingsTab: 'Модели', dataTab: 'recipes', verticalsList: [], verticalsLoading: false, vtBusy: false, vtErr: '', vtReport: [], vtReportFor: '', rulesList: [], rulesLoading: false, rulePredicates: [], ruleSel: null, ruleDraft: null, ruleCard: null, ruleDry: null, ruleDirty: false, ruleBusy: false, ruleErr: '', agentsList: [], limboList: [], showLimbo: false, agentDetail: null, agentDrawerName: '', familiesList: [], recipeHeaders: {}, recipeEntity: 'transaction', recipeRoot: '', srcColumns: [], skillSrcDraft: [], lineage: null,
+    screen: this.props.startScreen ?? 'overview', me: null, userMenu: false, tenantView: (function(){ try{ return localStorage.getItem('abop.tenant')||''; }catch(e){ return ''; } })(), loginEmail: '', loginPass: '', loginJwt: '', toasts: [], hitlQueue: [], hitlPreview: null, pendingDelete: null, planWavesReal: null, dataView: null, adminTab: 'users', adminUsers: [], adminStaff: [], adminLoading: false, adminErr: '', mcpServers: [], mcpDraft: { id: '', title: '', url: '', scope: '' }, parallel: null, parallelDraft: '', schedTz: null, schedTzDraft: '', paletteCollapsed: {}, scenPickerOpen: true, runsList: [], runsLoading: false, opsWide: false, settingsTab: 'Модели', dataTab: 'recipes', verticalsList: [], verticalsLoading: false, vtBusy: false, vtErr: '', vtReport: [], vtReportFor: '', rulesList: [], rulesLoading: false, rulePredicates: [], ruleSel: null, ruleDraft: null, ruleCard: null, ruleDry: null, ruleDirty: false, ruleBusy: false, ruleErr: '', agentsList: [], limboList: [], showLimbo: false, agentDetail: null, agentDrawerName: '', familiesList: [], recipeHeaders: {}, recipeEntity: 'transaction', recipeRoot: '', srcColumns: [], skillSrcDraft: [], lineage: null,
     playing: true, pct: 0, hitlResolved: false, stopped: false,
     modal: null, skillId: null, popNodeId: null,
     modeFilter: 'Все', familyFilter: 'Все', cmdkQuery: '',
@@ -5314,7 +5334,7 @@ class Component extends DCLogic {
       tenantForeign: !!(s.me && (s.me.tenant_active || 'default') !== (s.me.tenant || 'default')),
       tenantForeignLine: 'Вы смотрите данные арендатора «' + ((s.me && s.me.tenant_active) || '')
         + '». Это чужая компания — правки уйдут ей.',
-      meName: (s.me && s.me.name) || 'Гость', meRole: s.me ? ({admin:'администратор',support:'поддержка',manager:'менеджер',analyst:'аналитик'}[s.me.level] || s.me.level) : 'вход не выполнен', meDept: s.me ? (s.me.department === '*' ? 'все области' : s.me.department) : '—', meInitials: (((s.me && s.me.name) || 'МС').replace('@','')).substr(0,2).toUpperCase(), meRing: s.me ? 'rgba(129,140,248,.5)' : 'var(--w10)', meAvatarBg: s.me ? (s.me.level==='admin' ? 'linear-gradient(135deg,#8b5cf6,#6366f1)' : (s.me.department==='finance' ? 'linear-gradient(135deg,#34d399,#059669)' : 'linear-gradient(135deg,#f59e0b,#d97706)')) : 'linear-gradient(135deg, #6366f1, #8b5cf6)', canMutate: !!s.me && ['manager','support','admin'].indexOf(s.me.level) > -1, notAuthed: !s.me, authed: !!s.me, userMenu: !!s.userMenu, toggleUserMenu: () => this.setState({ userMenu: !s.userMenu }), doLogout: () => this.logout(), demoUsers: this.demoAccounts().map(u => ({ username: u.username, label: u.label, deptLabel: u.deptLabel, tone: u.tone, pick: () => this.setState({ loginEmail: u.username }), bg: (s.me && s.me.department === u.deptId) ? 'rgba(129,140,248,.16)' : 'var(--w3)', ring: (s.me && s.me.department === u.deptId) ? 'rgba(129,140,248,.5)' : 'var(--w8)' })), loginEmail: s.loginEmail || '', setLoginEmail: (e) => this.setState({ loginEmail: e.target.value }), loginPass: (s.loginPass || ''), setLoginPass: (e) => this.setState({ loginPass: e.target.value }), loginJwt: s.loginJwt || '', setLoginJwt: (e) => this.setState({ loginJwt: e.target.value }), doLoginForm: () => { if (!s.loginEmail || !s.loginPass) { this.showToast('Введите логин и пароль'); return; } this.doLogin(s.loginEmail, s.loginPass); }, applyJwt: () => this.applyJwt(s.loginJwt), quickUsers: ['admin.abop','buh.analyst','pm.manager'].map(n => ({ name: n, fill: () => this.setState({ loginEmail: n }) })), readOnly: !!(s.me && s.me.level === 'analyst'), goLk: () => { this.setState({ userMenu: false }); this.go('lk'); }, goSettings: () => { this.setState({ userMenu: false }); this.go('settings'); }, goAdmin: () => { this.setState({ userMenu: false }); this.go('security'); this.loadAdmin(); }, isAdmin: !!s.me && (s.me.level === 'admin' || s.me.level === 'support'), isLkScreen: s.screen === 'lk', isSettingsScreen: s.screen === 'settings', isSecScreen: s.screen === 'security', adminTab: s.adminTab || 'users', adminTabs: [['users','Пользователи'],['roles','Роли и области'],['staff','Штат'],['limits','Лимиты'],['mcp','MCP'],['audit','Аудит ИБ']].map(t => ({ label: t[1], pick: () => { this.setState({ adminTab: t[0] }); if (t[0] === 'limits') this.loadRunLimits(); if (t[0] === 'mcp') this.loadMcp(); }, bg: (s.adminTab||'users')===t[0] ? 'linear-gradient(135deg,#6366f1,#8b5cf6)' : 'transparent', fg: (s.adminTab||'users')===t[0] ? 'var(--ink)' : 'var(--w55)' })), isAU: (s.adminTab||'users')==='users', isAR: (s.adminTab||'users')==='roles', isAS: (s.adminTab||'users')==='staff', isAA: (s.adminTab||'users')==='audit', isAL: (s.adminTab||'users')==='limits', isAM: (s.adminTab||'users')==='mcp', mcpRows: (s.mcpServers||[]).map(c => { var st=c.status; var pill={draft:['rgba(148,163,184,.18)','var(--w66)'],review:['rgba(245,158,11,.16)','var(--warn-ink)'],approved:['rgba(16,185,129,.16)','var(--ok-ink)'],rejected:['rgba(239,68,68,.16)','var(--err-ink)'],revoked:['rgba(148,163,184,.18)','var(--w66)']}[st]||['var(--w5)','var(--w66)']; return { id:c.id, title:c.title||c.id, url:c.url||'', scope:(c.scope||[]).join(', ')||'все области', statusLabel:({draft:'черновик',review:'на ревью',approved:'утверждён',rejected:'отклонён',revoked:'отозван'}[st]||st), statusBg:pill[0], statusFg:pill[1], tools:((c.tools||[]).map(function(t){return t.name;}).join(', ')||'не проверен — нажмите «Проверить»'), note:c.decision_note||'', hasNote:!!c.decision_note, author:c.author||'', isDraft:st==='draft'||st==='rejected', isReview:st==='review', isApproved:st==='approved', discover:() => this.mcpAction(c.id,'discover'), submit:() => this.mcpAction(c.id,'submit'), approve:() => this.mcpAction(c.id,'approve'), reject:() => this.mcpAction(c.id,'reject'), revoke:() => this.mcpAction(c.id,'revoke'), remove:() => this.mcpDelete(c.id) }; }), mcpEmpty: !(s.mcpServers||[]).length, mcpDraftId: (s.mcpDraft||{}).id||'', setMcpDraftId: (e) => this.setState({ mcpDraft: Object.assign({}, s.mcpDraft, { id: e.target.value }) }), mcpDraftTitle: (s.mcpDraft||{}).title||'', setMcpDraftTitle: (e) => this.setState({ mcpDraft: Object.assign({}, s.mcpDraft, { title: e.target.value }) }), mcpDraftUrl: (s.mcpDraft||{}).url||'', setMcpDraftUrl: (e) => this.setState({ mcpDraft: Object.assign({}, s.mcpDraft, { url: e.target.value }) }), mcpDraftScope: (s.mcpDraft||{}).scope||'', setMcpDraftScope: (e) => this.setState({ mcpDraft: Object.assign({}, s.mcpDraft, { scope: e.target.value }) }), mcpSave: () => this.mcpSave(), canAdminUsers: !!s.me && s.me.level === 'admin',
+      meName: (s.me && s.me.name) || 'Гость', meRole: s.me ? ({admin:'администратор',support:'поддержка',manager:'менеджер',analyst:'аналитик'}[s.me.level] || s.me.level) : 'вход не выполнен', meDept: s.me ? (s.me.department === '*' ? 'все области' : s.me.department) : '—', meInitials: (((s.me && s.me.name) || 'МС').replace('@','')).substr(0,2).toUpperCase(), meRing: s.me ? 'rgba(129,140,248,.5)' : 'var(--w10)', meAvatarBg: s.me ? (s.me.level==='admin' ? 'linear-gradient(135deg,#8b5cf6,#6366f1)' : (s.me.department==='finance' ? 'linear-gradient(135deg,#34d399,#059669)' : 'linear-gradient(135deg,#f59e0b,#d97706)')) : 'linear-gradient(135deg, #6366f1, #8b5cf6)', canMutate: !!s.me && ['manager','support','admin'].indexOf(s.me.level) > -1, notAuthed: !s.me, authed: !!s.me, userMenu: !!s.userMenu, toggleUserMenu: () => this.setState({ userMenu: !s.userMenu }), doLogout: () => this.logout(), demoUsers: this.demoAccounts().map(u => ({ username: u.username, label: u.label, deptLabel: u.deptLabel, tone: u.tone, pick: () => this.setState({ loginEmail: u.username }), bg: (s.me && s.me.department === u.deptId) ? 'rgba(129,140,248,.16)' : 'var(--w3)', ring: (s.me && s.me.department === u.deptId) ? 'rgba(129,140,248,.5)' : 'var(--w8)' })), loginEmail: s.loginEmail || '', setLoginEmail: (e) => this.setState({ loginEmail: e.target.value }), loginPass: (s.loginPass || ''), setLoginPass: (e) => this.setState({ loginPass: e.target.value }), loginJwt: s.loginJwt || '', setLoginJwt: (e) => this.setState({ loginJwt: e.target.value }), doLoginForm: () => { if (!s.loginEmail || !s.loginPass) { this.showToast('Введите логин и пароль'); return; } this.doLogin(s.loginEmail, s.loginPass); }, applyJwt: () => this.applyJwt(s.loginJwt), quickUsers: ['admin.abop','buh.analyst','pm.manager'].map(n => ({ name: n, fill: () => this.setState({ loginEmail: n }) })), readOnly: !!(s.me && s.me.level === 'analyst'), goLk: () => { this.setState({ userMenu: false }); this.go('lk'); }, goSettings: () => { this.setState({ userMenu: false }); this.go('settings'); }, goAdmin: () => { this.setState({ userMenu: false }); this.go('security'); this.loadAdmin(); }, isAdmin: !!s.me && (s.me.level === 'admin' || s.me.level === 'support'), isLkScreen: s.screen === 'lk', isSettingsScreen: s.screen === 'settings', isSecScreen: s.screen === 'security', adminTab: s.adminTab || 'users', adminTabs: [['users','Пользователи'],['roles','Роли и области'],['staff','Штат'],['limits','Лимиты'],['mcp','MCP'],['audit','Аудит ИБ']].map(t => ({ label: t[1], pick: () => { this.setState({ adminTab: t[0] }); if (t[0] === 'limits') { this.loadRunLimits(); this.loadParallelism(); this.loadSchedTz(); } if (t[0] === 'mcp') this.loadMcp(); }, bg: (s.adminTab||'users')===t[0] ? 'linear-gradient(135deg,#6366f1,#8b5cf6)' : 'transparent', fg: (s.adminTab||'users')===t[0] ? 'var(--ink)' : 'var(--w55)' })), isAU: (s.adminTab||'users')==='users', isAR: (s.adminTab||'users')==='roles', isAS: (s.adminTab||'users')==='staff', isAA: (s.adminTab||'users')==='audit', isAL: (s.adminTab||'users')==='limits', isAM: (s.adminTab||'users')==='mcp', mcpRows: (s.mcpServers||[]).map(c => { var st=c.status; var pill={draft:['rgba(148,163,184,.18)','var(--w66)'],review:['rgba(245,158,11,.16)','var(--warn-ink)'],approved:['rgba(16,185,129,.16)','var(--ok-ink)'],rejected:['rgba(239,68,68,.16)','var(--err-ink)'],revoked:['rgba(148,163,184,.18)','var(--w66)']}[st]||['var(--w5)','var(--w66)']; return { id:c.id, title:c.title||c.id, url:c.url||'', scope:(c.scope||[]).join(', ')||'все области', statusLabel:({draft:'черновик',review:'на ревью',approved:'утверждён',rejected:'отклонён',revoked:'отозван'}[st]||st), statusBg:pill[0], statusFg:pill[1], tools:((c.tools||[]).map(function(t){return t.name;}).join(', ')||'не проверен — нажмите «Проверить»'), note:c.decision_note||'', hasNote:!!c.decision_note, author:c.author||'', isDraft:st==='draft'||st==='rejected', isReview:st==='review', isApproved:st==='approved', discover:() => this.mcpAction(c.id,'discover'), submit:() => this.mcpAction(c.id,'submit'), approve:() => this.mcpAction(c.id,'approve'), reject:() => this.mcpAction(c.id,'reject'), revoke:() => this.mcpAction(c.id,'revoke'), remove:() => this.mcpDelete(c.id) }; }), mcpEmpty: !(s.mcpServers||[]).length, mcpDraftId: (s.mcpDraft||{}).id||'', setMcpDraftId: (e) => this.setState({ mcpDraft: Object.assign({}, s.mcpDraft, { id: e.target.value }) }), mcpDraftTitle: (s.mcpDraft||{}).title||'', setMcpDraftTitle: (e) => this.setState({ mcpDraft: Object.assign({}, s.mcpDraft, { title: e.target.value }) }), mcpDraftUrl: (s.mcpDraft||{}).url||'', setMcpDraftUrl: (e) => this.setState({ mcpDraft: Object.assign({}, s.mcpDraft, { url: e.target.value }) }), mcpDraftScope: (s.mcpDraft||{}).scope||'', setMcpDraftScope: (e) => this.setState({ mcpDraft: Object.assign({}, s.mcpDraft, { scope: e.target.value }) }), mcpSave: () => this.mcpSave(), canAdminUsers: !!s.me && s.me.level === 'admin',
       adminNew: s.adminNew || {username:'',name:'',department:'',role:'analyst'},
       setAdminNewUsername: (e) => this.setState({adminNew: Object.assign({}, s.adminNew||{}, {username: e.target.value})}),
       setAdminNewName: (e) => this.setState({adminNew: Object.assign({}, s.adminNew||{}, {name: e.target.value})}),
@@ -6825,6 +6845,27 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
       limitsDirty: Object.keys(s.runLimitsDraft || {}).length > 0,
       applyAllLimits: () => this.saveRunLimits(s.runLimitsDraft || {}),
       limitsNote: (s.runLimits ? 'Лестница: значение из кода → эта настройка → настройка навыка → разовое переопределение при запуске. Действует со следующего прогона.' : 'Загружаю…'),
+      parallelOn: !!s.parallel && !s.parallel.нет,
+      parallelRow: (() => { const p = s.parallel; if (!p) return null;
+        return { label: 'Одновременных прогонов',
+                 hint: p.нет ? 'нет доступа или сервер недоступен'
+                   : 'сколько прогонов исполняется одновременно на всей установке; сверх лимита — ждут в очереди, не падают'
+                     + (p['занято'] != null ? ' · сейчас занято ' + p['занято'] : '')
+                     + (p['воркеров'] != null ? ' · воркеров ' + p['воркеров'] : '')
+                     + ' · источник: ' + (p['источник'] || '—'),
+                 value: p.нет ? '' : (s.parallelDraft || ''),
+                 set: (e) => this.setState({ parallelDraft: e.target.value }),
+                 apply: () => this.saveParallelism() }; })(),
+      tzOn: !!s.schedTz && !s.schedTz.нет,
+      tzRow: (() => { const t = s.schedTz; if (!t) return null;
+        return { label: 'Таймзона расписаний',
+                 hint: t.нет ? 'нет доступа или сервер недоступен'
+                   : 'cron-время («06:00») срабатывает по этой зоне · источник: ' + (t['источник'] || '—')
+                     + ((t['пример'] && t['пример'].length) ? ' · примеры: ' + t['пример'].join(', ') : '')
+                     + '. Смена зоны сдвигает действующие расписания',
+                 value: t.нет ? '' : (s.schedTzDraft || ''),
+                 set: (e) => this.setState({ schedTzDraft: e.target.value }),
+                 apply: () => this.saveSchedTz() }; })(),
       nluQuery: s.nluQuery || '',
       setNluQuery: (e) => this.setState({ nluQuery: e.target.value }),
       tryNluGo: () => this.tryNlu(),
@@ -7086,7 +7127,7 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
         }
       })),
       settingsTabs: Object.keys(SETTINGS).map(t => ({
-        label: t, pick: () => { this.setState({ settingsTab: t }); if (t === 'Шина') this.loadBus(); if (t === 'Подбор') this.loadNlu(); if (t === 'Прогон') this.loadRunLimits(); },
+        label: t, pick: () => { this.setState({ settingsTab: t }); if (t === 'Шина') this.loadBus(); if (t === 'Подбор') this.loadNlu(); if (t === 'Прогон') { this.loadRunLimits(); this.loadParallelism(); this.loadSchedTz(); } },
         bg: s.settingsTab === t ? 'linear-gradient(135deg,#6366f1,#8b5cf6)' : 'transparent',
         fg: s.settingsTab === t ? 'var(--ink)' : 'var(--w55)'
       })),
@@ -8074,6 +8115,49 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
         if (!res.ok) { self.showToast('Лимит: ' + (res.j.detail || 'не сохранён')); return; }
         self.setState({ runLimits: res.j, runLimitsDraft: {} });
         self.showToast('Лимит прогона сохранён — действует со следующего прогона');
+      }).catch(function(){ self.showToast('ABOP недоступен'); });
+  }
+  loadParallelism() {
+    // P2-8: лимит ОДНОВРЕМЕННЫХ прогонов установки — не лимит одного прогона (run-limits)
+    var self = this;
+    fetch('/api/admin/parallelism').then(function(r){ return r.json().then(function(j){ return { ok: r.ok, j: j || {} }; }); })
+      .then(function(res){
+        if (!res.ok) { self.setState({ parallel: { нет: true } }); return; }
+        self.setState({ parallel: res.j, parallelDraft: String(res.j['параллельно'] != null ? res.j['параллельно'] : '') });
+      }).catch(function(){ self.setState({ parallel: { нет: true } }); });
+  }
+  saveParallelism() {
+    if (!this._canMutate()) { this.showToast('Только чтение — недостаточно прав'); return; }
+    var self = this, v = String(this.state.parallelDraft || '').trim();
+    if (v === '') { this.showToast('Введите число 0..64 (0 — без дополнительного лимита)'); return; }
+    fetch('/api/admin/parallelism', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                      body: JSON.stringify({ 'параллельно': v }) })
+      .then(function(r){ return r.json().then(function(j){ return { ok: r.ok, j: j || {} }; }); })
+      .then(function(res){
+        if (!res.ok) { self.showToast('Лимит: ' + (res.j.detail || 'не сохранён')); return; }
+        self.setState({ parallel: res.j, parallelDraft: String(res.j['параллельно']) });
+        self.showToast('Лимит параллельности сохранён — действует без рестарта');
+      }).catch(function(){ self.showToast('ABOP недоступен'); });
+  }
+  loadSchedTz() {
+    var self = this;
+    fetch('/api/admin/scheduler-tz').then(function(r){ return r.json().then(function(j){ return { ok: r.ok, j: j || {} }; }); })
+      .then(function(res){
+        if (!res.ok) { self.setState({ schedTz: { нет: true } }); return; }
+        self.setState({ schedTz: res.j, schedTzDraft: res.j['таймзона'] || 'UTC' });
+      }).catch(function(){ self.setState({ schedTz: { нет: true } }); });
+  }
+  saveSchedTz() {
+    if (!this._canMutate()) { this.showToast('Только чтение — недостаточно прав'); return; }
+    var self = this, v = String(this.state.schedTzDraft || '').trim();
+    if (!v) { this.showToast('Введите имя таймзоны, например Europe/Moscow'); return; }
+    fetch('/api/admin/scheduler-tz', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                       body: JSON.stringify({ 'таймзона': v }) })
+      .then(function(r){ return r.json().then(function(j){ return { ok: r.ok, j: j || {} }; }); })
+      .then(function(res){
+        if (!res.ok) { self.showToast('Таймзона: ' + (res.j.detail || 'не сохранена')); return; }
+        self.setState({ schedTz: res.j, schedTzDraft: res.j['таймзона'] });
+        self.showToast('Таймзона расписаний: ' + res.j['таймзона']);
       }).catch(function(){ self.showToast('ABOP недоступен'); });
   }
 

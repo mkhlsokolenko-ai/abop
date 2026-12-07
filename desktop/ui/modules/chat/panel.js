@@ -66,6 +66,7 @@ const TEMPLATES = [
 ];
 const PROFILES = [["standard", "Обычный ответ"], ["code", "Код и таблицы"], ["research", "Исследование"]];
 const DELIVER_LABEL = { chat: "в чат", email: "на почту", redmine: "в Redmine", bookstack: "в BookStack", system: "в систему" };
+const FIRE_STATUS = { fired: "запущен", pending_hitl: "ждёт подтверждения", skipped: "пропущен", error: "ошибка" };
 // Значки — из общего набора ядра (`core/icons.js`): одна линия на всё приложение.
 import { esc } from "../../core/cards.js";
 import { icon } from "../../core/icons.js";
@@ -970,7 +971,7 @@ export async function mount(root, ctx) {
     d.querySelectorAll(".kbrm").forEach((x) => x.onclick = async () => { if (!cur) return; try { await api(M + "/threads/" + cur.id + "/files/" + x.dataset.id, { method: "DELETE" }); } catch (e) { toast(humanError(e), "danger"); } loadKb(); });
   }
   function openSchedules() {
-    const rows = schedules.map((s) => `<div class="hitl-row" style="background:var(--field)"><span style="font-size:15px">🔁</span><span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><span style="font-size:12.5px;font-weight:600">${esc(s.agent)}</span><span style="font-size:11.5px;color:var(--ink-3)">${esc(s.cron)} · ${DELIVER_LABEL[s.deliver] || esc(s.deliver)}${s.enabled === false ? " · выключено" : ""}${s.last_run && s.last_run.at ? ` · последний: ${esc(String(s.last_run.at).slice(0, 16).replace("T", " "))}${s.last_run.findings != null ? " (" + s.last_run.findings + " нах.)" : ""}` : ""}</span></span>
+    const rows = schedules.map((s) => `<div class="hitl-row" style="background:var(--field)"><span style="font-size:15px">🔁</span><span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><span style="font-size:12.5px;font-weight:600">${esc(s.agent)}</span><span style="font-size:11.5px;color:var(--ink-3)">${esc(s.cron)}${s.tz ? " · " + esc(s.tz) : ""} · ${DELIVER_LABEL[s.deliver] || esc(s.deliver)}${s.enabled === false ? " · выключено" : ""}${s.last_run && s.last_run.at ? ` · последний фаер: ${esc(String(s.last_run.at).slice(0, 16).replace("T", " "))}${s.last_run.status ? " · " + (FIRE_STATUS[s.last_run.status] || esc(s.last_run.status)) : ""}${s.last_run.findings != null ? " (" + s.last_run.findings + " нах.)" : ""}` : ""}</span></span>
       <button type="button" class="ico danger schDel" data-a="${esc(s.agent_id)}" data-t="${esc(s.trigger_id)}" data-n="${esc(s.agent)}" title="Убрать расписание" aria-label="Убрать расписание">${icon("close")}</button></div>`).join("");
     const ov = modal("Мои расписания", `<div style="display:flex;flex-direction:column;gap:6px">${rows || '<span style="font-size:12.5px;color:var(--ink-3)">Расписаний нет. Кнопка «🔁 Сделать регулярной» есть на карточке прогона агента.</span>'}</div>`, null, null, { width: "560px" });
     ov.querySelectorAll(".schDel").forEach((b) => b.onclick = async () => {

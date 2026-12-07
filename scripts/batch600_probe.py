@@ -117,6 +117,32 @@ def замер_правил(out: str, строк: int, наборы: list[dict])
     return ряды
 
 
+def замер_потоком(out: str, строк: int, наборы: list[dict]) -> dict:
+    """Правила потоковым прогоном (проверить_потоком, ADR-103): источник = файл канона,
+    записи не собираются списком. Сравнить с замер_правил — те же находки, меньше память."""
+    путь = os.path.join(out, "canon", "2026-11.jsonl")
+
+    # источник-фабрика: каждый вызов — новый проход по файлу, первые `строк` записей
+    def источник():
+        with open(путь, encoding="utf-8") as f:
+            for i, line in enumerate(f):
+                if i >= строк:
+                    return
+                yield json.loads(line)
+
+    import tracemalloc
+    tracemalloc.start()
+    t0, находок = time.time(), 0
+    for набор in наборы:
+        находок += len(checks.проверить_потоком(источник, набор))
+    dt = time.time() - t0
+    пик = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    return {"этап": f"правила потоком на {строк} строках", "строк": строк, "сек": round(dt, 1),
+            "строк_в_сек": int(строк / dt), "находок": находок,
+            "пик_мб": round(пик / 1e6, 1)}
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--строк", type=int, default=1_000_000)
@@ -125,7 +151,9 @@ def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     print(f"замер-пилот: синтетика {а.строк:,} строк за месяц".replace(",", " "))
     отчёт = [замер_ингеста(а.строк, а.out), замер_скана(а.out)]
-    отчёт += замер_правил(а.out, а.строк, правила_вертикали())
+    наборы = правила_вертикали()
+    отчёт += замер_правил(а.out, а.строк, наборы)
+    отчёт.append(замер_потоком(а.out, а.строк, наборы))
     json.dump(отчёт, open(os.path.join(а.out, "otchet.json"), "w", encoding="utf-8"),
               ensure_ascii=False, indent=1)
     for р in отчёт:
