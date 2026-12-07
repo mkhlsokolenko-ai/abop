@@ -5,6 +5,8 @@
 контракта, ABOP по ним собирает, запускает и эксплуатирует агентов под жёстким конвертом
 governance.
 
+> **Документация:** индекс актуальных документов — [`docs/README.md`](docs/README.md); runbook эксплуатации — [`docs/DEPLOY.md`](docs/DEPLOY.md).
+
 > **Два продукта — два репозитория.** Отделён из монорепо `ai-product-engineer` (учебный
 > портал остаётся там). Переиспользуемые части (MCP-шлюз, навыки, CLI APE, Keycloak, инфра)
 > склонированы в оба. Связь между продуктами — только через версионированные контракты, не
@@ -45,6 +47,18 @@ governance.
 - **Пилот «Аудитор данных в 1С»** — журнал находок, карточки с цепочкой документов и разрывом (клик → документ в веб-клиенте 1С), слой объяснения «что не сходится / откуда / чем грозит / что проверить», слепая разметка эксперта (`/api/runs/{id}/findings/{fid}/label`) и метрики пилота (точность, межучастковые, «вручную бы не нашли»).
 - **Веб** — buildless-фронт из исходников `webapp/src` (`python webapp/build.py`), честный флот из `/api/fleet`, полная ARIA, светлая/тёмная темы, веб-редакторы шаблонов, smoke-тесты в CI.
 - **Десктоп 1.0.8** — тонкий клиент (Electron + Python-сайдкар): чат как среда управления агентами, HITL-очередь в чате с превью команд коннектора («Действие / Куда / Навык / Тема») и результатом выполнения в карточке прогона, авто-цепочки, «Мои / Общие агенты», Кабинет, вход Keycloak + Identity Map, хоткей `Ctrl+Shift+A`, обновление UI с сервера (Путь А) и приложения (electron-updater).
+
+## Интерфейс
+
+Сняты с живого веба (`python tests/shots_web.py` при поднятом сервере — обновляются вместе с продуктом).
+
+| Обзор — журнал прогонов и стоимость | Агенты — портфель с ролями и уровнем автономии |
+|---|---|
+| [![Обзор](docs/img/readme-overview.png)](docs/img/readme-overview.png) | [![Агенты](docs/img/readme-agents.png)](docs/img/readme-agents.png) |
+| **Канва, линза «Строю»** — граф навыков, палитра, инспектор узла | **Канва, линза «Эксплуатирую»** — карта процессов и флот |
+| [![Канва: Строю](docs/img/readme-canvas-stroyu.png)](docs/img/readme-canvas-stroyu.png) | [![Канва: Эксплуатирую](docs/img/readme-canvas-expluatatsiya.png)](docs/img/readme-canvas-expluatatsiya.png) |
+
+Рабочее место конечного пользователя — десктоп (чат, HITL-очередь, «Кабинет»): [desktop/README.md](desktop/README.md).
 
 ## Архитектура
 
@@ -111,16 +125,19 @@ docker compose up -d --build
 
 ### Сервер / dev
 
+Песочница локально — одна команда (фронт + API, вход dev-admin без Keycloak; Postgres не нужен):
+
 ```bash
-# 1. окружение
+ABOP_DEV_AUTH=1 uvicorn server.web_api:app --reload --port 8091
+# → http://127.0.0.1:8091  (фронт) · /api/health
+```
+
+Полная обвязка (модели, Keycloak, шина):
+
+```bash
 cp .env.example .env          # заполнить ключи моделей и пр.
 
-# 2. ABOP Web API + фронт (StaticFiles отдаёт webapp/)
-uvicorn server.web_api:app --reload --port 8091
-# → http://127.0.0.1:8091  (фронт) · /api/health · /api/contracts/ingest
-# без Keycloak API закрыт (401) — для локальной разработки: ABOP_DEV_AUTH=1
-
-# 3. CLI APE (доступ к моделям)
+# CLI APE (доступ к моделям)
 pip install -e ./cli          # или без установки: python cli/ape.py <команда>
 ape login                     # вход через GitHub (браузер)
 ape code "напиши FastAPI-эндпоинт /health с тестом на pytest"
@@ -150,6 +167,7 @@ ABOP_DEV_AUTH=1 pytest -q                                   # API in-process (б
 python webapp/build.py check                                # бандл веба совпадает с исходниками webapp/src
 python scripts/check_templates.py skills/*/template.json    # strict-совместимость шаблонов навыков + секция delivery
 python tests/smoke_web.py                                   # при поднятом сервере: страница рендерится, ARIA/навигация, без ошибок JS
+python tests/shots_web.py                                   # при поднятом сервере: скриншоты README в docs/img/
 ```
 
 Те же шаги выполняет CI (`.github/workflows/ci.yml`) на каждый push/PR.
