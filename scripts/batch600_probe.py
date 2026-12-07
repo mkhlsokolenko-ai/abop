@@ -122,25 +122,40 @@ def замер_потоком(out: str, строк: int, наборы: list[dict
     записи не собираются списком. Сравнить с замер_правил — те же находки, меньше память."""
     путь = os.path.join(out, "canon", "2026-11.jsonl")
 
-    # источник-фабрика: каждый вызов — новый проход по файлу, первые `строк` записей
+    # источник-фабрика: каждый вызов — новый проход по файлу, первые `строк` записей.
+    # Бинарное чтение + ручной decode: на больших файлах Windows text-layer падал EINVAL.
     def источник():
-        with open(путь, encoding="utf-8") as f:
+        with open(путь, "rb") as f:
             for i, line in enumerate(f):
                 if i >= строк:
                     return
-                yield json.loads(line)
+                yield json.loads(line.decode("utf-8"))
 
-    import tracemalloc
-    tracemalloc.start()
+    # время честно (без трейсинга), пик памяти — на ПОДвыборке: tracemalloc даёт 5-6×
+    # замедление и сам жрёт память, полный объём с ним не лезет в станцию
     t0, находок = time.time(), 0
     for набор in наборы:
         находок += len(checks.проверить_потоком(источник, набор))
     dt = time.time() - t0
+
+    import tracemalloc
+    пик_строк = min(строк, 100_000)
+
+    def источник_пик():
+        with open(путь, "rb") as f:
+            for i, line in enumerate(f):
+                if i >= пик_строк:
+                    return
+                yield json.loads(line.decode("utf-8"))
+
+    tracemalloc.start()
+    for набор in наборы[:1]:          # пик буфер-ветки (агрегатное правило) на подвыборке
+        checks.проверить_потоком(источник_пик, набор)
     пик = tracemalloc.get_traced_memory()[1]
     tracemalloc.stop()
     return {"этап": f"правила потоком на {строк} строках", "строк": строк, "сек": round(dt, 1),
             "строк_в_сек": int(строк / dt), "находок": находок,
-            "пик_мб": round(пик / 1e6, 1)}
+            "пик_мб_на_100к": round(пик / 1e6, 1)}
 
 
 def main() -> None:

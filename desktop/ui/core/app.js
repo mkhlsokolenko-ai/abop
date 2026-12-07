@@ -742,7 +742,10 @@ let ОТДЕЛЫ = [];          // [{id, title, mission, ика}]
 // Очереди чата и «Решений» следуют месту: иначе админу сыпались цепочки ВСЕХ отделов, и чужие
 // подтверждения вытесняли его работу (просьба владельца 02.12).
 function отдел_места() {
-  const мой = String(((ctx.user || {}) && (ctx.user.department || "")) || "");
+  // ctx.user бывает null (вход ещё не состоялся): `(ctx.user || {}) && ctx.user.department`
+  // всё равно читал бы .department у null — правый операнд && вычисляется при truthy левого,
+  // а {} truthy. Гонка убивала boot на loadОтделы: рейл нарисован, кнопки отдела нет.
+  const мой = String(((ctx.user || {}).department) || "");
   if (мой && мой !== "*") return мой;
   try { return localStorage.getItem("ape_dept_sel") || ""; } catch { return ""; }
 }
