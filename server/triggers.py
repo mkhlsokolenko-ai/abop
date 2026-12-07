@@ -19,9 +19,11 @@ import asyncio
 import datetime as dt
 import os
 import re
+import time
+import zoneinfo
 
 from . import tenancy
-from . import access, agent_store, contract_store, hitl_store, observability as obs, systems_store, trigger_store
+from . import access, admin_store, agent_store, contract_store, hitl_store, observability as obs, systems_store, trigger_store
 
 A_LEVELS = ["A0", "A1", "A2", "A3", "A4"]
 TICK_SEC = int(os.getenv("ABOP_SCHEDULER_TICK", "45"))
@@ -57,9 +59,55 @@ def _parse(iso) -> dt.datetime | None:
         return None
 
 
-def cron_due(cron: str, now: dt.datetime, last: dt.datetime | None) -> bool:
-    """Минимальный матчер: '*/N' (каждые N минут — для теста), 'HH:MM' или '5-field M H * * *'
-    (ежедневно в это время)."""
+# ── Таймзона расписаний (P2-9) ──────────────────────────────────────────────────────────────────
+# Cron-время («06:00», «0 6 * * 1-5») — ЧЕЛОВЕЧЕСКОЕ время, не UTC: человек вводит 06:00 и ждёт
+# 06:00 по своим часам. Хранится настройка инсталляции (admin_config `schedulerTz` → env
+# ABOP_SCHEDULER_TZ → UTC — прежнее поведение сохраняется, пока tz не задана), у триггера можно
+# переопределить (`trig.tz`). Интервальные (`*/N`) от таймзоны не зависят.
+_TZ_CACHE: dict = {"value": None, "ts": 0.0}
+_TZ_TTL = 30.0
+_ZONES: dict[str, zoneinfo.ZoneInfo] = {}
+
+
+def инвалидация_tz() -> None:
+    _TZ_CACHE.update({"value": None, "ts": 0.0})
+
+
+def zone(name: str | None) -> zoneinfo.ZoneInfo:
+    """Зона по имени; неизвестная/пустая — UTC (расписание не должно молча исчезать)."""
+    ключ = (name or "UTC").strip() or "UTC"
+    if ключ not in _ZONES:
+        try:
+            _ZONES[ключ] = zoneinfo.ZoneInfo(ключ)
+        except (zoneinfo.ZoneInfoNotFoundError, ValueError):
+            _ZONES[ключ] = zoneinfo.ZoneInfo("UTC")
+            obs.log_event("warn", "scheduler.tz_unknown", tz=ключ)
+    return _ZONES[ключ]
+
+
+async def scheduler_tz() -> str:
+    """Действующая таймзона инсталляции: настройка админки → env ABOP_SCHEDULER_TZ → UTC."""
+    now = time.monotonic()
+    if _TZ_CACHE["value"] is not None and now - _TZ_CACHE["ts"] < _TZ_TTL:
+        return str(_TZ_CACHE["value"])
+    value = (os.getenv("ABOP_SCHEDULER_TZ") or "UTC").strip() or "UTC"
+    try:
+        cfg = (await admin_store.all()) or {}
+        raw = cfg.get("schedulerTz")
+        if isinstance(raw, dict):
+            raw = raw.get("value")
+        if raw not in (None, ""):
+            value = str(raw).strip()
+    except Exception:  # noqa: BLE001 — конфиг недоступен: действует env
+        pass
+    zone(value)                      # валидируем: неизвестное имя честно падает в UTC и пишется в лог
+    _TZ_CACHE.update({"value": value, "ts": now})
+    return value
+
+
+def cron_due(cron: str, now: dt.datetime, last: dt.datetime | None, tz: str | None = None) -> bool:
+    """Минимальный матчер: '*/N' (каждые N минут — интервал, tz не важна), 'HH:MM' или
+    '5-field M H * * *' (ежедневно в это время — в таймзоне `tz`, по умолчанию UTC)."""
     cron = (cron or "").strip()
     if not cron:
         return False
@@ -77,7 +125,10 @@ def cron_due(cron: str, now: dt.datetime, last: dt.datetime | None) -> bool:
             mm, hh = int(parts[0]), int(parts[1])
     if hh is None:
         return False
-    target = now.replace(hour=hh % 24, minute=mm % 60, second=0, microsecond=0)
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=dt.timezone.utc)
+    local = now.astimezone(zone(tz))
+    target = local.replace(hour=hh % 24, minute=mm % 60, second=0, microsecond=0)
     return now >= target and (last is None or last < target)
 
 
@@ -256,6 +307,7 @@ async def _tick(run_executor) -> None:
 
 async def _tick_арендатора(run_executor) -> None:
     fired = 0
+    базовая_tz = await scheduler_tz()     # P2-9: одна настройка на тик; триггер может переопределить
     for a in await _latest_versions():   # только последние версии — старые не фаерят (нет дублей)
         if fired >= MAX_FIRES_PER_TICK:
             break
@@ -274,7 +326,8 @@ async def _tick_арендатора(run_executor) -> None:
             if last_dt and (_now() - last_dt).total_seconds() < MIN_INTERVAL_SEC:
                 continue
             ttype = trig.get("type")
-            if ttype == "schedule" and cron_due(trig.get("cron"), _now(), last_dt):
+            tz_триггера = str(trig.get("tz") or "").strip() or базовая_tz
+            if ttype == "schedule" and cron_due(trig.get("cron"), _now(), last_dt, tz_триггера):
                 await fire(full, tn, f"расписание {trig.get('cron')}", run_executor)
                 fired += 1
             elif ttype == "event":

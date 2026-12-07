@@ -1304,8 +1304,20 @@ async def agent_add_trigger(agent_id: str, body: dict, u: dict = Depends(user)) 
     tid = "trg-" + _uuid.uuid4().hex[:8]
     title = str((body or {}).get("title") or f"Расписание {cron}").strip()
     deliver = str((body or {}).get("deliver") or "chat").strip()  # chat | system
+    # P2-9: время cron — человеческое, в таймзоне. Триггер может нести свою (`tz`), иначе — зона
+    # инсталляции (настройка админки); в узел пишем явно, чтобы паспорт и панель показывали её.
+    from .. import triggers as _triggers
+    tz_name = str((body or {}).get("tz") or "").strip()
+    if tz_name:
+        try:
+            import zoneinfo as _z
+            _z.ZoneInfo(tz_name)
+        except Exception:
+            raise HTTPException(422, f"неизвестная таймзона «{tz_name}» — нужно имя IANA")
+    else:
+        tz_name = await _triggers.scheduler_tz()
     node = {"id": tid, "kind": "trigger", "title": title,
-            "trig": {"type": "schedule", "cron": cron,
+            "trig": {"type": "schedule", "cron": cron, "tz": tz_name,
                      "enabled": bool((body or {}).get("enabled", True)),
                      "source": "chat.recurring", "deliver": deliver if deliver in ("chat", "system") else "chat",
                      "owner": (u.get("name") or u.get("sub") or "dev"),

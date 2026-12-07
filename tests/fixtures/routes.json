@@ -105,6 +105,10 @@
   ],
   [
     "GET",
+    "/api/admin/parallelism"
+  ],
+  [
+    "GET",
     "/api/admin/providers"
   ],
   [
@@ -114,6 +118,10 @@
   [
     "GET",
     "/api/admin/run-limits"
+  ],
+  [
+    "GET",
+    "/api/admin/scheduler-tz"
   ],
   [
     "GET",
@@ -657,6 +665,10 @@
   ],
   [
     "GET",
+    "/api/triggers/history"
+  ],
+  [
+    "GET",
     "/api/triggers/mine"
   ],
   [
@@ -761,6 +773,10 @@
   ],
   [
     "POST",
+    "/api/admin/parallelism"
+  ],
+  [
+    "POST",
     "/api/admin/providers"
   ],
   [
@@ -770,6 +786,10 @@
   [
     "POST",
     "/api/admin/run-limits"
+  ],
+  [
+    "POST",
+    "/api/admin/scheduler-tz"
   ],
   [
     "POST",

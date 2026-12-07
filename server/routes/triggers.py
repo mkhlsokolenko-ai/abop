@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends
 
 from .. import agent_store, audit_store, run_queue, run_store, trigger_store, triggers
 
-from ..deps import _uid_of, require_level, user
+from ..deps import _uid_of, can_see_family, require_level, user
 
 from ..run_exec import execute_agent_run
 
@@ -36,6 +36,23 @@ async def trigger_fire(agent_id: str, trigger_id: str, u: dict = Depends(user)) 
     await audit_store.record(u.get("name") or u.get("sub") or "dev", "trigger.fire", trigger_id,
                              {"agent_id": agent_id, "status": res.get("status")})
     return res
+
+
+@router.get("/api/triggers/history")
+async def triggers_history(agent_id: str = "", trigger_id: str = "", limit: int = 50,
+                           u: dict = Depends(user)) -> dict:
+    """P2-9: история срабатываний расписания (журнал trigger_fires) по агенту/триггеру.
+
+    ABAC как у прогонов: чужой отдел не виден. Каждая строка — фаер: когда, чем (kind),
+    какой прогон/задание (run_id), статус (fired|pending_hitl|skipped|error) и примечание.
+    """
+    if agent_id:
+        ag = await agent_store.get(agent_id)
+        if ag and not can_see_family(u, ag.get("family")):
+            return {"history": [], "count": 0, "why": "агент другого отдела (ABAC)"}
+    rows = await trigger_store.list_fires(limit=limit, agent_id=agent_id or None,
+                                          trigger_id=trigger_id or None)
+    return {"history": rows, "count": len(rows), "таймзона": await triggers.scheduler_tz()}
 
 
 @router.get("/api/triggers/mine")
@@ -79,6 +96,7 @@ async def triggers_mine(u: dict = Depends(user)) -> dict:
         node = _node_trig(agent, t.get("trigger_id")) or {}
         out.append({"agent_id": t["agent_id"], "agent": t.get("agent"), "trigger_id": t.get("trigger_id"),
                     "title": t.get("title"), "cron": t.get("cron"), "enabled": t.get("enabled"),
+                    "tz": node.get("tz") or await triggers.scheduler_tz(),
                     "deliver": node.get("deliver") or "chat", "last_fire": t.get("last_fire"),
                     "last_run": last_run})
     return {"schedules": out, "count": len(out)}

@@ -94,6 +94,63 @@ PRIORITY_CLASSES = {1: "интерактив", 3: "hitl", 5: "ручной", 7: 
 # Лимит одновременных прогонов на отдел (семью агентов); 0 — выключен. Задания без семьи
 # (цепочки) лимитом не считаются: у них нет «отдела», который мог бы выжать чужую очередь.
 FAMILY_CONCURRENT = max(0, int(os.getenv("ABOP_FAMILY_CONCURRENT", "4")))
+# P2-8: лимит параллельности НА ИНСТАЛЛЯЦИЮ, настраиваемый в админке без рестарта.
+# Источник: admin_config ключ `runConcurrency` → env ABOP_RUN_CONCURRENCY → 0 (нет доп. лимита;
+# пул воркеров остаётся верхней границей). Лишние задания ЖДУТ в очереди (queued), а не падают —
+# claim просто не берёт сверх лимита, воркеры простаивают до освобождения слота.
+INSTALL_CONCURRENCY_KEY = "runConcurrency"
+INSTALL_CONCURRENCY_ENV = "ABOP_RUN_CONCURRENCY"
+_INSTALL_LIMIT_CACHE: dict = {"value": None, "ts": 0.0}
+_INSTALL_LIMIT_TTL = 15.0   # сек: воркеры зовут claim часто, БД на каждый вызов не нужна
+
+
+def инвалидация_лимита() -> None:
+    """Сбросить кэш лимита — зовётся ручкой админки после сохранения (эффект без рестарта)."""
+    _INSTALL_LIMIT_CACHE.update({"value": None, "ts": 0.0})
+
+
+def _лимит_из_env() -> int:
+    try:
+        return max(0, int(os.getenv(INSTALL_CONCURRENCY_ENV, "0")))
+    except ValueError:
+        return 0
+
+
+async def install_concurrency() -> int:
+    """Действующий лимит одновременных прогонов на инсталляцию (0 — без дополнительного).
+
+    Значение админки перебивает env; кэш 15 с, чтобы claim не ходил в БД на каждый вызов.
+    Ошибка чтения конфига не блокирует исполнение: падаем на env, затем на 0.
+    """
+    now = time.monotonic()
+    if _INSTALL_LIMIT_CACHE["value"] is not None and now - _INSTALL_LIMIT_CACHE["ts"] < _INSTALL_LIMIT_TTL:
+        return int(_INSTALL_LIMIT_CACHE["value"])
+    value = _лимит_из_env()
+    try:
+        from . import admin_store
+        cfg = (await admin_store.all()) or {}
+        raw = cfg.get(INSTALL_CONCURRENCY_KEY)
+        if isinstance(raw, dict):        # защита от обеих форм: значение или {value, editor}
+            raw = raw.get("value")
+        if raw not in (None, ""):
+            value = max(0, min(64, int(raw)))
+    except Exception:  # noqa: BLE001 — конфиг недоступен: действует env/0, прогоны не стоят
+        pass
+    _INSTALL_LIMIT_CACHE.update({"value": value, "ts": now})
+    return value
+
+
+async def лимит_и_занято() -> tuple[int, int]:
+    """(лимит, сколько сейчас running на инсталляции) — для ручки статуса и тестов."""
+    limit = await install_concurrency()
+    if not _has_pg():
+        busy = sum(1 for x in _MEM.values() if x["status"] == "running")
+        return limit, busy
+    from .db import _conn
+    async with _conn() as conn:
+        cur = await conn.execute("SELECT count(*) FROM run_jobs WHERE status='running'")
+        r = await cur.fetchone()
+    return limit, int((r or [0])[0] or 0)
 # FR-5 (ADR-089): фенсинг попыток включён ПО УМОЛЧАНИЮ (05.12, P0-1). Флаг остаётся
 # выключателем для отладки: ABOP_DISPATCH_FENCING=0 возвращает прежнее поведение.
 FENCING = os.getenv("ABOP_DISPATCH_FENCING", "1").strip().lower() not in ("0", "", "нет", "off", "false")
@@ -329,21 +386,29 @@ def преамбула_попытки(job: dict, dispatch_id: str) -> str:
 
 
 async def claim(worker_id: str) -> dict | None:
-    """Забрать следующее задание с учётом лимита на пользователя и лимита отдела (§9).
-    Атомарно (SKIP LOCKED). Порядок — класс приоритета, затем время постановки."""
+    """Забрать следующее задание с учётом лимита на пользователя, лимита отдела (§9)
+    и лимита параллельности инсталляции (P2-8). Атомарно (SKIP LOCKED). Порядок — класс
+    приоритета, затем время постановки. Сверх лимита инсталляции задания НЕ берутся —
+    остаются queued (ждут), а не падают."""
     def _fam_ok(running_fam: dict, job: dict) -> bool:
         fam = job.get("family") or ""
         return not fam or FAMILY_CONCURRENT == 0 or running_fam.get(fam, 0) < FAMILY_CONCURRENT
+
+    install_limit = await install_concurrency()
 
     if not _has_pg():
         async with _MEM_LOCK:
             running_by: dict = {}
             running_fam: dict = {}
+            running_total = 0
             for x in _MEM.values():
                 if x["status"] == "running":
+                    running_total += 1
                     running_by[x["actor"]] = running_by.get(x["actor"], 0) + 1
                     if x.get("family"):
                         running_fam[x["family"]] = running_fam.get(x["family"], 0) + 1
+            if install_limit and running_total >= install_limit:
+                return None
             q = sorted([x for x in _MEM.values() if x["status"] == "queued"], key=lambda x: (x["priority"], x["created_at"]))
             for x in q:
                 if running_by.get(x["actor"], 0) < USER_CONCURRENT and _fam_ok(running_fam, x):
@@ -363,12 +428,16 @@ async def claim(worker_id: str) -> dict | None:
         async with conn.transaction():
             fam_cap = "" if FAMILY_CONCURRENT == 0 else \
                 "AND (j.family='' OR (SELECT count(*) FROM run_jobs r2 WHERE r2.family=j.family AND r2.status='running') < %s) "
+            # P2-8: лимит инсталляции. 0 — без дополнительного ограничения (пул воркеров сверху).
+            install_cap = "" if not install_limit else \
+                "AND (SELECT count(*) FROM run_jobs ri WHERE ri.status='running') < %s "
+            params = [p for p in (USER_CONCURRENT, FAMILY_CONCURRENT, install_limit) if p]
             cur = await conn.execute(
                 "SELECT id FROM run_jobs j WHERE status='queued' AND "
                 "(SELECT count(*) FROM run_jobs r WHERE r.actor=j.actor AND r.status='running') < %s "
-                + fam_cap +
+                + fam_cap + install_cap +
                 "ORDER BY priority, created_at LIMIT 1 FOR UPDATE SKIP LOCKED",
-                tuple(p for p in (USER_CONCURRENT, FAMILY_CONCURRENT) if p))
+                tuple(params))
             r = await cur.fetchone()
             if not r:
                 return None

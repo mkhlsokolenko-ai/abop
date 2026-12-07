@@ -126,6 +126,12 @@ async def _observability(request, call_next):
         obs.trace_id_var.reset(token)
 
 
+# P2-3: идемпотентность мутаций по X-Request-ID. Регистрируется ПОСЛЕ observability → внешняя:
+# повтор получает сохранённый ответ (вместе с его X-Trace-Id) и не доходит до обработчика.
+from . import idempotency as _idem  # noqa: E402
+_idem.middleware(app)
+
+
 # ═══════════════ READ: реальные вызовы ядра ═══════════════
 
 # Руководства поставки отдаём статикой: документ, лежащий только в репозитории, до пользователя не
@@ -591,6 +597,8 @@ async def _startup() -> None:
     await pipeline_store.init()          # цепочки агентов (линейный конвейер, выход→контекст)
     await process_store.init()           # карта процессов: редакции, посадки, журнал правок
     await trigger_store.init()
+    from . import idempotency as _idempotency
+    await _idempotency.init()            # P2-3: реплей ответа по X-Request-ID (opt-in)
     await reglament_store.init()
     await rules_store.init()             # check_rules: правка набора правил поверх пакета вертикали
     await channel_tokens.init()          # привязки внешних каналов (бот в мессенджере) и их коды

@@ -530,6 +530,88 @@ async def run_limits_set(body: dict, u: dict = Depends(user)) -> dict:
     return await run_limits_get(u)
 
 
+@router.get("/api/admin/parallelism")
+async def parallelism_get(u: dict = Depends(user)) -> dict:
+    """P2-8: лимит параллельных прогонов НА ИНСТАЛЛЯЦИЮ (не на один прогон — это run-limits).
+
+    Источники по старшинству: настройка админки `runConcurrency` → env `ABOP_RUN_CONCURRENCY` →
+    0 («без дополнительного лимита»; верхняя граница — пул воркеров `ABOP_RUN_WORKERS`).
+    Лишние задания ждут в очереди (queued), а не падают. Действует без рестарта (кэш 15 с).
+    """
+    from .. import run_queue
+    saved = (await admin_store.all()).get(run_queue.INSTALL_CONCURRENCY_KEY) or {}
+    saved_val = saved.get("value") if isinstance(saved, dict) else saved
+    limit, busy = await run_queue.лимит_и_занято()
+    return {"параллельно": limit, "занято": busy,
+            "источник": "настройка" if saved_val not in (None, "") else ("env" if run_queue._лимит_из_env() else "по умолчанию"),
+            "окружение": run_queue._лимит_из_env(),
+            "воркеров": run_queue.WORKERS,
+            "пределы": {"мин": 0, "макс": 64}}
+
+
+@router.post("/api/admin/parallelism")
+async def parallelism_set(body: dict, u: dict = Depends(user)) -> dict:
+    """Изменить лимит параллельности инсталляции (manager+). 0 — без дополнительного лимита.
+
+    Значение подрезается в 0..64 (опечатка не ломает очередь); сохранение — в app_config и в
+    журнал; следующее взятие задания уже видит новый лимит (кэш сбрасывается).
+    """
+    require_level(u, "manager")
+    from .. import run_queue
+    raw = (body or {}).get("параллельно", (body or {}).get("parallel"))
+    if raw in (None, ""):
+        raise HTTPException(422, "нужно число «параллельно» (0 — без дополнительного лимита)")
+    try:
+        value = int(max(0, min(64, float(str(raw).replace(",", ".")))))
+    except (TypeError, ValueError):
+        raise HTTPException(422, "«параллельно» должно быть числом 0..64")
+    editor = u.get("name") or u.get("sub") or "dev"
+    await admin_store.save(run_queue.INSTALL_CONCURRENCY_KEY, value, editor=editor)
+    run_queue.инвалидация_лимита()
+    await audit_store.record(editor, "admin.parallelism", run_queue.INSTALL_CONCURRENCY_KEY,
+                             {"параллельно": value})
+    obs.log_event("info", "run_queue.parallelism", editor=editor, параллельно=value)
+    return await parallelism_get(u)
+
+
+@router.get("/api/admin/scheduler-tz")
+async def scheduler_tz_get(u: dict = Depends(user)) -> dict:
+    """P2-9: таймзона расписаний инсталляции. Cron-время («06:00», «0 6 * * 1-5») — человеческое
+    время в этой зоне, а не UTC; у триггера можно переопределить (`trig.tz`)."""
+    from .. import triggers
+    saved = (await admin_store.all()).get("schedulerTz")
+    if isinstance(saved, dict):
+        saved = saved.get("value")
+    return {"таймзона": await triggers.scheduler_tz(),
+            "источник": "настройка" if saved not in (None, "") else
+                        ("env" if os.getenv("ABOP_SCHEDULER_TZ") else "по умолчанию (UTC)"),
+            "окружение": os.getenv("ABOP_SCHEDULER_TZ") or "",
+            "пример": ["UTC", "Europe/Moscow", "Asia/Novosibirsk", "Asia/Yekaterinburg"]}
+
+
+@router.post("/api/admin/scheduler-tz")
+async def scheduler_tz_set(body: dict, u: dict = Depends(user)) -> dict:
+    """Сменить таймзону расписаний (manager+). Неизвестное имя — 422 (опечатка не должна молча
+    превращаться в UTC). Действует без рестарта (кэш планировщика сбрасывается)."""
+    require_level(u, "manager")
+    from .. import triggers
+    name = str((body or {}).get("таймзона") or (body or {}).get("tz") or "").strip()
+    if not name:
+        raise HTTPException(422, "нужно имя таймзоны (IANA), например Europe/Moscow")
+    try:
+        triggers.zone(name)
+        import zoneinfo as _z
+        _z.ZoneInfo(name)
+    except Exception:
+        raise HTTPException(422, f"неизвестная таймзона «{name}» — нужно имя IANA, например Europe/Moscow")
+    editor = u.get("name") or u.get("sub") or "dev"
+    await admin_store.save("schedulerTz", name, editor=editor)
+    triggers.инвалидация_tz()
+    await audit_store.record(editor, "admin.scheduler_tz", "schedulerTz", {"таймзона": name})
+    obs.log_event("info", "scheduler.tz", editor=editor, tz=name)
+    return await scheduler_tz_get(u)
+
+
 @router.post("/api/demo/prepare")
 async def demo_prepare(body: dict, u: dict = Depends(user)) -> dict:
     """Один клик «Собрать и запустить»: идемпотентно готовит демо-сценарий к прогону —
