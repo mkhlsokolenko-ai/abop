@@ -389,6 +389,18 @@ async def vertical_install(vid: str, body: dict | None = None,
     """
     require_level(u, "manager")
     путь = _каталог(vid)
+    # P2-6: внешний пакет (skill://) ставится только после явного одобрения ревью —
+    # публикация через ревью, поставка вне контура отвергнута (анти-бэклог 22.10).
+    файл_ревью = путь / ".review.json"
+    if файл_ревью.is_file():
+        try:
+            стат = str((json.loads(файл_ревью.read_text(encoding="utf-8")).get("статус") or "")).lower()
+        except Exception:  # noqa: BLE001 — битая отметка установку не открывает
+            стат = ""
+        if стат != "approved":
+            raise HTTPException(
+                422, f"пакет «{vid}» из внешнего источника на ревью — сначала "
+                     "POST /api/verticals/{vid}/approve (просмотр: GET /review)")
     манифест = _манифест(путь)
     ошибки = await _asyncio.to_thread(_сверить, путь, манифест)
     if ошибки:

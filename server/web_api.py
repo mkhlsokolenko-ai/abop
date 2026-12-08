@@ -454,6 +454,11 @@ from .routes import onboarding as _routes_onboarding  # noqa: E402
 
 app.include_router(_routes_onboarding.router)
 
+# P2-6: skill:// + git-маркетплейс вертикалей (установка на ревью, одобрение).
+from .routes import market as _routes_market  # noqa: E402
+
+app.include_router(_routes_market.router)
+
 # Конвейер первички: очередь ПОЛЕЙ для человека и качество на корпусе заказчика. Отдельный роутер,
 # потому что это рабочее место оператора, а не действие уровня руководителя (ADR-076).
 from .routes import pervichka as _routes_pervichka  # noqa: E402
@@ -583,6 +588,9 @@ async def _startup() -> None:
     # P2-5: миграционный онбординг клиента — инвентарь, суждения (воспроизводимая миграция).
     from . import onboarding_store
     await onboarding_store.init()
+    # P2-6: внешние вертикали из склада (том) — подсев в каталог, деплой их не снимает.
+    from . import skill_market
+    await skill_market.init()
     # FR-14 (ADR-100): события — в Loki (фоновая очередь push, не роняет приложение).
     obs._loki_start()   # observability импортирован выше как obs
     clients.start_profile_cache()   # FR-12: выбор модели профиля из UI доезжает до каскада
