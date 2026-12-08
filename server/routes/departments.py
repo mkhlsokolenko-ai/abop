@@ -116,7 +116,7 @@ async def department_screen(fid: str, u: dict = Depends(user)) -> dict:
     """
     if not can_see_family(u, fid):
         raise HTTPException(403, "отдел другого отдела")
-    return await dept_screen.собрать(fid)
+    return await dept_screen.собрать(fid, u)
 
 
 @router.get("/api/methodology/patrol")

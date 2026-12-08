@@ -31,6 +31,7 @@ import json
 from pathlib import Path
 
 from . import agent_store, dept_feeds, dept_tasks, families_store, hitl_store, ika, systems_store
+from .deps import уровень_не_ниже
 
 РАБОЧИЕ_СТАТУСЫ = ("deployed", "tested")
 ПИСЬМЕННЫЙ_КАНАЛ_ИСКЛЮЧЁН = ("spawn",)   # запуск агента — не письмо наружу
@@ -137,8 +138,12 @@ def _связи(системы: list[dict], fid: str) -> dict:
     return {"заголовок": "связи отдела", "связи": связи}
 
 
-async def собрать(fid: str) -> dict:
-    """Живые данные экрана отдела. Только чтение сторов — экран ничего не решает."""
+async def собрать(fid: str, u: dict | None = None) -> dict:
+    """Живые данные экрана отдела. Только чтение сторов — экран ничего не решает.
+
+    Витрине настроек (ADR-104) нужны не только данные: ответ несёт текущие `коннекторы`,
+    весь `профиль_места` (форма шлёт его обратно одной ношей, не стирая остальное) и
+    `права.ленты` — может ли этот зритель настраивать ленты (manager+, как PUT места)."""
     fam = await families_store.get(fid) or {}
     агенты = [a for a in await agent_store.list_for(None, limit=500) if a.get("family") == fid]
     rep = await ika.ика(fid, дней=30)
@@ -235,4 +240,8 @@ async def собрать(fid: str) -> dict:
         "раскладка": раскладка_отдела(fam or {"id": fid}),
         "данные": данные,
         "не_подключено": пропуски,
+        # витрина настроек: что настроено, чем место живёт и кто вправе менять
+        "коннекторы": dict(конф_коннекторов),
+        "профиль_места": dict(fam.get("профиль_места") or {}),
+        "права": {"ленты": bool(u is not None and уровень_не_ниже(u, "manager"))},
     }

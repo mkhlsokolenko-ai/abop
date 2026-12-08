@@ -40,6 +40,22 @@
   .draft-act button.send{background:var(--vk-accent-fill); border-color:var(--vk-accent-fill);
                          color:var(--vk-accent-contrast)}
   .draft-act button:disabled{opacity:.55; cursor:default}
+  /* ленты отдела (ADR-104): строка честности — что экран читает снаружи; настройка manager+ */
+  .feeds{display:flex; gap:10px; align-items:baseline; flex-wrap:wrap;
+         font-size:12.5px; color:var(--vk-ink-3)}
+  .feeds .cap{font-size:11px; letter-spacing:.08em; text-transform:uppercase}
+  .feeds b{font-weight:600; color:var(--vk-ink-2)}
+  .feeds button{font:600 12.5px var(--vk-f-ui); border-radius:8px; padding:3px 10px; cursor:pointer;
+                border:1px solid var(--vk-groove); background:transparent; color:var(--vk-ink-2)}
+  /* поля витрины: не блок реестра — кожа на тех же токенах, как кнопки диалога */
+  .feeds-form{display:grid; gap:12px}
+  .feeds-form label{display:grid; gap:4px; font-size:11px; letter-spacing:.06em;
+                    text-transform:uppercase; color:var(--vk-ink-3)}
+  .feeds-form input{font:400 13px var(--vk-f-ui); color:var(--vk-ink); background:var(--vk-bench-2);
+                    border:1px solid var(--vk-groove); border-radius:9px; padding:7px 10px;
+                    width:100%; box-sizing:border-box}
+  .feeds-form input:focus{border-color:var(--vk-accent); outline:none}
+  .feeds-note{margin:0; font-size:12px; line-height:1.45; color:var(--vk-ink-3)}
   @media (max-width:860px){ .head .back{margin-left:0} }
 </style>
 </head>
@@ -58,6 +74,14 @@
       </div>
     </div>
     <div class="back"><a href="/">← в ABOP</a></div>
+  </div>
+
+  <!-- ленты отдела (ADR-104): что читается снаружи, словами — рядом с миссией, а не в подвале;
+       кнопка настройки видна только тому, кто вправе менять место (manager+). -->
+  <div class="feeds" id="ленты">
+    <span class="cap">ленты</span>
+    <span id="лентыСписок">внешних лент нет: экран живёт на задачах отдела</span>
+    <button type="button" id="лентыНастроить" hidden>настроить ленты</button>
   </div>
 
   <!-- Стол собирается из раскладки ДАННЫМИ (P1-9): ряды и колонки объявлены в реестре блоков
@@ -201,6 +225,122 @@ function показатьЧерновик(ид, адрес) {
   }).catch(function (e) { сообщить("черновик не прочитан: " + e.message); });
 }
 
+/* ── витрина лент (ADR-104): строка честности + настройка места для manager+ ─────────────────
+   Ленты — читающие: Redmine/OpenProject/почта отдают в экран поручения, вехи и дайджест.
+   Настройка не пишет в системы — только говорит экрану, какой проект и какой ящик читать. */
+var ЛЕНТЫ_ПОЛЯ = [
+  { система: "redmine", поле: "проект", метка: "Redmine · проект", пример: "svod-battle" },
+  { система: "openproject", поле: "проект", метка: "OpenProject · проект", пример: "prj-2451" },
+  { система: "почта", поле: "ящик", метка: "Почта · ящик", пример: "pm@demo.local" }
+];
+
+function рендерЛент(пакет) {
+  var к = (пакет && пакет.коннекторы) || {};
+  var список = document.getElementById("лентыСписок");
+  var чипы = [];
+  ЛЕНТЫ_ПОЛЯ.forEach(function (л) {
+    var в = ((к[л.система] || {})[л.поле] || "").trim();
+    if (в) {
+      // значения приходят из конфига места — текст, не разметка: собираем узлами
+      var чип = document.createElement("span");
+      var имя = document.createElement("b");
+      имя.textContent = л.метка.split(" · ")[0].toLowerCase() + " ";
+      чип.appendChild(имя);
+      чип.appendChild(document.createTextNode(в));
+      чипы.push(чип);
+    }
+  });
+  if (чипы.length) {
+    список.textContent = "";
+    чипы.forEach(function (чип, i) {
+      if (i) { список.appendChild(document.createTextNode("   ·   ")); }
+      список.appendChild(чип);
+    });
+  }
+  var кнопка = document.getElementById("лентыНастроить");
+  if (пакет && пакет.права && пакет.права.ленты) { кнопка.hidden = false; }
+}
+
+function показатьДиалогЛент() {
+  var текущие = (СОСТОЯНИЕ.пакет && СОСТОЯНИЕ.пакет.коннекторы) || {};
+  var слой = document.createElement("div");
+  слой.className = "draft";
+  var окно = document.createElement("div");
+  окно.className = "draft-box";
+  окно.setAttribute("role", "dialog");
+  окно.setAttribute("aria-modal", "true");
+  окно.setAttribute("aria-label", "Ленты отдела");
+  var шапка = document.createElement("div");
+  шапка.className = "draft-head";
+  var т = document.createElement("b");
+  т.textContent = "Ленты отдела";
+  var вид = document.createElement("span");
+  вид.textContent = "чтение: экран ничего не пишет в системы";
+  шапка.appendChild(т); шапка.appendChild(вид);
+  var форма = document.createElement("div");
+  форма.className = "feeds-form";
+  var поля = {};
+  ЛЕНТЫ_ПОЛЯ.forEach(function (л) {
+    var ярлык = document.createElement("label");
+    ярлык.textContent = л.метка;
+    var ввод = document.createElement("input");
+    ввод.type = "text";
+    ввод.placeholder = "например, " + л.пример;
+    ввод.value = ((текущие[л.система] || {})[л.поле] || "");
+    поля[л.система] = ввод;
+    ярлык.appendChild(ввод);
+    форма.appendChild(ярлык);
+  });
+  var прима = document.createElement("p");
+  прима.className = "feeds-note";
+  прима.textContent = "Пустое поле — ленты нет. Проект обязан существовать: несуществующий " +
+                      "идентификатор молчит. Запись в системы — только через заявку человеку.";
+  var действия = document.createElement("div");
+  действия.className = "draft-act";
+  var отмена = document.createElement("button");
+  отмена.type = "button"; отмена.className = "close"; отмена.textContent = "Отмена";
+  var сохранить = document.createElement("button");
+  сохранить.type = "button"; сохранить.className = "send"; сохранить.textContent = "Сохранить";
+  function убрать() {
+    document.removeEventListener("keydown", поEsc, true);
+    if (слой.parentNode) { слой.parentNode.removeChild(слой); }
+  }
+  function поEsc(e) { if (e.key === "Escape") { убрать(); } }
+  сохранить.addEventListener("click", function () {
+    var новыеПоле = {};
+    ЛЕНТЫ_ПОЛЯ.forEach(function (л) {
+      var в = (поля[л.система].value || "").trim();
+      if (в) { новыеПоле[л.система] = {}; новыеПоле[л.система][л.поле] = в; }
+    });
+    // профиль места отправляется ЦЕЛИКОМ, какой прочитали: витрина меняет только ленты,
+    // остальное место (разделы, раскладка) обязано вернуться тем же — иначе PUT стёр бы его
+    var профиль = Object.assign({}, (СОСТОЯНИЕ.пакет && СОСТОЯНИЕ.пакет["профиль_места"]) || {});
+    if (Object.keys(новыеПоле).length) { профиль.коннекторы = новыеПоле; }
+    else { delete профиль.коннекторы; }   // все поля пусты — лент нет; пустой профиль = полный рейл
+    сохранить.disabled = true;
+    сообщить("сохраняю ленты отдела…");
+    зов("/api/families/" + encodeURIComponent(ОТДЕЛ) + "/workspace",
+        { method: "PUT", body: { "профиль": профиль } })
+      .then(function () {
+        убрать();
+        сообщить("ленты отдела обновлены");
+        return перезагрузить();
+      })
+      .catch(function (e) {
+        сохранить.disabled = false;
+        сообщить("ленты не сохранены: " + e.message);
+      });
+  });
+  отмена.addEventListener("click", убрать);
+  слой.addEventListener("click", function (e) { if (e.target === слой) { убрать(); } });
+  document.addEventListener("keydown", поEsc, true);
+  действия.appendChild(отмена); действия.appendChild(сохранить);
+  окно.appendChild(шапка); окно.appendChild(форма); окно.appendChild(прима); окно.appendChild(действия);
+  слой.appendChild(окно);
+  document.body.appendChild(слой);
+  поля["redmine"].focus();
+}
+
 /* Сервер отдаёт данные, обработчики кладёт экран: функции по HTTP не ходят. */
 function сЖивымиДействиями(пакет) {
   var д = пакет.данные || {};
@@ -238,6 +378,7 @@ function перезагрузить() {
       if (j.раскладка && j.раскладка.колонки) { СОСТОЯНИЕ.раскладка = j.раскладка; }
       if (j.заголовок) { document.getElementById("имя").textContent = j.заголовок; }
       if (j.миссия) { document.getElementById("миссия").textContent = j.миссия; }
+      рендерЛент(j);
       построить();
     })
     .catch(function (e) { сообщить("данные отдела не прочитаны — на экране образец: " + e.message); });
@@ -495,6 +636,8 @@ fetch("blocks.json")
     РЕЕСТР_БЛОКОВ = реестр;
     // Умолчание — раскладка менеджмента из этого же реестра: сервер назовёт другую для отдела.
     СОСТОЯНИЕ.раскладка = ((реестр || {})["раскладки"] || {})["менеджмент"] || null;
+    // кнопка настроек живёт в строке лент: событие вешается один раз, до живых данных
+    document.getElementById("лентыНастроить").addEventListener("click", показатьДиалогЛент);
     // Сначала блоки на образце, затем живые данные и раскладка отдела заменяют образец.
     построить();
     return перезагрузить().then(function () {

@@ -143,3 +143,6 @@ def test_маршрут_отдаёт_раскладку_экрана(client):
     assert r.status_code == 200
     j = r.json()
     assert j.get("раскладка", {}).get("колонки"), "экран не отдал раскладку данными"
+    # витрина лент едет тем же ответом: dev-аноним уровня admin видит кнопку «настроить»
+    assert j.get("права", {}).get("ленты") is True
+    assert isinstance(j.get("коннекторы"), dict) and isinstance(j.get("профиль_места"), dict)

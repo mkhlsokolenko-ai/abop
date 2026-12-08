@@ -102,6 +102,27 @@ _ЧАС = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=1)
 ]}
 
 
+def test_экран_несёт_витрину_лент(monkeypatch):
+    """Экран отдаёт витрине настроек (строка «ленты» + кнопка «настроить») всё одним
+    ответом: текущие коннекторы, профиль места целиком (форма шлёт его обратно, не стирая
+    место) и право менять ленты — manager+, как PUT профиля места."""
+    from server import dept_screen
+    _семья(monkeypatch, "feeds-vitrine", {"redmine": {"проект": "rek-2026"},
+                                          "openproject": {"проект": "prj-2451"}})
+    _системы(monkeypatch, redmine=None, openproject=None, mailpit=None)
+    _клиент(monkeypatch, {}, [])
+
+    п = asyncio.run(dept_screen.собрать("feeds-vitrine", {"level": "manager"}))
+    assert п["коннекторы"] == {"redmine": {"проект": "rek-2026"},
+                               "openproject": {"проект": "prj-2451"}}
+    assert п["профиль_места"]["коннекторы"] == п["коннекторы"], \
+        "профиль места едет целиком: витрина обязана вернуть его тем же, иначе PUT сотрёт место"
+    assert п["права"]["ленты"] is True
+
+    assert asyncio.run(dept_screen.собрать("feeds-vitrine", {"level": "analyst"}))["права"]["ленты"] is False
+    assert asyncio.run(dept_screen.собрать("feeds-vitrine"))["права"]["ленты"] is False
+
+
 def test_трекер_живой_поручения_и_просрочка(monkeypatch):
     from server import dept_screen
     _семья(monkeypatch, "feeds-tasks", {"redmine": {"проект": "rek-2026"}})
