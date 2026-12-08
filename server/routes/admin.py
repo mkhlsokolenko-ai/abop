@@ -795,3 +795,21 @@ async def admin_llm_limits_set(body: dict, u: dict = Depends(user)) -> dict:
     await audit_store.record(u.get("name") or "dev", "admin.llm.limit", kind + ":" + id_,
                              {"soft": b.get("soft_rub"), "hard": b.get("hard_rub")})
     return {"ок": True}
+
+
+@router.get("/api/admin/acp")
+async def acp_status(u: dict = Depends(user)) -> dict:
+    """Этап 4б: параметры внешнего ACP-движка для строки в Настройках → Модели. Только чтение:
+    .env живёт на хосте, из контейнера недоступен на запись — правит ops, применяется пересборкой
+    (автосейв в env из API был бы новой поверхностью записи мимо ops). Значения — не секреты:
+    команда без ключей (ключи движок берёт сам из env/менеджера), таймауты — числа."""
+    require_level(u, "manager")
+    import os as _os
+    from .. import engine_acp
+    return {
+        "включён": bool(engine_acp.команда()),
+        "команда": " ".join(engine_acp.команда()),
+        "таймаут_прогона": int(engine_acp.таймаут_прогона()),
+        "таймаут_разрешений": int(engine_acp.таймаут_разрешения()),
+        "таймаут_модели": int(_os.getenv("ABOP_ACP_LLM_TIMEOUT") or 120),
+    }

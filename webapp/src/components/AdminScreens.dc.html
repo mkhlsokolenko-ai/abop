@@ -69,6 +69,12 @@
                     </div>
                   </div>
                   <div style="padding:16px;border-radius:12px;background:rgba(99,102,241,.08);border:1px solid rgba(99,102,241,.28);display:flex;flex-direction:column;gap:10px;">
+                    <div style="display:flex;align-items:center;gap:8px;"><span style="font-size:13px;font-weight:700;color:var(--ink);">Внешний движок ACP</span><span style="padding:2px 8px;border-radius:9999px;background:{{ adm.acpOn ? 'rgba(16,185,129,.14)' : 'var(--w5)' }};color:{{ adm.acpOn ? 'var(--ok-ink)' : 'var(--w66)' }};font-family:'JetBrains Mono',monospace;font-size:10px;">{{ adm.acpOn ? 'включён' : 'не задан' }}</span></div>
+                    <div style="font-family:'JetBrains Mono',monospace;font-size:11.5px;color:var(--w55);line-height:1.5;">{{ adm.acpCmd }}</div>
+                    <div style="font-size:11.5px;color:var(--w55);line-height:1.5;">Таймауты: {{ adm.acpTimeouts }}. Агентов с движком ACP гоняет внешний процесс: тот же HITL-контур, журнал и стоимость по usage; данные Data Plane в его песочницу не сеются. Переключение агента — в паспорте (веб).</div>
+                    <div style="font-size:11px;color:var(--w45);line-height:1.5;">Настройка — ops в /opt/abop/.env (команда ABOP_ACP_COMMAND, таймауты ABOP_ACP_*), применяется пересборкой: контейнер .env на запись не видит.</div>
+                  </div>
+                  <div style="padding:16px;border-radius:12px;background:rgba(99,102,241,.08);border:1px solid rgba(99,102,241,.28);display:flex;flex-direction:column;gap:10px;">
                     <div style="display:flex;align-items:center;gap:8px;"><span style="font-size:13px;font-weight:700;color:var(--ink);">Внешние модели по API-ключу</span><span style="padding:2px 8px;border-radius:9999px;background:rgba(16,185,129,.14);color:var(--ok-ink);font-family:'JetBrains Mono',monospace;font-size:10px;">без кода</span></div>
                     <div style="font-size:11.5px;color:var(--w55);line-height:1.5;">Claude, Kimi, GLM, DeepSeek и любой OpenAI-совместимый провайдер — напрямую, своим ключом. Имя «провайдер/модель» или точное имя модели из списка идёт к провайдеру, минуя RouteAI. Цены — сразу в журнал стоимости (FR-7).</div>
                     <sc-for list="{{ adm.providerRows }}" as="pv" hint-placeholder-count="2">

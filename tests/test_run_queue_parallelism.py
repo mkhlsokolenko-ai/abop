@@ -110,3 +110,25 @@ def test_ручка_ставит_и_читает_лимит():
         assert r.status_code == 200 and r.json()["параллельно"] == 64, "подрезание до 64"
         r = c.post("/api/admin/parallelism", json={})
         assert r.status_code == 422
+
+
+def test_ручка_acp_отдаёт_параметры_движка(monkeypatch):
+    """Этап 4б: GET /api/admin/acp — только чтение env движка (команда без секретов, таймауты);
+    manager+ как у прочих настроек; значения из env, а не выдуманные."""
+    from fastapi.testclient import TestClient
+    from server import web_api
+    for k in ("ABOP_ACP_COMMAND", "ABOP_ACP_PERMISSION_TIMEOUT", "ABOP_ACP_LLM_TIMEOUT", "ABOP_ACP_TIMEOUT"):
+        os.environ.pop(k, None)
+    with TestClient(web_api.app) as c:
+        пусто = c.get("/api/admin/acp")
+        assert пусто.status_code == 200 and пусто.json()["включён"] is False
+        assert пусто.json()["таймаут_разрешений"] == 300 and пусто.json()["таймаут_модели"] == 120
+    monkeypatch.setenv("ABOP_ACP_COMMAND", "python /app/scripts/acp_llm_engine.py")
+    monkeypatch.setenv("ABOP_ACP_PERMISSION_TIMEOUT", "77")
+    monkeypatch.setenv("ABOP_ACP_LLM_TIMEOUT", "55")
+    with TestClient(web_api.app) as c:
+        r = c.get("/api/admin/acp")
+        assert r.status_code == 200
+        j = r.json()
+        assert j["включён"] is True and "acp_llm_engine.py" in j["команда"]
+        assert j["таймаут_разрешений"] == 77 and j["таймаут_модели"] == 55
