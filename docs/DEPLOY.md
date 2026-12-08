@@ -767,6 +767,50 @@ echo "VAST_API_KEY=$(cat /root/.vast_api_key)" >> /opt/abop/.env && docker resta
 
 ## Журнал решений
 
+- 2026-12-08 — P2-1 гибирнация сессий агентов ЗАКРЫТА и ВЫКАЧЕНА на прод (слово владельца
+  «выкатывай»): tar server → deploy-webapi.sh, health-ok, том abop_ape сохранён; ручки
+  `/api/runs/jobs/{id}/hibernate|resume` на проду отвечают 401 без токена (живые, за auth).
+  Статус `hibernated` + `resume_store.гибернация/возобновление` поверх `run_queue.hibernate/wake`,
+  eligibility (active Dispatch/субагенты/HITL) на обоих переходах, 9 тестов (сюита 3273 зелёная),
+  DEPLOY §6п. Отвергнуто: отдельная таблица сессий (сессия = задание очереди, слой правды один —
+  run_jobs); гибернация running-заданий (убийство чужой попытки — против FR-5, живое снимается
+  только завершением или отменой); admin-обход eligibility (право владения ≠ право ломать чужую
+  работу группы).
+
+- 2026-12-08 — Тестовые SSH-доступы для ChatGPT (аудит живой поверхности, окно 3 ч с
+  момента настройки, по слову владельца): server-1 — юзер `cgaudit` + restrict-ключ
+  (`command=/usr/local/bin/cgaudit-shell`, белый список read-only: docker ps/stats/logs/top,
+  journalctl, systemctl status, curl GET 127.0.0.1) + systemd-таймер `cgaudit-expire`
+  (гасит сессии, userdel, снимает враппер); server-2 (Архестра) — restrict-строка в
+  authorized_keys slava с враппером `~/.cgaudit-shell` (docker read-only + curl
+  127.0.0.1:3100/9105) и cron-отзыв в 11:31 UTC. Врапперы сами проверяют DEADLINE (epoch)
+  — двойной пояс. Ключи/конфиг для внешнего аудита: `C:/Users/Public/cgaudit/` (ssh -F config
+  abop|archestra; чужие ключи на этих хостах полные — только через этот конфиг).
+  Отвергнуто: docker inspect (утечка env контейнеров), sudo/pty/интерактив, выдача
+  ключа slava/root напрямую. Лог попыток: server-1 `/var/log/cgaudit-audit.log`,
+  server-2 `~slava/.cgaudit-audit.log`.
+  Эволюция (разведка среды ChatGPT: фильтр порт-ориентированный — 22 закрыт, 8091/9091/3300
+  доступны): по явному слову владельца на server-1 добавлены iptables nat PREROUTING
+  REDIRECT 8443/2222→22 (sshd-конфиг не расширялся портами) и `permitopen="201.51.5.24:22"`
+  на ключе cgaudit — Архестра достижима из среды только релеем server-1:8443 (ProxyCommand
+  в конфиге); `-R` закрыт sshd `Match user cgaudit → AllowTcpForwarding local`. Таймер
+  cgaudit-expire сносит iptables и Match-блок. ГРАБЛИ OpenSSH 10.2: `restrict` и
+  `no-port-forwarding` глушат permitopen-каналы («administratively prohibited»), рабочая
+  строка — явные `no-pty,no-agent-forwarding,no-X11-forwarding,no-user-rc,permitopen=...`;
+  значение permitopen строго в кавычках — без них sshd отвергает всю строку ключа.
+  Финал (среда ChatGPT оказалась прокси-эгрессом, прямой TCP и CONNECT из неё недоступны
+  и не проверялись — по слову владельца «делай как говорят»): поднят HTTP-мост аудита
+  `cgaudit-bridge.service` (systemd transient, юзер cgaudit, python stdlib) на публичном
+  8799: `/exec` с `X-Token` исполняет команды теми же врапперами (abop локально, Архестра —
+  ssh-релеем ключом cgaudit_arch из /home/cgaudit/.ssh-relay) — тип трафика тот же, что у
+  уже сработавшего GET :8091; дедлайн общий, таймер глушит мост и сносит /opt/cgaudit-bridge.
+  Живой аудит шёл через мост. Для браузерного UX-аудита Архестры (по слову владельца)
+  аудитному ключу на server-2 добавлен `permitopen="127.0.0.1:3100"` (локальный -L только
+  к вебу Архестры, остальные направления — administratively prohibited, проверено);
+  права команд и интерактив не менялись. Грабля тестов: `cd X && ssh ... &` уносит цепочку
+  в фон, относительный `-i` падает и ssh молча берёт основной ключ slava (полный доступ) —
+  в тестах аудитного ключа путь к ключу только абсолютный.
+
 - 2026-12-08 — Хвосты 4б закрыты (слово владельца «доделывай 4б полностью»): карточка
   «Внешний движок ACP» в Настройках → Модели — ТОЛЬКО ЧТЕНИЕ через `GET /api/admin/acp`
   (manager+); отклонён автосейв в env из плана: контейнер .env хоста на запись не видит,
@@ -982,3 +1026,25 @@ Redmine-проект обязан существовать (несуществу
 витрина меняет только `коннекторы`, остальное место возвращается тем же), все поля
 пусты — лент нет, пустой профиль = полный рейл. Проверено DOM-дымом playwright.
 Тесты: `tests/test_dept_feeds.py`.
+
+## 6п. Спячка заданий (P2-1, 08.12)
+
+Снятие задания в спячку — освобождение очереди без потери работы: статус `hibernated`
+(queued → hibernated → queued). Снятое **не берётся воркером, не держит дедюп**, но видно
+в «моих заданиях» и списке admin (список без фильтра статусов). Чекпоинт сохраняется,
+resume-маркер пишется (`resume_store.сохранить`, note «гибернация»); готовые части и токен
+подберёт исполнитель при следующем взятии (P1-2, `run_parts_store`).
+
+**Eligibility на обоих переходах** (`resume_store.eligible`): нет active Dispatch (FR-5 —
+даже свой текущий: снятие внешнее, живых попыток быть не должно), нет живых субагентов
+группы, нет `awaiting_hitl`. Отказ несёт причины словами (`почему`), статус не меняется.
+`run_queue.hibernate/wake` дополнительно отказывают для running/awaiting_hitl/финальных
+статусов и проверяют владельца (автор или admin/support).
+
+Ручки: `POST /api/runs/jobs/{id}/hibernate`, `POST /api/runs/jobs/{id}/resume` — ответ
+`{снято|разбужено, статус, почему[]}`. Метрики: `abop_run_jobs_total{status=hibernated|woken}`.
+
+Снятие гонку воркера переживает: UPDATE под guard `AND status='queued'`, а ответ
+перечитывается — если воркер успел взять, человек получит «статус стал running», а не
+тихую порчу. Тесты: `tests/test_hibernate.py` (9: снятие/будёж, дедюп, живое, HITL,
+субагенты, чужой диспатч, чужой actor, ручки HTTP).

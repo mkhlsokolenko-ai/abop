@@ -163,7 +163,7 @@ CSV за период по отделам, агентам, провайдера�
 
 | # | Механизм | Источник | Критерий приёмки | Труд |
 |---|----------|----------|------------------|------|
-| P2-1 | Hibernation сессий агентов — снятие/возобновление только по eligibility | Orca `hibernation.mdx` | Агент снимается и возобновляется только без незакрытого Dispatch, живых субагентов и активного HITL | M |
+| P2-1 | ~~Hibernation сессий агентов — снятие/возобновление только по eligibility~~ **СДЕЛАНО 08.12** | Orca `hibernation.mdx` | Статус `hibernated` (queued → hibernated → queued): `resume_store.гибернация/возобновление` + `run_queue.hibernate/wake`; eligibility (нет active Dispatch FR-5, живых субагентов группы, awaiting_hitl) на ОБОИХ переходах; снятое не берётся воркером, не держит дедюп, но видно в «моих»; ручки `POST /api/runs/jobs/{id}/hibernate\|resume` (автор/admin); тесты `test_hibernate.py` | M |
 | P2-2 | MDM-политики fail-closed (Jamf/Kandji/Intune) | Orca | Запуск на неуправляемом устройстве блокируется политикой организации | M |
 | P2-3 | ~~Реплей последнего ответа по `X-Request-ID`~~ **СДЕЛАНО 07.12** | SWE-ReX `server.py` | middleware `server/idempotency.py`: повтор мутации с тем же ID → сохранённый ответ (`X-Idempotent-Replay`), действие не повторяется; 409 на конкурентный дубль; ключ с хэшем токена; TTL 24 ч; только JSON/мутации (стримы мимо); тесты `test_idempotency.py`; DEPLOY §6м; **проверено вживую на проде** (двойной SCIM-POST → replay, дубля нет) | S |
 | P2-4 | cgroup/systemd-скоупы воркеров | Orca remote-servers | Воркеры обеих реплик в скоупах с лимитами до второго потребителя GPU | S |

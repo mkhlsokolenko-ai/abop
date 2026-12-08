@@ -1281,6 +1281,14 @@
 ],
 [
 "POST",
+"/api/runs/jobs/{job_id}/hibernate"
+],
+[
+"POST",
+"/api/runs/jobs/{job_id}/resume"
+],
+[
+"POST",
 "/api/runs/jobs/{job_id}/retry-step"
 ],
 [

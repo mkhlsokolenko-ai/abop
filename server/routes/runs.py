@@ -34,7 +34,7 @@ from fastapi.responses import JSONResponse
 from .. import agent_store, arbiter, assembly, audit_store, blackboard, channel_tokens, contract_store, finding_store
 from .. import findings, hitl_store, identity_store, levels
 from .. import observability as obs
-from .. import pipeline_graph, report_store, run_bus, run_explain, run_queue, run_store, runner, schema_store
+from .. import pipeline_graph, report_store, resume_store, run_bus, run_explain, run_queue, run_store, runner, schema_store
 from .. import skill_contract
 from ..deps import _sub, _uid_of, can_see_family, require_level, user, уровень_не_ниже
 from ..report_context import _labels_ctx, _report_context
@@ -508,6 +508,35 @@ async def run_job_cancel(job_id: str, u: dict = Depends(user)) -> dict:
         raise HTTPException(403, "чужое задание")
     obs.inc("abop_run_jobs_total", status="cancel_requested")
     return run_queue.public(res)
+
+
+@router.post("/api/runs/jobs/{job_id}/hibernate")
+async def run_job_hibernate(job_id: str, u: dict = Depends(user)) -> dict:
+    """Снятие задания в спячку (P2-1): только по eligibility — нет незакрытого Dispatch,
+    живых субагентов и активного HITL. Снятое не занимает воркера и не держит дедюп.
+    Автор или admin/support."""
+    actor = u.get("name") or u.get("sub") or "dev"
+    job = await run_queue.get(job_id)
+    if not job:
+        raise HTTPException(404, "нет такого задания")
+    res = await resume_store.гибернация(job_id, actor=actor, admin=u.get("level") in ("admin", "support"))
+    if res.get("почему") == ["чужое задание"]:
+        raise HTTPException(403, "чужое задание")
+    return res
+
+
+@router.post("/api/runs/jobs/{job_id}/resume")
+async def run_job_resume(job_id: str, u: dict = Depends(user)) -> dict:
+    """Будит задание из спячки (P2-1): hibernated → queued, тоже по eligibility.
+    Готовые части и resume-токен подберёт исполнитель. Автор или admin/support."""
+    actor = u.get("name") or u.get("sub") or "dev"
+    job = await run_queue.get(job_id)
+    if not job:
+        raise HTTPException(404, "нет такого задания")
+    res = await resume_store.возобновление(job_id, actor=actor, admin=u.get("level") in ("admin", "support"))
+    if res.get("почему") == ["чужое задание"]:
+        raise HTTPException(403, "чужое задание")
+    return res
 
 
 @router.get("/api/runs/jobs")

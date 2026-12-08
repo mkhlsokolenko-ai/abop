@@ -13,6 +13,8 @@
   * HITL-возобновление: задание может уйти в `awaiting_hitl` с чекпоинтом (цепочка: индекс шага и
     контекст) — решение оператора по заявке возвращает его в очередь, воркер продолжает с чекпоинта.
 Статусы: queued → running → done | failed | cancelled | awaiting_hitl (→ queued).
+Спячка (P2-1): queued → hibernated (→ queued): снятое задание не берётся воркером и не держит
+дедюп, чекпоинт и resume-маркер сохранены; снятие/будёж — только по eligibility (resume_store).
 Память-фолбэк без Postgres — для локальной разработки.
 """
 from __future__ import annotations
@@ -589,6 +591,52 @@ async def resume(job_id: str, decision: str, hitl_id: str = "") -> dict | None:
         await conn.execute("UPDATE run_jobs SET status='queued', checkpoint=%s WHERE id=%s AND status='awaiting_hitl'",
                            (json.dumps(cp, ensure_ascii=False), job_id))
     obs.inc("abop_run_jobs_total", status="resumed")
+    return await get(job_id)
+
+
+async def hibernate(job_id: str, actor: str | None = None, admin: bool = False) -> dict | None:
+    """Спячка (P2-1): queued → hibernated. Живое (running) и ждущее HITL не снимается — их
+    снимет только завершение/отмена/решение оператора. Только автор или admin.
+    Снятое не берётся воркером и не держит дедюп; будит wake()."""
+    j = await get(job_id)
+    if not j:
+        return None
+    if not admin and actor and j["actor"] != actor:
+        return {"id": job_id, "status": j["status"], "denied": True}
+    if j["status"] != "queued":
+        почему = ("живая попытка — дай ей завершиться или отмени" if j["status"] == "running"
+                  else "активная заявка HITL — сначала решение оператора" if j["status"] == "awaiting_hitl"
+                  else "задание уже не в очереди")
+        return {"id": job_id, "status": j["status"], "отказ": почему}
+    if not _has_pg():
+        _MEM[job_id].update({"status": "hibernated", "locked_by": None})
+    else:
+        from .db import _conn
+        async with _conn() as conn:
+            await conn.execute(
+                "UPDATE run_jobs SET status='hibernated', locked_by=NULL WHERE id=%s AND status='queued'",
+                (job_id,))
+    obs.inc("abop_run_jobs_total", status="hibernated")
+    return await get(job_id)
+
+
+async def wake(job_id: str, actor: str | None = None, admin: bool = False) -> dict | None:
+    """Будит из спячки: hibernated → queued. Попытка не растёт, чекпоинт на месте;
+    готовые части подберёт исполнитель (P1-2). Только автор или admin."""
+    j = await get(job_id)
+    if not j:
+        return None
+    if not admin and actor and j["actor"] != actor:
+        return {"id": job_id, "status": j["status"], "denied": True}
+    if j["status"] != "hibernated":
+        return {"id": job_id, "status": j["status"], "отказ": "задание не в спячке"}
+    if not _has_pg():
+        _MEM[job_id].update({"status": "queued"})
+    else:
+        from .db import _conn
+        async with _conn() as conn:
+            await conn.execute("UPDATE run_jobs SET status='queued' WHERE id=%s AND status='hibernated'", (job_id,))
+    obs.inc("abop_run_jobs_total", status="woken")
     return await get(job_id)
 
 

@@ -183,3 +183,43 @@ def метрики_возобновления(часть: dict | None, спас�
                                       + " — честный холодный старт (PRD FR-11)") if why else
                        ("" if (токен or спасено_частей) else
                         "токен неприменим — честный холодный старт (PRD FR-11)")}}
+
+
+async def гибернация(job_id: str, *, actor: str = "", admin: bool = False) -> dict:
+    """Снятие задания в спячку (P2-1, Orca hibernation): ТОЛЬКО по eligibility — нет
+    незакрытого Dispatch (FR-5), живых субагентов и активного HITL. Снятое исчезает из
+    очереди (воркер не берёт, дедюп не держит), чекпоинт и resume-маркер сохранены.
+    Будит возобновление()."""
+    e = await eligible(job_id)
+    if not e["можно"]:
+        return {"снято": False, "почему": e["почему"], "статус": (await run_queue.get(job_id) or {}).get("status")}
+    res = await run_queue.hibernate(job_id, actor=actor or None, admin=admin)
+    if not res:
+        return {"снято": False, "почему": ["задания нет"]}
+    if res.get("denied"):
+        return {"снято": False, "почему": ["чужое задание"], "статус": res.get("status")}
+    if res.get("status") != "hibernated":
+        # гонка: воркер забрал задание между проверкой и переводом — отдаём честную причину
+        return {"снято": False, "почему": [res.get("отказ") or f"статус стал {res.get('status')}"],
+                "статус": res.get("status")}
+    await сохранить(job_id, note="гибернация (P2-1)")
+    return {"снято": True, "статус": "hibernated", "почему": []}
+
+
+async def возобновление(job_id: str, *, actor: str = "", admin: bool = False) -> dict:
+    """Будит из спячки (P2-1): hibernated → queued, тоже только по eligibility — за время
+    сна могли остаться живые субагенты группы или висеть чужие попытки. Готовые части и
+    токен подберёт исполнитель при следующем взятии (P1-2)."""
+    e = await eligible(job_id)
+    if not e["можно"]:
+        return {"разбужено": False, "почему": e["почему"], "статус": (await run_queue.get(job_id) or {}).get("status")}
+    res = await run_queue.wake(job_id, actor=actor or None, admin=admin)
+    if not res:
+        return {"разбужено": False, "почему": ["задания нет"]}
+    if res.get("denied"):
+        return {"разбужено": False, "почему": ["чужое задание"], "статус": res.get("status")}
+    if res.get("status") != "queued":
+        return {"разбужено": False, "почему": [res.get("отказ") or f"статус стал {res.get('status')}"],
+                "статус": res.get("status")}
+    await отметить_использование(job_id)
+    return {"разбужено": True, "статус": "queued", "почему": []}
