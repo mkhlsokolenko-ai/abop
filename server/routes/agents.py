@@ -1274,6 +1274,8 @@ async def agent_passport(agent_id: str, u: dict = Depends(user)) -> dict:
             "autonomy_max": a.get("autonomy_max") or "A1",
             "source": a.get("source") or "contract", "owner": a.get("source") == "authored",
             "edit_scope": _edit_scope(a), "created_by": a.get("created_by") or "—",
+            # этап 4б: рантайм виден там же, где версия — паспорт и карточка читают одно поле
+            "engine": str(graph.get("engine") or "internal"),
             "created_at": a.get("created_at"), "contract_audit_id": a.get("contract_audit_id"),
             "envelope": {**env, "autonomy_max": a.get("autonomy_max") or ape._autonomy_for(env),
                          "почему": _envelope_reason(env)},

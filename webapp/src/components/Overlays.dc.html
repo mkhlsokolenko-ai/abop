@@ -597,6 +597,16 @@
           <sc-if value="{{ ov.apHas }}" hint-placeholder-val="{{ false }}"><span style="font-size: 12.5px; line-height: 1.5; color: var(--w60);">{{ ov.apWhy }}</span></sc-if>
         </div>
 
+        <sc-if value="{{ ov.apHas }}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; flex-direction: column; gap: 8px;">
+            <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: .8px; text-transform: uppercase; color: var(--w38);">движок исполнения</span>
+            <div style="display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap;">
+              <button onClick="{{ ov.apEngineToggle }}" title="Кто исполняет прогоны агента: встроенный движок ABOP или внешний процесс ACP (настраивает ops). Переключение — новая версия агента." style="padding: 8px 13px; border: 1px solid {{ ov.apEngineBorder }}; border-radius: 9px; background: {{ ov.apEngineBg }}; color: {{ ov.apEngineFg }}; font-size: 12px; font-weight: 600;">{{ ov.apEngineLabel }}</button>
+              <span style="font-size: 12px; line-height: 1.45; color: var(--w60);">внешний движок проходит тот же HITL-контур и журнал прогонов; данные Data Plane в его песочницу не сеются</span>
+            </div>
+          </div>
+        </sc-if>
+
         <div style="display: flex; flex-direction: column; gap: 8px;">
           <sc-if value="{{ ov.apHas }}" hint-placeholder-val="{{ true }}"><span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: .8px; text-transform: uppercase; color: var(--w38);">навыки агента (из его графа)</span></sc-if>
           <sc-if value="{{ ov.apNo }}" hint-placeholder-val="{{ false }}"><span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: .8px; text-transform: uppercase; color: var(--w38);">навыки роли</span></sc-if>

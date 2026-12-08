@@ -87,6 +87,22 @@ def test_паспорт_кастомной_семьи_отдаёт_навыки_
     assert d["envelope"]["почему"], "потолок автономии объяснён словами, а не только буквой A*"
 
 
+def test_паспорт_несёт_движок_исполнения(client):
+    """Этап 4б: рантайм агента виден в паспорте — без ключа это внутренний движок,
+    с graph.engine=acp — «ACP», той же строкой, что и версия. Паспорт (веб) и карточка
+    (десктоп) читают одно поле, без второй ручки."""
+    a = _сохранить(audit_id="pf-engine", family="management", role="portfolio-keeper", name="Портфель")
+    d = client.get(f"/api/agents/{a['id']}/passport").json()
+    assert d["engine"] == "internal", "без graph.engine паспорт обязан говорить «встроенный», а не None"
+    отред = asyncio.new_event_loop().run_until_complete(agent_store.save(
+        name="Портфель", audit_id="pf-engine", version=2,
+        graph={**ГРАФ, "engine": "acp"}, autonomy_max="A2",
+        family="management", role="portfolio-keeper", source="authored", created_by="владелец",
+        verification={"verified": True, "mode": "auto-envelope"}))
+    d2 = client.get(f"/api/agents/{отред['id']}/passport").json()
+    assert d2["engine"] == "acp" and d2["version"] == 2
+
+
 def test_паспорт_показывает_зависимости_и_нехватку_входов(client):
     a = _сохранить(audit_id="pf-dep", family="management", role="portfolio-keeper", name="Портфель")
     d = client.get(f"/api/agents/{a['id']}/passport").json()

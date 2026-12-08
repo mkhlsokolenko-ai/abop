@@ -84,7 +84,9 @@ export async function mount(root, ctx) {
   function passportHTML(p) {
     const мета = ["v" + esc(String(p.version || 1)), esc(p.status_ru || ""), p.owner ? "мой" : "общий",
                   p.edit_scope === "methodologist" ? "правит методолог" : "правлю сам",
-                  "автор " + esc(p.created_by || "—")].filter(Boolean).join(" · ");
+                  "автор " + esc(p.created_by || "—"),
+                  // этап 4б: рантайм в паспорте — только чтение, работу не настраивают
+                  (p.engine === "acp" ? "движок: ACP · внешний процесс" : "")].filter(Boolean).join(" · ");
     const env = p.envelope || {};
     const нав = (p.skills || []).map((s) => строка(
       `<b style="color:var(--ink)">${esc(s.title || s.id)}</b>${s.short ? " — " + esc(s.short) : ""}`,

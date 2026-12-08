@@ -217,13 +217,15 @@ async def list_for(audit_id: str | None = None, limit: int = 100, archived: bool
     async with _conn() as conn:
         cur = await conn.execute(
             "SELECT id,name,contract_audit_id,version,status,autonomy_max,created_at,"
-            "family,role,source,verification FROM agent_versions WHERE tenant=%s "
+            "family,role,source,verification,COALESCE(graph->>'engine','internal') "
+            "FROM agent_versions WHERE tenant=%s "
             f"{where.replace('WHERE tenant=%s AND ', 'AND ')} ORDER BY created_at DESC LIMIT %s",
             (*args, limit))
         rows = await cur.fetchall()
     return [{"id": r[0], "name": r[1], "contract_audit_id": r[2], "version": r[3], "status": r[4],
              "autonomy_max": r[5], "created_at": r[6].isoformat() if r[6] else None,
-             "family": r[7], "role": r[8], "source": r[9] or "contract", "verification": r[10]} for r in rows]
+             "family": r[7], "role": r[8], "source": r[9] or "contract", "verification": r[10],
+             "engine": r[11] or "internal"} for r in rows]
 
 
 async def set_status(agent_id: str, status: str) -> dict | None:
@@ -288,7 +290,9 @@ def _brief(a: dict) -> dict:
     return {"id": a["id"], "name": a["name"], "contract_audit_id": a["contract_audit_id"],
             "version": a["version"], "status": a["status"], "autonomy_max": a.get("autonomy_max"),
             "created_at": a.get("created_at"), "family": a.get("family"), "role": a.get("role"),
-            "source": a.get("source", "contract"), "verification": a.get("verification")}
+            "source": a.get("source", "contract"), "verification": a.get("verification"),
+            # этап 4б: карточка портфеля показывает рантайм, не таща весь граф
+            "engine": str(((a.get("graph") or {}).get("engine")) or "internal")}
 
 
 async def арендаторы() -> list[str]:
