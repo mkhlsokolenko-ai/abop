@@ -200,11 +200,16 @@ def test_прогон_после_установки_считает_по_набо
     данные = json.loads((КОРЕНЬ / "tests" / "fixtures" / "audit1c_dump.json")
                         .read_text(encoding="utf-8"))
     было = ape.data_query
+    было_поток = ape.поток_записей
+    # Прогон без выборки читает источник-фабрику (ADR-103) — стабируем и её, иначе в общей
+    # сюите увидим инжектированный стор процесса, а не фикстуру.
     ape.data_query = lambda entity, *a, **k: данные.get(entity, [])
+    ape.поток_записей = lambda entity: (lambda: iter(данные.get(entity, [])))
     try:
         находки = ape.прогнать_проверки("audit1c-base")
     finally:
         ape.data_query = было
+        ape.поток_записей = было_поток
     assert находки, "после установки набор пакета не применяется"
     assert {н["код"] for н in находки} <= {"A1", "B1", "B2", "B3", "B4", "B5", "D1", "D2"}
 

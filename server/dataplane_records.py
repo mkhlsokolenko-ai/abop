@@ -22,6 +22,7 @@ append-only. Это ровно то, что делал файл, поэтому 
 """
 from __future__ import annotations
 
+import itertools
 import json
 import os
 import time
@@ -174,6 +175,37 @@ def _строка(payload) -> dict:
 def get(entity: str, rec_id: str, include_stale: bool = False) -> dict | None:
     hits = query(entity, {"id": rec_id}, limit=1, include_stale=include_stale)
     return hits[0] if hits else None
+
+
+_СЧЁТ_КУРСОРОВ = itertools.count()
+
+
+def источник(entity: str):
+    """Фабрика проходов по сущности для потокового движка правил (ADR-103, этап 1).
+
+    Каждый вызов фабрики — НОВЫЙ проход; порядок стабилен между проходами (PG — rec_id,
+    память — порядок добавления), иначе агрегатные правила увидели бы разные данные.
+    PG-проход — серверный курсор с чанками itersize: сущность не обязана влезать в память.
+    Версионная семантика та же, что у query(): DISTINCT ON оставляет последнюю созданную
+    версию (fetched_at, при равенстве — позже seq). Курсор держит одно соединение пула
+    на время прохода; проходы движка последовательны, второго соединения не требуется.
+    """
+    if not _has_pg():
+        def _по_памяти():
+            yield from _последние(list(_MEM.get(tenancy.ключ_памяти(entity), [])))
+        return _по_памяти
+
+    def _проход():
+        with _pool.connection() as conn:
+            cur = conn.cursor(name="dp_stream_%d" % next(_СЧЁТ_КУРСОРОВ))
+            cur.itersize = 2000
+            cur.execute("SELECT DISTINCT ON (rec_id) payload FROM dp_records "
+                        "WHERE entity=%s AND tenant=%s "
+                        "ORDER BY rec_id, fetched_at DESC, seq DESC",
+                        (entity, tenancy.текущий()))
+            for (payload,) in cur:
+                yield _строка(payload)
+    return _проход
 
 
 def count(entity: str) -> int:

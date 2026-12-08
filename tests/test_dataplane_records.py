@@ -9,6 +9,7 @@
 """
 from __future__ import annotations
 
+import json
 import os
 import sys
 import time
@@ -147,3 +148,87 @@ def test_провенанс_считается_через_стор(стор):
         assert p["records"] == 2 and p["fetched_at"] == 20 and p["recipes"] == {"r1": 2}
     finally:
         ape.set_record_store(None)
+
+
+# ── источник-фабрика: потоковый движок правил (ADR-103, этап 1) ─────────────────────────────────
+
+def test_источник_даёт_новые_проходы_и_последние_версии(стор):
+    стор.append("tx", [_зап("A", когда=1, сумма=1), _зап("A", когда=3, сумма=3),
+                       _зап("B", когда=2, сумма=2)])
+    фабрика = стор.источник("tx")
+    проход1 = [r["id"] for r in фабрика()]
+    проход2 = [r["id"] for r in фабрика()]
+    assert проход1 == проход2, "порядок проходов нестабилен — агрегаты увидят разные данные"
+    assert проход1 == ["A", "B"]
+    assert [r["сумма"] for r in фабрика()] == [3, 2], "не последняя версия id"
+
+
+def test_источник_пустой_сущности_молчит(стор):
+    assert list(стор.источник("нет-такой")()) == []
+
+
+def test_ape_поток_записей_идёт_через_стор(стор):
+    стор.append("tx", [_зап("A", когда=1, сумма=7)])
+    ape.set_record_store(стор)
+    try:
+        assert [r["сумма"] for r in ape.поток_записей("tx")()] == [7]
+    finally:
+        ape.set_record_store(None)
+
+
+def test_прогон_набора_без_выборки_идёт_потоком(стор):
+    """прогнать_набор(записи=None) — источник-фабрика, не список: эквивалент списку на тех же данных."""
+    import checks
+    записи = [_зап("d1", когда=1, счёт="60", сумма=-5), _зап("d2", когда=1, счёт="60", сумма=-7),
+              _зап("d3", когда=1, счёт="51", сумма=10)]
+    стор.append("prv", записи)
+    ape.set_record_store(стор)
+    try:
+        набор = {"предмет": "prv", "правила": [
+            {"код": "Д1", "предикат": "дубль_по_ключу", "параметры": {"ключ": "счёт"}},
+            {"код": "S1", "предикат": "не_меньше", "параметры": {"поле": "сумма", "минимум": 0}}]}
+        по = ape.прогнать_набор(набор)
+        сп = checks.проверить(записи, набор)
+        ключ = lambda н: json.dumps(н, ensure_ascii=False, sort_keys=True)
+        assert {ключ(н) for н in по} == {ключ(н) for н in сп}, "поток дал другой ответ"
+    finally:
+        ape.set_record_store(None)
+
+
+def test_источник_pg_курсором_держит_форму_запроса(monkeypatch):
+    """Ветка PG без PG: фейковый пул показывает курсор — DISTINCT ON, сущность, арендатор, чанки."""
+    class _Курсор:
+        itersize = 0
+        sql, params = "", ()
+
+        def execute(self, sql, params):
+            _Курсор.sql, _Курсор.params = sql, params
+            self._строки = [(зап,) for зап in [{"id": "A", "сумма": 3}]]
+
+        def __iter__(self):
+            return iter(self._строки)
+
+    class _Соединение:
+        def cursor(self, name=None):
+            assert name and name.startswith("dp_stream_"), "курсор без имени — клиентский, не серверный"
+            return _Курсор()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    class _Пул:
+        def connection(self):
+            return _Соединение()
+
+    monkeypatch.setattr(dr, "_dsn", lambda: "postgresql://fake")
+    monkeypatch.setattr(dr, "_pool", _Пул())
+    try:
+        ф = dr.источник("doc1c")
+        assert [р["id"] for р in ф()] == ["A"]        # проход читается
+        assert "DISTINCT ON (rec_id)" in _Курсор.sql and "ORDER BY rec_id" in _Курсор.sql
+        assert _Курсор.params == ("doc1c", dr.tenancy.текущий())
+    finally:
+        monkeypatch.undo()
