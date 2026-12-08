@@ -452,7 +452,8 @@ def verstak_static(asset: str) -> Response:
 
 @app.get("/api/departments/{fid}/screen")
 def dept_screen_api(fid: str) -> dict:
-    """Данные экрана отдела для страницы Верстака: ИКА, поручения, письма, связи + раскладка."""
+    """Данные экрана отдела для страницы Верстака: ИКА, поручения, письма, связи, раскладка
+    + читающие ленты коннекторов (ADR-104), если отдел их настроил."""
     from . import abop_client as abop
     try:
         return abop._req("GET", "/api/departments/" + str(fid) + "/screen", timeout=30)

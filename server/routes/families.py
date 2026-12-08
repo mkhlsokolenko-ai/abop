@@ -269,8 +269,9 @@ async def me_workspace(u: dict = Depends(user)) -> dict:
 @router.put("/api/families/{fid}/workspace")
 async def family_workspace_set(fid: str, body: dict, u: dict = Depends(user)) -> dict:
     """Задать профиль места отдела: разделы/термины/начальный_экран/панели — тот же
-    формат, что оболочка вертикали. Администратор+ (методолог собирает место).
-    Пустой профиль = полный рейл (сброс)."""
+    формат, что оболочка вертикали; `коннекторы` — читающие ленты экрана (ADR-104:
+    redmine/openproject «проект», почта «ящик»). Администратор+ (методолог собирает
+    место). Пустой профиль = полный рейл (сброс)."""
     require_level(u, "manager")
     from .. import audit_store
     fam = await families_store.get(fid)
@@ -279,7 +280,8 @@ async def family_workspace_set(fid: str, body: dict, u: dict = Depends(user)) ->
     проф = (body or {}).get("профиль") or {}
     # формат тот же, что _профиль вертикали — не выдумываем второй
     if not (проф.get("разделы") or проф.get("термины") or проф.get("панели")
-            or проф.get("начальный_экран") or проф.get("раскладка")):
+            or проф.get("начальный_экран") or проф.get("раскладка")
+            or проф.get("коннекторы")):
         # пустой профиль = полный рейл (сброс), а не «место без разделов»
         await families_store.save(fid, {**fam, "профиль_места": {}}, editor=u.get("name") or "dev")
         await audit_store.record(u.get("name") or u.get("sub") or "dev", "family.workspace", fid,
@@ -298,6 +300,25 @@ async def family_workspace_set(fid: str, body: dict, u: dict = Depends(user)) ->
         чистый["раскладка"] = заявлена.strip()
     elif isinstance(заявлена, dict) and заявлена:
         чистый["раскладка"] = заявлена
+    # ADR-104: читающие коннекторы экрана — только известные системы, только строковые
+    # параметры; мусор не теряется молча, а отторгается (422)
+    if проф.get("коннекторы") is not None:
+        заявлены = проф["коннекторы"]
+        if not isinstance(заявлены, dict) or not заявлены:
+            raise HTTPException(422, "коннекторы: нужен объект {система: {параметр: значение}}")
+        поля = {"redmine": {"проект"}, "openproject": {"проект"}, "почта": {"ящик"}}
+        чистые = {}
+        for система, спека in заявлены.items():
+            разрешённые = поля.get(str(система))
+            if not разрешённые:
+                raise HTTPException(422, f"коннекторы: система «{система}» не из {sorted(поля)}")
+            if not isinstance(спека, dict) or not спека:
+                raise HTTPException(422, f"коннекторы.{система}: нужен объект с полем из {sorted(разрешённые)}")
+            лишние = set(спека) - разрешённые
+            if лишние:
+                raise HTTPException(422, f"коннекторы.{система}: неизвестные поля {sorted(лишние)}")
+            чистые[str(система)] = {str(k): str(v) for k, v in спека.items() if str(v or "").strip()}
+        чистый["коннекторы"] = чистые
     await families_store.save(fid, {**fam, "профиль_места": чистый}, editor=u.get("name") or "dev")
     await audit_store.record(u.get("name") or u.get("sub") or "dev", "family.workspace", fid,
                              {"разделы": чистый["разделы"]})
