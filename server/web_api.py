@@ -449,6 +449,11 @@ app.include_router(_routes_clients.router)
 app.include_router(_routes_departments.router)
 app.include_router(_routes_tools.router)
 
+# P2-5: миграционный онбординг клиента — инвентарь хелпером, redaction, суждения моделью.
+from .routes import onboarding as _routes_onboarding  # noqa: E402
+
+app.include_router(_routes_onboarding.router)
+
 # Конвейер первички: очередь ПОЛЕЙ для человека и качество на корпусе заказчика. Отдельный роутер,
 # потому что это рабочее место оператора, а не действие уровня руководителя (ADR-076).
 from .routes import pervichka as _routes_pervichka  # noqa: E402
@@ -575,6 +580,9 @@ async def _startup() -> None:
     # FR-12 (ADR-97): пулы моделей и лимиты по скоупам.
     from . import model_pools
     await model_pools.init()
+    # P2-5: миграционный онбординг клиента — инвентарь, суждения (воспроизводимая миграция).
+    from . import onboarding_store
+    await onboarding_store.init()
     # FR-14 (ADR-100): события — в Loki (фоновая очередь push, не роняет приложение).
     obs._loki_start()   # observability импортирован выше как obs
     clients.start_profile_cache()   # FR-12: выбор модели профиля из UI доезжает до каскада

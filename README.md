@@ -94,7 +94,7 @@ governance.
 | `bench/` | Выбор модели (гейт), проверка RAG/изоляции тенантов, `load_test.py` + `LOAD_RESULTS.md` (нагрузка очереди) |
 | `demo/` | Демо-пакеты сценариев: `audit1c/`, `invest1c/`, `fin/` (contract*.json + agent_body.json + recipes/norms) |
 | `ops/` | Эксплуатация: `deploy-webapi.sh`, `docker-compose.observability.yml`, `prometheus.yml` (цели: abop-webapi, redpanda, abop-connector), `grafana/` (provisioning + дашборд `abop-overview`) |
-| `deploy/` | Однокомандная топология для чистой установки (P1-3): `docker-compose.yml` (ядро + профили auth/obs/bus), минимальный `.env.example`, `README.md` |
+| `deploy/` | Топология для чистой установки (P1-3): `quickstart.sh` (ранбук в 2 клика: .env + ядро + health), `docker-compose.yml` (ядро + профили auth/obs/bus), минимальный `.env.example`, `README.md` |
 | `docs/` | Документация — индекс в [`docs/README.md`](docs/README.md) |
 | `.github/workflows/` | `ci.yml` — smoke API + сборка бандла веба, smoke страницы в браузере, desktop-guard (версия/тег); `desktop-release.yml` — тег `desktop-vX.Y.Z` → инсталлятор в GitHub Releases |
 | `keycloak/`, `db/`, `docker-compose.yml`, `Caddyfile`, `Dockerfile.webapi` | Инфраструктура (OIDC, Postgres, TLS, образ API — в него копируются `server/ cli/ skills/ webapp/ demo/ desktop/ui`) |
@@ -112,7 +112,14 @@ governance.
 
 Сборка десктопа из исходников — см. **[desktop/README.md](desktop/README.md)** (PyInstaller + electron-builder).
 
-### Сервер: установка одной командой
+### Сервер: установка в 2 клика
+
+```bash
+bash deploy/quickstart.sh   # клик 1: .env (пароль сгенерирован) + Postgres + Web API + health
+# клик 2: http://127.0.0.1:8091  (dev-admin; ключ модели — потом, в deploy/.env)
+```
+
+Явная процедура и профили — **[deploy/README.md](deploy/README.md)**:
 
 ```bash
 cd deploy
