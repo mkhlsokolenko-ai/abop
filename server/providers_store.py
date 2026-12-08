@@ -29,10 +29,22 @@ CREATE TABLE IF NOT EXISTS llm_providers (
     added_by  TEXT NOT NULL DEFAULT '',
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+CREATE TABLE IF NOT EXISTS llm_accounts (
+    id          TEXT PRIMARY KEY,
+    provider_id TEXT NOT NULL,
+    api_key     TEXT NOT NULL DEFAULT '',
+    enabled     BOOLEAN NOT NULL DEFAULT TRUE,
+    note        TEXT NOT NULL DEFAULT '',
+    added_by    TEXT NOT NULL DEFAULT '',
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_llm_accounts_provider ON llm_accounts (provider_id);
 """
 
-_MEM: list[dict] = []          # кэш: [{id, name, base_url, api_key, enabled, models}]
+_MEM: list[dict] = []          # кэш: [{id, name, base_url, api_key, enabled, models, accounts}]
 _LOADED: float = 0.0
+_ACCT_COOLDOWN: dict[str, float] = {}   # «провайдер/учётка» → unix-до (P2-7)
+_RR: dict[str, int] = {}                # round-robin: провайдер → следующее смещение
 
 
 def _has_pg() -> bool:
@@ -59,6 +71,15 @@ async def перезагрузить() -> list[dict]:
             for r in await cur.fetchall():
                 rows.append({"id": r[0], "name": r[1], "base_url": r[2], "api_key": r[3],
                              "enabled": bool(r[4]), "models": r[5] if isinstance(r[5], list) else []})
+            # P2-7: учётки пула едут в кэш тем же выстрелом — _route горячий, PG на нём был бы безумием
+            cur = await conn.execute(
+                "SELECT id,provider_id,api_key,enabled,note FROM llm_accounts ORDER BY id")
+            учётки: dict[str, list[dict]] = {}
+            for r in await cur.fetchall():
+                учётки.setdefault(r[1], []).append(
+                    {"id": r[0], "api_key": r[2], "enabled": bool(r[3]), "note": r[4] or ""})
+            for row in rows:
+                row["accounts"] = учётки.get(row["id"], [])
         _MEM = rows
     _LOADED = time.time()
     return _MEM
@@ -82,6 +103,66 @@ def найти_модель(модель: str) -> dict | None:
             if str(м2.get("id")) == м:
                 return {**п, "real_model": м}
     return None
+
+
+# ── P2-7: пул учёток провайдера ─────────────────────────────────────────────────────────────
+def за_ошибку_учётки(acct: str, код: str) -> None:
+    """Провал учётки — уход в cooldown. Тот же масштаб, что у моделей (FR-7):
+    квота (retriable) — короткий отстой, ключ отвергнут — надолго: повтор того же
+    лица бессмыслен, пока человек не заменит ключ."""
+    from . import failure_codes as fc
+    from . import model_pools as mp
+    долго = not fc.retriable(код)
+    _ACCT_COOLDOWN[str(acct)] = time.time() + mp.COOLDOWN_SEC * (6 if долго else 1)
+    try:
+        from . import observability as obs
+        obs.log_event("warn", "llm.account.cooldown", учётка=acct, код=код,
+                      секунд=mp.COOLDOWN_SEC * (6 if долго else 1))
+    except Exception:  # noqa: BLE001 — лог не причина остывать
+        pass
+
+
+def учётка_в_cooldown(acct: str) -> bool:
+    до = _ACCT_COOLDOWN.get(str(acct), 0)
+    if до < time.time():
+        _ACCT_COOLDOWN.pop(str(acct), None)
+        return False
+    return True
+
+
+def пул_модели(модель: str) -> dict | None:
+    """Живые ключи модели: {base_url, real_model, ключи:[{key, acct}]}.
+
+    Пул учёток (P2-7) ротируется round-robin — каждый вызов начинает со следующей
+    учётки, нагрузка размазывается, отказ одной не рвёт запрос (clients.chat
+    перебирает ключи до первой удачи). Учётки есть — пул только из них; нет — ключ
+    провайдера единственным участником (мир до пула, совместимость данных).
+    Остывшие (cooldown) учётки в пул не входят. None — модель не из реестра
+    (local/RouteAI): пул не участвует, живёт прежний маршрут.
+    """
+    п = найти_модель(модель)
+    if not п:
+        return None
+    from . import secrets as _sec
+    pid = str(п["id"])
+    учётки = [а for а in (п.get("accounts") or []) if а.get("enabled")]
+    ключи = []
+    if учётки:
+        for а in учётки:
+            acct = f"{pid}/{а['id']}"
+            if учётка_в_cooldown(acct):
+                continue
+            ключи.append({"key": _sec.разрешить(а.get("api_key")), "acct": acct})
+    else:
+        ключ = _sec.разрешить(п.get("api_key"))
+        if ключ:
+            ключи = [{"key": ключ, "acct": f"{pid}/-"}]
+    n = len(ключи)
+    if n > 1:  # ротация со смещения: где закончили в прошлый раз — оттуда и начнём
+        смещ = _RR.get(pid, 0)
+        _RR[pid] = смещ + 1
+        ключи = ключи[смещ % n:] + ключи[:смещ % n]
+    return {"base_url": п["base_url"], "real_model": п.get("real_model") or модель, "ключи": ключи}
 
 
 def цены(модель: str) -> tuple[float, float] | None:
@@ -110,6 +191,10 @@ async def список_для_api() -> list[dict]:
              "ключ": "***" if _sec.это_ссылка(п.get("api_key")) else маска(п.get("api_key")),
              "секрет_в": "vault" if _sec.это_ссылка(п.get("api_key")) else "pg",
              "enabled": п["enabled"],
+             "учётки": [{"id": а["id"],
+                         "ключ": "***" if _sec.это_ссылка(а.get("api_key")) else маска(а.get("api_key")),
+                         "enabled": а.get("enabled", True), "note": а.get("note", "")}
+                        for а in (п.get("accounts") or [])],
              "модели": п.get("models") or [], "note": п.get("note", "")}
             for п in _MEM]
 
@@ -175,6 +260,11 @@ async def удалить(pid: str) -> None:
     async with _conn() as conn:
         cur = await conn.execute("SELECT api_key FROM llm_providers WHERE id=%s", (pid,))
         r = await cur.fetchone()
+        # учётки пула (P2-7) уходят вместе с провайдером — не оставлять сирот
+        cur = await conn.execute(
+            "SELECT id,api_key FROM llm_accounts WHERE provider_id=%s", (pid,))
+        учётки = await cur.fetchall()
+        await conn.execute("DELETE FROM llm_accounts WHERE provider_id=%s", (pid,))
         await conn.execute("DELETE FROM llm_providers WHERE id=%s", (pid,))
     # Секрет провайдера в менеджере удаляем вместе с записью; ошибка склада не
     # отменяет удаление из реестра (иначе запись осталась бы висеть).
@@ -184,6 +274,78 @@ async def удалить(pid: str) -> None:
         except Exception as ex:  # noqa: BLE001
             from . import observability as _obs
             _obs.log_event("warn", "secrets.delete_failed", provider=pid, error=str(ex)[:120])
+    for а in учётки:
+        if _sec.это_ссылка(а[1]):
+            try:
+                _sec.удалить(str(а[1])[len("vault:"):])
+            except Exception:  # noqa: BLE001 — реестр важнее склада
+                pass
+
+
+async def учётка_сохранить(pid: str, тело: dict, кем: str = "dev") -> dict:
+    """Добавить/обновить учётку пула (P2-7). Пустой/замаскированный api_key при
+    обновлении — ключ не меняется (как у провайдера: интерфейс шлёт маску).
+    Ключ — в менеджер секретов, если он бэкенд: в PG только ссылка (P0-4)."""
+    import secrets as _secrets
+    if not _has_pg():
+        raise RuntimeError("пул учёток требует Postgres")
+    from . import secrets as _sec
+    from .db import _conn
+    async with _conn() as conn:
+        cur = await conn.execute("SELECT 1 FROM llm_providers WHERE id=%s", (pid,))
+        if not await cur.fetchone():
+            raise ValueError(f"провайдер {pid} не найден")
+        aid = str((тело or {}).get("id") or "").strip() or ("acct-" + _secrets.token_hex(3))
+        ключ = str((тело or {}).get("api_key") or "").strip()
+        if ключ and (маскирован(ключ) or _sec.это_ссылка(ключ)):
+            ключ = ""   # маска/ссылка — не трогаем существующий ключ
+        if ключ and _sec.бэкенд() == "vault":
+            ключ = _sec.записать(f"providers/{pid}/accounts/{aid}", ключ)
+        if ключ:
+            await conn.execute(
+                "INSERT INTO llm_accounts(id,provider_id,api_key,enabled,note,added_by) "
+                "VALUES(%s,%s,%s,%s,%s,%s) "
+                "ON CONFLICT (id) DO UPDATE SET api_key=EXCLUDED.api_key, enabled=EXCLUDED.enabled, note=EXCLUDED.note",
+                (aid, pid, ключ, bool((тело or {}).get("enabled", True)),
+                 str((тело or {}).get("note") or ""), кем))
+        else:
+            await conn.execute(
+                "INSERT INTO llm_accounts(id,provider_id,api_key,enabled,note,added_by) "
+                "VALUES(%s,%s,'',%s,%s,%s) "
+                "ON CONFLICT (id) DO UPDATE SET enabled=EXCLUDED.enabled, note=EXCLUDED.note",
+                (aid, pid, bool((тело or {}).get("enabled", True)),
+                 str((тело or {}).get("note") or ""), кем))
+    await перезагрузить()
+    try:
+        from . import cachebus
+        await cachebus.notify("providers")
+    except Exception:  # noqa: BLE001 — кэш-шина опциональна
+        pass
+    return {"id": aid, "provider_id": pid}
+
+
+async def учётка_удалить(pid: str, aid: str) -> None:
+    if not _has_pg():
+        return
+    from . import secrets as _sec
+    from .db import _conn
+    async with _conn() as conn:
+        cur = await conn.execute(
+            "SELECT api_key FROM llm_accounts WHERE id=%s AND provider_id=%s", (aid, pid))
+        r = await cur.fetchone()
+        await conn.execute("DELETE FROM llm_accounts WHERE id=%s AND provider_id=%s", (aid, pid))
+    if r and _sec.это_ссылка(r[0]):
+        try:
+            _sec.удалить(str(r[0])[len("vault:"):])
+        except Exception as ex:  # noqa: BLE001
+            from . import observability as _obs
+            _obs.log_event("warn", "secrets.delete_failed", account=aid, error=str(ex)[:120])
+    await перезагрузить()
+    try:
+        from . import cachebus
+        await cachebus.notify("providers")
+    except Exception:  # noqa: BLE001 — кэш-шина опциональна
+        pass
     await перезагрузить()
     try:
         from . import cachebus

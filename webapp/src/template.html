@@ -6844,6 +6844,20 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
       providerRows: ((s.providers || []).map((pv) => ({
         id: pv.id, name: pv.name || pv.id, base_url: pv.base_url, enabledFlag: pv.enabled, keyMask: pv.ключ || 'без ключа',
         modelsLine: ((pv.модели || []).map(function(m){ return m.id; }).join(', ') || 'модели не заданы').slice(0, 90),
+        poolsLine: ((pv.учётки || []).length ? ('пул: ' + pv.учётки.length + ' учётк' + (pv.учётки.length === 1 ? 'а' : (pv.учётки.length < 5 ? 'и' : ''))) : ''),
+        acctRows: ((pv.учётки || []).map((а) => ({
+          id: а.id, keyMask: а.ключ || '—', enabled: а.enabled,
+          dot: а.enabled ? 'var(--ok-ink)' : 'var(--w20)',
+          tLabel: а.enabled ? 'выкл' : 'вкл',
+          tBg: а.enabled ? 'rgba(239,68,68,.08)' : 'rgba(16,185,129,.10)',
+          tBorder: а.enabled ? 'rgba(239,68,68,.3)' : 'rgba(16,185,129,.3)',
+          tFg: а.enabled ? 'var(--danger-ink)' : 'var(--ok-ink)',
+          toggle: () => this.toggleAccount(pv.id, а),
+          remove: () => this.removeAccount(pv.id, а),
+        }))),
+        acctDraft: ((s.provAcctDrafts || {})[pv.id] || ''),
+        setAcctDraft: (e) => this.setState({ provAcctDrafts: Object.assign({}, s.provAcctDrafts || {}, { [pv.id]: e.target.value }) }),
+        addAccount: () => this.addAccount(pv.id),
         dot: pv.enabled ? 'var(--ok-ink)' : 'var(--w20)',
         status: (pv.тест && pv.тест.доступен) ? ('доступен · ' + (pv.тест.моделей || 0) + ' моделей') : ((pv.тест && pv.тест.причина) ? 'недоступен' : 'не проверен'),
         fg: (pv.тест && pv.тест.доступен) ? 'var(--ok-ink)' : 'var(--w45)',
@@ -8559,6 +8573,23 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
     var сам = this;
     fetch('/api/admin/providers/' + encodeURIComponent(id), { method:'DELETE' })
       .then(function(){ сам.loadProviders(); сам.showToast('Провайдер удалён'); });
+  }
+  // P2-7: пул учёток провайдера — ротация; отказ ключа/квоты не рвёт запрос.
+  addAccount(pid) {
+    var сам = this, ключ = ((this.state.provAcctDrafts || {})[pid] || '').trim();
+    if (!ключ) { this.showToast('Вставьте ключ учётки'); return; }
+    fetch('/api/admin/providers/' + encodeURIComponent(pid) + '/accounts', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ api_key: ключ }) })
+      .then(function(r){ return r.json(); }).then(function(d){ if (d && d.ок) { var черновики = Object.assign({}, сам.state.provAcctDrafts || {}); черновики[pid] = ''; сам.setState({ provAcctDrafts: черновики }); сам.loadProviders(); сам.showToast('Учётка в пуле: ' + (d.id || '')); } else сам.showToast('Не добавлено: ' + ((d && d.detail) || '')); }).catch(function(){ сам.showToast('Сеть недоступна'); });
+  }
+  toggleAccount(pid, acc) {
+    var сам = this;
+    fetch('/api/admin/providers/' + encodeURIComponent(pid) + '/accounts/' + encodeURIComponent(acc.id), { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ enabled: !acc.enabled }) })
+      .then(function(){ сам.loadProviders(); });
+  }
+  removeAccount(pid, acc) {
+    var сам = this;
+    fetch('/api/admin/providers/' + encodeURIComponent(pid) + '/accounts/' + encodeURIComponent(acc.id), { method:'DELETE' })
+      .then(function(){ сам.loadProviders(); сам.showToast('Учётка удалена'); });
   }
   testProvider(id) {
     var сам = this, pv = (this.state.providers || []).find(function(x){ return x.id === id; });

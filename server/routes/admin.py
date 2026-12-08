@@ -753,6 +753,58 @@ async def admin_providers_delete(pid: str, u: dict = Depends(user)) -> dict:
     return {"ок": True}
 
 
+# ── P2-7: пул учёток провайдера (ротация и продление входа) ─────────────────────────────────
+@router.post("/api/admin/providers/{pid}/accounts")
+async def admin_account_add(pid: str, body: dict, u: dict = Depends(user)) -> dict:
+    """Добавить учётку в пул: {api_key, note?, enabled?}. Отказ ключа/квоты одной
+    учётки больше не рвёт запрос — модель прозрачно уходит на следующую."""
+    require_level(u, "manager")
+    from .. import providers_store, audit_store
+    from ..secrets import SecretStoreError
+    ключ = str((body or {}).get("api_key") or "").strip()
+    if not ключ or "***" in ключ:
+        raise HTTPException(422, "учётке нужен новый (не замаскированный) ключ")
+    try:
+        итог = await providers_store.учётка_сохранить(
+            pid, body or {}, кем=u.get("name") or u.get("sub") or "dev")
+    except ValueError as ex:
+        raise HTTPException(404, str(ex))
+    except SecretStoreError as ex:
+        raise HTTPException(503, f"хранилище секретов недоступно: {ex}")
+    await audit_store.record(u.get("name") or "dev", "admin.account.add",
+                             f"{pid}/{итог.get('id', '')}", {})
+    return {"ок": True, **итог}
+
+
+@router.post("/api/admin/providers/{pid}/accounts/{aid}")
+async def admin_account_save(pid: str, aid: str, body: dict, u: dict = Depends(user)) -> dict:
+    """Обновить учётку: {api_key?, enabled?, note?}. Пустой/замаскированный api_key —
+    ключ не меняется; так же работает и «продление входа»: замена просроченного ключа
+    без деплоя, пул подхватит её без рестарта."""
+    require_level(u, "manager")
+    from .. import providers_store, audit_store
+    from ..secrets import SecretStoreError
+    try:
+        итог = await providers_store.учётка_сохранить(
+            pid, {**(body or {}), "id": aid}, кем=u.get("name") or u.get("sub") or "dev")
+    except ValueError as ex:
+        raise HTTPException(404, str(ex))
+    except SecretStoreError as ex:
+        raise HTTPException(503, f"хранилище секретов недоступно: {ex}")
+    await audit_store.record(u.get("name") or "dev", "admin.account.save",
+                             f"{pid}/{итог.get('id', '')}", {})
+    return {"ок": True, **итог}
+
+
+@router.delete("/api/admin/providers/{pid}/accounts/{aid}")
+async def admin_account_delete(pid: str, aid: str, u: dict = Depends(user)) -> dict:
+    require_level(u, "manager")
+    from .. import providers_store, audit_store
+    await providers_store.учётка_удалить(pid, aid)
+    await audit_store.record(u.get("name") or "dev", "admin.account.delete", f"{pid}/{aid}", {})
+    return {"ок": True}
+
+
 # ── FR-12 (ADR-097): лимиты по скоупам ──────────────────────────────────────────────────────
 @router.get("/api/admin/llm-limits")
 async def admin_llm_limits(u: dict = Depends(user)) -> dict:

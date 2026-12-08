@@ -197,84 +197,126 @@ async def chat(
     last_err: Exception | None = None
 
     for m in cascade:
-        base_url, api_key, real_model = _route(m)
-        if not base_url:
-            continue  # local не сконфигурен — пропускаем
-        payload: dict = {
-            "model": real_model,
-            "messages": messages,
-            "temperature": temperature,
-            "max_tokens": max_tokens,
-        }
-        if response_format:
-            payload["response_format"] = response_format
-        # Self-hosted Qwen3.8 — reasoning-модель: гасим "мышление вслух" в контенте,
-        # чтобы кодовый агент получал чистый код (vLLM пробрасывает в chat template).
-        if base_url == settings.local_llm_base_url and settings.local_llm_base_url:
-            payload["chat_template_kwargs"] = {"enable_thinking": False}
-        from . import otel as _otel
+        # P2-7: пул учёток провайдера — отказ ключа/квоты НЕ рвёт запрос: та же модель
+        # пробует следующую учётку, агент этого не замечает. Пул есть только у модели
+        # из реестра; local/RouteAI живут прежним маршрутом _route.
+        пул = None
         try:
-            # P1-7: спан инференса — модель, токены и стоимость в рублях прямо в трейсе Tempo.
-            async with _otel.span("gen_ai.chat",
-                                  **{"gen_ai.operation.name": "chat",
-                                     "gen_ai.request.model": m,
-                                     "abop.provider": ("local" if m.startswith("local/") else "routeai")}) as _sp:
-                # admission control: глобальный лимит одновременных вызовов к LLM (защита бокса)
-                async with _admission():
-                    async with httpx.AsyncClient(timeout=_timeout_for(base_url)) as cli:
-                        r = await cli.post(
-                            f"{base_url}/chat/completions",
-                            headers={"Authorization": f"Bearer {api_key}"},
-                            json=payload,
-                        )
-                        r.raise_for_status()
-                        data = r.json()
-                usage = data.get("usage", {})
-                choice = data["choices"][0]
-                text = choice["message"].get("content") or ""
-                _ti, _to = int(usage.get("prompt_tokens", 0)), int(usage.get("completion_tokens", 0))
-                _sp.set(**{
-                    "gen_ai.usage.input_tokens": _ti,
-                    "gen_ai.usage.output_tokens": _to,
-                    "gen_ai.response.finish_reasons": [choice.get("finish_reason", "")],
-                })
-                if _ti or _to:
-                    try:
-                        from . import pricing as _pr
-                        _sp.set(**{"abop.cost_rub": _pr.cost_rub(m, _ti, _to)})
-                    except Exception:  # noqa: BLE001 — тариф недоступен, спан всё равно полезен
-                        pass
-                # Reasoning-модели (DeepSeek-V4-pro) иногда тратят весь бюджет на "мышление"
-                # и возвращают пустой content (не ошибка). Трактуем как провал -> следующая модель.
-                if not text.strip():
-                    _sp.set(**{"abop.empty_content": True})
-                    last_err = RuntimeError(f"{m}: пустой content (reasoning исчерпал max_tokens)")
-                    continue
-                return {
-                    "text": text,
-                    "model": m,
-                    "input_tokens": _ti,
-                    "output_tokens": _to,
-                    "finish_reason": choice.get("finish_reason", ""),
-                }
-        except Exception as e:  # noqa: BLE001 — каскад: падаем к следующей модели, но НЕ молча
-            last_err = e
+            from . import providers_store as _ps
+            пул = _ps.пул_модели(m)
+        except Exception:  # noqa: BLE001 — реестра нет/пуст — мир как раньше
+            pass
+        пробовали: set[str] = set()
+        while True:
+            if пул:
+                след = next((к for к in пул["ключи"] if к["key"] not in пробовали), None)
+                if след is None:
+                    break  # пул вымер — к следующей модели каскада
+                base_url, api_key, real_model = пул["base_url"], след["key"], пул["real_model"]
+                учётка = след["acct"]
+            else:
+                base_url, api_key, real_model = _route(m)
+                учётка = ""
+                if not base_url:
+                    break  # local не сконфигурен — пропускаем
+                if api_key in пробовали:
+                    break  # не-пул: один ключ на модель, повтора нет
+            if api_key:
+                пробовали.add(api_key)
+            payload: dict = {
+                "model": real_model,
+                "messages": messages,
+                "temperature": temperature,
+                "max_tokens": max_tokens,
+            }
+            if response_format:
+                payload["response_format"] = response_format
+            # Self-hosted Qwen3.8 — reasoning-модель: гасим "мышление вслух" в контенте,
+            # чтобы кодовый агент получал чистый код (vLLM пробрасывает в chat template).
+            if base_url == settings.local_llm_base_url and settings.local_llm_base_url:
+                payload["chat_template_kwargs"] = {"enable_thinking": False}
+            from . import otel as _otel
             try:
-                from . import observability as _obs
-                _obs.log_event("warning", "llm.cascade_fallback", model=m, base_url=base_url, error=f"{type(e).__name__}: {str(e)[:160]}")
-                # FR-12: провалившийся участник уходит в cooldown по типу ошибки
+                # P1-7: спан инференса — модель, токены и стоимость в рублях прямо в трейсе Tempo.
+                async with _otel.span("gen_ai.chat",
+                                      **{"gen_ai.operation.name": "chat",
+                                         "gen_ai.request.model": m,
+                                         "abop.provider": ("local" if m.startswith("local/") else "routeai")}) as _sp:
+                    # admission control: глобальный лимит одновременных вызовов к LLM (защита бокса)
+                    async with _admission():
+                        async with httpx.AsyncClient(timeout=_timeout_for(base_url)) as cli:
+                            r = await cli.post(
+                                f"{base_url}/chat/completions",
+                                headers={"Authorization": f"Bearer {api_key}"},
+                                json=payload,
+                            )
+                            r.raise_for_status()
+                            data = r.json()
+                    usage = data.get("usage", {})
+                    choice = data["choices"][0]
+                    text = choice["message"].get("content") or ""
+                    _ti, _to = int(usage.get("prompt_tokens", 0)), int(usage.get("completion_tokens", 0))
+                    _sp.set(**{
+                        "gen_ai.usage.input_tokens": _ti,
+                        "gen_ai.usage.output_tokens": _to,
+                        "gen_ai.response.finish_reasons": [choice.get("finish_reason", "")],
+                    })
+                    if _ti or _to:
+                        try:
+                            from . import pricing as _pr
+                            _sp.set(**{"abop.cost_rub": _pr.cost_rub(m, _ti, _to)})
+                        except Exception:  # noqa: BLE001 — тариф недоступен, спан всё равно полезен
+                            pass
+                    # Reasoning-модели (DeepSeek-V4-pro) иногда тратят весь бюджет на "мышление"
+                    # и возвращают пустой content (не ошибка). Трактуем как провал -> следующая модель.
+                    if not text.strip():
+                        _sp.set(**{"abop.empty_content": True})
+                        last_err = RuntimeError(f"{m}: пустой content (reasoning исчерпал max_tokens)")
+                        break
+                    return {
+                        "text": text,
+                        "model": m,
+                        "input_tokens": _ti,
+                        "output_tokens": _to,
+                        "finish_reason": choice.get("finish_reason", ""),
+                    }
+            except Exception as e:  # noqa: BLE001 — каскад: падаем к следующей модели, но НЕ молча
+                last_err = e
+                # P2-7: отказ ключа/квоты УЧЁТКИ — сначала следующая учётка того же провайдера;
+                # таймаут/сеть лечатся не сменой лица (FR-7: повтор того же ключа бессмысленен)
+                менять_учётку = False
+                if пул and учётка:
+                    try:
+                        from . import failure_codes as _fc3
+                        код = _fc3.классифицировать(e, base_url=base_url)
+                        менять_учётку = код in ("provider_auth", "provider_overloaded") and any(
+                            к["key"] not in пробовали for к in пул["ключи"])
+                        if менять_учётку:
+                            from . import providers_store as _ps2
+                            _ps2.за_ошибку_учётки(учётка, код)
+                            from . import observability as _obs2
+                            _obs2.log_event("warning", "llm.account_switch",
+                                            model=m, учётка=учётка, код=код)
+                    except Exception:  # noqa: BLE001 — переключение учётки — не причина падать
+                        pass
+                if менять_учётку:
+                    continue
                 try:
-                    from . import failure_codes as _fc2
-                    _mp.за_ошибку(m, _fc2.классифицировать(e, base_url=base_url))
+                    from . import observability as _obs
+                    _obs.log_event("warning", "llm.cascade_fallback", model=m, base_url=base_url, error=f"{type(e).__name__}: {str(e)[:160]}")
+                    # FR-12: провалившийся участник уходит в cooldown по типу ошибки
+                    try:
+                        from . import failure_codes as _fc2
+                        _mp.за_ошибку(m, _fc2.классифицировать(e, base_url=base_url))
+                    except Exception:  # noqa: BLE001
+                        pass
+                    _obs.inc("abop_llm_fallback_total", model=m)
+                    import datetime as _dt
+                    _LAST_FALLBACK.update({"at": _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds"),
+                                           "model": m, "error": f"{type(e).__name__}: {str(e)[:160]}"})
                 except Exception:  # noqa: BLE001
                     pass
-                _obs.inc("abop_llm_fallback_total", model=m)
-                import datetime as _dt
-                _LAST_FALLBACK.update({"at": _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds"),
-                                       "model": m, "error": f"{type(e).__name__}: {str(e)[:160]}"})
-            except Exception:  # noqa: BLE001
-                pass
-            continue
+                break  # пул вымер или ошибка не про учётку — к следующей модели каскада
 
     raise RuntimeError(f"Все модели каскада {cascade} недоступны: {last_err}")
 
@@ -293,56 +335,94 @@ async def chat_stream(
     import json as _json
     cascade = [model] if model else settings.cascade_for(profile)
     for m in cascade:
-        base_url, api_key, real_model = _route(m)
-        if not base_url:
-            continue
-        payload: dict = {
-            "model": real_model, "messages": messages, "temperature": temperature,
-            "max_tokens": max_tokens, "stream": True,
-        }
-        if base_url == settings.local_llm_base_url and settings.local_llm_base_url:
-            payload["chat_template_kwargs"] = {"enable_thinking": False}
+        # P2-7: пул учёток и в стриме — переключение ТОЛЬКО до первого токена: посреди
+        # ответа учётку не меняют (ADR-097), дельты уже у клиента.
+        пул = None
         try:
-            async with _admission():
-                async with httpx.AsyncClient(timeout=_timeout_for(base_url)) as cli:
-                    async with cli.stream("POST", f"{base_url}/chat/completions",
-                                          headers={"Authorization": f"Bearer {api_key}"},
-                                          json=payload) as r:
-                        r.raise_for_status()
-                        any_text = False
-                        finish = None
-                        async for line in r.aiter_lines():
-                            if not line or not line.startswith("data:"):
-                                continue
-                            chunk = line[5:].strip()
-                            if chunk == "[DONE]":
-                                break
-                            try:
-                                d = _json.loads(chunk)
-                                choice = (d.get("choices") or [{}])[0]
-                                delta = choice.get("delta", {}).get("content") or ""
-                                finish = choice.get("finish_reason") or finish
-                            except Exception:  # noqa: BLE001
-                                continue
-                            if delta:
-                                any_text = True
-                                yield {"delta": delta}
-            if any_text:
-                # finish_reason уходит дальше: «length» — ответ оборван по лимиту, а не закончен.
-                yield {"done": True, "model": m, "finish_reason": finish}
-                return
-        except Exception as e:  # noqa: BLE001 — каскад: к следующей модели, но НЕ молча
-            # 29.11 (FR-7): стрим глушит причину падения каждой модели каскада — при
-            # «LLM недоступен (все модели)» в логах не было ПОЧЕМУ. Зеркалим log_event
-            # из chat(): тот же словарь причин, что и у обычного (нестримового) пути.
+            from . import providers_store as _ps
+            пул = _ps.пул_модели(m)
+        except Exception:  # noqa: BLE001 — реестра нет/пуст — мир как раньше
+            pass
+        пробовали: set[str] = set()
+        any_text = False
+        while True:
+            if пул:
+                след = next((к for к in пул["ключи"] if к["key"] not in пробовали), None)
+                if след is None:
+                    break  # пул вымер — к следующей модели каскада
+                base_url, api_key, real_model = пул["base_url"], след["key"], пул["real_model"]
+                учётка = след["acct"]
+            else:
+                base_url, api_key, real_model = _route(m)
+                учётка = ""
+                if not base_url or api_key in пробовали:
+                    break  # local не сконфигурен / ключ уже пробован — к следующей модели
+            if api_key:
+                пробовали.add(api_key)
+            payload: dict = {
+                "model": real_model, "messages": messages, "temperature": temperature,
+                "max_tokens": max_tokens, "stream": True,
+            }
+            if base_url == settings.local_llm_base_url and settings.local_llm_base_url:
+                payload["chat_template_kwargs"] = {"enable_thinking": False}
             try:
-                from . import observability as _obs
-                _obs.log_event("warning", "llm.cascade_fallback", model=m, base_url=base_url,
-                               error=f"{type(e).__name__}: {str(e)[:160]}")
-                _obs.inc("abop_llm_fallback_total", model=m)
-            except Exception:  # noqa: BLE001
-                pass
-            continue
+                async with _admission():
+                    async with httpx.AsyncClient(timeout=_timeout_for(base_url)) as cli:
+                        async with cli.stream("POST", f"{base_url}/chat/completions",
+                                              headers={"Authorization": f"Bearer {api_key}"},
+                                              json=payload) as r:
+                            r.raise_for_status()
+                            any_text = False
+                            finish = None
+                            async for line in r.aiter_lines():
+                                if not line or not line.startswith("data:"):
+                                    continue
+                                chunk = line[5:].strip()
+                                if chunk == "[DONE]":
+                                    break
+                                try:
+                                    d = _json.loads(chunk)
+                                    choice = (d.get("choices") or [{}])[0]
+                                    delta = choice.get("delta", {}).get("content") or ""
+                                    finish = choice.get("finish_reason") or finish
+                                except Exception:  # noqa: BLE001
+                                    continue
+                                if delta:
+                                    any_text = True
+                                    yield {"delta": delta}
+                if any_text:
+                    # finish_reason уходит дальше: «length» — ответ оборван по лимиту, а не закончен.
+                    yield {"done": True, "model": m, "finish_reason": finish}
+                    return
+            except Exception as e:  # noqa: BLE001 — каскад: к следующей модели, но НЕ молча
+                # 29.11 (FR-7): стрим глушит причину падения каждой модели каскада — при
+                # «LLM недоступен (все модели)» в логах не было ПОЧЕМУ. Зеркалим log_event
+                # из chat(): тот же словарь причин, что и у обычного (нестримового) пути.
+                менять_учётку = False
+                if пул and учётка and not any_text:
+                    try:
+                        from . import failure_codes as _fc3
+                        код = _fc3.классифицировать(e, base_url=base_url)
+                        менять_учётку = код in ("provider_auth", "provider_overloaded") and any(
+                            к["key"] not in пробовали for к in пул["ключи"])
+                        if менять_учётку:
+                            from . import providers_store as _ps2
+                            _ps2.за_ошибку_учётки(учётка, код)
+                            from . import observability as _obs2
+                            _obs2.log_event("warning", "llm.account_switch",
+                                            model=m, учётка=учётка, код=код)
+                    except Exception:  # noqa: BLE001 — переключение учётки — не причина падать
+                        pass
+                if менять_учётку:
+                    continue
+                try:
+                    from . import observability as _obs
+                    _obs.log_event("warning", "llm.cascade_fallback", model=m, base_url=base_url,
+                                   error=f"{type(e).__name__}: {str(e)[:160]}")
+                    _obs.inc("abop_llm_fallback_total", model=m)
+                except Exception:  # noqa: BLE001
+                    pass
+            break  # нормальный выход (без текста) или провал — к следующей модели
     yield {"error": "LLM недоступен (все модели каскада)"}
 
 

@@ -5,6 +5,10 @@
 ],
 [
 "DELETE",
+"/api/admin/providers/{pid}/accounts/{aid}"
+],
+[
+"DELETE",
 "/api/agents/{agent_id}"
 ],
 [
@@ -838,6 +842,14 @@
 [
 "POST",
 "/api/admin/providers"
+],
+[
+"POST",
+"/api/admin/providers/{pid}/accounts"
+],
+[
+"POST",
+"/api/admin/providers/{pid}/accounts/{aid}"
 ],
 [
 "POST",
