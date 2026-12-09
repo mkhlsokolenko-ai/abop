@@ -63,7 +63,8 @@ async def mcp_discover(sid: str, u: dict = Depends(user)) -> dict:
     if итог.get("error"):
         await audit_store.record(_кто(u), "mcp.discover", sid, {"error": итог["error"]})
         return {"server": сервер, "tools": [], "error": итог["error"]}
-    сервер = await mcp_registry.set_tools(sid, итог["tools"])
+    await mcp_registry.set_tools(sid, итог["tools"])
+    сервер = await mcp_registry.get(sid) or сервер  # перечитываем: карточка несёт цену контекста
     await audit_store.record(_кто(u), "mcp.discover", sid, {"tools": len(итог["tools"])})
     return {"server": сервер, "tools": итог["tools"], "error": None}
 

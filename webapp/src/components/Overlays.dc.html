@@ -595,6 +595,7 @@
             </sc-for>
           </div>
           <sc-if value="{{ ov.apHas }}" hint-placeholder-val="{{ false }}"><span style="font-size: 12.5px; line-height: 1.5; color: var(--w60);">{{ ov.apWhy }}</span></sc-if>
+          <sc-if value="{{ ov.apMcpHas }}" hint-placeholder-val="{{ false }}"><span title="{{ ov.apMcpTitle }}" style="font-size: 12px; color: var(--w60); border-bottom: 1px dashed var(--w22); cursor: help; display: inline-block;">MCP-инструменты отдела: {{ ov.apMcpText }}</span></sc-if>
         </div>
 
         <sc-if value="{{ ov.apHas }}" hint-placeholder-val="{{ false }}">

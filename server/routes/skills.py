@@ -15,7 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from cli import ape
 
 from .. import dataplane_records
-from .. import audit_store, cachebus, families_store, schema_store, skill_contract, skill_store
+from .. import agent_store, audit_store, cachebus, families_store, schema_store, skill_contract, skill_store
 from .. import skill_tools
 
 from ..deps import can_see_family, require_level, user
@@ -111,7 +111,10 @@ async def skills(u: dict = Depends(user), all: bool = False) -> dict:
     общие); `?all=1` — полный каталог (инженерная платформа/сборка агентов). §4."""
     fam = _skill_families()
     overrides = await skill_store.all()
+    usage = await agent_store.skill_usage()   # телеметрия «Uses»: навык в сборке у N агентов
     cards = [_overlay_skill(_skill_base_card(sid, fam), overrides.get(sid)) for sid in ape.SKILLS]
+    for c in cards:
+        c["used_by"] = usage.get(c.get("id") or "", 0)
     total = len(cards)
     if not all:
         cards = [c for c in cards if _skill_visible(u, c)]

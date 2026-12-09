@@ -29,7 +29,7 @@ from .. import ingress, lexicon, nlu
 from .. import observability as obs
 from .. import planner, run_queue, run_store, runner, schema_store, skill_contract
 from .. import skill_store, skill_templates, triggers
-from .. import agent_store
+from .. import agent_store, mcp_registry
 from ..config import settings
 from ..deps import _sub, can_see_family, require_level, user
 from ..run_exec import execute_agent_run
@@ -1280,6 +1280,9 @@ async def agent_passport(agent_id: str, u: dict = Depends(user)) -> dict:
             "envelope": {**env, "autonomy_max": a.get("autonomy_max") or ape._autonomy_for(env),
                          "почему": _envelope_reason(env)},
             "skills": skills, "nodes": len(узлы), "edges": len(graph.get("edges") or []),
+            # цена MCP-подключений отдела (Archestra-приём «what agent gets», 08.12):
+            # тулы и ~токены контекста — по тем же строкам, что уходят в промпт
+            "mcp": mcp_registry.цена_отдела(str(a.get("family") or "")),
             "depends": {"data": await _passport_deps(sids), "gaps": await _input_gaps(graph)},
             "bindings": await _passport_bindings(a),
             "assessment": await _passport_assessment(a, sids)}

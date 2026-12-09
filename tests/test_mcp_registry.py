@@ -194,3 +194,22 @@ def test_роут_поднят_и_отдаёт_реестр():
         r = c.get("/api/mcp/servers")
         assert r.status_code == 200
         assert "servers" in r.json()
+
+
+def test_цена_контекста_считается_по_строкам_промпта(monkeypatch):
+    """Archestra-приём «what agent gets»: карточка/паспорт несут N тулов и ~токены контекста.
+    Сторожим честность числа: та же формула, что у описания_для_промпта, — иначе UI начнёт
+    показывать цену, которой нет."""
+    _утверждённый(monkeypatch)
+
+    карточка = asyncio.run(mcp_registry.get("erp-tools"))
+    assert карточка["ctx"]["tools"] == 2 and карточка["ctx"]["ctx_tokens"] > 0
+
+    сводка = mcp_registry.цена_отдела("audit")
+    assert сводка["servers"] == 1 and сводка["tools"] == 2
+    assert сводка["ctx_tokens"] == len(mcp_registry.описания_для_промпта("audit")) // 3
+    assert [x["id"] for x in сводка["items"]] == ["erp-tools"]
+
+    # чужой отдел платит ноль: ABAC не ослабляется и ценой
+    пусто = mcp_registry.цена_отдела("finance")
+    assert пусто == {"servers": 0, "tools": 0, "ctx_tokens": 0, "items": []}

@@ -60,13 +60,48 @@ def _has_pg() -> bool:
 
 
 def _row(r) -> dict:
-    return {"id": r[0], "title": r[1] or "", "url": r[2] or "", "transport": r[3] or "http",
-            "auth_ref": r[4] or "", "scope": r[5] or [], "note": r[6] or "",
-            "status": r[7] or "draft", "author": r[8] or "", "reviewer": r[9] or "",
-            "decision_note": r[10] or "", "tools": r[11] or [],
-            "checked_at": r[12].isoformat() if r[12] else None,
-            "created_at": r[13].isoformat() if r[13] else None,
-            "updated_at": r[14].isoformat() if r[14] else None}
+    return _с_ценой({"id": r[0], "title": r[1] or "", "url": r[2] or "", "transport": r[3] or "http",
+                     "auth_ref": r[4] or "", "scope": r[5] or [], "note": r[6] or "",
+                     "status": r[7] or "draft", "author": r[8] or "", "reviewer": r[9] or "",
+                     "decision_note": r[10] or "", "tools": r[11] or [],
+                     "checked_at": r[12].isoformat() if r[12] else None,
+                     "created_at": r[13].isoformat() if r[13] else None,
+                     "updated_at": r[14].isoformat() if r[14] else None})
+
+
+# ── цена контекста: что подключение стоит промпту агента (приём из Archestra, 08.12) ─────
+# Числа считаем по ТЕМ ЖЕ строкам, что уходят в подсказку модели (описания_для_промпта),
+# чтобы «~N токенов» соответствовало реальности, а не было отдельной фантазией.
+def _строка_тула(с: dict, t: dict) -> str:
+    return (f"  - mcp:{с['id']}:{t.get('name')}: "
+            f"{str(t.get('description') or '')[:140]} "
+            f"(MCP-сервер «{с.get('title') or с['id']}», утверждён)")
+
+
+def цена_сервера(с: dict) -> dict:
+    """{tools, ctx_tokens}: сколько тулов сервер даёт и ~токенов контекста это стоит.
+    Токены — грубая оценка len/3 (рус/англ смесь описаний); честнее держать одну формулу
+    с промптом, чем притворяться точностью токенизатора."""
+    строки = [_строка_тула(с, t) for t in ((с or {}).get("tools") or [])]
+    return {"tools": len(строки), "ctx_tokens": len("\n".join(строки)) // 3}
+
+
+def _с_ценой(с: dict) -> dict:
+    с["ctx"] = цена_сервера(с)
+    return с
+
+
+def цена_отдела(семья: str = "") -> dict:
+    """Сводка по утверждённым серверам, видимым отделу: для паспорта агента и конверта.
+    Sync по кэшу процесса — тот же контракт, что у утверждённые_для()."""
+    итог = {"servers": 0, "tools": 0, "ctx_tokens": 0, "items": []}
+    for с in утверждённые_для(семья):
+        ц = цена_сервера(с)
+        итог["servers"] += 1
+        итог["tools"] += ц["tools"]
+        итог["ctx_tokens"] += ц["ctx_tokens"]
+        итог["items"].append({"id": с["id"], "title": с.get("title") or с["id"], **ц})
+    return итог
 
 
 def _ключ_видимости(с: dict, отдел: str | None) -> bool:
@@ -103,7 +138,7 @@ async def init() -> None:
 
 async def all() -> list[dict]:
     if not _has_pg():
-        return list(_MEM.values())
+        return [_с_ценой(dict(с)) for с in _MEM.values()]
     from .db import _conn
     async with _conn() as conn:
         cur = await conn.execute(f"SELECT {_КОЛОНКИ} FROM mcp_servers ORDER BY id")
@@ -112,7 +147,8 @@ async def all() -> list[dict]:
 
 async def get(sid: str) -> dict | None:
     if not _has_pg():
-        return _MEM.get(str(sid or "").lower())
+        с = _MEM.get(str(sid or "").lower())
+        return _с_ценой(dict(с)) if с else None
     from .db import _conn
     async with _conn() as conn:
         cur = await conn.execute(f"SELECT {_КОЛОНКИ} FROM mcp_servers WHERE id=%s",
@@ -252,7 +288,5 @@ def описания_для_промпта(семья: str = "") -> str:
     строки = []
     for с in утверждённые_для(семья):
         for t in с.get("tools") or []:
-            строки.append(f"  - mcp:{с['id']}:{t.get('name')}: "
-                          f"{str(t.get('description') or '')[:140]} "
-                          f"(MCP-сервер «{с.get('title') or с['id']}», утверждён)")
+            строки.append(_строка_тула(с, t))
     return "\n".join(строки)

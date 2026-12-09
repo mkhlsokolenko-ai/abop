@@ -228,6 +228,29 @@ async def list_for(audit_id: str | None = None, limit: int = 100, archived: bool
              "engine": r[11] or "internal"} for r in rows]
 
 
+async def skill_usage() -> dict[str, int]:
+    """sid → число действующих (не retired) агентов с навыком в графе. Телеметрия «Uses»
+    для каталога навыков (Archestra-приём, 08.12): видно, что навык реально стоит в сборке,
+    а не просто существует в каталоге."""
+    out: dict[str, int] = {}
+    if not _has_pg():
+        графы = [a.get("graph") or {} for a in _MEM.values()
+                 if a.get("tenant") == tenancy.текущий() and a.get("status") != "retired"]
+    else:
+        from .db import _conn
+        async with _conn() as conn:
+            cur = await conn.execute(
+                "SELECT graph FROM agent_versions WHERE tenant=%s AND status <> 'retired'",
+                (tenancy.текущий(),))
+            графы = [r[0] or {} for r in await cur.fetchall()]
+    for g in графы:
+        for n in (g.get("nodes") or []):
+            if isinstance(n, dict) and n.get("skill"):
+                sid = str(n["skill"])
+                out[sid] = out.get(sid, 0) + 1
+    return out
+
+
 async def set_status(agent_id: str, status: str) -> dict | None:
     """Сменить статус агента (ADR-024: draft→tested→deployed→retired). retired = Лимб/архив."""
     if not _has_pg():
