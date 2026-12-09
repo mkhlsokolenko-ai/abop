@@ -977,6 +977,7 @@
                 <span style="font-family: 'JetBrains Mono', monospace; font-size: 11.5px; color: var(--w55);">{{ llmGpu }}</span>
               </sc-if>
               <button sc-camel-on-click="{{ llmReload }}" style="padding: 7px 12px; border: 1px solid var(--w14); border-radius: 9px; background: var(--w5); color: var(--ink); font-size: 11.5px; font-weight: 600;">Проверить</button>
+              <sc-if value="{{ llmScreenOn }}" hint-placeholder-val="{{ false }}"><button sc-camel-on-click="{{ goLlmScreen }}" title="Провайдеры, пулы и ключи — экран LLM Proxy" style="padding: 7px 12px; border: 1px solid var(--w14); border-radius: 9px; background: var(--w5); color: var(--ink); font-size: 11.5px; font-weight: 600;">LLM Proxy ▸</button></sc-if>
             </div>
 
             <sc-if value="{{ firstRun }}" hint-placeholder-val="{{ false }}">
@@ -1490,6 +1491,139 @@
           </div>
         </sc-if>
 
+        <!-- ══ КЛИЕНТЫ (v9, экран #2 переноса): реестр обслуживаемых компаний в коже веба.
+             Карточки — живой /api/clients, паспорт клиента — по его id (у каждой карточки
+             свой), подключение — probe → выбор организации из базы → POST /api/clients ══ -->
+        <sc-if value="{{ isClients }}" hint-placeholder-val="{{ false }}">
+          <div style="display:flex;flex-direction:column;gap:20px;animation:ab-in .35s ease-out;">
+            <div style="display:flex;align-items:flex-end;gap:18px;flex-wrap:wrap;">
+              <div style="display:flex;flex-direction:column;gap:7px;">
+                <h1 style="margin:0;font-size:32px;font-weight:800;letter-spacing:-.8px;">Клиенты</h1>
+                <p style="margin:0;font-size:13.5px;color:var(--w50);">Кого обслуживаем: где база каждой, в каких границах считаем и по какому устройству учёта. Подключение — одно решение: проверка связи, выбор организации и вычитка.</p>
+              </div>
+              <span style="margin-left:auto;display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:9999px;background:rgba(99,102,241,.12);border:1px solid rgba(129,140,248,.3);color:var(--acc-ink2);font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:600;">обслуживаем {{ clientsViewActive }}</span>
+            </div>
+
+            <!-- тулбар реестра: строк сотни — без поиска и фильтра экран не сканируется -->
+            <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px 16px;border-radius:14px;background:var(--w4);border:1px solid var(--w9);">
+              <input value="{{ clientsSearch }}" onInput="{{ setClientsSearch }}" placeholder="поиск: название, организация или адрес" aria-label="Поиск клиента" style="flex:1;min-width:220px;padding:8px 12px;border-radius:10px;border:1px solid var(--w14);background:var(--s70);color:var(--ink);font-size:12.5px;"/>
+              <div style="display:flex;gap:6px;" role="group" aria-label="Фильтр по состоянию">
+                <sc-for list="{{ clientsFilters }}" as="f" hint-placeholder-count="3">
+                  <button sc-camel-on-click="{{ f.pick }}" aria-pressed="{{ f.pressed }}" style="padding:7px 12px;border-radius:9px;cursor:pointer;border:1px solid {{ f.border }};background:{{ f.bg }};color:{{ f.fg }};font-size:12px;font-weight:600;">{{ f.label }}</button>
+                </sc-for>
+              </div>
+              <span style="margin-left:auto;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--w55);">{{ clientsViewCountLine }}</span>
+            </div>
+
+            <sc-if value="{{ clientsViewBusy }}" hint-placeholder-val="{{ false }}"><div role="status" aria-live="polite" style="padding:20px;text-align:center;color:var(--w55);font-size:13px;">читаю реестр клиентов…</div></sc-if>
+            <sc-if value="{{ clientsViewErr }}" hint-placeholder-val="{{ false }}"><div style="padding:16px;border-radius:12px;border:1px solid rgba(239,68,68,.3);background:rgba(239,68,68,.08);color:var(--err-ink);font-size:13px;">{{ clientsViewErr }}</div></sc-if>
+            <sc-if value="{{ clientsViewEmpty }}" hint-placeholder-val="{{ false }}"><div style="padding:48px;border-radius:16px;border:1px dashed var(--w14);text-align:center;color:var(--w60);font-size:14px;">{{ clientsViewEmptyWhy }}</div></sc-if>
+
+            <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:16px;">
+              <sc-for list="{{ clientCards }}" as="c" hint-placeholder-count="3">
+                <div style="display:flex;flex-direction:column;gap:10px;padding:20px;border-radius:16px;background:var(--w5);border:1px solid var(--w10);backdrop-filter:blur(16px);opacity:{{ c.cardOpacity }};">
+                  <div sc-camel-on-click="{{ c.open }}" title="Паспорт клиента" style="display:flex;align-items:center;gap:10px;cursor:pointer;flex-wrap:wrap;">
+                    <span style="font-size:15px;font-weight:700;color:var(--ink);">{{ c.name }}</span>
+                    <span style="padding:3px 10px;border-radius:9999px;background:{{ c.statusBg }};color:{{ c.statusFg }};font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:700;">{{ c.statusLabel }}</span>
+                  </div>
+                  <sc-if value="{{ c.off }}" hint-placeholder-val="{{ false }}"><div style="font-size:12.5px;color:var(--err-ink);font-weight:600;">{{ c.offLine }}</div></sc-if>
+                  <sc-if value="{{ c.waitLine }}" hint-placeholder-val="{{ false }}"><div style="font-size:12.5px;color:var(--warn-ink);font-weight:600;">{{ c.waitLine }}</div></sc-if>
+                  <div style="font-family:'JetBrains Mono',monospace;font-size:11.5px;color:var(--w45);">{{ c.mono }}</div>
+                  <div style="font-size:12.5px;color:var(--w62);line-height:1.5;">{{ c.infoLine }}</div>
+                  <div style="display:flex;gap:8px;margin-top:auto;flex-wrap:wrap;">
+                    <sc-if value="{{ c.off }}" hint-placeholder-val="{{ false }}"><button sc-camel-on-click="{{ c.toggle }}" style="padding:8px 14px;border:1px solid rgba(16,185,129,.35);border-radius:9px;background:rgba(16,185,129,.12);color:var(--ok-ink);font-size:12px;font-weight:600;">Включить</button></sc-if>
+                    <sc-if value="{{ !c.off }}" hint-placeholder-val="{{ true }}"><button sc-camel-on-click="{{ c.report }}" style="padding:8px 14px;border:1px solid rgba(129,140,248,.3);border-radius:9px;background:rgba(99,102,241,.12);color:var(--acc-ink2);font-size:12px;font-weight:600;">Отчёт бухгалтеру ▸</button></sc-if>
+                    <button sc-camel-on-click="{{ c.refresh }}" style="padding:8px 14px;border:1px solid var(--w14);border-radius:9px;background:var(--w5);color:var(--ink);font-size:12px;font-weight:600;">{{ c.refreshLabel }}</button>
+                  </div>
+                </div>
+              </sc-for>
+            </div>
+
+            <!-- подключение клиента: проверка связи → выбор организации из базы → сохранение.
+                 Форма — право менеджера; аналитику подключение не показываем мёртвым бутафорией -->
+            <sc-if value="{{ canMutate }}" hint-placeholder-val="{{ true }}">
+              <div style="display:flex;flex-direction:column;gap:12px;padding:20px;border-radius:16px;background:var(--w4);border:1px solid var(--w10);">
+                <span style="font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:600;letter-spacing:.8px;text-transform:uppercase;color:var(--w62);">подключить клиента</span>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+                  <div style="display:grid;gap:5px;">
+                    <label style="font-family:'JetBrains Mono',monospace;font-size:10.5px;font-weight:600;letter-spacing:.8px;text-transform:uppercase;color:var(--w45);">адрес базы 1С</label>
+                    <input value="{{ cfAddr }}" onInput="{{ setCfAddr }}" placeholder="https://app.1cbo.ru/a/sbp/315653" style="padding:9px 11px;border-radius:9px;border:1px solid var(--w14);background:var(--s70);color:var(--ink);font-size:12px;"/>
+                  </div>
+                  <div style="display:grid;gap:5px;">
+                    <label style="font-family:'JetBrains Mono',monospace;font-size:10.5px;font-weight:600;letter-spacing:.8px;text-transform:uppercase;color:var(--w45);">пароль служебного пользователя OData</label>
+                    <input type="password" value="{{ cfPass }}" onInput="{{ setCfPass }}" placeholder="уходит в файл-секрет, в журнал не пишется" style="padding:9px 11px;border-radius:9px;border:1px solid var(--w14);background:var(--s70);color:var(--ink);font-size:12px;"/>
+                  </div>
+                </div>
+                <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;">
+                  <div style="display:grid;gap:5px;">
+                    <label style="font-family:'JetBrains Mono',monospace;font-size:10.5px;font-weight:600;letter-spacing:.8px;text-transform:uppercase;color:var(--w45);">период с</label>
+                    <input type="date" value="{{ cfFrom }}" onInput="{{ setCfFrom }}" style="padding:9px 11px;border-radius:9px;border:1px solid var(--w14);background:var(--s70);color:var(--ink);font-size:12px;"/>
+                  </div>
+                  <div style="display:grid;gap:5px;">
+                    <label style="font-family:'JetBrains Mono',monospace;font-size:10.5px;font-weight:600;letter-spacing:.8px;text-transform:uppercase;color:var(--w45);">период по</label>
+                    <input type="date" value="{{ cfTo }}" onInput="{{ setCfTo }}" style="padding:9px 11px;border-radius:9px;border:1px solid var(--w14);background:var(--s70);color:var(--ink);font-size:12px;"/>
+                  </div>
+                  <div style="display:grid;gap:5px;">
+                    <label style="font-family:'JetBrains Mono',monospace;font-size:10.5px;font-weight:600;letter-spacing:.8px;text-transform:uppercase;color:var(--w45);">схема учёта</label>
+                    <select value="{{ cfScheme }}" onChange="{{ setCfScheme }}" style="padding:9px 11px;border-radius:9px;border:1px solid var(--w14);background:var(--s70);color:var(--ink);font-size:12px;">
+                      <option value="">базовая · по числу правил наборов</option>
+                      <sc-for list="{{ cfSchemes }}" as="sc" hint-placeholder-count="2"><option value="{{ sc.value }}">{{ sc.label }}</option></sc-for>
+                    </select>
+                  </div>
+                  <div style="display:grid;gap:5px;">
+                    <label style="font-family:'JetBrains Mono',monospace;font-size:10.5px;font-weight:600;letter-spacing:.8px;text-transform:uppercase;color:var(--w45);">название</label>
+                    <input value="{{ cfName }}" onInput="{{ setCfName }}" placeholder="как клиента зовём мы (необязательно)" style="padding:9px 11px;border-radius:9px;border:1px solid var(--w14);background:var(--s70);color:var(--ink);font-size:12px;"/>
+                  </div>
+                  <button sc-camel-on-click="{{ cfDoProbe }}" style="padding:10px 16px;border:1px solid var(--w14);border-radius:10px;background:var(--w5);color:var(--ink);font-size:12.5px;font-weight:600;">Проверить связь</button>
+                  <button sc-camel-on-click="{{ cfDoConnect }}" style="margin-left:auto;padding:10px 16px;border:none;border-radius:10px;background:linear-gradient(135deg,#6366f1,#8b5cf6);color:var(--ink);font-size:12.5px;font-weight:600;">Подключить и вычитать</button>
+                </div>
+                <sc-if value="{{ cfProbeMsg }}" hint-placeholder-val="{{ false }}"><div style="font-size:12.5px;color:{{ cfProbeFg }};">{{ cfProbeMsg }}</div></sc-if>
+                <sc-if value="{{ cfProbeOrgs.length }}" hint-placeholder-val="{{ false }}">
+                  <div style="display:flex;flex-direction:column;gap:6px;">
+                    <span style="font-family:'JetBrains Mono',monospace;font-size:10.5px;font-weight:600;letter-spacing:.8px;text-transform:uppercase;color:var(--w45);">какую организацию считаем</span>
+                    <select value="{{ cfOrg }}" onChange="{{ setCfOrg }}" aria-label="Организация из базы" style="padding:9px 11px;border-radius:9px;border:1px solid var(--w14);background:var(--s70);color:var(--ink);font-size:12px;">
+                      <option value="">— выберите —</option>
+                      <sc-for list="{{ cfProbeOrgs }}" as="o" hint-placeholder-count="2"><option value="{{ o }}">{{ o }}</option></sc-for>
+                    </select>
+                  </div>
+                </sc-if>
+                <div style="font-size:12px;color:var(--w55);">Схемы объявлены наборами правил на сервере: схемы, под которую нет набора, здесь не будет. Пароль уходит в файл-секрет установки ABOP; обратно не отдаётся.</div>
+              </div>
+            </sc-if>
+            <sc-if value="{{ !canMutate }}" hint-placeholder-val="{{ false }}"><div style="padding:14px 16px;border-radius:12px;background:var(--w4);border:1px solid var(--w9);color:var(--w60);font-size:12.5px;">Подключение клиентов — право менеджера: ваш уровень — только чтение реестра.</div></sc-if>
+
+            <!-- Паспорт клиента (A1): по id — у каждой карточки свой; закрытие сохраняет
+                 строку поиска и фильтр, потому что они — состояние экрана, а не модалки -->
+            <sc-if value="{{ clientPassOpen }}" hint-placeholder-val="{{ false }}">
+              <div role="dialog" aria-modal="true" aria-label="Паспорт клиента" style="position:fixed;inset:0;z-index:87;display:flex;align-items:center;justify-content:center;padding:24px;">
+                <div sc-camel-on-click="{{ clientPassport.close }}" style="position:absolute;inset:0;background:rgba(8,12,24,.72);"></div>
+                <div style="position:relative;width:100%;max-width:560px;max-height:84vh;overflow:auto;background:var(--bg);border:1px solid rgba(129,140,248,.35);border-radius:18px;padding:22px;display:flex;flex-direction:column;gap:14px;">
+                  <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                    <b style="font-size:16px;">{{ clientPassport.name }}</b>
+                    <span style="padding:3px 10px;border-radius:9999px;background:{{ clientPassport.statusBg }};color:{{ clientPassport.statusFg }};font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:700;">{{ clientPassport.statusLabel }}</span>
+                    <button sc-camel-on-click="{{ clientPassport.close }}" aria-label="Закрыть" style="margin-left:auto;padding:6px 12px;border-radius:8px;border:1px solid var(--w14);background:var(--w5);color:var(--ink);font-size:12px;">✕</button>
+                  </div>
+                  <div style="font-family:'JetBrains Mono',monospace;font-size:11.5px;color:var(--w45);">{{ clientPassport.mono }}</div>
+                  <div style="display:flex;flex-direction:column;gap:8px;font-size:12.5px;">
+                    <div style="display:flex;gap:12px;"><span style="flex:1;color:var(--w55);">организация</span><b style="flex:1.6;">{{ clientPassport.org }}</b></div>
+                    <div style="display:flex;gap:12px;"><span style="flex:1;color:var(--w55);">адрес базы</span><span style="flex:1.6;font-family:'JetBrains Mono',monospace;font-size:11.5px;word-break:break-all;">{{ clientPassport.address }}</span></div>
+                    <div style="display:flex;gap:12px;"><span style="flex:1;color:var(--w55);">схема учёта</span><span style="flex:1.6;font-family:'JetBrains Mono',monospace;font-size:11.5px;">{{ clientPassport.infoLine }}</span></div>
+                    <div style="display:flex;gap:12px;"><span style="flex:1;color:var(--w55);">ждут решения</span><span style="flex:1.6;font-family:'JetBrains Mono',monospace;font-size:11.5px;color:{{ clientPassport.waitColor }};">{{ clientPassport.waitText }}</span></div>
+                    <div style="display:flex;gap:12px;"><span style="flex:1;color:var(--w55);">секрет</span><span style="flex:1.6;">{{ clientPassport.secret }} — наружу не отдаётся</span></div>
+                    <sc-if value="{{ clientPassport.note }}" hint-placeholder-val="{{ false }}"><div style="display:flex;gap:12px;"><span style="flex:1;color:var(--w55);">примечание</span><span style="flex:1.6;">{{ clientPassport.note }}</span></div></sc-if>
+                  </div>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--w8);padding-top:12px;">
+                    <span style="flex:1;min-width:160px;font-size:11.5px;color:var(--w55);">запись в 1С — только через подтверждение (HITL)</span>
+                    <button sc-camel-on-click="{{ clientPassport.refresh }}" style="padding:8px 14px;border:1px solid var(--w14);border-radius:9px;background:var(--w5);color:var(--ink);font-size:12px;font-weight:600;">{{ clientPassport.refreshLabel }}</button>
+                    <button sc-camel-on-click="{{ clientPassport.toggle }}" style="padding:8px 14px;border:1px solid rgba(245,158,11,.35);border-radius:9px;background:rgba(245,158,11,.12);color:var(--warn-ink);font-size:12px;font-weight:600;">{{ clientPassport.toggleLabel }}</button>
+                    <sc-if value="{{ !clientPassport.off }}" hint-placeholder-val="{{ true }}"><button sc-camel-on-click="{{ clientPassport.report }}" style="padding:8px 14px;border:1px solid rgba(129,140,248,.3);border-radius:9px;background:rgba(99,102,241,.12);color:var(--acc-ink2);font-size:12px;font-weight:600;">Отчёт бухгалтеру ▸</button></sc-if>
+                  </div>
+                </div>
+              </div>
+            </sc-if>
+          </div>
+        </sc-if>
+
         <sc-if value="{{ isAgents }}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-direction:column;gap:20px;animation:ab-in .35s ease-out;"><div style="display:flex;align-items:flex-end;gap:18px;flex-wrap:wrap;"><div style="display:flex;flex-direction:column;gap:7px;"><h1 style="margin:0;font-size:32px;font-weight:800;letter-spacing:-.8px;">Агенты</h1><p style="margin:0;font-size:13.5px;color:var(--w50);">Собранные агенты и Лимб (архив выведенных из эксплуатации).</p></div><div style="margin-left:auto;display:flex;gap:6px;padding:4px;border-radius:12px;background:var(--w5);border:1px solid var(--w10);"><sc-for list="{{ agentTabs }}" as="t" hint-placeholder-count="2"><button sc-camel-on-click="{{ t.pick }}" style="padding:9px 18px;border:none;border-radius:9px;background:{{ t.bg }};color:{{ t.fg }};font-size:13px;font-weight:600;">{{ t.label }}</button></sc-for></div></div><sc-if value="{{ isChainsTab }}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-direction:column;gap:12px;"><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;"><span style="font-size:13px;color:var(--w60);line-height:1.5;flex:1;min-width:260px;">Цепочка — несколько агентов по графу: шаги идут волнами, ветви можно пустить параллельно, условия пропускают лишнее, узел слияния сводит результаты.</span><button sc-camel-on-click="{{ newChain }}" style="padding:9px 16px;border:1px solid rgba(129,140,248,.4);border-radius:10px;background:rgba(99,102,241,.16);color:var(--acc-ink2);font-size:13px;font-weight:600;">＋ Новая цепочка</button></div><sc-for list="{{ chainsList }}" as="c" hint-placeholder-count="2"><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 16px;border-radius:14px;background:var(--w5);border:1px solid var(--w10);"><div style="flex:1;min-width:220px;display:flex;flex-direction:column;gap:4px;"><span style="font-size:14.5px;font-weight:600;color:var(--ink);">{{ c.name }}</span><span style="font-family:'JetBrains Mono',monospace;font-size:11.5px;color:var(--w55);">{{ c.meta }}</span></div><button sc-camel-on-click="{{ c.open }}" style="padding:7px 12px;border:1px solid var(--w14);border-radius:9px;background:var(--w5);color:var(--ink);font-size:12px;">Изменить</button><button sc-camel-on-click="{{ c.run }}" style="padding:7px 12px;border:1px solid rgba(16,185,129,.35);border-radius:9px;background:rgba(16,185,129,.12);color:var(--ok-ink);font-size:12px;font-weight:600;">Запустить</button><button sc-camel-on-click="{{ c.del }}" style="padding:7px 12px;border:1px solid rgba(239,68,68,.3);border-radius:9px;background:rgba(239,68,68,.1);color:var(--err-ink);font-size:12px;">Удалить</button></div></sc-for><sc-if value="{{ chainsEmpty }}" hint-placeholder-val="{{ true }}"><div style="padding:48px;border-radius:16px;border:1px dashed var(--w14);text-align:center;color:var(--w60);font-size:14px;">Цепочек пока нет. Соберите первую: два агента, второй после первого.</div></sc-if></div></sc-if><sc-if value="{{ isAgentsTab }}" hint-placeholder-val="{{ true }}"><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;"><sc-for list="{{ agentPortfolio }}" as="a" hint-placeholder-count="3"><div style="display:flex;flex-direction:column;gap:10px;padding:18px;border-radius:16px;background:var(--w5);border:1px solid var(--w10);backdrop-filter:blur(16px);"><span sc-camel-on-click="{{ a.open }}" style="display:flex;flex-direction:column;gap:6px;cursor:pointer;"><span style="font-size:15px;font-weight:600;color:var(--ink);">{{ a.name }}</span><span style="font-family:monospace;font-size:11.5px;color:var(--w50);">{{ a.meta }}</span></span><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;"><sc-if value="{{ a.isLimbo }}" hint-placeholder-val="{{ false }}"><button sc-camel-on-click="{{ a.restore }}" style="padding:7px 12px;border:1px solid rgba(129,140,248,.4);border-radius:9px;background:rgba(99,102,241,.16);color:var(--acc-ink2);font-size:12px;font-weight:600;">Восстановить</button></sc-if><sc-if value="{{ a.isActive }}" hint-placeholder-val="{{ true }}"><button sc-camel-on-click="{{ a.fanout }}" title="Запустить агента сразу по многим предметам: по проектам, договорам, контрагентам" style="padding:7px 12px;border:1px solid rgba(129,140,248,.4);border-radius:9px;background:rgba(99,102,241,.16);color:var(--acc-ink2);font-size:12px;font-weight:600;">По многим предметам</button></sc-if><sc-if value="{{ a.isActive }}" hint-placeholder-val="{{ true }}"><button sc-camel-on-click="{{ a.retire }}" style="padding:7px 12px;border:1px solid rgba(245,158,11,.35);border-radius:9px;background:rgba(245,158,11,.12);color:var(--warn-ink);font-size:12px;font-weight:600;">В Лимб</button></sc-if><sc-if value="{{ a.isLimbo }}" hint-placeholder-val="{{ false }}"><button sc-camel-on-click="{{ a.del }}" title="Необратимо: все версии агента" style="padding:7px 12px;border:1px solid rgba(239,68,68,.3);border-radius:9px;background:rgba(239,68,68,.1);color:var(--err-ink);font-size:12px;font-weight:600;">Удалить навсегда</button></sc-if></div></div></sc-for></div></sc-if><sc-if value="{{ agentsBusy }}" hint-placeholder-val="{{ false }}"><div role="status" aria-live="polite" style="padding: 20px; text-align: center; color: var(--w55); font-size: 13px;">{{ busyNote }}</div></sc-if>
               <sc-if value="{{ agentPortfolioEmpty }}" hint-placeholder-val="{{ false }}"><div style="padding:56px;border-radius:16px;border:1px dashed var(--w14);display:flex;flex-direction:column;align-items:center;gap:14px;color:var(--w60);font-size:14px;">Здесь пока пусто. Соберите агента на канве (Граф) и сохраните — он появится тут.</div></sc-if></div></sc-if><sc-if value="{{ isData }}" hint-placeholder-val="{{ false }}">
           <div style="display: flex; flex-direction: column; gap: 20px; animation: ab-in .35s ease-out;">
@@ -1505,7 +1639,7 @@
               </div>
             </div>
 
-            <sc-if value="{{ isRecipes }}" hint-placeholder-val="{{ true }}">
+            <sc-if value="{{ isRecipesOld }}" hint-placeholder-val="{{ true }}">
               <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px;">
                 <sc-for list="{{ recipeTiles }}" as="c" hint-placeholder-count="3">
                   <div sc-camel-on-click="{{ c.open }}" style="position: relative; padding: 20px; border-radius: 16px; background: var(--w5); border: 1px solid {{ c.border }}; backdrop-filter: blur(16px); display: flex; flex-direction: column; gap: 12px; cursor: pointer;" style-hover="transform: translateY(-4px); background: var(--w8);">
@@ -1532,6 +1666,49 @@
               </div>
             </sc-if>
 
+            <!-- ══ v9 РЕЦЕПТЫ (экран #3): плитки с назначением отделам (§5.2), прогоны и
+                 удаление — живые ручки; редактор — модалка «Настройка рецепта» ниже ══ -->
+            <sc-if value="{{ isRecipesV9 }}" hint-placeholder-val="{{ true }}">
+              <div style="display:flex;flex-direction:column;gap:14px;">
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <span style="font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:600;letter-spacing:.8px;text-transform:uppercase;color:var(--w45);">отделы:</span>
+                  <sc-for list="{{ v9RecChips }}" as="ch" hint-placeholder-count="4">
+                    <button sc-camel-on-click="{{ ch.pick }}" style="padding:7px 13px;border-radius:9999px;border:1px solid {{ ch.border }};background:{{ ch.bg }};color:{{ ch.fg }};font-size:12px;font-weight:600;cursor:pointer;">{{ ch.label }}</button>
+                  </sc-for>
+                  <span style="flex:1;"></span>
+                  <button sc-camel-on-click="{{ openNewRecipe }}" style="padding:8px 14px;border:1px solid var(--w14);border-radius:9px;background:var(--w5);color:var(--ink);font-size:12px;font-weight:600;cursor:pointer;">＋ Новый рецепт</button>
+                </div>
+                <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px;">
+                  <sc-for list="{{ v9RecipeTiles }}" as="c" hint-placeholder-count="3">
+                    <div style="padding:18px 20px;border-radius:16px;background:var(--w5);border:1px solid var(--w10);backdrop-filter:blur(16px);display:flex;flex-direction:column;gap:12px;">
+                      <div style="display:flex;align-items:center;gap:10px;">
+                        <span style="width:34px;height:34px;border-radius:10px;background:{{ c.iconBg }};display:flex;align-items:center;justify-content:center;font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:700;color:var(--ink);flex:none;">{{ c.abbr }}</span>
+                        <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;">
+                          <span sc-camel-on-click="{{ c.open }}" title="Настройка рецепта" style="display:flex;align-items:center;gap:8px;font-size:14px;font-weight:700;cursor:pointer;color:var(--ink);">{{ c.title }}<span title="{{ c.dotTitle }}" style="width:8px;height:8px;border-radius:9999px;flex:none;background:{{ c.dot }};box-shadow:0 0 0 4px {{ c.dotGlow }};"></span></span>
+                          <span style="display:flex;gap:6px;align-items:center;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--w50);">
+                            <span style="padding:2px 8px;border-radius:7px;background:rgba(99,102,241,.12);color:var(--acc-ink2);font-weight:700;flex:none;">{{ c.adapterKind }}</span>
+                            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{{ c.targetPath }}</span>
+                          </span>
+                        </span>
+                      </div>
+                      <div style="display:flex;gap:4px;flex-wrap:wrap;">
+                        <sc-for list="{{ c.depts }}" as="d" hint-placeholder-count="2"><span style="padding:2px 8px;border-radius:9999px;background:rgba(99,102,241,.12);color:var(--acc-ink2);font-family:'JetBrains Mono',monospace;font-size:10.5px;font-weight:700;">{{ d }}</span></sc-for>
+                        <sc-if value="{{ c.noDepts }}" hint-placeholder-val="{{ false }}"><span style="padding:2px 8px;border-radius:9999px;background:var(--w8);color:var(--w55);font-family:'JetBrains Mono',monospace;font-size:10.5px;font-weight:700;">не назначен · виден только вам</span></sc-if>
+                      </div>
+                      <div style="display:flex;gap:8px;margin-top:auto;flex-wrap:wrap;">
+                        <button sc-camel-on-click="{{ c.run }}" style="padding:8px 14px;border:1px solid rgba(52,211,153,.3);border-radius:9px;background:rgba(52,211,153,.1);color:var(--ok-ink);font-size:12px;font-weight:600;cursor:pointer;">Прогнать</button>
+                        <button sc-camel-on-click="{{ c.viewData }}" style="padding:8px 14px;border:1px solid rgba(129,140,248,.3);border-radius:9px;background:rgba(99,102,241,.12);color:var(--acc-ink2);font-size:12px;font-weight:600;cursor:pointer;">Данные</button>
+                        <button sc-camel-on-click="{{ c.deptsOpen }}" title="Назначить отделам" style="padding:8px 14px;border:1px solid var(--w14);border-radius:9px;background:var(--w5);color:var(--ink);font-size:12px;font-weight:600;cursor:pointer;">отделы ▾</button>
+                        <button sc-camel-on-click="{{ c.remove }}" title="Удалить" style="margin-left:auto;padding:8px 12px;border:1px solid rgba(239,68,68,.3);border-radius:9px;background:rgba(239,68,68,.1);color:var(--err-ink);font-size:12px;font-weight:600;cursor:pointer;">Удалить</button>
+                      </div>
+                    </div>
+                  </sc-for>
+                  <button sc-camel-on-click="{{ openNewRecipe }}" style="padding:18px 20px;border-radius:16px;border:1px dashed var(--w18);background:transparent;color:var(--w60);font-size:13.5px;font-weight:600;min-height:170px;cursor:pointer;">＋ Новый рецепт</button>
+                </div>
+                <div style="font-size:12.5px;color:var(--w55);line-height:1.5;">Рецепт — данные, не код: сопоставление полей источника с канонической сущностью. Назначение отделам сортирует карточки в рабочих местах отдела; изоляция данных остаётся конвертом агента.</div>
+              </div>
+            </sc-if>
+
             <sc-if value="{{ isLineage }}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-direction:column;gap:16px;"><div style="display:flex;gap:8px;align-items:center;"><span style="font-family:JetBrains Mono,monospace;font-size:11px;font-weight:600;letter-spacing:1px;text-transform:uppercase;color:var(--w50);">Граф связей Data Plane</span><span style="margin-left:auto;font-size:11.5px;color:var(--w62);">клик по рецепту → перепривязать сущность</span></div><sc-if value="{{ lineageIsGraph }}" hint-placeholder-val="{{ false }}"><div style="display:flex;gap:14px;margin-bottom:8px;flex-wrap:wrap;"><span style="display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--ok-ink);"><span style="width:9px;height:9px;border-radius:3px;background:rgba(52,211,153,.4);"></span>рецепт</span><span style="display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--acc-ink2);"><span style="width:9px;height:9px;border-radius:3px;background:rgba(129,140,248,.5);"></span>сущность</span><span style="display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--acc-ink);"><span style="width:9px;height:9px;border-radius:3px;background:rgba(99,102,241,.4);"></span>навык</span><span style="display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--warn-ink);"><span style="width:9px;height:9px;border-radius:3px;background:rgba(245,158,11,.4);"></span>агент</span><span style="margin-left:auto;font-size:11px;color:var(--w62);">клик по рецепту → перепривязать сущность</span></div><sc-if value="{{ rebindOpen }}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-direction:column;gap:8px;padding:14px;border-radius:12px;background:rgba(99,102,241,.08);border:1px solid rgba(129,140,248,.3);"><span style="font-size:12.5px;color:var(--acc-ink2);">Перепривязать рецепт «{{ rebindPick }}» на сущность:</span><div style="display:flex;gap:6px;flex-wrap:wrap;"><sc-for list="{{ rebindOptions }}" as="o" hint-placeholder-count="3"><button sc-camel-on-click="{{ o.pick }}" style="padding:6px 12px;border-radius:9px;border:1px solid var(--w14);background:var(--w5);color:var(--ink);font-family:JetBrains Mono,monospace;font-size:11.5px;">{{ o.entity }}</button></sc-for></div></div></sc-if><sc-if value="{{ rebindCanUndo }}" hint-placeholder-val="{{ false }}"><button sc-camel-on-click="{{ doUndoRebind }}" style="align-self:flex-start;padding:6px 12px;border-radius:9px;border:1px solid rgba(251,191,36,.35);background:rgba(245,158,11,.12);color:var(--warn-ink);font-size:11.5px;font-weight:600;margin-bottom:6px;">{{ rebindUndoLabel }}</button></sc-if><div style="position:relative;width:100%;overflow:auto;border:1px solid var(--w8);border-radius:12px;background:var(--s35);height:{{ lineageMap.h }}px;"><svg width="{{ lineageMap.w }}" height="{{ lineageMap.h }}" style="position:absolute;left:0;top:0;pointer-events:none;"><sc-for list="{{ lineageMap.edges }}" as="e" hint-placeholder-count="3"><path d="{{ e.path }}" stroke="{{ e.stroke }}" stroke-width="{{ e.sw }}" fill="none"></path></sc-for></svg><sc-for list="{{ lineageMap.nodes }}" as="n" hint-placeholder-count="4"><button sc-camel-on-click="{{ n.tap }}" title="{{ n.title }}" style="position:absolute;left:{{ n.left }}px;top:{{ n.top }}px;width:{{ n.w }}px;opacity:{{ n.opacity }};display:flex;flex-direction:column;justify-content:center;gap:2px;padding:5px 10px;border-radius:9px;background:{{ n.bg }};border:1px solid {{ n.bd }};color:{{ n.fg }};overflow:hidden;text-align:left;"><span style="font-family:JetBrains Mono,monospace;font-size:11px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{{ n.label }}</span><span style="font-size:11px;opacity:.6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{{ n.sub }}</span></button></sc-for><sc-if value="{{ lineageMap.empty }}" hint-placeholder-val="{{ false }}"><span style="display:block;padding:30px;text-align:center;color:var(--w62);font-size:13px;">Нет данных — прогоните рецепты</span></sc-if></div></sc-if></sc-if><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;"><button sc-camel-on-click="{{ toggleReglGraph }}" style="padding:8px 14px;border-radius:10px;border:1px solid rgba(234,179,8,.35);background:{{ reglBtnBg }};color:var(--warn-ink);font-size:12px;font-weight:600;">{{ reglBtnLabel }}</button><span style="font-size:11px;color:var(--w62);">иерархия НСИ + кросс-цитирование норм/действий</span></div>
               <sc-if value="{{ reglShow }}" hint-placeholder-val="{{ false }}">
                 <div style="display:flex;gap:16px;flex-wrap:wrap;font-size:11px;"><span style="color:var(--w50);">┈ иерархия</span><span style="color:var(--acc-ink);">━ влечёт (entails)</span><span style="color:var(--warn-ink);">действия ниже</span></div>
@@ -1542,7 +1719,7 @@
                 </div>
                 <sc-if value="{{ reglActionsHas }}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-direction:column;gap:5px;"><span style="font-family:JetBrains Mono,monospace;font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:rgba(245,158,11,.7);">обязательные действия (нарушение → действие)</span><sc-for list="{{ reglActions }}" as="a" hint-placeholder-count="2"><div style="padding:7px 10px;border-radius:8px;background:rgba(245,158,11,.08);border-left:2px solid rgba(245,158,11,.5);font-size:11.5px;color:var(--w75);">{{ a.from }} → {{ a.note }}</div></sc-for></div></sc-if>
               </sc-if>
-              <div style="font-size:12.5px;color:var(--w55);line-height:1.5;">Карта Data Plane: цепочка <b>Коннектор → Рецепт → Сущность → Навык → Агент</b>. По каждой канонической сущности видно, какие рецепты её наполняют, какие навыки потребляют и какие роли/агенты их несут.</div><div style="display:flex;flex-direction:column;gap:6px;"><span style="font-family:JetBrains Mono,monospace;font-size:11px;letter-spacing:.8px;text-transform:uppercase;color:var(--w38);">подключённые коннекторы</span><div style="display:flex;gap:6px;flex-wrap:wrap;"><sc-for list="{{ lineageConnectors }}" as="k" hint-placeholder-count="3"><span style="display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border-radius:9999px;background:var(--s60);border:1px solid var(--w12);font-family:JetBrains Mono,monospace;font-size:11px;color:var(--w70);">{{ k.title }} · {{ k.adapter }}</span></sc-for></div></div></div></sc-if><sc-if value="{{ isConnectors }}" hint-placeholder-val="{{ false }}">
+              <div style="font-size:12.5px;color:var(--w55);line-height:1.5;">Карта Data Plane: цепочка <b>Коннектор → Рецепт → Сущность → Навык → Агент</b>. По каждой канонической сущности видно, какие рецепты её наполняют, какие навыки потребляют и какие роли/агенты их несут.</div><div style="display:flex;flex-direction:column;gap:6px;"><span style="font-family:JetBrains Mono,monospace;font-size:11px;letter-spacing:.8px;text-transform:uppercase;color:var(--w38);">подключённые коннекторы</span><div style="display:flex;gap:6px;flex-wrap:wrap;"><sc-for list="{{ lineageConnectors }}" as="k" hint-placeholder-count="3"><span style="display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border-radius:9999px;background:var(--s60);border:1px solid var(--w12);font-family:JetBrains Mono,monospace;font-size:11px;color:var(--w70);">{{ k.title }} · {{ k.adapter }}</span></sc-for></div></div></div></sc-if><sc-if value="{{ isConnectorsOld }}" hint-placeholder-val="{{ false }}">
               <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px;">
                 <sc-for list="{{ connectorTiles }}" as="c" hint-placeholder-count="4">
                   <div sc-camel-on-click="{{ c.open }}" style="position: relative; padding: 20px; border-radius: 16px; background: var(--w5); border: 1px solid {{ c.border }}; backdrop-filter: blur(16px); display: flex; flex-direction: column; gap: 12px; cursor: pointer;" style-hover="transform: translateY(-4px); background: var(--w8);">
@@ -1563,6 +1740,34 @@
                 </sc-for>
                 <button sc-camel-on-click="{{ openConnector }}" style="padding: 20px; border-radius: 16px; border: 1px dashed var(--w18); background: transparent; color: var(--w60); font-size: 13.5px; font-weight: 600; min-height: 170px;" style-hover="border-color: #818cf8; color: var(--ink);">＋ Подключить источник</button>
                 <button sc-camel-on-click="{{ openReglament }}" style="padding: 20px; border-radius: 16px; border: 1px dashed rgba(234,179,8,.28); background: transparent; color: rgba(234,179,8,.75); font-size: 13.5px; font-weight: 600; min-height: 170px;" style-hover="border-color: #eab308; color: var(--ink);">＋ Регламент (нормы · sLAVA)</button><button sc-camel-on-click="{{ openTplEditor }}" style="padding: 20px; border-radius: 16px; border: 1px dashed rgba(129,140,248,.3); background: transparent; color: rgba(199,210,254,.85); font-size: 13.5px; font-weight: 600; min-height: 170px;" style-hover="border-color: #818cf8; color: var(--ink);">🧩 Редактор шаблонов</button>
+              </div>
+            </sc-if>
+
+            <!-- ══ v9 КОННЕКТОРЫ (экран #3): карточка источника с ABAC-ответом ручки; тест —
+                 в редакторе (A5: статус принадлежит проверенной комбинации полей) ══ -->
+            <sc-if value="{{ isConnectorsV9 }}" hint-placeholder-val="{{ false }}">
+              <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px;">
+                <sc-for list="{{ connectorTiles }}" as="c" hint-placeholder-count="4">
+                  <div sc-camel-on-click="{{ c.open }}" title="Настройка коннектора" style="position:relative;padding:20px;border-radius:16px;background:var(--w5);border:1px solid {{ c.border }};display:flex;flex-direction:column;gap:12px;cursor:pointer;">
+                    <div style="display:flex;align-items:center;gap:10px;">
+                      <span style="width:36px;height:36px;border-radius:10px;background:{{ c.iconBg }};display:flex;align-items:center;justify-content:center;font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:700;color:var(--ink);flex:none;">{{ c.abbr }}</span>
+                      <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;">
+                        <span style="font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{{ c.title }}</span>
+                        <span style="font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--w42);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{{ c.target }}</span>
+                      </span>
+                      <span title="{{ c.dotTitle }}" style="width:8px;height:8px;border-radius:9999px;background:{{ c.dot }};box-shadow:0 0 0 4px {{ c.dotGlow }};flex:none;"></span>
+                    </div>
+                    <span style="align-self:flex-start;padding:5px 11px;border-radius:9999px;background:{{ c.badgeBg }};border:1px solid {{ c.badgeBorder }};color:{{ c.badgeFg }};font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:600;">{{ c.badge }}</span>
+                    <span style="font-family:'JetBrains Mono',monospace;font-size:11px;line-height:1.6;color:var(--w50);">{{ c.abacLine }}</span>
+                    <div style="display:flex;gap:8px;margin-top:auto;flex-wrap:wrap;">
+                      <button sc-camel-on-click="{{ c.test }}" title="Тест-прогон: источник читается без записи" style="padding:8px 14px;border:1px solid var(--w14);border-radius:9px;background:var(--w5);color:var(--ink);font-size:12px;font-weight:600;cursor:pointer;">Тест-прогон</button>
+                      <button sc-camel-on-click="{{ c.remove }}" title="Удалить" style="margin-left:auto;padding:8px 12px;border:1px solid rgba(239,68,68,.3);border-radius:9px;background:rgba(239,68,68,.1);color:var(--err-ink);font-size:12px;font-weight:600;cursor:pointer;">Удалить</button>
+                    </div>
+                  </div>
+                </sc-for>
+                <button sc-camel-on-click="{{ openConnector }}" style="padding:20px;border-radius:16px;border:1px dashed var(--w18);background:transparent;color:var(--w60);font-size:13.5px;font-weight:600;min-height:170px;cursor:pointer;">＋ Подключить источник</button>
+                <button sc-camel-on-click="{{ openReglament }}" style="padding:20px;border-radius:16px;border:1px dashed rgba(234,179,8,.28);background:transparent;color:rgba(234,179,8,.75);font-size:13.5px;font-weight:600;min-height:170px;cursor:pointer;">＋ Регламент (нормы · sLAVA)</button>
+                <button sc-camel-on-click="{{ openTplEditor }}" style="padding:20px;border-radius:16px;border:1px dashed rgba(129,140,248,.3);background:transparent;color:rgba(199,210,254,.85);font-size:13.5px;font-weight:600;min-height:170px;cursor:pointer;">🧩 Редактор шаблонов</button>
               </div>
             </sc-if>
             <sc-if value="{{ isRules }}" hint-placeholder-val="{{ false }}">
@@ -2315,6 +2520,39 @@
     </div>
   </sc-if>
 
+  <!-- ══ v9 НАЗНАЧЕНИЕ РЕЦЕПТА ОТДЕЛАМ (§5.2): реестр семей живой; сохраняет только depts,
+       не пересобирая рецепт из состояния формы ══ -->
+  <sc-if value="{{ recDeptsModal }}" hint-placeholder-val="{{ false }}"><div role="dialog" aria-modal="true" aria-label="Назначить рецепт отделам" style="position:fixed;inset:0;z-index:85;display:flex;align-items:center;justify-content:center;padding:24px;">
+    <div sc-camel-on-click="{{ recDeptsView.close }}" style="position:absolute;inset:0;background:rgba(8,12,24,.72);"></div>
+    <div style="position:relative;width:100%;max-width:480px;max-height:86vh;overflow:auto;background:var(--bg);border:1px solid rgba(129,140,248,.35);border-radius:18px;padding:22px;display:flex;flex-direction:column;gap:12px;">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <span style="font-size:16px;font-weight:700;">Куда назначить рецепт</span>
+        <span style="padding:4px 10px;border-radius:9999px;background:rgba(99,102,241,.12);color:var(--acc-ink2);font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:600;">{{ recDeptsView.title }} · {{ recDeptsView.entity }}</span>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;min-height:30px;">
+        <sc-for list="{{ recDeptsView.chips }}" as="rc" hint-placeholder-count="2">
+          <button sc-camel-on-click="{{ rc.drop }}" title="Клик — снять выбор" style="display:inline-flex;align-items:center;gap:7px;padding:5px 12px;border-radius:9999px;background:rgba(99,102,241,.14);border:1px solid rgba(129,140,248,.4);color:var(--acc-ink2);font-size:12px;font-weight:600;cursor:pointer;">{{ rc.label }} ✕</button>
+        </sc-for>
+        <sc-if value="{{ recDeptsView.noChips }}" hint-placeholder-val="{{ true }}"><span style="padding:5px 12px;border-radius:9999px;border:1px dashed var(--w18);color:var(--w55);font-size:12px;">ничего не выбрано — выберите ниже</span></sc-if>
+      </div>
+      <sc-if value="{{ recDeptsView.noFams }}" hint-placeholder-val="{{ false }}"><span style="padding:12px;border-radius:10px;border:1px dashed var(--w14);color:var(--w55);font-size:12.5px;">Реестр семей пуст — отделы заводятся шаблонами отделов.</span></sc-if>
+      <div style="display:flex;flex-direction:column;gap:6px;">
+        <sc-for list="{{ recDeptsView.opts }}" as="fo" hint-placeholder-count="4">
+          <label style="display:flex;align-items:center;gap:10px;padding:9px 11px;border-radius:9px;background:var(--s70);border:1px solid var(--w14);font-size:12.5px;color:var(--w72);cursor:pointer;">
+            <input type="checkbox" checked="{{ fo.checked }}" onChange="{{ fo.toggle }}" style="accent-color:#6366f1;"/>
+            <span>{{ fo.title }}</span>
+            <span style="margin-left:auto;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--w45);">{{ fo.id }}</span>
+          </label>
+        </sc-for>
+      </div>
+      <span style="font-size:12px;color:var(--w55);line-height:1.5;">Назначение сохраняет только список отделов — сущность, записи и рецепт не меняются. Сортировку увидят рабочие места этих отделов.</span>
+      <div style="display:flex;gap:10px;">
+        <button sc-camel-on-click="{{ recDeptsView.close }}" style="padding:9px 14px;border:1px solid var(--w14);border-radius:9px;background:var(--w5);color:var(--ink);font-size:12px;font-weight:600;cursor:pointer;">Отмена</button>
+        <button sc-camel-on-click="{{ recDeptsView.save }}" style="flex:1;padding:9px 14px;border:none;border-radius:9px;background:linear-gradient(135deg,#6366f1,#8b5cf6);color:var(--ink);font-size:12px;font-weight:600;cursor:pointer;">{{ recDeptsSaveLabel }}</button>
+      </div>
+    </div>
+  </div></sc-if>
+
   <sc-if value="{{ dataViewModal }}" hint-placeholder-val="{{ false }}"><div role="dialog" aria-modal="true" aria-label="Данные сущности" style="position:fixed;inset:0;z-index:85;display:flex;align-items:center;justify-content:center;padding:24px;"><div sc-camel-on-click="{{ closeModal }}" style="position:absolute;inset:0;background:rgba(8,12,24,.72);"></div><div style="position:relative;width:100%;max-width:960px;max-height:84vh;overflow:auto;background:var(--bg);border:1px solid rgba(129,140,248,.35);border-radius:18px;padding:24px;display:flex;flex-direction:column;gap:12px;"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;"><span style="font-size:16px;font-weight:700;">Данные · {{ dataView.entity }}</span><span style="font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--w62);">{{ dataView.countText }}</span><button sc-camel-on-click="{{ closeModal }}" style="margin-left:auto;padding:6px 12px;border-radius:8px;border:1px solid var(--w14);background:var(--w5);color:var(--ink);font-size:12px;">Закрыть</button></div><div style="overflow:auto;border:1px solid var(--w10);border-radius:12px;"><div style="display:flex;padding:8px 12px;background:var(--w5);font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--w62);min-width:max-content;"><sc-for list="{{ dataView.cols }}" as="c" hint-placeholder-count="4"><span style="flex:1;min-width:140px;padding-right:12px;">{{ c.name }}</span></sc-for></div><sc-for list="{{ dataView.rows }}" as="r" hint-placeholder-count="5"><div style="display:flex;padding:8px 12px;border-top:1px solid var(--w6);font-size:12px;min-width:max-content;"><sc-for list="{{ r.cells }}" as="v" hint-placeholder-count="4"><span title="{{ v.text }}" style="flex:1;min-width:140px;max-width:320px;padding-right:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{{ v.text }}</span></sc-for></div></sc-for><sc-if value="{{ dataView.empty }}" hint-placeholder-val="{{ false }}"><div style="padding:20px;text-align:center;color:var(--w55);font-size:13px;">Записей нет — запустите рецепт (▶), чтобы наполнить сущность.</div></sc-if></div><div style="font-size:11.5px;color:var(--w55);">{{ dataView.prov }}</div></div></div></sc-if>
     <sc-if value="{{ tplEditorModal }}" hint-placeholder-val="{{ false }}"><div style="position:fixed;inset:0;z-index:85;background:rgba(8,12,24,.72);display:flex;align-items:center;justify-content:center;padding:24px;"><div style="width:100%;max-width:720px;max-height:86vh;overflow:auto;background:var(--bg);border:1px solid rgba(129,140,248,.32);border-radius:18px;padding:24px;display:flex;flex-direction:column;gap:12px;"><div style="font-size:16px;font-weight:700;">🧩 Редактор шаблонов отчётов</div><div style="font-size:12px;color:var(--w50);">Выберите форму. У бланков вертикалей (кредитное заключение, ADR, письмо…) вид задаёт РАСКЛАДКА — порядок разделов и графы документа; в HTML у них одна строка {{blank}}. Правки — без передеплоя.</div><div style="display:flex;gap:8px;flex-wrap:wrap;"><sc-for list="{{ tplChips }}" as="c" hint-placeholder-count="4"><button sc-camel-on-click="{{ c.pick }}" style="padding:6px 12px;border-radius:9px;border:1px solid rgba(129,140,248,.35);background:{{ c.bg }};color:var(--acc-ink2);font-size:12px;font-weight:600;">{{ c.name }}</button></sc-for></div><textarea value="{{ tplHtmlVal }}" onChange="{{ setTplHtml }}" style="width:100%;min-height:220px;font-family:monospace;font-size:12px;border-radius:10px;padding:12px;background:var(--bg5);color:#e2e8f0;border:1px solid var(--w12);"></textarea><div style="font-size:11px;color:var(--w62);margin-top:2px;">{{ tplBlankInfo }}</div><sc-if value="{{ tplHasLayout }}" hint-placeholder-val="{{ false }}"><div style="font-size:12px;font-weight:600;color:var(--acc-ink2);margin-top:6px;">Раскладка бланка (JSON)</div><div style="font-size:11px;color:var(--w50);">Блоки: head · stamp · attrs · verdict · kpi · prose · list · cards · register · pre · sign · note · ctx. Ссылка на поле — путь в структуре навыка («заявка.id»), альтернативы через «|». Справка: reports/README.md.</div><textarea value="{{ tplLayoutVal }}" onChange="{{ setTplLayout }}" style="width:100%;min-height:200px;font-family:monospace;font-size:11.5px;border-radius:10px;padding:12px;background:var(--bg5);color:#e2e8f0;border:1px solid rgba(129,140,248,.35);"></textarea></sc-if><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:4px;"><button sc-camel-on-click="{{ saveTpl }}" style="padding:9px 16px;border-radius:10px;border:1px solid rgba(52,211,153,.5);background:transparent;color:var(--ink);font-size:13px;font-weight:600;">Сохранить</button><button sc-camel-on-click="{{ previewTpl }}" style="padding:9px 16px;border-radius:10px;border:1px solid rgba(129,140,248,.5);background:transparent;color:var(--ink);font-size:13px;font-weight:600;">Предпросмотр →</button><button sc-camel-on-click="{{ closeModal }}" style="padding:9px 16px;border-radius:10px;border:1px solid var(--w15);background:transparent;color:var(--ink);font-size:13px;font-weight:600;">Закрыть</button></div></div></div></sc-if>    <sc-if value="{{ reglamentModal }}" hint-placeholder-val="{{ false }}">
     <div style="position:fixed;inset:0;z-index:85;background:rgba(8,12,24,.72);display:flex;align-items:center;justify-content:center;padding:24px;">
@@ -2847,7 +3085,7 @@ class Component extends DCLogic {
     agentStatus: 'draft', savedAt: null, savedLocalAt: null, canvasDirty: false, confirmText: '', confirmKind: null, pendingDelItem: null, delImpact: null, delImpactBusy: false, srcBind: null, rebindWarn: null,
     runReadOnly: false, memory: (SEED_MEMORY['audit1c'] || []).map(x => Object.assign({}, x)),
     startedOnce: false, planOk: false, planChecking: false, planSteps: [],
-    reglamentDraft: '', reglamentResult: null, reglamentBusy: false, reglamentMsg: '', conformance: null, reglGraph: null, reglShow: false, activeRecipe: null, activeConnector: null, connDraft: { title: '', adapter: 'csv', target: '', token: '', root: '' }, connTest: null,
+    reglamentDraft: '', reglamentResult: null, reglamentBusy: false, reglamentMsg: '', conformance: null, reglGraph: null, reglShow: false, activeRecipe: null, activeConnector: null, connDraft: { title: '', adapter: 'csv', target: '', token: '', root: '' }, connTest: null, recFilter: 'все', recDeptSel: null, recDeptBusy: false, previewSig: '', delImpactErr: false, clientsList: [], clientsSchemes: [], clientsLoading: false, clientsErr: '', clientsEmptyWhy: '', clientsSearch: '', clientsFilter: 'все', clientBusyId: '', clientPassId: '', clientConnDraft: { 'адрес': '', 'пароль': '', 'организация': '', 'название': '', 'период_с': '', 'период_по': '', 'схема_учёта': '' }, clientConnProbe: null, clientConnBusy: false,
     recipesList: [
       { id: 'r1', title: 'transactions_2026', adapter: 'csv', target: '/mnt/data/transactions_2026.csv', status: 'черновик', ok: false },
       { id: 'r2', title: 'customers', adapter: 'sqlite', target: 'ops.db · SELECT * FROM customers', status: 'опубликован', ok: true },
@@ -3120,6 +3358,9 @@ class Component extends DCLogic {
 
   loadBackend() {
     var self = this;
+    // v9-перенос (ABOP_UI_SCREENS → /api/health): какие экраны v9 включены env-ом. Фронт
+    // прячет/показывает их узлы по списку — как SCIM-плашка. Пусто = прежний вид без правок.
+    fetch('/api/health').then(function(r){ return r.ok ? r.json() : null; }).then(function(d){ self.setState({ uiScreens: ((d && d.ui_screens) || []) }); }).catch(function(){ self.setState({ uiScreens: [] }); });
     var FAM = {};
     fetch('/api/families').then(function(r){return r.ok?r.json():{families:[]};}).then(function(fd){ (fd.families||[]).forEach(function(f){ FAM[f.id]=f.title||f.id; }); }).catch(function(){}).then(function(){ return fetch('/api/skills').then(function(r){return r.json();}); }).then(function(d){
       var list=(d.skills||[]).map(function(x){var sf=x.safety||{};var secs=x.sections||[];var secOf=function(kw){for(var i=0;i<secs.length;i++){if(((secs[i].head||'').toLowerCase()).indexOf(kw)>-1)return secs[i].text||'';}return '';};return {id:x.id,title:x.title,mode:sf.mode||'read',egress:sf.egress||'internal',cite:!!sf.cite,output:sf.output||'structured',famIds:(x.families||[]),families:(x.families||[]).map(function(f){return FAM[f]||f;}),desc:x.short||'',when:x.when||secOf('когда'),method:x.method||secOf('метод'),dod:x.dod||secOf('definition'),anti:x.anti||secOf('анти'),flow:x.flow||[],sections:secs,datasources:x.datasources||[],usedBy:(x.used_by||0)};});
@@ -3769,17 +4010,19 @@ class Component extends DCLogic {
     this.onResize = () => this._applyNarrow();
     window.addEventListener('resize', this.onResize);
     const fromHash = (window.location.hash || '').replace('#', '');
-    const screens = ['overview','ingress','canvas','data','skills','agents','settings','security','lk']; this.loadBackend(); this.loadMe(); this.reloadAgents(); this.loadOutChannels();   /* loadRuns ушёл в отложенную очередь loadBackend: журнал прогонов не виден в первую секунду */   // каналы вывода — с сервера, а не из списка в вёрстке
+    const screens = ['overview','ingress','canvas','data','skills','agents','settings','security','lk','clients']; this.loadBackend(); this.loadMe(); this.reloadAgents(); this.loadOutChannels();   /* loadRuns ушёл в отложенную очередь loadBackend: журнал прогонов не виден в первую секунду */   // каналы вывода — с сервера, а не из списка в вёрстке
     this.sanitize();
 
     const legacyLens = { fleet: 'ops', map: 'ops', runs: 'run', passport: 'envelope' };
     if (legacyLens[this.state.screen]) this.setState({ screen: 'canvas', lens: legacyLens[this.state.screen] });
     else if (screens.indexOf(this.state.screen) < 0) this.setState({ screen: 'canvas', lens: this.state.lens || 'build' });
     if (screens.indexOf(fromHash) >= 0) this.setState({ screen: fromHash });
+    if (fromHash === 'clients') this.route('clients');   // экран живёт данными /api/clients
     this.onHash = () => {
       const h = (window.location.hash || '').replace('#', '');
       if (legacyLens[h]) { this.setState({ screen: 'canvas', lens: legacyLens[h] }); return; }
       if (screens.indexOf(h) >= 0 && h !== this.state.screen) this.setState({ screen: h });
+      if (h === 'clients') this.route('clients');   // данные реестра при прямой ссылке #clients
       if (h === 'security' && !(this.state.adminUsers || []).length && !this.state.adminLoading) this.loadAdmin();
     };
     window.addEventListener('hashchange', this.onHash); setTimeout(() => { try { if ((window.location.hash || '') === '#security') this.loadAdmin(); } catch (e) {} }, 1200);
@@ -3895,7 +4138,135 @@ class Component extends DCLogic {
     // Канва спрашивает у сервера, куда на самом деле можно доставить результат: список каналов
     // объявлен рядом с кодом доставки, а не в вёрстке.
     if (screen === 'canvas') this.loadOutChannels();
+    if (screen === 'clients') this.loadClients();
     this.persist();
+  }
+
+  // ── «Клиенты» (v9, экран #2 переноса): реестр в коже веба поверх живых ручек ─────
+  // Карточки и паспорта — GET /api/clients, перечитка — /refresh, включение — /state,
+  // «Отчёт ▸» — бланк прогона из находок клиента, подключение — probe → выбор
+  // организации из списка, который вернула сама база → POST /api/clients.
+  loadClients() {
+    var self = this;
+    if (this.state.clientsLoading) return;
+    this.setState({ clientsLoading: true, clientsErr: '' });
+    fetch('/api/clients?все=1').then(function (r) {
+      if (r.ok) return r.json();
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        throw new Error((j && j.detail) || ('сервер ответил ' + r.status));
+      });
+    }).then(function (d) {
+      self.setState({ clientsList: d.clients || [], clientsSchemes: d['схемы'] || [],
+                      clientsLoading: false,
+                      clientsEmptyWhy: ((d['контроль'] || {})['почему_пусто'])
+                        || 'в реестре нет ни одного клиента' });
+    }).catch(function (e) {
+      self.setState({ clientsLoading: false, clientsErr: 'реестр не загрузился: ' + (e.message || e) });
+    });
+  }
+
+  clientRefresh(id) {
+    if (!this._canMutate()) { this.showToast('Только чтение — недостаточно прав'); return; }
+    if (this.state.clientBusyId) return;   // перечитка уже идёт: вторая наложилась бы на первую
+    var self = this;
+    this.setState({ clientBusyId: id });
+    fetch('/api/clients/' + encodeURIComponent(id) + '/refresh',
+          { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (x) {
+        if (!x.ok) { throw new Error((x.j && x.j.detail) || 'сервер ответил ошибкой'); }
+        var parts = [];
+        var recipes = x.j['рецепты'] || {};
+        Object.keys(recipes).forEach(function (name) {
+          parts.push(name + ': ' + ((recipes[name] || {})['записано'] || 0));
+        });
+        self.showToast('Данные перечитаны — ' + (parts.join(', ') || 'рецептов не нашлось'));
+      })
+      .catch(function (e) { self.showToast((e && e.message) || 'не удалось перечитать'); })
+      .then(function () { self.setState({ clientBusyId: '' }); self.loadClients(); });
+  }
+
+  clientToggle(id, куда) {
+    if (!this._canMutate()) { this.showToast('Только чтение — недостаточно прав'); return; }
+    var self = this;
+    fetch('/api/clients/' + encodeURIComponent(id) + '/state',
+          { method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ 'состояние': куда }) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (x) {
+        if (!x.ok) { throw new Error((x.j && x.j.detail) || 'сервер ответил ошибкой'); }
+        self.showToast('Клиент ' + куда);
+        self.loadClients();
+      })
+      .catch(function (e) { self.showToast((e && e.message) || 'не удалось изменить состояние'); });
+  }
+
+  openClientPass(id) { this.setState({ clientPassId: id, modal: 'clientPass' }); }
+  closeClientPass() { this.setState({ modal: null }); }
+
+  // «Отчёт ▸»: бланк отчёта живёт у прогона, а прогон клиента — у его находок. Прогонов
+  // без находок у клиента не видно, поэтому честный отказ словами, а не пустой PDF.
+  clientReport(org) {
+    var self = this;
+    fetch('/api/registry/findings?organisation=' + encodeURIComponent(org))
+      .then(function (r) { return r.ok ? r.json() : { findings: [] }; })
+      .then(function (d) {
+        var withRun = (d.findings || []).filter(function (x) { return x['прогон']; });
+        if (!withRun.length) {
+          self.showToast('Прогонов с находками у этого клиента нет — отчёту не с чего собраться');
+          return;
+        }
+        window.open('/api/runs/' + encodeURIComponent(withRun[0]['прогон']) + '/report?format=pdf', '_blank');
+      })
+      .catch(function () { self.showToast('Реестр находок не отвечает'); });
+  }
+
+  clientProbe() {
+    if (!this._canMutate()) { this.showToast('Только чтение — недостаточно прав'); return; }
+    var self = this, d = this.state.clientConnDraft || {};
+    if (!(d['адрес'] || '').trim() || !(d['пароль'] || '').trim()) {
+      this.showToast('Нужны адрес базы и пароль OData'); return;
+    }
+    this.setState({ clientConnBusy: true, clientConnProbe: { ok: null, msg: 'проверяю связь с базой…' } });
+    fetch('/api/clients/probe', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ 'адрес': (d['адрес'] || '').trim(), 'пароль': d['пароль'], 'логин': 'odata.user' }) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (x) {
+        if (!x.ok) { self.setState({ clientConnProbe: { ok: false, msg: (x.j && x.j.detail) || 'база недоступна' }, clientConnBusy: false }); return; }
+        var orgs = (x.j['организации'] || []).map(function (o) { return o['название'] || ''; }).filter(Boolean);
+        // Организация выбирается из списка, который вернула база, а не набирается руками:
+        // опечатка в один символ даёт ноль документов в расчёте — молча (провал 09.11.2026).
+        self.setState({ clientConnProbe: { ok: true, msg: 'связь есть · организаций: ' + orgs.length, orgs: orgs },
+                        clientConnBusy: false,
+                        clientConnDraft: Object.assign({}, d, { 'организация': orgs.length === 1 ? orgs[0] : (d['организация'] || '') }) });
+      })
+      .catch(function () { self.setState({ clientConnProbe: { ok: false, msg: 'сеть недоступна' }, clientConnBusy: false }); });
+  }
+
+  clientConnect() {
+    if (!this._canMutate()) { this.showToast('Только чтение — недостаточно прав'); return; }
+    var self = this, d = this.state.clientConnDraft || {};
+    if (!(d['адрес'] || '').trim() || !(d['пароль'] || '').trim()) {
+      this.showToast('Нужны адрес базы и пароль OData'); return;
+    }
+    if (!(d['организация'] || '').trim()) {
+      this.showToast('Выберите организацию — сначала «Проверить связь»'); return;
+    }
+    this.setState({ clientConnBusy: true });
+    fetch('/api/clients', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (x) {
+        if (!x.ok) { self.setState({ clientConnBusy: false }); self.showToast((x.j && x.j.detail) || 'не удалось подключить'); return; }
+        var vol = x.j['объём'] || {}, pub = x.j['опубликовано'] || {};
+        var parts = Object.keys(vol).map(function (k) { return k + ': ' + vol[k]; });
+        self.setState({ clientConnBusy: false, clientConnProbe: null,
+                        clientConnDraft: { 'адрес': '', 'пароль': '', 'организация': '', 'название': '',
+                                           'период_с': '', 'период_по': '', 'схема_учёта': '' } });
+        self.showToast('Клиент подключён' + (parts.length ? (' · ' + parts.join(', ')) : '')
+                       + (pub['записано'] != null ? (' · в реестр записано ' + pub['записано']) : ''));
+        self.loadClients();
+      })
+      .catch(function () { self.setState({ clientConnBusy: false }); self.showToast('сеть недоступна'); });
   }
 
   apeStatus() {
@@ -3935,10 +4306,10 @@ class Component extends DCLogic {
       ['overview', 'Обзор'], ['ingress', 'Загрузка аудитов'], ['canvas', 'Граф'], ['skills', 'Навыки'],
       ['data', 'Данные'], ['agents', 'Агенты'],
       // Третий элемент — адрес: пункт ведёт на ОТДЕЛЬНУЮ страницу, а не переключает экран внутри
-      // приложения. «Клиенты» — первый экран, перенесённый на Верстак (docs/STYLE_APP.md:
-      // экраны переносятся по одному, старые живут как есть). Подключение обслуживаемой фирмы
-      // перестаёт требовать доступа к серверу, поэтому пункт нужен в рейле, а не в закладках.
-      ['clients', 'Клиенты', '/verstak/clients.html'],
+      // приложения. «Клиенты» (v9, перенос #2): при включённом флаге ABOP_UI_SCREENS пункт
+      // переключает на экран внутри приложения, без флага — прежняя дверь на страницу Верстака
+      // (docs/STYLE_APP.md: экраны переносятся по одному, старые живут как есть).
+      ['clients', 'Клиенты', (s.uiScreens || []).indexOf('clients') > -1 ? '' : '/verstak/clients.html'],
       // Рабочее место отдела — тоже экран Верстака (P1-9): дверь открывает экран СВОЕГО отдела
       // (department из JWT); без своего отдела пункта нет — админ видит пульты отдела в десктопе.
       ...((s.me && s.me.department && s.me.department !== '*')
@@ -4414,7 +4785,9 @@ class Component extends DCLogic {
     const последствия = последствияДанных
       + (битыеАгенты.length
          ? (' Развёрнутые агенты на этой цепочке: ' + битыеАгенты.join(', ') + '.')
-         : (s.delImpactBusy ? ' Считаю, кого это затронет…' : ' Развёрнутых агентов на этой цепочке нет.'))
+         : (s.delImpactBusy ? ' Считаю, кого это затронет…'
+            : (s.delImpactErr ? ' Воздействие не посчиталось (ошибка чтения) — агентов не видно, но они могут быть.'
+               : ' Развёрнутых агентов на этой цепочке нет.')))
       + ' Уже записанные записи не удаляются — пропадёт только правило наполнения.';
     const confirmSpec = s.confirmKind === 'deleteRecipe'
       ? { title: 'Удалить рецепт «' + (s.pendingDeleteName || '') + '»?', note: последствия,
@@ -4441,6 +4814,35 @@ class Component extends DCLogic {
           note: 'Необратимо: агент станет доступен арендаторам, автономия зафиксируется по контракту LUDA. Черновик останется в истории версий.',
           word: 'В ПРОД', btn: 'Вывести в прод' };
     const confirmOk = s.confirmText.trim().toUpperCase() === confirmSpec.word;
+
+    // Плитки рецептов — один маппер на обе кожи (старую и v9): v9-плитки строятся поверх него
+    // в renderVals и наследуют те же замыкания askDelete/прогона — сторож удаления считает
+    // эти замыкания, и смена кожи списка его менять не должна.
+    const recipeTiles = s.recipesList.map(r => ({
+      abbr: r.adapter.slice(0, 4).toUpperCase(), title: r.title, target: r.adapter + ' · ' + r.target,
+      adapterKind: r.adapter, targetPath: r.target || '—',
+      iconBg: r.ok ? 'linear-gradient(135deg,#6366f1,#8b5cf6)' : 'linear-gradient(135deg,#f59e0b,#f97316)',
+      dot: r.ok ? '#34d399' : 'var(--warn-ink)', dotGlow: r.ok ? 'rgba(52,211,153,.16)' : 'rgba(251,191,36,.16)',
+      dotTitle: r.ok ? 'рецепт опубликован' : 'черновик — ещё не вычитан',
+      badge: r.status, badgeBg: r.ok ? 'rgba(16,185,129,.12)' : 'rgba(245,158,11,.12)',
+      badgeBorder: r.ok ? 'rgba(16,185,129,.32)' : 'rgba(245,158,11,.35)', badgeFg: r.ok ? 'var(--ok-ink)' : 'var(--warn-ink)',
+      border: r.ok ? 'var(--w10)' : 'rgba(245,158,11,.28)',
+      // «Что не связано с реестром» должно быть видно в списке, а не в отдельной модалке, куда
+      // надо вспомнить зайти. Без системы рецепт ходит по адресу, вписанному руками: реестр о
+      // нём не знает, и права агента по этому адресу не проверить.
+      sysLabel: r.system_id ? ('⬡ ' + r.system_id) : '⬡ без системы',
+      sysBg: r.system_id ? 'var(--w6)' : 'rgba(245,158,11,.12)',
+      sysFg: r.system_id ? 'var(--w55)' : 'var(--warn-ink)',
+      sysTitle: r.system_id
+        ? ('Система реестра: ' + r.system_id + ' — адрес и egress берутся оттуда')
+        : 'Рецепт не привязан к системе реестра — откройте карточку и выберите систему',
+      open: () => this.openRecipe(r.id),
+      run: (e) => { if (e && e.stopPropagation) e.stopPropagation(); this.showToast('Прогон «' + r.title + '»...'); fetch('/api/data/recipes/' + encodeURIComponent(r.id) + '/run', { method: 'POST', headers: { 'Content-Type': 'application/json' } }).then(x => x.json()).then(d => this.showToast('«' + r.title + '» → ' + d.entity + ': записано ' + d.written + ', отброшено ' + d.dropped + ', невалидно ' + d.invalid)).catch(() => this.showToast('Ошибка прогона рецепта')); },
+      viewData: (e) => { if (e && e.stopPropagation) e.stopPropagation(); fetch('/api/data/query/' + encodeURIComponent(r.entity) + '?limit=50').then(x => x.json()).then(d => { var recs = d.records || []; var cols = recs.length ? Object.keys(recs[0]).filter(k => ['provenance','schema_version'].indexOf(k) < 0).slice(0, 8) : []; var pv = recs.length && recs[0].provenance ? recs[0].provenance : null; this.setState({ modal: 'dataView', dataView: { entity: r.entity, cols: cols, rows: recs, total: (d.total != null ? d.total : recs.length), prov: pv ? ('провенанс первой записи: ' + JSON.stringify(pv).slice(0, 180)) : 'провенанс хранится в каждой записи (поле provenance)' } }); }).catch(() => this.showToast('Не удалось прочитать сущность')); },
+      depts: r.depts || [], noDepts: !(r.depts || []).length,
+      deptsOpen: (e) => { if (e && e.stopPropagation) e.stopPropagation(); this.openRecDepts(r); },
+      remove: (e) => { if (e && e.stopPropagation) e.stopPropagation(); this.askDelete('recipe', r); }
+    }));
 
     const cmdkItems = [
       ...navDefs.map(([id, label]) => ({ kind: 'экран', label, hint: 'перейти', go: () => this.go(id), kindBg: 'rgba(99,102,241,.16)', kindFg: 'var(--acc-ink)' })),
@@ -4496,7 +4898,95 @@ class Component extends DCLogic {
 
     const popNode = NODES.find(n => n.id === s.popNodeId) || NODES[0];
 
+    // ── «Клиенты» (v9, перенос #2) ────────────────────────────────────────────────
+    // Карточки — живой /api/clients; паспорт — по id клиента (A1: у каждой карточки свой
+    // паспорт), строка поиска и фильтр — состояние экрана, возврат из паспорта их не трогает.
+    // ₽/мес на карточке — хвост §5.15 (биллинг по клиенту): ручки пока нет, строка не рисуется.
+    const clList = s.clientsList || [];
+    const clQuery = String(s.clientsSearch || '').toLowerCase().trim();
+    const clFilter = s.clientsFilter || 'все';
+    const clWhen = (iso) => iso ? String(iso).replace('T', ' ').slice(0, 16) : '';
+    const clVisible = clList.filter(function (k) {
+      if (clFilter === 'активные' && String(k['состояние']) === 'выключен') return false;
+      if (clFilter === 'выключенные' && String(k['состояние']) !== 'выключен') return false;
+      if (!clQuery) return true;
+      return ((k['название'] || '') + ' ' + (k['организация'] || '') + ' ' + (k['адрес'] || '')).toLowerCase().indexOf(clQuery) >= 0;
+    });
+    const clCard = (k) => {
+      const off = String(k['состояние']) === 'выключен';
+      const waiting = parseInt(k['ждёт_находок'] || 0, 10) || 0;
+      return {
+        id: k['id'] || '', name: k['название'] || k['организация'] || '',
+        org: k['организация'] || k['название'] || '',
+        mono: [k['система'] || '', k['секрет'] === 'файл' ? 'OData' : (k['секрет'] === 'переменная среды' ? 'OData · env' : 'мок'),
+               k['инн'] ? ('ИНН ' + k['инн']) : ''].filter(Boolean).join(' · '),
+        statusLabel: off ? 'выключен' : 'живой',
+        statusBg: off ? 'rgba(239,68,68,.14)' : 'rgba(52,211,153,.14)',
+        statusFg: off ? 'var(--err-ink)' : 'var(--ok-ink)',
+        offLine: off ? ('выключен ' + clWhen(k['выключен_с'])).trim() : '',
+        waitLine: waiting > 0 ? ('ждут решения: ' + waiting) : '',
+        infoLine: 'Схема ' + (k['схема_учёта'] || 'базовая') + ' · граница ' + (k['период_с'] || '—') + ' → ' + (k['период_по'] || '—')
+                  + (k['обновлён_с'] ? (' · вычитка ' + clWhen(k['обновлён_с'])) : ''),
+        open: (e) => { if (e && e.stopPropagation) e.stopPropagation(); this.openClientPass(k['id']); },
+        refresh: (e) => { if (e && e.stopPropagation) e.stopPropagation(); this.clientRefresh(k['id']); },
+        report: (e) => { if (e && e.stopPropagation) e.stopPropagation(); this.clientReport(k['организация'] || k['название'] || ''); },
+        toggle: (e) => { if (e && e.stopPropagation) e.stopPropagation(); this.clientToggle(k['id'], off ? 'активен' : 'выключен'); },
+        busy: s.clientBusyId === k['id'], off: off,
+        // подписи и краски, зависящие от состояния, считаются здесь: движок шаблона
+        // умеет пути и сравнения, но не тернарный «?» — в {{ }} он даёт пустоту
+        refreshLabel: (s.clientBusyId === k['id']) ? 'перечитываю…' : 'Пересчитать',
+        toggleLabel: off ? 'Включить' : 'Выключить',
+        cardOpacity: off ? 0.65 : 1,
+        waitText: waiting ? (waiting + ' находок') : 'открытых нет',
+        waitColor: waiting ? 'var(--warn-ink)' : 'var(--w55)'
+      };
+    };
+    const clCards = clVisible.map(clCard);
+    const clActive = clList.filter(function (k) { return String(k['состояние']) !== 'выключен'; }).length;
+    const clPass = clList.find(function (k) { return String(k['id']) === String(s.clientPassId || ''); }) || null;
+    const clPassport = clPass ? Object.assign(clCard(clPass), {
+      close: () => this.closeClientPass(),
+      address: clPass['адрес'] || '', note: clPass['примечание'] || '',
+      secret: clPass['секрет'] || 'не задан', waiting: parseInt(clPass['ждёт_находок'] || 0, 10) || 0
+    }) : null;
+    const cf = s.clientConnDraft || {};
+    const cfSet = (k) => (e) => this.setState({ clientConnDraft: Object.assign({}, cf, { [k]: e.target.value }) });
+    const probe = s.clientConnProbe || null;
+
     return {
+      isClients: s.screen === 'clients',
+      clientsViewActive: clActive,
+      clientsViewCountLine: clList.length ? ('показаны ' + clVisible.length + ' из ' + clList.length) : '',
+      clientsViewEmpty: !clList.length, clientsViewEmptyWhy: s.clientsEmptyWhy || '',
+      clientsViewBusy: !!s.clientsLoading, clientsViewErr: s.clientsErr || '',
+      clientCards: clCards,
+      clientsFilters: [['все', 'все'], ['активные', 'активные'], ['выключенные', 'выключенные']].map(function (f) {
+        return { label: f[1], pressed: clFilter === f[0],
+                 pick: () => this.setState({ clientsFilter: f[0] }),
+                 border: clFilter === f[0] ? 'transparent' : 'var(--w12)',
+                 bg: clFilter === f[0] ? 'rgba(99,102,241,.14)' : 'none',
+                 fg: clFilter === f[0] ? 'var(--acc-ink2)' : 'var(--w62)' };
+      }, this),
+      clientsSearch: s.clientsSearch,   // без этого поля инпут рисуется пустым и съедает ввод
+      setClientsSearch: (e) => this.setState({ clientsSearch: e.target.value }),
+      clientPassport: clPassport, clientPassOpen: s.modal === 'clientPass',
+      cfAddr: cf['адрес'] || '', setCfAddr: cfSet('адрес'),
+      cfPass: cf['пароль'] || '', setCfPass: cfSet('пароль'),
+      cfName: cf['название'] || '', setCfName: cfSet('название'),
+      cfOrg: cf['организация'] || '', setCfOrg: cfSet('организация'),
+      cfFrom: cf['период_с'] || '', setCfFrom: cfSet('период_с'),
+      cfTo: cf['период_по'] || '', setCfTo: cfSet('период_по'),
+      cfScheme: cf['схема_учёта'] || '', setCfScheme: cfSet('схема_учёта'),
+      cfSchemes: (s.clientsSchemes || []).map(function (x) {
+        return { value: x['схема'] || '', label: ((x['название'] || x['схема'] || 'базовая')
+          + ' · ' + (x['правил'] || 0) + ' правил') };
+      }),
+      cfProbe: probe, cfProbeMsg: (probe || {}).msg || '',
+      cfProbeFg: probe && probe.ok === true ? 'var(--ok-ink)' : (probe && probe.ok === false ? 'var(--err-ink)' : 'var(--w55)'),
+      // список выбора появляется только когда база вернула больше одной: движок шаблона
+      // не умеет «>», порог считаем здесь
+      cfProbeOrgs: (((probe || {}).orgs || []).length > 1) ? (probe.orgs) : [],
+      cfBusy: !!s.clientConnBusy, cfDoProbe: () => this.clientProbe(), cfDoConnect: () => this.clientConnect(),
 
       isFleet: s.screen === 'canvas' && s.lens === 'ops',
       fleetHealthLabel: fleetHealth.label, fleetHealthFg: fleetHealth.fg, fleetHealthBg: fleetHealth.bg,
@@ -5393,6 +5883,14 @@ class Component extends DCLogic {
       scimLabel: (s.scimOn === null || s.scimOn === undefined) ? 'проверяю' : (s.scimOn ? 'подключён' : 'не включён'),
       scimBg: (s.scimOn ? 'rgba(16,185,129,.14)' : 'var(--w5)'),
       scimFg: (s.scimOn ? 'var(--ok-ink)' : 'var(--w66)'),
+      // v9-перенос: экраны v9 из env (ABOP_UI_SCREENS через /api/health). Узел экрана показывается
+      // только когда экран задеплоен и включён — кнопка «LLM Proxy ▸» на Обзоре, позже пункты рейла.
+      llmScreenOn: (s.uiScreens || []).indexOf('llm') > -1,
+      goLlmScreen: () => this.go('llm'),
+      // v9-перенос (экран #3 «Данные»): флаг env включает v9-кожух рецептов и коннекторов —
+      // редакторы, которых в старой вёрстке не было (клики вели в никуда). Правила и Карта —
+      // живой прод-канон, не переодеваются (правило переноса: живое не переделывается).
+      dataScreenOn: (s.uiScreens || []).indexOf('data') > -1,
       // Archestra-приём «pinned над таблицей»: утверждённые серверы — шлюз отдела — карточкой
       // наверху с относительным временем проверки и ценой контекста; остальное — реестром ниже
       mcpPinned: (s.mcpServers||[]).filter(function(c){ return c.status==='approved'; }).map(c => { var rel=(function(iso){ if(!iso) return 'когда-то'; var m=Math.max(0,Math.round((Date.now()-new Date(iso).getTime())/60000)); if(m<1) return 'только что'; if(m<60) return m+' мин назад'; var h=Math.round(m/60); if(h<24) return h+' ч назад'; return Math.round(h/24)+' дн назад'; })(c.checked_at); var n=(c.tools||[]).length; var tk=((c.ctx||{}).ctx_tokens)||0; return { id:c.id, title:c.title||c.id, rel: rel, costLine: n+' '+this.plural(n,'тул','тула','тулов')+' · ~'+tk+' ток.', scopeLine: ((c.scope||[]).join(', ')||'все области'), toolsNames:(c.tools||[]).map(function(t){return t.name;}).join(', ')||'нет тулов', discover:() => this.mcpAction(c.id,'discover'), revoke:() => this.mcpAction(c.id,'revoke') }; }),
@@ -6178,7 +6676,16 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
       previewIdle: s.previewState === 'idle', previewLoading: s.previewState === 'loading',
       previewDone: s.previewState === 'done', previewError: s.previewState === 'error',
       previewBtnLabel: s.previewState === 'loading' ? 'Проверяю…' : 'Проверить',
-      runPreview: () => { if (s.previewState === 'loading') return; var self = this; this.setState({ previewState: 'loading' }); var spec = { source: { kind: s.adapter, target: s.sourceValue, headers: s.recipeHeaders || {}, root: s.recipeRoot || 'items' }, entity: s.recipeEntity || 'transaction', map_rows: s.mapRows, rules: s.rules, limit: 20 }; fetch('/api/data/recipe/preview', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(spec) }).then(function(r){ return r.json().then(function(d){ return { ok: r.ok, d: d }; }); }).then(function(x){ if (!x.ok) { self.setState({ previewState: 'error', previewErr: (x.d && x.d.detail) || 'ошибка адаптера' }); return; } self.setState({ previewState: 'done', previewResult: x.d, previewErr: '' }); }).catch(function(){ self.setState({ previewState: 'error', previewErr: 'сеть недоступна' }); }); },
+      runPreview: () => { if (s.previewState === 'loading') return; var self = this;
+        // A2: предпросмотр отвечает про СНЯТОК черновика. Пока шёл запрос, поля могли
+        // измениться — поздний ответ не подменяет свежее состояние: панель скажет «изменили,
+        // проверьте снова», а не покажет записи по уже чужому map.
+        var sig = JSON.stringify([s.adapter, s.sourceValue, s.recipeRoot || 'items', s.mapRows, s.rules, s.recipeEntity || 'transaction']);
+        this.setState({ previewState: 'loading', previewSig: sig });
+        var spec = { source: { kind: s.adapter, target: s.sourceValue, headers: s.recipeHeaders || {}, root: s.recipeRoot || 'items' }, entity: s.recipeEntity || 'transaction', map_rows: s.mapRows, rules: s.rules, limit: 20 }; fetch('/api/data/recipe/preview', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(spec) }).then(function(r){ return r.json().then(function(d){ return { ok: r.ok, d: d }; }); }).then(function(x){
+          var cur = JSON.stringify([self.state.adapter, self.state.sourceValue, self.state.recipeRoot || 'items', self.state.mapRows, self.state.rules, self.state.recipeEntity || 'transaction']);
+          if (cur !== sig) { self.setState({ previewState: 'stale' }); return; }
+          if (!x.ok) { self.setState({ previewState: 'error', previewErr: (x.d && x.d.detail) || 'ошибка адаптера' }); return; } self.setState({ previewState: 'done', previewResult: x.d, previewErr: '' }); }).catch(function(){ self.setState({ previewState: 'error', previewErr: 'сеть недоступна' }); }); },
       saveRecipe: () => { if(!this._canMutate()){ this.showToast('Только чтение — недостаточно прав'); return; }  var self = this; var _t = String(((s.recipesList.find(function(x){ return x.id === s.activeRecipe; }) || {}).title || s.newSourceName || '')).trim(); var _slug = _t.toLowerCase().replace(/[^a-z0-9а-яё_]+/gi, '_').replace(/^_+|_+$/g, '').slice(0, 48); var name = s.activeRecipe || _slug || ('recipe_' + (s.recipesList.length + 1)); var spec = { recipe: name, source: { kind: s.adapter, target: s.sourceValue, headers: s.recipeHeaders || {}, root: s.recipeRoot || 'items' }, entity: s.recipeEntity || 'transaction', map_rows: s.mapRows, rules: s.rules, system_id: s.recipeSystem || '', status: 'опубликован', ok: true }; fetch('/api/data/recipes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(spec) }).then(function(r){ return r.json(); }).then(function(){ self.setState({ modal: null }); self.loadData(); self.showToast('Рецепт сохранён в Data Plane'); }).catch(function(){ self.showToast('Не удалось сохранить рецепт'); }); },
       previewOkCount: (s.previewResult && s.previewResult.written) || 0, previewInvalidCount: (s.previewResult && s.previewResult.invalid) || 0, previewErr: s.previewErr || 'источник недоступен или неверный map/rules', previewRecords: ((s.previewResult && s.previewResult.records) || []).map(function(r){ var ent = r.schema || 'entity'; var body = Object.keys(r).filter(function(k){ return ['schema','schema_version','provenance','ttl_sec','id'].indexOf(k) < 0; }).map(function(k){ return k + ': ' + JSON.stringify(r[k]); }).join(', '); var pv = r.provenance || {}; return { head: '{ id: ' + JSON.stringify(r.id||'') + ', entity: ' + JSON.stringify(ent), body: '  ' + body, prov: '  provenance: ' + (pv.recipe||'') + ' row ' + (pv.row!=null?pv.row:'?') + ' ttl ' + (r.ttl_sec||0) + 's }' }; }),
       // ── Данные → Правила ──────────────────────────────────────────────────────────────────
@@ -6315,38 +6822,28 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
       ruleDryCut: ((s.ruleDry || {}).обрезано) ? ('показаны первые 12 из ' + s.ruleDry.находок) : '',
       ruleDryHasCut: !!((s.ruleDry || {}).обрезано),
       dataSubtitle: s.dataTab === 'recipes'
-        ? 'Рецепты «источник → каноническая сущность»: плитка — один рецепт, клик открывает настройку.'
+        ? ((s.uiScreens || []).indexOf('data') > -1
+          ? 'Коннекторы наполняют сущности рецептами, навыки читают их в границах конверта агента.'
+          : 'Рецепты «источник → каноническая сущность»: плитка — один рецепт, клик открывает настройку.')
         : (s.dataTab === 'rules'
           ? 'Наборы правил: что считается нарушением. Правило — предикат с параметрами, прогон на выборке — до сохранения.'
-          : 'Коннекторы к источникам: креды живут в шлюзе, egress — через прокси sLAVA.'),
-      recipeTiles: s.recipesList.map(r => ({
-        abbr: r.adapter.slice(0, 4).toUpperCase(), title: r.title, target: r.adapter + ' · ' + r.target,
-        iconBg: r.ok ? 'linear-gradient(135deg,#6366f1,#8b5cf6)' : 'linear-gradient(135deg,#f59e0b,#f97316)',
-        dot: r.ok ? '#34d399' : 'var(--warn-ink)', dotGlow: r.ok ? 'rgba(52,211,153,.16)' : 'rgba(251,191,36,.16)',
-        badge: r.status, badgeBg: r.ok ? 'rgba(16,185,129,.12)' : 'rgba(245,158,11,.12)',
-        badgeBorder: r.ok ? 'rgba(16,185,129,.32)' : 'rgba(245,158,11,.35)', badgeFg: r.ok ? 'var(--ok-ink)' : 'var(--warn-ink)',
-        border: r.ok ? 'var(--w10)' : 'rgba(245,158,11,.28)',
-        // «Что не связано с реестром» должно быть видно в списке, а не в отдельной модалке, куда
-        // надо вспомнить зайти. Без системы рецепт ходит по адресу, вписанному руками: реестр о
-        // нём не знает, и права агента по этому адресу не проверить.
-        sysLabel: r.system_id ? ('⬡ ' + r.system_id) : '⬡ без системы',
-        sysBg: r.system_id ? 'var(--w6)' : 'rgba(245,158,11,.12)',
-        sysFg: r.system_id ? 'var(--w55)' : 'var(--warn-ink)',
-        sysTitle: r.system_id
-          ? ('Система реестра: ' + r.system_id + ' — адрес и egress берутся оттуда')
-          : 'Рецепт не привязан к системе реестра — откройте карточку и выберите систему',
-        open: () => this.openRecipe(r.id),
-        run: (e) => { if (e && e.stopPropagation) e.stopPropagation(); this.showToast('Прогон «' + r.title + '»...'); fetch('/api/data/recipes/' + encodeURIComponent(r.id) + '/run', { method: 'POST', headers: { 'Content-Type': 'application/json' } }).then(x => x.json()).then(d => this.showToast('«' + r.title + '» → ' + d.entity + ': записано ' + d.written + ', отброшено ' + d.dropped + ', невалидно ' + d.invalid)).catch(() => this.showToast('Ошибка прогона рецепта')); },
-        viewData: (e) => { if (e && e.stopPropagation) e.stopPropagation(); fetch('/api/data/query/' + encodeURIComponent(r.entity) + '?limit=50').then(x => x.json()).then(d => { var recs = d.records || []; var cols = recs.length ? Object.keys(recs[0]).filter(k => ['provenance','schema_version'].indexOf(k) < 0).slice(0, 8) : []; var pv = recs.length && recs[0].provenance ? recs[0].provenance : null; this.setState({ modal: 'dataView', dataView: { entity: r.entity, cols: cols, rows: recs, total: (d.total != null ? d.total : recs.length), prov: pv ? ('провенанс первой записи: ' + JSON.stringify(pv).slice(0, 180)) : 'провенанс хранится в каждой записи (поле provenance)' } }); }).catch(() => this.showToast('Не удалось прочитать сущность')); },
-        remove: (e) => { if (e && e.stopPropagation) e.stopPropagation(); this.askDelete('recipe', r); }
-      })),
+          : ((s.uiScreens || []).indexOf('data') > -1
+            ? 'Источник живёт в коннекторе: адрес, токен и расписание — здесь; сущности наполняются рецептами.'
+            : 'Коннекторы к источникам: креды живут в шлюзе, egress — через прокси sLAVA.')),
+      recipeTiles,
       connectorTiles: s.connectorsList.map(k => ({
         abbr: k.adapter.slice(0, 4).toUpperCase(), title: k.title, target: k.target,
         iconBg: k.ok ? 'linear-gradient(135deg,#0ea5e9,#6366f1)' : 'linear-gradient(135deg,#f59e0b,#f97316)',
         dot: k.ok ? '#34d399' : 'var(--warn-ink)', dotGlow: k.ok ? 'rgba(52,211,153,.16)' : 'rgba(251,191,36,.16)',
+        dotTitle: k.ok ? 'коннектор работает' : 'коннектор требует внимания',
         badge: k.badge, badgeBg: k.ok ? 'rgba(16,185,129,.12)' : 'rgba(245,158,11,.12)',
         badgeBorder: k.ok ? 'rgba(16,185,129,.32)' : 'rgba(245,158,11,.35)', badgeFg: k.ok ? 'var(--ok-ink)' : 'var(--warn-ink)',
         border: k.ok ? 'var(--w10)' : 'rgba(245,158,11,.28)',
+        // v9: ABAC-ответ ручки (приходить может без system_id — тогда гейта нет)
+        abacBlocked: k.allowed === false,
+        abacLine: k.allowed === false
+          ? ('⨯ ваш отдел не имеет доступа: ' + (k.access_reason || 'вне scope системы'))
+          : (k.system ? ('⬡ ' + (k.system.id || '') + ' · egress: ' + (k.system.egress || '—')) : 'без системы реестра'),
         open: () => this.openConnectorEdit(k.id),
         test: (e) => { if (e && e.stopPropagation) e.stopPropagation(); this.showToast('Проверяю «' + k.title + '»…'); fetch('/api/data/connectors/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ adapter: k.adapter, target: k.target, headers: k.headers || {}, root: k.root || '' }) }).then(x => x.json().then(d => ({ ok: x.ok, d: d }))).then(res => { const d = res.d || {}; this.showToast(res.ok && d.ok !== false ? (k.adapter + ': источник читается' + (d.columns ? ' · полей: ' + d.columns.length : '') + (d.rows != null ? ' · строк: ' + d.rows : '')) : (k.adapter + ': ' + (d.error || d.detail || 'не удалось'))); }).catch(() => this.showToast('ABOP недоступен')); },
         remove: (e) => { if (e && e.stopPropagation) e.stopPropagation(); this.askDelete('connector', k); }
@@ -6368,17 +6865,78 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
       recipeSystemHintColor: s.recipeSystem ? 'var(--w50)' : 'var(--warn-ink)',
       recipeStatus: (s.recipesList.find(r => r.id === s.activeRecipe) || { status: 'новый' }).status,
       recipeTitle: (s.recipesList.find(r => r.id === s.activeRecipe) || { title: '' }).title,
-      recipeEntity: ((s.recipesList.find(r => r.id === s.activeRecipe) || { title: 'entity' }).title || 'entity').replace(/s$/, ''),
+      // emit-строка в карточке рецепта раньше выводила производное от ЗАГОЛОВКА рецепта
+      // (title без «s») — как «имя сущности»; истина — state.recipeEntity, его и показываем
+      recipeEntity: s.recipeEntity || 'transaction',
       setRecipeTitle: (e) => { const v = e.target.value; this.setState({ recipesList: s.recipesList.map(r => r.id === s.activeRecipe ? Object.assign({}, r, { title: v }) : r) }); },
       openNewRecipe: () => this.openRecipe(null),
       deleteActiveRecipe: () => { const _r = s.recipesList.find(r => r.id === s.activeRecipe); this.setState({ modal: null }); if (_r) this.askDelete('recipe', _r); },
+      // ── v9 «Данные» (экран #3): кожух табов + модалки рецепта/коннектора/назначений ──
+      isRecipesV9: s.dataTab === 'recipes' && (s.uiScreens || []).indexOf('data') > -1,
+      isRecipesOld: s.dataTab === 'recipes' && (s.uiScreens || []).indexOf('data') < 0,
+      isConnectorsV9: s.dataTab === 'connectors' && (s.uiScreens || []).indexOf('data') > -1,
+      isConnectorsOld: s.dataTab === 'connectors' && (s.uiScreens || []).indexOf('data') < 0,
+      v9RecChips: (function (self) {
+        var rs = s.recipesList || []; var seen = []; var chips = [['все', rs.length]];
+        rs.forEach(function (r) { (r.depts || []).forEach(function (d) { if (seen.indexOf(d) < 0) { seen.push(d); chips.push([d, 0]); } }); });
+        rs.forEach(function (r) { (r.depts || []).forEach(function (d) { chips.filter(function (p) { return p[0] === d; })[0][1]++; }); });
+        return chips.map(function (p) { var on = (s.recFilter || 'все') === p[0];
+          return { label: p[0] + ' · ' + p[1], pick: () => self.setState({ recFilter: p[0] }),
+                   bg: on ? 'rgba(99,102,241,.14)' : 'var(--w4)', border: on ? 'rgba(129,140,248,.4)' : 'var(--w12)',
+                   fg: on ? 'var(--acc-ink2)' : 'var(--w62)' }; });
+      })(this),
+      // v9-плитки — фильтр того же recipeTiles по выбранному чипу отдела (§5.2):
+      // замыкания плиток одни на обе кожи, сторож удаления их не пересчитывает
+      v9RecipeTiles: recipeTiles.filter(function (r) {
+        var f = s.recFilter || 'все';
+        return f === 'все' || (r.depts || []).indexOf(f) > -1;
+      }),
+      // модалка рецепта (вёрстка — Overlays): entity — select по живому списку сущностей,
+      // root — отдельное поле; adapterOptions — для select-а коннектора: adapters-чипы не несут id
+      adapterOptions: ((s.adaptersList || []).length ? s.adaptersList : ADAPTERS).map(a => ({ value: a.id, label: a.label })),
+      recipeEntityVal: s.recipeEntity || 'transaction',
+      setRecipeEntity: (e) => this.setState({ recipeEntity: e.target.value }),
+      recipeEntityOptions: (function () { var cur = s.recipeEntity || 'transaction';
+        var ents = ((s.entityList || []).map(function (e) { return e.entity; })).filter(function (x) { return x && x !== cur; });
+        return [{ value: cur, label: cur }].concat(ents.map(function (x) { return { value: x, label: x }; })); })(),
+      recipeRootVal: s.recipeRoot || '',
+      setRecipeRoot: (e) => this.setState({ recipeRoot: e.target.value }),
+      emitLine: 'entity: ' + (s.recipeEntity || 'transaction') + ' · schema v1.0 · ttl 24h · provenance: обязателен',
+      // B7: три состояния выборки + A2 «изменили черновик — ответ не показан»
+      previewStale: s.previewState === 'stale',
+      previewEmpty: s.previewState === 'done' && !((s.previewResult || {}).records || []).length,
+      // §5.2: назначение рецепта отделам (реестр семей живой, без выдуманных чисел)
+      recDeptsModal: s.modal === 'recDepts',
+      recDeptsSaveLabel: s.recDeptBusy ? 'Сохраняю…' : 'Сохранить назначение',
+      recDeptsView: (function (self) {
+        var d = s.recDeptSel || { id: '', title: '', entity: '', sel: [] };
+        var fams = s.familiesList || [];
+        return {
+          title: d.title || d.id, entity: d.entity || '', selCount: d.sel.length, noChips: !d.sel.length,
+          chips: d.sel.map(function (x) { var f = fams.filter(function (y) { return y.id === x; })[0];
+            return { id: x, label: f ? (f.title || f.id) : x, drop: () => self.recDeptToggle(x) }; }),
+          opts: fams.map(function (f) { return { id: f.id, title: f.title || f.id,
+            checked: d.sel.indexOf(f.id) > -1, toggle: () => self.recDeptToggle(f.id) }; }),
+          noFams: !fams.length, busy: !!s.recDeptBusy,
+          save: () => self.saveRecDepts(), close: () => self.setState({ modal: null, recDeptSel: null }) };
+      })(this),
       openConnector: () => this.openConnectorEdit(null),
       connectorModal: s.modal === 'connector',
       connectorModalTitle: s.activeConnector ? 'Настройка коннектора' : 'Подключить источник',
       connectorSaveLabel: s.activeConnector ? 'Сохранить' : 'Подключить',
+      connectorIsNew: !s.activeConnector,
+      connTitle: s.connDraft.title || '', setConnTitle: (e) => this.setState({ connDraft: Object.assign({}, s.connDraft, { title: e.target.value }) }),
       connAdapter: s.connDraft.adapter, connTarget: s.connDraft.target,
-      setConnAdapter: (e) => this.setState({ connDraft: Object.assign({}, s.connDraft, { adapter: e.target.value }) }),
-      setConnTarget: (e) => this.setState({ connDraft: Object.assign({}, s.connDraft, { target: e.target.value }) }), connToken: s.connDraft.token || '', connRoot: s.connDraft.root || '', setConnToken: (e) => this.setState({ connDraft: Object.assign({}, s.connDraft, { token: e.target.value }) }), setConnRoot: (e) => this.setState({ connDraft: Object.assign({}, s.connDraft, { root: e.target.value }) }), connTestMsg: (s.connTest || {}).msg || '', connTestColor: (s.connTest && s.connTest.ok) ? 'var(--ok-ink)' : 'var(--err-ink)', 
+      // A5: правка любого поля комбинации (адаптер/адрес/root) сбрасывает статус теста —
+      // «проверено» относится только к той комбинации, которую проверяли.
+      setConnAdapter: (e) => this.setState({ connDraft: Object.assign({}, s.connDraft, { adapter: e.target.value }), connTest: null }),
+      setConnTarget: (e) => this.setState({ connDraft: Object.assign({}, s.connDraft, { target: e.target.value }), connTest: null }), connToken: s.connDraft.token || '', connRoot: s.connDraft.root || '', setConnToken: (e) => this.setState({ connDraft: Object.assign({}, s.connDraft, { token: e.target.value }) }), setConnRoot: (e) => this.setState({ connDraft: Object.assign({}, s.connDraft, { root: e.target.value }), connTest: null }),
+      // A5: статус жив, только пока fp теста совпадает с текущей комбинацией полей
+      connTestFp: (function () { var d = s.connDraft; return JSON.stringify([d.adapter, d.target, d.root || '']); })(),
+      connTestFresh: !!(s.connTest && s.connTest.fp && s.connTest.fp === (function () { var d = s.connDraft; return JSON.stringify([d.adapter, d.target, d.root || '']); })()),
+      connTestMsg: (s.connTest || {}).msg || '', connTestColor: (s.connTest && s.connTest.ok) ? 'var(--ok-ink)' : 'var(--err-ink)',
+      // A5: статус не привязан к текущей комбинации полей → плашка «не проверялось»
+      connTestStale: !(s.connTest && s.connTest.fp && s.connTest.fp === (function () { var d = s.connDraft; return JSON.stringify([d.adapter, d.target, d.root || '']); })()),
       dataViewModal: s.modal === 'dataView', dataView: (function(){ var dv = s.dataView || { entity: '', cols: [], rows: [] }; var rows = dv.rows || [], cols = dv.cols || []; return { entity: dv.entity || '', countText: 'записей: ' + (dv.total != null ? dv.total : rows.length) + (rows.length < (dv.total || 0) ? ' · показаны первые ' + rows.length : ''), cols: cols.map(function(c){ return { name: c }; }), rows: rows.map(function(r){ return { cells: cols.map(function(c){ var v = r[c]; return { text: v == null ? '' : (typeof v === 'object' ? JSON.stringify(v) : String(v)) }; }) }; }), empty: !rows.length, prov: dv.prov || '' }; })(),
       tplEditorModal: s.modal === 'tpleditor', tplHtmlVal: s.tplHtml || '', tplName: s.tplName || '', tplLayoutVal: s.tplLayout || '', tplHasLayout: !!s.tplHasLayout, tplBlankInfo: (s.tplId ? (s.tplHasLayout ? ('бланк вертикали: блоков ' + (s.tplBlocks || 0) + ' · навыки: ' + ((s.tplSkills || []).join(', ') || 'не объявлены')) : 'общая форма: вид задаёт HTML, раскладки нет') : 'форма не выбрана'), setTplLayout: (e) => this.setState({ tplLayout: e.target.value }), tplChips: (s.tplList || []).map(t => ({ id: t.id, name: (t.name || t.id) + ((t.layout || []).length ? ' · бланк' : ''), bg: (t.id === s.tplId ? 'rgba(99,102,241,.32)' : 'rgba(99,102,241,.1)'), pick: () => this.pickTpl(t) })), openTplEditor: () => this.openTplEditor(), previewTpl: () => this.previewTpl(), saveTpl: () => this.saveTpl(), setTplHtml: (e) => this.setState({ tplHtml: e.target.value }), reglamentModal: s.modal === 'reglament', reglamentText: s.reglamentDraft || '', reglamentTenant: s.scenario || 'audit1c',
       reglamentBusy: !!s.reglamentBusy, reglamentBtnLabel: s.reglamentBusy ? 'Размечаю…' : 'Загрузить и разметить (DeepSeek v4)', reglamentMsg: s.reglamentMsg || '',
@@ -6388,7 +6946,7 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
       connFamily: s.connDraft.family || '', setConnFamily: (e) => this.setState({ connDraft: Object.assign({}, s.connDraft, { family: e.target.value }) }),
       connCollection: s.connDraft.collection || '', setConnCollection: (e) => this.setState({ connDraft: Object.assign({}, s.connDraft, { collection: e.target.value }) }),
       connTopK: String(s.connDraft.top_k || 4), setConnTopK: (e) => this.setState({ connDraft: Object.assign({}, s.connDraft, { top_k: parseInt(e.target.value, 10) || 4 }) }),
-      connSystem: s.connDraft.system_id || '', setConnSystem: (e) => this.setState({ connDraft: Object.assign({}, s.connDraft, { system_id: e.target.value }) }),
+      connSystem: s.connDraft.system_id || '', setConnSystem: (e) => this.setState({ connDraft: Object.assign({}, s.connDraft, { system_id: e.target.value }), connTest: null }),
       connSystemOptions: [{ value: '', label: '— система из реестра —' }].concat((s.systemsList || []).filter(x => ['vector', 'rest', 'kafka'].indexOf(x.kind) > -1).map(x => ({ value: x.id, label: x.id + ' · ' + (x.base_url || x.kind) }))),
       connFamOptions: [{ value: '', label: '— семья (свой корпус) —' }].concat(['analytics', 'finance', 'credit', 'architecture', 'management', 'audit', 'research', 'engineering', 'critic', 'decisions'].map(k => ({ value: k, label: k }))),
       saveConnector: () => this.saveConnector(),
@@ -7316,12 +7874,52 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
     const k = id ? this.state.connectorsList.find(x => x.id === id) : null;
     this.setState({
       activeConnector: id,
-      connDraft: k ? { title: k.title, adapter: k.adapter, target: k.target } : { title: '', adapter: 'csv', target: '' },
+      // A5: токен существующего коннектора НЕ подставляется — секрет живёт в файл-секрете
+      // и обратно не отдаётся; поле ждёт новый ввод.
+      // при правке подставляем всё, что бэк отдаёт (root/system/corpus); токен — НЕ подставляется
+      connDraft: k ? { title: k.title, adapter: k.adapter, target: k.target, root: k.root || '',
+        system_id: k.system_id || '', family: (k.corpus || {}).family || '',
+        collection: (k.corpus || {}).collection || '', top_k: (k.corpus || {}).top_k || 4 } : { title: '', adapter: 'csv', target: '' },
+      connTest: null,
       modal: 'connector'
     });
   }
 
-  _connHeaders(token) { token = (token || '').trim(); if (!token) return {}; var ci = token.indexOf(': '); if (ci > 0) { var name = token.slice(0, ci); var low = name.toLowerCase(); if (name.indexOf(' ') < 0 && low !== 'token' && low !== 'bearer') { var o = {}; o[name] = token.slice(ci + 2); return o; } } return { Authorization: token }; } testConnector() { var self = this, d = this.state.connDraft; if (!(d.target || '').trim()) { this.showToast('Укажите путь или URL'); return; } this.setState({ connTest: { ok: null, msg: 'Проверяю…' } }); fetch('/api/data/connectors/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ adapter: d.adapter, target: d.target, headers: this._connHeaders(d.token), root: d.root || '' }) }).then(function(r){ return r.json(); }).then(function(x){ self.setState({ connTest: { ok: x.ok && x.rows_seen > 0, msg: x.ok ? (x.rows_seen > 0 ? ('✓ доступно · строк: ' + x.rows_seen + ' · поля: ' + (x.columns || []).join(', ')) : ('⚠ ' + (x.hint || '0 строк'))) : ('✗ ' + (x.error || 'ошибка')) } }); }).catch(function(){ self.setState({ connTest: { ok: false, msg: '✗ сеть недоступна' } }); }); } saveConnector() { if(!this._canMutate()){ this.showToast('Только чтение — недостаточно прав'); return; }  var self = this; var d = this.state.connDraft; var isSl = (d.adapter === 'slava' || d.adapter === 'vector'); if (!isSl && !(d.target || '').trim()) { this.showToast('Укажите путь или URL источника'); return; } if (isSl && !(d.family || d.collection)) { this.showToast('Выберите семью или коллекцию корпуса'); return; } var body = isSl ? { title: (d.title && d.title.trim()) || ('знание · ' + (d.family || d.collection)), adapter: d.adapter, system_id: d.system_id || 'qdrant', family: d.family || '', collection: d.collection || '', top_k: d.top_k || 4 } : { title: (d.title && d.title.trim()) || ((d.target || '').split('/').pop()) || (d.adapter + '-источник'), adapter: d.adapter, target: d.target, headers: this._connHeaders(d.token), root: d.root || '' }; fetch('/api/data/connectors', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(function(r){ return r.json(); }).then(function(){ self.setState({ modal: null }); self.loadData(); self.showToast(isSl ? 'Knowledge-коннектор подключён (корпус семьи)' : 'Коннектор подключён'); }).catch(function(){ self.showToast('Не удалось подключить коннектор'); }); }
+  // ── §5.2 рецепты×отделы: назначение из карточки, без пересборки рецепта ──────────────
+  openRecDepts(c) {
+    this.setState({ modal: 'recDepts', recDeptSel: { id: c.id, title: c.title, entity: c.entity, sel: (c.depts || []).slice() } });
+  }
+  recDeptToggle(fid) {
+    var d = this.state.recDeptSel; if (!d) return;
+    var sel = d.sel.slice();
+    var i = sel.indexOf(fid);
+    if (i > -1) sel.splice(i, 1); else sel.push(fid);
+    this.setState({ recDeptSel: Object.assign({}, d, { sel: sel }) });
+  }
+  saveRecDepts() {
+    if (!this._canMutate()) { this.showToast('Только чтение — недостаточно прав'); return; }
+    var self = this; var d = this.state.recDeptSel; if (!d) return;
+    this.setState({ recDeptBusy: true });
+    fetch('/api/data/recipes/' + encodeURIComponent(d.id) + '/depts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ depts: d.sel }) })
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j || {} }; }); })
+      .then(function (x) {
+        if (!x.ok || !x.j.recipe) { self.setState({ recDeptBusy: false }); self.showToast('Назначения не сохранены: ' + (x.j.detail || 'ошибка')); return; }
+        self.setState({
+          modal: null, recDeptBusy: false,
+          recipesList: self.state.recipesList.map(function (r) { return r.id === x.j.recipe ? Object.assign({}, r, { depts: x.j.depts }) : r; })
+        });
+        self.showToast('Назначения сохранены: отделов — ' + x.j.depts.length);
+      })
+      .catch(function () { self.setState({ recDeptBusy: false }); self.showToast('ABOP недоступен'); });
+  }
+
+  _connHeaders(token) { token = (token || '').trim(); if (!token) return {}; var ci = token.indexOf(': '); if (ci > 0) { var name = token.slice(0, ci); var low = name.toLowerCase(); if (name.indexOf(' ') < 0 && low !== 'token' && low !== 'bearer') { var o = {}; o[name] = token.slice(ci + 2); return o; } } return { Authorization: token }; } testConnector() { var self = this, d = this.state.connDraft; if (!(d.target || '').trim()) { this.showToast('Укажите путь или URL'); return; }
+    // A5: статус привязан к проверенной комбинации адаптер/адрес/root — fp фиксируется в
+    // момент теста; правка поля после теста сбрасывает статус («не проверялось»), повтор
+    // после ошибки разрешён — кнопка не блокируется.
+    var fp = JSON.stringify([d.adapter, d.target, d.root || '']);
+    this.setState({ connTest: { ok: null, msg: 'Проверяю…', fp: fp } });
+    fetch('/api/data/connectors/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ adapter: d.adapter, target: d.target, headers: this._connHeaders(d.token), root: d.root || '' }) }).then(function(r){ return r.json(); }).then(function(x){ self.setState({ connTest: { ok: x.ok && x.rows_seen > 0, msg: x.ok ? (x.rows_seen > 0 ? ('✓ доступно · строк: ' + x.rows_seen + ' · поля: ' + (x.columns || []).join(', ')) : ('⚠ ' + (x.hint || '0 строк'))) : ('✗ ' + (x.error || 'ошибка')), fp: fp } }); }).catch(function(){ self.setState({ connTest: { ok: false, msg: '✗ сеть недоступна', fp: fp } }); }); } saveConnector() { if(!this._canMutate()){ this.showToast('Только чтение — недостаточно прав'); return; }  var self = this; var d = this.state.connDraft; var isSl = (d.adapter === 'slava' || d.adapter === 'vector'); if (!isSl && !(d.target || '').trim()) { this.showToast('Укажите путь или URL источника'); return; } if (isSl && !(d.family || d.collection)) { this.showToast('Выберите семью или коллекцию корпуса'); return; } var body = isSl ? { title: (d.title && d.title.trim()) || ('знание · ' + (d.family || d.collection)), adapter: d.adapter, system_id: d.system_id || 'qdrant', family: d.family || '', collection: d.collection || '', top_k: d.top_k || 4 } : { title: (d.title && d.title.trim()) || ((d.target || '').split('/').pop()) || (d.adapter + '-источник'), adapter: d.adapter, target: d.target, headers: this._connHeaders(d.token), root: d.root || '' }; fetch('/api/data/connectors', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(function(r){ return r.json(); }).then(function(){ self.setState({ modal: null }); self.loadData(); self.showToast(isSl ? 'Knowledge-коннектор подключён (корпус семьи)' : 'Коннектор подключён'); }).catch(function(){ self.showToast('Не удалось подключить коннектор'); }); }
 
   removeSkill(id) {
     if (true) { this.showToast('Каталог навыков ведёт методолог в репозитории skills/ — здесь можно править описание и источники навыка'); return; }
@@ -8395,7 +8993,7 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
     this.setState({
       modal: 'confirm', confirmKind: kind === 'recipe' ? 'deleteRecipe' : 'deleteConnector',
       pendingDelItem: item, pendingDeleteName: item.title || item.id, confirmText: '',
-      delImpact: null, delImpactBusy: true
+      delImpact: null, delImpactBusy: true, delImpactErr: false
     });
     // Анализ воздействия считает сервер — вниз по цепочке Data Plane до РАЗВЁРНУТЫХ агентов.
     // Отдельным экраном он отвечал на вопрос, которого никто не задаёт; здесь это ровно тот
@@ -8403,7 +9001,7 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
     fetch('/api/impact?kind=' + encodeURIComponent(kind) + '&id=' + encodeURIComponent(item.id))
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (d) { self.setState({ delImpact: d, delImpactBusy: false }); })
-      .catch(function () { self.setState({ delImpact: null, delImpactBusy: false }); });
+      .catch(function () { self.setState({ delImpact: null, delImpactBusy: false, delImpactErr: true }); });
   }
 
   // ── отложенное удаление с отменой (W-H5): рецепты/коннекторы реально удаляются на сервере ──

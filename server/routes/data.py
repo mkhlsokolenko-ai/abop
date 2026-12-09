@@ -373,6 +373,26 @@ async def recipe_save(body: dict, u: dict = Depends(user)) -> dict:
     return r
 
 
+@router.post("/api/data/recipes/{name}/depts")
+async def recipe_depts(name: str, body: dict, u: dict = Depends(user)) -> dict:
+    """Назначить рецепт отделам/семьям (§5.2 рецепты×отделы). Меняет ТОЛЬКО depts: карточка не
+    пересобирает весь рецепт из состояния формы — иначе правка назначений молча откатывала бы
+    черновик редактора до сохранённой версии. Сущность и записи не трогаются."""
+    require_level(u, "manager")
+    depts = sorted({str(x).strip() for x in (body or {}).get("depts") or [] if str(x).strip()})[:16]
+    try:
+        r = await _asyncio.to_thread(ape.data_load_recipe, name)
+    except (OSError, ValueError):
+        raise HTTPException(404, "нет такого рецепта")
+    r["depts"] = depts
+    editor = u.get("name") or u.get("sub") or "dev"
+    await dataplane_store.save_recipe(name, r, editor=editor)
+    await _refresh_dataplane_cache()
+    await cachebus.notify("dataplane")
+    await audit_store.record(editor, "data.recipe.depts", name, {"depts": depts})
+    return {"recipe": name, "depts": depts}
+
+
 @router.delete("/api/data/recipes/{name}")
 async def recipe_delete(name: str, u: dict = Depends(user)) -> dict:
     """Удалить рецепт (manager+). UX-аудит W-H5: раньше кнопка удаляла только в UI."""

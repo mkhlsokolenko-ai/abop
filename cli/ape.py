@@ -5502,7 +5502,7 @@ def data_recipes_cards() -> list:
         out.append({"id": name, "title": r.get("recipe", name), "adapter": src.get("kind", "?"),
                     "entity": r.get("entity", "?"), "target": target,
                     "status": r.get("status", "черновик"), "ok": bool(r.get("ok", r.get("status") == "опубликован")),
-                    "system_id": r.get("system_id") or ""})
+                    "system_id": r.get("system_id") or "", "depts": list(r.get("depts") or [])})
     return out
 
 
@@ -5803,6 +5803,9 @@ def normalize_recipe(name: str, spec: dict) -> dict:
     r = _normalize_recipe(spec); r["recipe"] = safe; r.setdefault("version", 1)
     if (spec or {}).get("system_id"):  # привязка рецепта к системе реестра (connector.system_id → гейт на данных)
         r["system_id"] = str(spec["system_id"]).strip()
+    # §5.2 рецепты×отделы: назначение отделам/семьям — список их id, дедуп, без дублей-пустышек
+    if (spec or {}).get("depts") is not None:
+        r["depts"] = sorted({str(x).strip() for x in (spec["depts"] or []) if str(x).strip()})[:16]
     return r
 
 
@@ -8409,7 +8412,7 @@ def _организации_в(строки: list) -> list:
 # Что здесь НЕ делается намеренно: карточка не хранит пароль. В ней лежит ИМЯ переменной среды
 # или путь к файлу секрета — рецепты и коннектор читают секрет сами (`_ключ_источника`).
 
-КЛИЕНТ_ПОЛЯ = ("название", "организация", "система", "адрес", "секрет_env", "секрет_файл",
+КЛИЕНТ_ПОЛЯ = ("название", "организация", "система", "адрес", "инн", "секрет_env", "секрет_файл",
                "период_с", "период_по", "схема_учёта", "состояние", "примечание")
 
 
