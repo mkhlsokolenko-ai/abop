@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DEPLOY = ROOT / "deploy"
 COMPOSE = DEPLOY / "docker-compose.yml"
 EXAMPLE = DEPLOY / ".env.example"
+OPS = ROOT / "ops"
 
 
 def _yaml():
@@ -113,3 +114,23 @@ def test_datasource_tempo_назван_tempo():
     ds = _yaml().safe_load((DEPLOY / "grafana" / "provisioning" / "datasources" / "tempo.yml")
                            .read_text(encoding="utf-8"))
     assert any(d.get("name") == "Tempo" for d in ds["datasources"])
+
+
+def test_worker_скрипт_держит_обещания():
+    """P2-4: worker-реплика — cgroup-скоуп с лимитами, тот же образ и том, не занимает 8091.
+
+    Обещания §7в/§7а ломаются молча: порт без override роняет второй контейнер на
+    EADDRINUSE (--network host), отсутствие тома теряет память прогонов, роль не
+    worker — реплика ничего не исполняет. Проверяем статически, без Docker.
+    """
+    text = (OPS / "deploy-worker.sh").read_text(encoding="utf-8")
+    assert '-e ABOP_ROLE=worker' in text, "роль обязана перекрывать .env (там может быть api)"
+    assert '--env-file "$ENVF"' in text and '-e ABOP_RUN_WORKERS' in text
+    assert '-v "$VOL":/root/.ape' in text and 'VOL=abop_ape' in text, "общий canonical store"
+    assert 'abop-webapi' in text and 'docker build' in text, "тот же образ, что API"
+    assert '--memory "$ABOP_WORKER_MEM"' in text and '--cpus "$ABOP_WORKER_CPUS"' in text, \
+        "лимиты cgroup данными env хоста (как у deploy-webapi.sh)"
+    assert '--host 127.0.0.1 --port "$PORT"' in text and 'ABOP_WORKER_PORT:-8092' in text, \
+        "8091 занят API: HTTP воркера — свой порт и только локально"
+    assert 'run_queue.started' in text, "здоровье воркера видно в журнале, не только в HTTP"
+    assert '--restart unless-stopped' in text
