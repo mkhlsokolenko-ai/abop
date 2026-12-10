@@ -2489,7 +2489,10 @@
           </sc-if>
           <sc-if value="{{ isAM }}" hint-placeholder-val="{{ false }}">
           <div style="display: flex; flex-direction: column; gap: 14px;">
-            <div style="font-size: 12.5px; line-height: 1.55; color: var(--w55);">Приватный реестр MCP-серверов: сервер попадает к агентам только через заявку, проверку (какие тулы он открывает) и утверждение администратором<span title="Границы: агенту виден лишь утверждённый сервер его отдела (ABAC); цена контекста считается по тем же строкам, что уходят в промпт агента" style="border-bottom: 1px dashed var(--w22); cursor: help;"> · что видит агент ⓘ</span>. Отзыв убирает сервер сразу, вызов неутверждённого честно отказывает.</div>
+            <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+              <div style="flex: 1; min-width: 0; font-size: 12.5px; line-height: 1.55; color: var(--w55);">Приватный реестр MCP-серверов: сервер попадает к агентам только через заявку, проверку (какие тулы он открывает) и утверждение администратором<span title="Границы: агенту виден лишь утверждённый сервер его отдела (ABAC); цена контекста считается по тем же строкам, что уходят в промпт агента" style="border-bottom: 1px dashed var(--w22); cursor: help;"> · что видит агент ⓘ</span>. Отзыв убирает сервер сразу, вызов неутверждённого честно отказывает.</div>
+              <sc-if value="{{ mcpGwOn }}" hint-placeholder-val="{{ false }}"><button sc-camel-on-click="{{ goMcpgw }}" title="Экран шлюза: живой endpoint, серверы отдела, аутентификация" style="padding: 8px 14px; border: 1px solid rgba(129,140,248,.3); border-radius: 9px; background: rgba(99,102,241,.12); color: var(--acc-ink2); font-size: 12px; font-weight: 600;">MCP Gateway ▸</button></sc-if>
+            </div>
             <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 14px 16px; border: 1px dashed var(--w14); border-radius: 12px;">
               <span style="font-size: 12px; font-weight: 600; color: var(--w72);">Заявка:</span>
               <input value="{{ mcpDraftId }}" onInput="{{ setMcpDraftId }}" placeholder="имя (erp-tools)" style="padding: 8px 10px; border-radius: 9px; border: 1px solid var(--w14); background: var(--s70); color: var(--ink); font-size: 12px; width: 140px;"/>
@@ -2669,6 +2672,7 @@
                   </div>
                 </div>
               </div>
+        </sc-if>
 
         <!-- ══ РАСХОДЫ (v9, экран #6): дословный перенос scr-spend, числа живые — /api/billing ══ -->
         <sc-if value="{{ isSpendScreen }}" hint-placeholder-val="{{ false }}">
@@ -2835,6 +2839,67 @@
                 <div style="display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border-radius: 10px; background: var(--s50); border: 1px solid var(--w8);"><span style="padding: 2px 8px; border-radius: 6px; background: {{ mm.bg }}; color: {{ mm.fg }}; font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 700; flex: none;">{{ mm.cls }}</span><span style="flex: 1; font-size: 13px; line-height: 1.5;">{{ mm.text }}</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w55); flex: none;">{{ mm.ttl }}</span></div>
               </sc-for>
               <sc-if value="{{ lkMemoryEmpty }}" hint-placeholder-val="{{ false }}"><div style="padding: 16px; text-align: center; font-size: 12.5px; color: var(--w55);">Память пуста — после прогонов здесь появятся факты, которые среда запомнила.</div></sc-if>
+            </div>
+          </div>
+        </sc-if>
+
+        <!-- ══ MCP GATEWAY (v9, экран #9): единая точка входа агентов. Эндпоинт живой
+             (origin + /mcp, на проде ABOP_MCP=1 — рукопожатие открыто, тулы за Bearer),
+             серверы отдела — из живого реестра /api/mcp/servers. НЕ перенесено (ручек нет):
+             «Создать шлюз» §5.12, OAuth-клиенты/токен платформы §5.13, «настройки шлюзов»,
+             «другие шлюзы» — мокапные. Реестр-заявки живут в админ-вкладке MCP ══ -->
+        <sc-if value="{{ isMcpGwScreen }}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; flex-direction: column; gap: 20px; animation: ab-in .35s ease-out;">
+            <div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; flex-wrap: wrap;">
+              <div>
+                <h1 style="margin: 0; font-size: 27px; font-weight: 800; letter-spacing: -.7px;">MCP Gateway</h1>
+                <p style="margin: 6px 0 0; font-size: 13px; color: var(--w62); max-width: 720px;">Единая точка входа агентов к инструментам и субагентам. Все MCP-серверы из реестра подключаются сюда автоматически — агенту виден лишь утверждённый сервер его отдела.</p>
+              </div>
+              <button sc-camel-on-click="{{ goMcpAdmin }}" style="padding: 10px 16px; border: 1px solid var(--w14); border-radius: 10px; background: var(--w5); color: var(--ink); font-size: 12.5px; font-weight: 600;">Реестр и заявки · Админ ▸</button>
+            </div>
+
+            <!-- чипы: «мои» — серверы отдела и общие; фильтруют строку подключённых в карточке -->
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+              <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase; color: var(--w45);">доступ:</span>
+              <button sc-camel-on-click="{{ setMcpFilterMine }}" style="padding: 7px 13px; border-radius: 9999px; background: {{ mcpFilterMineBg }}; border: 1px solid {{ mcpFilterMineBd }}; color: {{ mcpFilterMineFg }}; font-size: 12px; font-weight: 600;">Мои</button>
+              <button sc-camel-on-click="{{ setMcpFilterAll }}" style="padding: 7px 13px; border-radius: 9999px; background: {{ mcpFilterAllBg }}; border: 1px solid {{ mcpFilterAllBd }}; color: {{ mcpFilterAllFg }}; font-size: 12px; font-weight: 600;">Общие со мной</button>
+            </div>
+
+            <div style="padding: 20px; border-radius: 16px; background: var(--w5); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 14px;">
+              <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                <span style="font-size: 15px; font-weight: 700;">Шлюз отдела · {{ mcpGwDept }}</span>
+                <span style="padding: 3px 10px; border-radius: 9999px; background: var(--w8); color: var(--w62); font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 700;">личный</span>
+                <span style="padding: 3px 10px; border-radius: 9999px; background: rgba(16,185,129,.12); color: var(--ok-ink); font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 700;">по умолчанию</span>
+                <span style="margin-left: auto; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w50);">использован: {{ mcpGwUsedRel }}</span>
+              </div>
+              <div style="font-size: 12.5px; color: var(--w62);">Все MCP-серверы, утверждённые в реестре для отдела, подключаются к этому шлюзу автоматически: {{ mcpGwServersLine }}</div>
+
+              <!-- нумерованные секции: Endpoint → Аутентификация → Первый вход -->
+              <div style="display: flex; flex-direction: column; gap: 10px;">
+                <div style="display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 12px; background: var(--w4); border: 1px solid var(--w10);">
+                  <span style="width: 24px; height: 24px; flex: none; border-radius: 8px; background: rgba(99,102,241,.2); color: var(--acc-ink); font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center;">1</span>
+                  <span style="min-width: 0; flex: 1;"><b style="font-size: 13px;">Endpoint</b><span style="display: block; font-family: 'JetBrains Mono', monospace; font-size: 11.5px; color: var(--acc-ink); margin-top: 3px;">{{ mcpGwEndpoint }}</span></span>
+                  <button sc-camel-on-click="{{ copyMcpGwUrl }}" style="padding: 6px 11px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--ink); font-size: 11.5px; font-weight: 600;">копировать</button>
+                </div>
+                <div style="padding: 12px 14px; border-radius: 12px; background: var(--w4); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 8px;">
+                  <div style="display: flex; align-items: center; gap: 10px;">
+                    <span style="width: 24px; height: 24px; flex: none; border-radius: 8px; background: rgba(99,102,241,.2); color: var(--acc-ink); font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center;">2</span>
+                    <b style="font-size: 13px;">Аутентификация</b>
+                  </div>
+                  <div style="display: flex; align-items: center; gap: 10px; padding: 9px 11px; border-radius: 9px; background: var(--s70); border: 1px solid var(--w14);">
+                    <span style="flex: 1; min-width: 0;"><b style="font-size: 12.5px;">OAuth-вход</b><span style="display: block; font-size: 11.5px; color: var(--w55);">интерактивные клиенты — каждый входит сам и получает ту́лы по своим правам</span></span>
+                    <span style="padding: 6px 11px; border: 1px solid rgba(16,185,129,.3); border-radius: 8px; background: rgba(16,185,129,.13); color: var(--ok-ink); font-size: 11.5px; font-weight: 600;">включён</span>
+                  </div>
+                  <div style="display: flex; align-items: center; gap: 10px; padding: 9px 11px; border-radius: 9px; background: var(--s70); border: 1px solid var(--w14);">
+                    <span style="flex: 1; min-width: 0;"><b style="font-size: 12.5px;">Провайдер идентичности · JWT</b><span style="display: block; font-size: 11.5px; color: var(--w55);">Keycloak: запрос идёт с доступом вошедшего пользователя</span></span>
+                    <span style="padding: 6px 11px; border: 1px solid rgba(16,185,129,.3); border-radius: 8px; background: rgba(16,185,129,.13); color: var(--ok-ink); font-size: 11.5px; font-weight: 600;">подключён</span>
+                  </div>
+                </div>
+                <div style="display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 12px; background: var(--w4); border: 1px solid var(--w10);">
+                  <span style="width: 24px; height: 24px; flex: none; border-radius: 8px; background: rgba(99,102,241,.2); color: var(--acc-ink); font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center;">3</span>
+                  <span style="flex: 1; min-width: 0;"><b style="font-size: 13px;">Первый вход</b><span style="display: block; font-size: 12px; color: var(--w55);">Настраивать нечего: добавьте endpoint в клиент — он зарегистрируется сам, вход на первом соединении. Вызов инструмента без Bearer-JWT отвечает 401.</span></span>
+                </div>
+              </div>
             </div>
           </div>
         </sc-if>
@@ -4553,7 +4618,7 @@ class Component extends DCLogic {
     this.onResize = () => this._applyNarrow();
     window.addEventListener('resize', this.onResize);
     const fromHash = (window.location.hash || '').replace('#', '');
-    const screens = ['overview','ingress','canvas','data','skills','agents','settings','security','lk','clients','spend']; this.loadBackend(); this.loadMe(); this.reloadAgents(); this.loadOutChannels();   /* loadRuns ушёл в отложенную очередь loadBackend: журнал прогонов не виден в первую секунду */   // каналы вывода — с сервера, а не из списка в вёрстке
+    const screens = ['overview','ingress','canvas','data','skills','agents','settings','security','lk','clients','spend','mcpgw']; this.loadBackend(); this.loadMe(); this.reloadAgents(); this.loadOutChannels();   /* loadRuns ушёл в отложенную очередь loadBackend: журнал прогонов не виден в первую секунду */   // каналы вывода — с сервера, а не из списка в вёрстке
     this.sanitize();
 
     const legacyLens = { fleet: 'ops', map: 'ops', runs: 'run', passport: 'envelope' };
@@ -4562,12 +4627,14 @@ class Component extends DCLogic {
     if (screens.indexOf(fromHash) >= 0) this.setState({ screen: fromHash });
     if (fromHash === 'clients') this.route('clients');   // экран живёт данными /api/clients
     if (fromHash === 'spend') this.route('spend');       // прямая ссылка #spend: биллинг грузится по приходу
+    if (fromHash === 'mcpgw') { this.loadMe(); this.loadMcp(); }  // v9 #9: прямая ссылка #mcpgw
     this.onHash = () => {
       const h = (window.location.hash || '').replace('#', '');
       if (legacyLens[h]) { this.setState({ screen: 'canvas', lens: legacyLens[h] }); return; }
       if (screens.indexOf(h) >= 0 && h !== this.state.screen) this.setState({ screen: h });
       if (h === 'clients') this.route('clients');   // данные реестра при прямой ссылке #clients
       if (h === 'spend') this.route('spend');
+      if (h === 'mcpgw') { this.loadMe(); this.loadMcp(); }  // v9 #9: шлюзу нужны отдел и реестр серверов
       if (h === 'settings') this.route('settings');  // v9: чеклисту и людям нужны данные при прямой ссылке
       if (h === 'security' && !(this.state.adminUsers || []).length && !this.state.adminLoading) this.loadAdmin();
     };
@@ -4963,7 +5030,17 @@ class Component extends DCLogic {
           self.showToast('Прогонов с находками у этого клиента нет — отчёту не с чего собраться');
           return;
         }
-        window.open('/api/runs/' + encodeURIComponent(withRun[0]['прогон']) + '/report?format=pdf', '_blank');
+        // Прямой window.open на /api/* теряет Bearer (навигация без заголовков →
+        // «нужен Bearer-JWT» на проде с auth). Тянем обёрнутым fetch (он сам
+        // ставит Authorization) и открываем blob-URL.
+        fetch('/api/runs/' + encodeURIComponent(withRun[0]['прогон']) + '/report?format=pdf')
+          .then(function (r) { return r.ok ? r.blob() : null; })
+          .then(function (b) {
+            if (!b) { self.showToast('Отчёт не собрался — прогон без бланка или нет прав'); return; }
+            var u = URL.createObjectURL(b);
+            window.open(u, '_blank');
+            setTimeout(function () { URL.revokeObjectURL(u); }, 60000);
+          });
       })
       .catch(function () { self.showToast('Реестр находок не отвечает'); });
   }
@@ -8729,6 +8806,41 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
       })(),
       // ── «Расходы» (v9, экран #6) ────────────────────────────────────────────────
       isSpendScreen: s.screen === 'spend',
+      isMcpGwScreen: s.screen === 'mcpgw' && (s.uiScreens || []).indexOf('mcp') > -1,
+      mcpGwOn: (s.uiScreens || []).indexOf('mcp') > -1,
+      goMcpgw: () => { this.setState({ userMenu: false }); this.go('mcpgw'); },
+      mcpGwDept: s.me ? (s.me.department === '*' ? 'все области' : (s.me.department || '—')) : '—',
+      mcpGwEndpoint: (typeof window !== 'undefined' && window.location ? window.location.origin : '') + '/mcp',
+      copyMcpGwUrl: () => { var u = (typeof window !== 'undefined' && window.location ? window.location.origin : '') + '/mcp'; try { var pr = navigator.clipboard.writeText(u); if (pr && pr.catch) pr.catch(function () {}); } catch (e) {} this.showToast('URL шлюза скопирован'); },
+      goMcpAdmin: () => { this.setState({ adminTab: 'mcp' }); this.go('security'); this.loadMcp(); },
+      setMcpFilterMine: () => this.setState({ mcpFilter: 'mine' }),
+      setMcpFilterAll: () => this.setState({ mcpFilter: 'all' }),
+      mcpFilterMineBg: (s.mcpFilter || 'mine') === 'mine' ? 'rgba(99,102,241,.14)' : 'var(--w4)',
+      mcpFilterMineBd: (s.mcpFilter || 'mine') === 'mine' ? 'rgba(129,140,248,.4)' : 'var(--w12)',
+      mcpFilterMineFg: (s.mcpFilter || 'mine') === 'mine' ? 'var(--acc-ink2)' : 'var(--w62)',
+      mcpFilterAllBg: (s.mcpFilter || 'mine') === 'all' ? 'rgba(99,102,241,.14)' : 'var(--w4)',
+      mcpFilterAllBd: (s.mcpFilter || 'mine') === 'all' ? 'rgba(129,140,248,.4)' : 'var(--w12)',
+      mcpFilterAllFg: (s.mcpFilter || 'mine') === 'all' ? 'var(--acc-ink2)' : 'var(--w62)',
+      mcpGwServersLine: (function () {
+        var list = (s.mcpServers || []).filter(function (c) { return c.status === 'approved'; });
+        var dept = s.me ? s.me.department : '';
+        if ((s.mcpFilter || 'mine') === 'mine' && dept && dept !== '*') {
+          list = list.filter(function (c) { var sc = c.scope || []; return !sc.length || sc.indexOf(dept) > -1; });
+        }
+        if (!list.length) return 'утверждённых серверов пока нет — заявки проходят ревью в реестре';
+        return list.map(function (c) {
+          var n = (c.tools || []).length;
+          return c.id + (n ? ' (' + n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'тул' : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'тула' : 'тулов')) + ')' : ' (тулы не проверены)');
+        }).join(' · ');
+      })(),
+      mcpGwUsedRel: (function () {
+        var last = null;
+        for (var i = 0; i < (s.mcpServers || []).length; i++) { var t = s.mcpServers[i].checked_at; if (t && (!last || t > last)) last = t; }
+        if (!last) return 'ещё не использовался';
+        var d = new Date(last);
+        var p = function (x) { return (x < 10 ? '0' : '') + x; };
+        return p(d.getDate()) + '.' + p(d.getMonth() + 1) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+      })(),
       spendDays: s.spendDays || 30,
       setSpendDays: (e) => { this.setState({ spendDays: parseInt(e.target.value, 10) || 30 }); this.loadSpend(); },
       spendChips: [['агент', 'агент'], ['пользователь', 'пользователи'], ['отдел', 'отдел'], ['модель', 'модель']].map(p => ({
