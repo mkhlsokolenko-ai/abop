@@ -272,7 +272,7 @@ curl -s -XPOST 'http://127.0.0.1:8091/api/runs?async=1' -H "Authorization: Beare
 | Агент бэклога | `REDMINE_CLOSED_STATUS_ID` (на проде `5` = «Закрыта», `is_closed=true`) | Не задан ⇒ агент **комментирует** задачу, но статус не трогает. Идентификаторы статусов свои в каждой установке: `GET /issue_statuses.json` (ADR-067) |
 | Песочница | `ABOP_SANDBOX` (**1** — включена по умолчанию, `=0` — осознанное выключение), `ABOP_SANDBOX_RUNNER` (`http://127.0.0.1:8790`), `ABOP_RUNNER_KEY` (общий с раннером), `ABOP_SANDBOX_IMAGE` (`abop-sandbox:latest`), `ABOP_SANDBOX_MEM/CPUS/PIDS/TIMEOUT` (512m/1/128/60), `ABOP_SANDBOX_CPU_BUDGET` (120 cpu-сек/прогон, 0=выкл), `ABOP_SANDBOX_SECRETS_DIR` (локальная разработка, прод — `/opt/abop-runner-secrets` у раннера); `ABOP_WEBAPI_MEM/CPUS` — лимиты контейнера API, env **хоста** при деплое, в `.env` не класть | Тул `sandbox_python` — см. §6г |
 | Секреты | `ABOP_SECRETS_BACKEND` (`db` — ключи в PG, поведение по умолчанию; `vault` — значения во внешнем менеджере, в PG только ссылка `vault:<имя>`), `VAULT_ADDR`, `VAULT_TOKEN`, `ABOP_VAULT_MOUNT` (`secret`), `ABOP_VAULT_PREFIX` (`abop`), `ABOP_VAULT_TIMEOUT` (5), `ABOP_CONNECTOR_VAULT_PATH` (`connectors` — путь секретов коннектора) | `GET /api/admin/secrets` — состояние; см. §6д |
-| Дизайн v9 | `ABOP_UI_SCREENS` (список экранов через запятую: `llm`, `clients`, `data`, …; пусто — все v9-экраны погашены) | Механизм переноса канона v9 в веб (09.12): отдаётся в `/api/health` как `ui_screens`, фронт показывает узлы экранов только из списка (как SCIM-плашка). В списке — только задеплоенные экраны; откат = убрать имя из env без пересборки бандла. Ключ экрана деплоится вместе с экраном, не раньше. На проде 10.12 (15:12): `data,clients,spend,settings,admin,mcp,llm` (#2 «Клиенты» — ключ `clients`; #3 «Данные» — ключ `data`, рецепты/коннекторы/§5.2/A2/A3/A5/B7; #6 «Расходы» — ключ `spend`; #7 «Настройки» — ключ `settings`; #8 «Админ» — ключ `admin`; #9 «MCP Gateway» — ключ `mcp`; #10 «LLM Proxy» — ключ `llm`; #1 «Обзор» выкачен без env-ключа — совпадает с продом) |
+| Дизайн v9 | `ABOP_UI_SCREENS` (список экранов через запятую: `llm`, `clients`, `data`, …; пусто — все v9-экраны погашены) | Механизм переноса канона v9 в веб (09.12): отдаётся в `/api/health` как `ui_screens`, фронт показывает узлы экранов только из списка (как SCIM-плашка). В списке — только задеплоенные экраны; откат = убрать имя из env без пересборки бандла. Ключ экрана деплоится вместе с экраном, не раньше. На проде 10.12 (15:41): `data,clients,spend,settings,admin,mcp,llm,tools` (#2 «Клиенты» — ключ `clients`; #3 «Данные» — ключ `data`, рецепты/коннекторы/§5.2/A2/A3/A5/B7; #6 «Расходы» — ключ `spend`; #7 «Настройки» — ключ `settings`; #8 «Админ» — ключ `admin`; #9 «MCP Gateway» — ключ `mcp`; #10 «LLM Proxy» — ключ `llm`; #11 «Инструменты» — ключ `tools`, реестр = сид `scripts/seed_tools.py` (7 тулов, образы строит `ops/deploy-toolbox.sh` на server-1); #1 «Обзор» выкачен без env-ключа — совпадает с продом) |
 
 ## 6а. Аудируемость, трассировка, наблюдаемость
 
@@ -783,6 +783,16 @@ echo "VAST_API_KEY=$(cat /root/.vast_api_key)" >> /opt/abop/.env && docker resta
 
 ## Журнал решений
 
+- 2026-12-10 — **экран #11 «Инструменты» ВЫКАЧЕН на прод** (15:41, слово
+  «коммит и деплой»; коммит `7d21f77`). Конвейер: build check ok, pytest 3317,
+  tar 664 → `/opt/abop`, `.env:75` `…,llm,tools` (sed), `deploy-webapi.sh`
+  health-ok; etag `ef78228c`, бандл 1586839 = локальному, маркеры
+  isToolsScreen/runToolTest/goToolsScreen в бандле, `/api/tools` за auth
+  (401). **Реестр засеян**: `docker exec abop-webapi python
+  scripts/seed_tools.py` — 7 тулов в Data Plane (до сида был пуст);
+  образы `abop-toolbox-*` строит `ops/deploy-toolbox.sh` на server-1 —
+  «тест ▸» на HTTP-раннере может отдать отказ среды, это честные данные
+  экрана.
 - 2026-12-10 — **экран #11 «Инструменты» перенесён** (за гейтом `tools`, слово
   «подтверждаю»): реестр тулов отдела — живая `GET /api/tools` (ADR-101),
   кнопка «тест ▸» — живой `POST /api/tools/{id}/run` (строка в карточке:
