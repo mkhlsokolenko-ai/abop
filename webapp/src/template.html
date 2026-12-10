@@ -986,6 +986,7 @@
               </sc-if>
               <button sc-camel-on-click="{{ llmReload }}" style="padding: 7px 12px; border: 1px solid var(--w14); border-radius: 9px; background: var(--w5); color: var(--ink); font-size: 11.5px; font-weight: 600;">Проверить</button>
               <sc-if value="{{ llmScreenOn }}" hint-placeholder-val="{{ false }}"><button sc-camel-on-click="{{ goLlmScreen }}" title="Провайдеры, пулы и ключи — экран LLM Proxy" style="padding: 7px 12px; border: 1px solid var(--w14); border-radius: 9px; background: var(--w5); color: var(--ink); font-size: 11.5px; font-weight: 600;">LLM Proxy ▸</button></sc-if>
+              <sc-if value="{{ toolsGwOn }}" hint-placeholder-val="{{ false }}"><button sc-camel-on-click="{{ goToolsScreen }}" title="Реестр тулов отдела и живой тест песочницы — экран Инструменты" style="padding: 7px 12px; border: 1px solid var(--w14); border-radius: 9px; background: var(--w5); color: var(--ink); font-size: 11.5px; font-weight: 600;">Инструменты ▸</button></sc-if>
             </div>
 
             <sc-if value="{{ firstRun }}" hint-placeholder-val="{{ false }}">
@@ -2996,6 +2997,59 @@
           </div>
         </sc-if>
 
+        <!-- v9 #11 «Инструменты» (гейт tools): реестр тулов отдела на живой /api/tools,
+             «тест» — живой POST run; §5.9 (завести/лицензия) ручек не имеет -->
+        <sc-if value="{{ isToolsScreen }}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; flex-direction: column; gap: 20px; animation: ab-in .35s ease-out;">
+            <div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; flex-wrap: wrap;">
+              <div>
+                <h1 style="margin: 0; font-size: 27px; font-weight: 800; letter-spacing: -.7px;">Инструменты</h1>
+                <p style="margin: 6px 0 0; font-size: 13px; color: var(--w62); max-width: 720px;">Докер-тулы отдела: расчёты, разбор файлов, конвертация, веб-запросы. Песочница эфемерна — контейнер поднимается на одно выполнение и умирает (ADR-101).</p>
+              </div>
+              <span style="padding: 6px 12px; border-radius: 9999px; background: var(--w4); border: 1px solid var(--w12); color: var(--w72); font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600;">{{ toolsCountLine }}</span>
+            </div>
+
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px;">
+              <div style="padding: 18px; border-radius: 16px; background: var(--w5); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 8px;">
+                <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase; color: var(--w62);">1 · исполнение</div>
+                <div style="font-family: 'JetBrains Mono', monospace; font-size: 12.5px; color: var(--ink); line-height: 1.55;">эфемерный docker-контейнер</div>
+                <div style="font-size: 12px; color: var(--w55);">поднимается на время вызова и умирает; аргументы — JSON в stdin (не в argv, их видно в ps)</div>
+              </div>
+              <div style="padding: 18px; border-radius: 16px; background: var(--w5); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 8px;">
+                <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase; color: var(--w62);">2 · периметр</div>
+                <div style="font-family: 'JetBrains Mono', monospace; font-size: 12.5px; color: var(--ink); line-height: 1.55;">сеть наружу выключена</div>
+                <div style="font-size: 12px; color: var(--w55);">исключение — «веб-запрос»: домены задаёт методолог в записи тулa (ADR-102), остальным файлы приносят аргументами</div>
+              </div>
+              <div style="padding: 18px; border-radius: 16px; background: var(--w5); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 8px;">
+                <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase; color: var(--w62);">3 · доступ</div>
+                <div style="font-family: 'JetBrains Mono', monospace; font-size: 12.5px; color: var(--ink); line-height: 1.55;">общие + тулы вашего отдела</div>
+                <div style="font-size: 12px; color: var(--w55);">чужие не проходят фильтр вовсе: для отдела их не существует, а не «запрещены»</div>
+              </div>
+            </div>
+
+            <!-- каталог: живые записи сущности «тул» (Data Plane) -->
+            <div style="display: flex; flex-direction: column; gap: 10px;">
+              <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: var(--w62);">каталог · что отделу видно</span>
+              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px;">
+                <sc-for list="{{ toolRows }}" as="t" hint-placeholder-count="7">
+                  <div style="padding: 16px 18px; border-radius: 14px; background: var(--w5); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 8px;">
+                    <div style="display: flex; align-items: center; gap: 10px;">
+                      <span style="font-family: 'JetBrains Mono', monospace; font-size: 11.5px; font-weight: 700; color: var(--acc-ink2);">{{ t.id }}</span>
+                      <span style="flex: 1; font-size: 13px; font-weight: 700;">{{ t.name }}</span>
+                      <button onClick="{{ t.runTest }}" title="Живой прогон в песочнице: POST /api/tools/{id}/run" style="padding: 7px 12px; border: 1px solid var(--w14); border-radius: 9px; background: var(--w5); color: var(--ink); font-size: 11.5px; font-weight: 600; cursor: pointer;">{{ t.testLabel }}</button>
+                    </div>
+                    <div style="font-size: 12.5px; line-height: 1.5; color: var(--w62);">{{ t.desc }}</div>
+                    <div style="font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: var(--w45); line-height: 1.55;">{{ t.contract }}</div>
+                    <div style="font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: {{ t.testFg }};">{{ t.testLine }}</div>
+                  </div>
+                </sc-for>
+              </div>
+              <sc-if value="{{ toolsEmpty }}" hint-placeholder-val="{{ false }}"><div style="padding: 26px; border-radius: 12px; border: 1px dashed var(--w14); text-align: center; color: var(--w60); font-size: 13px;">Тулов для вашего отдела нет — реестр Data Plane пуст. Вертикаль может объявлять свои; каталог сеет методолог (scripts/seed_tools.py, идемпотентно).</div></sc-if>
+              <div style="font-size: 12px; color: var(--w50);">Запуск с данными — шторка чата десктопа (форма по контракту, файлы, артефакты). Заведение тулов и лицензии (§5.9 роадмапа) ручек не имеет — кнопок мокапа на экране нет.</div>
+            </div>
+          </div>
+        </sc-if>
+
   <sc-if value="{{ anyOverlay }}" hint-placeholder-val="{{ false }}">
     <dc-import name="Overlays" ov="{{ mModal }}" hint-size="100%,100%"></dc-import>
   </sc-if>
@@ -4710,7 +4764,7 @@ class Component extends DCLogic {
     this.onResize = () => this._applyNarrow();
     window.addEventListener('resize', this.onResize);
     const fromHash = (window.location.hash || '').replace('#', '');
-    const screens = ['overview','ingress','canvas','data','skills','agents','settings','security','lk','clients','spend','mcpgw','llm']; this.loadBackend(); this.loadMe(); this.reloadAgents(); this.loadOutChannels();   /* loadRuns ушёл в отложенную очередь loadBackend: журнал прогонов не виден в первую секунду */   // каналы вывода — с сервера, а не из списка в вёрстке
+    const screens = ['overview','ingress','canvas','data','skills','agents','settings','security','lk','clients','spend','mcpgw','llm','tools']; this.loadBackend(); this.loadMe(); this.reloadAgents(); this.loadOutChannels();   /* loadRuns ушёл в отложенную очередь loadBackend: журнал прогонов не виден в первую секунду */   // каналы вывода — с сервера, а не из списка в вёрстке
     this.sanitize();
 
     const legacyLens = { fleet: 'ops', map: 'ops', runs: 'run', passport: 'envelope' };
@@ -4721,6 +4775,7 @@ class Component extends DCLogic {
     if (fromHash === 'spend') this.route('spend');       // прямая ссылка #spend: биллинг грузится по приходу
     if (fromHash === 'mcpgw') { this.loadMe(); this.loadMcp(); }  // v9 #9: прямая ссылка #mcpgw
     if (fromHash === 'llm') { this.loadModels(); }  // v9 #10: прямая ссылка #llm — профили/провайдеры/каскад
+    if (fromHash === 'tools') { this.loadTools(); }  // v9 #11: прямая ссылка #tools — каталог тулов
     this.onHash = () => {
       const h = (window.location.hash || '').replace('#', '');
       if (legacyLens[h]) { this.setState({ screen: 'canvas', lens: legacyLens[h] }); return; }
@@ -4729,6 +4784,7 @@ class Component extends DCLogic {
       if (h === 'spend') this.route('spend');
       if (h === 'mcpgw') { this.loadMe(); this.loadMcp(); }  // v9 #9: шлюзу нужны отдел и реестр серверов
       if (h === 'llm') { this.loadModels(); }  // v9 #10: экрану LLM нужны модели, провайдеры и статус
+      if (h === 'tools') { this.loadTools(); }  // v9 #11: каталог тулов отдела при прямой ссылке #tools
       if (h === 'settings') this.route('settings');  // v9: чеклисту и людям нужны данные при прямой ссылке
       if (h === 'security' && !(this.state.adminUsers || []).length && !this.state.adminLoading) this.loadAdmin();
     };
@@ -8983,6 +9039,32 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
         if (L.free) return '0 ₽ за 1К токенов · бесплатный контур';
         return (L.cost_per_1k_rub != null ? ('≈ ' + L.cost_per_1k_rub + ' ₽ за 1К токенов') : 'тариф уточняется');
       })(),
+      // v9 #11 «Инструменты»: экран за гейтом tools; реестр — живая /api/tools (ADR-101,
+      // каталог отдела), «тест» — POST /api/tools/{id}/run. Кнопки мокапа «＋ Завести
+      // инструмент»/«загрузить лицензию» (§5.9) ручек не имеют — на экране их нет.
+      isToolsScreen: s.screen === 'tools' && (s.uiScreens || []).indexOf('tools') > -1,
+      toolsGwOn: (s.uiScreens || []).indexOf('tools') > -1,
+      toolsEmpty: !(s.tools || []).length,
+      goToolsScreen: () => this.go('tools'),
+      toolsCountLine: (function () {
+        var n = (s.tools || []).length;
+        if (!n) return 'реестр пуст';
+        var w = n % 10 === 1 && n % 100 !== 11 ? 'тул' : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'тула' : 'тулов');
+        return n + ' ' + w;
+      })(),
+      toolRows: (s.tools || []).map((t) => {
+        var tst = (s.toolTests || {})[t.id] || {};
+        return {
+          id: t.id,
+          name: t['название'] || t.id,
+          desc: t['описание'] || '',
+          contract: (t['контракт'] || 'контракт не задан') + '',
+          testLine: tst.line || 'тест не запускался',
+          testFg: tst.ok === true ? 'var(--ok-ink)' : (tst.ok === false ? 'var(--err-ink)' : 'var(--w45)'),
+          testLabel: tst.busy ? '…' : 'тест ▸',
+          runTest: () => this.runToolTest(t.id)
+        };
+      }),
       spendDays: s.spendDays || 30,
       setSpendDays: (e) => { this.setState({ spendDays: parseInt(e.target.value, 10) || 30 }); this.loadSpend(); },
       spendChips: [['агент', 'агент'], ['пользователь', 'пользователи'], ['отдел', 'отдел'], ['модель', 'модель']].map(p => ({
@@ -10730,6 +10812,38 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
     fetch('/api/admin/providers').then(function(r){ return r.ok ? r.json() : null; }).then(function(d){
       if (d && d.провайдеры) self.setState({ providers: d.провайдеры });
     }).catch(function(){});
+  }
+  // v9 #11 «Инструменты»: каталог тулов отдела (общие + своего) из живого реестра ADR-101.
+  loadTools() {
+    var self = this;
+    fetch('/api/tools').then(function(r){ return r.ok ? r.json() : null; }).then(function(d){
+      if (d) self.setState({ tools: d.tools || [] });
+    }).catch(function(){});
+  }
+  // v9 #11: «тест» из мокапа — POST /api/tools/{id}/run с пустым входом. Отказ среды
+  // не исключение, а данные (routes/tools.py): строка ответа живёт в карточке, не в тосте.
+  runToolTest(id) {
+    var self = this;
+    var st = Object.assign({}, this.state.toolTests || {});
+    st[id] = { busy: true, line: 'запускаю в песочнице…', ok: null };
+    this.setState({ toolTests: st });
+    fetch('/api/tools/' + encodeURIComponent(id) + '/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ 'вход': {} }) })
+      .then(function(r){ return r.ok ? r.json() : { ok: false, 'ошибка': 'HTTP ' + r.status }; })
+      .then(function(d){
+        var st2 = Object.assign({}, self.state.toolTests || {});
+        if (d && d.ok) {
+          var res = (d['результат'] != null) ? JSON.stringify(d['результат']) : '';
+          st2[id] = { ok: true, line: '✓ песочница жива' + (res ? ' · ' + res.slice(0, 90) : '') + ((d['артефакты'] || []).length ? ' · артефактов: ' + d['артефакты'].length : '') };
+        } else {
+          st2[id] = { ok: false, line: '✕ ' + ((d && d['ошибка']) || 'тул не ответил') };
+        }
+        self.setState({ toolTests: st2 });
+      })
+      .catch(function(e){
+        var st3 = Object.assign({}, self.state.toolTests || {});
+        st3[id] = { ok: false, line: '✕ сеть: ' + e };
+        self.setState({ toolTests: st3 });
+      });
   }
   saveProvider(pv) {
     var self = this;
