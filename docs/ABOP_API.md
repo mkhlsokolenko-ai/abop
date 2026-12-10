@@ -539,6 +539,7 @@ CORS открыт для dev; в проде сузить до домена ср�
 |---|---|
 | `GET /api/admin/llm-limits` | лимиты стоимости по скоупам (user/dept/agent/global): soft предупреждает, hard — 402/429 с Retry-After; окно сутки скользящая. manager+ |
 | `POST /api/admin/llm-limits` `{scope_kind, scope_id, soft_rub?, hard_rub?}` | задать/снять (null снимает поле). Правила — данные, без деплоя; траты пишутся в llm_spend_log по факту (pricing + реестр ADR-091). Пул = каскад без cooldown-участников (cooldown по типу ошибки FR-7). manager+ |
+| `POST /api/admin/llm-limits/reset` `{scope_kind, scope_id}` | сброс окна лимита: удаляет траты скоупа за его окно из llm_spend_log (окно скользящее), лимит остаётся прежним — доверие после решения человека. 404, если лимита нет. manager+ |
 
 ## Первичка из чата (FR-15, ADR-093): файл вложения → конвейер
 

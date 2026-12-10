@@ -849,6 +849,37 @@ async def admin_llm_limits_set(body: dict, u: dict = Depends(user)) -> dict:
     return {"ок": True}
 
 
+@router.post("/api/admin/llm-limits/reset")
+async def admin_llm_limits_reset(body: dict, u: dict = Depends(user)) -> dict:
+    """Сброс окна лимита: обнулить фактические траты скоупа за его окно. Окно скользящее —
+    считаем по llm_spend_log, поэтому «сброс» — удаление записей, а не флажок. Доверие после
+    решения человека: владелец лимита увидит счётчик с нуля, лимит остаётся прежним."""
+    require_level(u, "manager")
+    from ..db import _conn
+    from .. import audit_store
+    from .. import model_pools
+    b = body or {}
+    kind = str(b.get("scope_kind") or "").strip()
+    id_ = str(b.get("scope_id") or "").strip()
+    if kind not in ("user", "dept", "agent", "global"):
+        raise HTTPException(422, "scope_kind: user | dept | agent | global")
+    лим = await model_pools.лимиты_скоупа(kind, id_)
+    if not лим:
+        raise HTTPException(404, f"у скоупа {kind}:{id_} нет лимита — сбрасывать нечего")
+    окно = лим["window_sec"]
+    снято = 0.0
+    async with _conn() as conn:
+        cur = await conn.execute(
+            "DELETE FROM llm_spend_log WHERE scope_kind=%s AND scope_id=%s "
+            "AND at > now() - make_interval(secs => %s) RETURNING rub",
+            (kind, id_, окно))
+        for row in await cur.fetchall():
+            снято += float(row[0] or 0)
+    await audit_store.record(u.get("name") or "dev", "admin.llm.limit.reset", kind + ":" + id_,
+                             {"снято_руб": round(снято, 2), "окно_с": окно})
+    return {"ок": True, "снято_руб": round(снято, 2), "окно_с": окно}
+
+
 @router.get("/api/admin/acp")
 async def acp_status(u: dict = Depends(user)) -> dict:
     """Этап 4б: параметры внешнего ACP-движка для строки в Настройках → Модели. Только чтение:

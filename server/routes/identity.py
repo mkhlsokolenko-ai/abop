@@ -14,6 +14,8 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException
 
+import datetime as _dt
+
 from .. import audit_store, identity_store, personal_kb, userdata_store
 from ..deps import _uid_of, require_level, user
 
@@ -115,17 +117,73 @@ async def memory_save(scope: str, body: dict, u: dict = Depends(user)) -> dict:
     return {"scope": scope, "memory": saved}
 
 
+_РАЗРЕЗЫ = ("агент", "отдел", "модель", "пользователь")
+
+
+def _строки_разреза(разрез: str, видимые: list) -> list:
+    """Ledger «Расходов»: строка = кто потратил. Модель строки — самая дорогая из его прогонов,
+    отдел — семья агента (в «пользователе» — семьи прогоняемых агентов). Сортировка по ₽."""
+    if разрез not in _РАЗРЕЗЫ:
+        return []
+    счёт: dict[str, dict] = {}
+    for aid, ag, it in видимые:
+        c = it.get("cost") or {}
+        руб = float(c.get("rub") or 0)
+        ток = int(c.get("input_tokens") or 0) + int(c.get("output_tokens") or 0)
+        отдел = str(ag.get("family") or "—")
+        if разрез == "агент":
+            ключ = str(ag.get("name") or aid or "—")
+        elif разрез == "отдел":
+            ключ = отдел
+        elif разрез == "пользователь":
+            ключ = str(it.get("started_by") or "—")
+        else:
+            ключ = max((c.get("by_model") or {}).items(),
+                       key=lambda kv: float(kv[1].get("rub") or 0), default=("", {}))[0] or "—"
+        строка = счёт.setdefault(ключ, {"имя": ключ, "отдел": отдел, "модель": "", "прогонов": 0,
+                                        "токены": 0, "руб": 0.0, "_по_модели": {}})
+        строка["прогонов"] += 1
+        строка["токены"] += ток
+        строка["руб"] = round(строка["руб"] + руб, 4)
+        for м, бм in (c.get("by_model") or {}).items():
+            строка["_по_модели"][м] = round(строка["_по_модели"].get(м, 0.0) + float(бм.get("rub") or 0), 4)
+    for строка in счёт.values():
+        по_модели = строка.pop("_по_модели")
+        if по_модели:
+            строка["модель"] = max(по_модели, key=по_модели.get)
+    return sorted(счёт.values(), key=lambda строка: -строка["руб"])
+
+
 @router.get("/api/billing")
-async def billing(u: dict = Depends(user)) -> dict:
+async def billing(дней: int = 0, разрез: str = "", u: dict = Depends(user)) -> dict:
     """Реальный биллинг (7.1, БД-фаза): расход ₽/токенов из RunMetrics.cost всех прогонов (реальные
     токены RouteAI × тариф pricing — не хардкод 1240₽/0.42₽/0.14₽) + недельная квота из admin_config.
-    ABAC: не-admin видит только прогоны агентов своего отдела."""
+    ABAC: не-admin видит только прогоны агентов своего отдела.
+
+    `дней` (1/7/30) режет выборку по created_at — экран «Расходы» (v9 #6) всегда передаёт период;
+    без параметра — все прогоны, как раньше (пилл «Обзора» не меняет поведения).
+    `разрез` (агент|отдел|модель|пользователь) добавляет `строки` — ledger экрана «Расходы»:
+    кто потратил, а не только сколько (§5.5: разрез по пользователю теперь не отдельная ручка).
+    Вместе со строками выбрасываем и `пользователи` (тот же разрез всегда): блок «кто тратит»
+    на экране постоянный, а не появляется только на чипе — один fetch вместо двух."""
     items = await run_store.list_runs(limit=500)
+    if дней > 0:
+        грань = _dt.datetime.now(_dt.timezone.utc) - _dt.timedelta(days=дней)
+
+        def _когда(it: dict) -> _dt.datetime | None:
+            сырьё = (it.get("created_at") or "").replace("Z", "+00:00")
+            try:
+                return _dt.datetime.fromisoformat(сырьё) if сырьё else None
+            except ValueError:
+                return None
+
+        items = [it for it in items if (в := _когда(it)) is None or в >= грань]
     total_rub = 0.0
     tin = tout = calls = 0
     by_model: dict = {}
     by_run: list = []
     _fam_cache: dict = {}
+    видимые: list = []
     for it in items:
         aid = it.get("agent_id")
         if aid not in _fam_cache:
@@ -134,6 +192,7 @@ async def billing(u: dict = Depends(user)) -> dict:
         ag = _fam_cache[aid]
         if not can_see_family(u, ag.get("family")):
             continue
+        видимые.append((aid, ag, it))
         c = it.get("cost") or {}
         rub = float(c.get("rub") or 0)
         total_rub += rub
@@ -166,7 +225,10 @@ async def billing(u: dict = Depends(user)) -> dict:
             "token_quota": tok_quota, "tokens_remaining": max(0, tok_quota - tokens),
             "tokens_pct": min(100, round(tokens / tok_quota * 100)) if tok_quota else 0,
             "calls": calls, "avg_call_rub": round(total_rub / calls, 4) if calls else 0.0,
-            "by_model": by_model, "by_run": by_run[:12], "source": "run_metrics"}
+            "by_model": by_model, "by_run": by_run[:12], "source": "run_metrics",
+            "прогонов": len(видимые),
+            "строки": _строки_разреза(разрез, видимые),
+            "пользователи": _строки_разреза("пользователь", видимые) if разрез else []}
 
 
 # ── Личное пространство человека ──────────────────────────────────────────────────────────────

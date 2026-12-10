@@ -19,6 +19,8 @@
 
 <sc-if value="{{ adm.isSettings }}" hint-placeholder-val="{{ false }}">
           <div style="display: flex; flex-direction: column; gap: 20px; animation: ab-in .35s ease-out;">
+            <!-- v9-Настройки (экран #7): своя оболочка-сайдбар, старая шапка с чипами ей мешает -->
+            <sc-if value="{{ !adm.hideTabs }}" hint-placeholder-val="{{ true }}">
             <div style="display: flex; flex-direction: column; gap: 7px;">
               <h1 style="margin: 0; font-size: 32px; font-weight: 800; letter-spacing: -.8px;">Настройки</h1>
               <p style="margin: 0; font-size: 13.5px; color: var(--w50);">Подключения, модели, авторизация, арендаторы, биллинг.</p>
@@ -28,6 +30,7 @@
                 <button onClick="{{ t.pick }}" style="padding: 9px 16px; border: none; border-radius: 9px; background: {{ t.bg }}; color: {{ t.fg }}; font-size: 13px; font-weight: 600;">{{ t.label }}</button>
               </sc-for>
             </div>
+            </sc-if>
             <div style="padding: 26px; border-radius: 16px; background: var(--w5); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 18px;">
               <div style="font-size: 15px; font-weight: 600;">{{ adm.settingsTitle }}</div>
               <sc-if value="{{ adm.isMemoryTab }}" hint-placeholder-val="{{ false }}">

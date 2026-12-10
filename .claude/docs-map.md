@@ -3,7 +3,9 @@
 Формат: документ ← те, кто на него ссылается. "(orphan)" = на документ нет ссылок.
 
 - README.md — (orphan)
+- _deck_tmp/devlog.md — (orphan)
 - _deck_tmp/uiux_razbor_v5.md — (orphan)
+- _deck_tmp/v7_chatgpt/README.md — (orphan)
 - bench/CHAIN_RESULTS.md — (orphan)
 - bench/LOAD_RESULTS.md ← docs/SESSION_SUMMARY_2026-09-27.md
 - bench/README.md — (orphan)
@@ -11,12 +13,20 @@
 - bench/TENANTS.md — (orphan)
 - cli/README.md — (orphan)
 - demo/langgraph_agent/README.md — (orphan)
+- deploy/README.md ← README.md
+- designer-package/BRIEF.md — (orphan)
+- designer-package/README.md — (orphan)
+- designer-package/docs/ARCHESTRA_UX_AUDIT_2026-12-05.md — (orphan)
+- designer-package/docs/STYLE_APP.md — (orphan)
+- designer-package/docs/STYLE_APP_DESKTOP.md — (orphan)
 - desktop/README.md ← README.md
 - desktop/docs-competitive-moscow.md — (orphan)
 - desktop/docs-design-handoff.md — (orphan)
 - desktop/docs-design-tokens.md — (orphan)
 - desktop/docs-thin-client-adr.md — (orphan)
 - desktop/docs-ux-usability.md — (orphan)
+- devlog-archive.md — (orphan)
+- devlog.md — (orphan)
 - docs/ABAC_GUIDE.md — (orphan)
 - docs/ABOP_2MIN_TEST.md ← docs/README.md
 - docs/ABOP_AOP.md ← docs/ABOP_ARD.md, docs/README.md
@@ -41,39 +51,47 @@
 - docs/ADR_DESKTOP_ABOP_SMYCHKA.md ← docs/DESKTOP_I_VEB_RAZDELENIE.md, docs/README.md
 - docs/AGENT_FAMILIES_GUIDE.md ← docs/ABOP_ARD.md, docs/README.md
 - docs/APE_GUIDE.md ← docs/README.md
-- docs/API_ENDPOINTS_PORTS.md ← docs/DEPLOY.md, docs/METODOLOG_GUIDE.md, docs/README.md, README.md
+- docs/API_ENDPOINTS_PORTS.md ← docs/METODOLOG_GUIDE.md, docs/README.md, README.md
+- docs/ARCHESTRA_UX_AUDIT_2026-12-05.md ← docs/README.md
 - docs/ARENDATORY.md ← docs/METODOLOG_GUIDE.md, docs/README.md
+- docs/AUDIT_2026-12-02.md ← docs/README.md
 - docs/AUDIT_DESKTOP_2026-11-23.md ← docs/README.md
-- docs/BRIEF_REDESIGN_LLM.md — (orphan)
-- docs/CONCEPT_SCALING_OBSERVABILITY.md ← docs/DEPLOY.md, docs/README.md, docs/SESSION_SUMMARY_2026-09-27.md, README.md
+- docs/BRIEF_REDESIGN_LLM.md ← docs/README.md
+- docs/COMPETITIVE_ANALYSIS_2026-12-04.md ← docs/README.md
+- docs/CONCEPT_SCALING_OBSERVABILITY.md ← docs/README.md, docs/SESSION_SUMMARY_2026-09-27.md, README.md
 - docs/CONNECTORS_REAL_PO.md ← docs/README.md
-- docs/CONNECTOR_WORKER.md ← docs/API_ENDPOINTS_PORTS.md, docs/DEPLOY.md, docs/README.md, docs/SESSION_SUMMARY_2026-09-27.md, README.md
+- docs/CONNECTOR_WORKER.md ← docs/API_ENDPOINTS_PORTS.md, docs/README.md, docs/SESSION_SUMMARY_2026-09-27.md, README.md
 - docs/DATA_RECIPES.md ← docs/METODOLOG_GUIDE.md, docs/README.md
 - docs/DEMO_2026-10-06.md ← docs/DEMO_GID_2_MENEDZHERSKIH_KEISA.md, docs/DEMO_KEISY_ZADACHI.md, docs/DEMO_SCENARIY_2026-09-28.md, docs/README.md
-- docs/DEMO_ELENA_2026-11-30.md — (orphan)
+- docs/DEMO_ELENA_2026-11-30.md ← docs/README.md
 - docs/DEMO_GID_2_MENEDZHERSKIH_KEISA.md ← docs/DEMO_2026-10-06.md, docs/README.md
 - docs/DEMO_KEISY_ZADACHI.md ← docs/DEMO_2026-10-06.md, docs/DEMO_GID_2_MENEDZHERSKIH_KEISA.md, docs/README.md
 - docs/DEMO_OMNINET.md ← docs/README.md
 - docs/DEMO_SCENARIY_2026-09-28.md ← docs/DEMO_2026-10-06.md, docs/DEMO_GID_2_MENEDZHERSKIH_KEISA.md, docs/DEMO_KEISY_ZADACHI.md, docs/README.md
-- docs/DEPLOY.md ← docs/API_ENDPOINTS_PORTS.md, docs/METODOLOG_GUIDE.md, docs/README.md, README.md
 - docs/DESIGN.md ← docs/ABOP_ARD.md, docs/README.md
 - docs/DESIGN_BRIEF_OBOLOCHKA.md ← docs/README.md
+- docs/DESIGN_IMPL_2026-12-07.md ← docs/README.md
+- docs/DESIGN_REVIEW_2026-12-06.md ← docs/README.md
+- docs/DESIGN_ROADMAP_2026-12-09.md — (orphan)
+- docs/DESIGN_TRANSFER_2026-12-05.md ← docs/README.md
+- docs/DESIGN_V8_AUDIT_2026-12-09.md — (orphan)
+- docs/DESIGN_V9_DEAD_2026-12-09.md — (orphan)
 - docs/DESKTOP_I_VEB_RAZDELENIE.md ← docs/DEMO_GID_2_MENEDZHERSKIH_KEISA.md, docs/DIZAJN_DESKTOPA_ENTERPRISE.md, docs/ISSLEDOVANIE_VEB_DESKTOP_2026-10-08.md, docs/PRD_RESHENIYA_I_RUKOVODITEL.md, docs/README.md
 - docs/DESKTOP_KLIENTY_I_PROGONY.md ← docs/README.md
-- docs/DIZAJN_DESKTOPA_ENTERPRISE.md ← docs/PRD_RESHENIYA_I_RUKOVODITEL.md, docs/RAZBOR_SCADA.md
+- docs/DIZAJN_DESKTOPA_ENTERPRISE.md ← docs/PRD_RESHENIYA_I_RUKOVODITEL.md, docs/RAZBOR_SCADA.md, docs/README.md
 - docs/DOSTUP_CHEREZ_VPS.md ← docs/README.md
-- docs/DOVEDENIE_PLAN_2026-11-29.md — (orphan)
+- docs/DOVEDENIE_PLAN_2026-11-29.md ← docs/README.md
 - docs/EDO_PRIEMNIK.md ← docs/README.md
-- docs/EVAL_BENCHMARK_2026-11-28.md — (orphan)
+- docs/EVAL_BENCHMARK_2026-11-28.md ← docs/README.md
 - docs/GUIDE_SBORKA_AGENTOV.md ← docs/KONTRAKT_NAVYKA.md, docs/README.md
-- docs/INSTRUKCIYA_ZAPUSK_AGENTA.md ← docs/DEPLOY.md, docs/README.md, README.md
+- docs/INSTRUKCIYA_ZAPUSK_AGENTA.md ← docs/README.md, README.md
 - docs/ISSLEDOVANIE_VEB_DESKTOP_2026-10-08.md ← docs/README.md
-- docs/KANAL_TELEGRAM.md ← docs/PRD_RESHENIYA_I_RUKOVODITEL.md
+- docs/KANAL_TELEGRAM.md ← docs/PRD_RESHENIYA_I_RUKOVODITEL.md, docs/README.md
 - docs/KONTRAKT_NAVYKA.md ← docs/DEMO_GID_2_MENEDZHERSKIH_KEISA.md, docs/GUIDE_SBORKA_AGENTOV.md, docs/README.md, docs/SKILL_TEMPLATES.md
 - docs/LIMITY_PROGONA.md ← docs/DEMO_GID_2_MENEDZHERSKIH_KEISA.md, docs/README.md
 - docs/LUDA2_FUNNEL_SPEC.md ← docs/README.md
 - docs/METODOLOG_GUIDE.md ← docs/README.md, docs/SUBPRODUKT_1C.md
-- docs/MODELI_PODBORA.md — (orphan)
+- docs/MODELI_PODBORA.md ← docs/README.md
 - docs/MONETIZATION.md ← docs/ARENDATORY.md, docs/README.md, docs/SUBPRODUKT_1C.md, docs/UPAKOVKA.md, docs/VERTIKALI.md
 - docs/OBSHAYA_PAMYAT_I_ARBITRAZH.md ← docs/DEMO_GID_2_MENEDZHERSKIH_KEISA.md, docs/README.md
 - docs/ORGANIZACIYA_I_SPOSOB_USTRANENIYA.md ← docs/README.md
@@ -82,43 +100,44 @@
 - docs/PILOT_1C_FINDINGS.md ← docs/README.md, docs/SESSION_SUMMARY_2026-09-27.md, docs/SUBPRODUKT_1C.md, README.md
 - docs/PLAN_EDINYI_VID_I_MULTIAGENT.md ← docs/README.md
 - docs/PLAN_IZ_MS_PROJECT.md ← docs/README.md
+- docs/PLAN_VYCHITKA_600GB_2026-12-07.md ← docs/README.md
 - docs/PODBOR_AGENTA_I_PREDMETA.md ← docs/DEMO_GID_2_MENEDZHERSKIH_KEISA.md, docs/README.md
 - docs/POTOK_RAZRABOTKI.md ← docs/README.md
-- docs/PRD_RESHENIYA_I_RUKOVODITEL.md ← docs/DIZAJN_DESKTOPA_ENTERPRISE.md, docs/RAZBOR_SCADA.md
+- docs/PRD_RESHENIYA_I_RUKOVODITEL.md ← docs/DIZAJN_DESKTOPA_ENTERPRISE.md, docs/RAZBOR_SCADA.md, docs/README.md
 - docs/PRD_VERTIKAL_FINANSY.md ← docs/ORGANIZACIYA_I_SPOSOB_USTRANENIYA.md, docs/PERVICHKA_KONVEJER.md, docs/README.md
 - docs/PREDIKATY.md ← docs/ARENDATORY.md, docs/README.md, docs/VERTIKALI.md
 - docs/PRODUCT_BACKLOG.md ← docs/ISSLEDOVANIE_VEB_DESKTOP_2026-10-08.md, docs/README.md
 - docs/PROEKTNYJ_SERVER.md ← docs/README.md
 - docs/PROIZVODSTVENNYJ_PROCESS.md ← docs/PROEKTNYJ_SERVER.md, docs/README.md
 - docs/RASKLADKA_SERVERA.md ← docs/API_ENDPOINTS_PORTS.md, docs/ISSLEDOVANIE_VEB_DESKTOP_2026-10-08.md, docs/README.md
-- docs/RAZBOR_SCADA.md ← docs/DIZAJN_DESKTOPA_ENTERPRISE.md, docs/PRD_RESHENIYA_I_RUKOVODITEL.md, docs/SILNYE_STORONY.md
-- docs/README.md ← docs/DEPLOY.md, docs/SESSION_SUMMARY_2026-09-27.md, README.md
-- docs/REGLAMENT_SVERKI_PLATEZHEI_DRAFT_2026-11-30.md — (orphan)
-- docs/RELEASE_DISCIPLINE.md ← docs/DEPLOY.md, docs/README.md, docs/SESSION_SUMMARY_2026-09-27.md, README.md
+- docs/RAZBOR_SCADA.md ← docs/DIZAJN_DESKTOPA_ENTERPRISE.md, docs/PRD_RESHENIYA_I_RUKOVODITEL.md, docs/README.md, docs/SILNYE_STORONY.md
+- docs/README.md ← docs/SESSION_SUMMARY_2026-09-27.md, README.md
+- docs/REGLAMENT_SVERKI_PLATEZHEI_DRAFT_2026-11-30.md ← docs/README.md
+- docs/RELEASE_DISCIPLINE.md ← docs/README.md, docs/SESSION_SUMMARY_2026-09-27.md, README.md
 - docs/ROADMAP.md ← docs/ABOP_ARD.md, docs/KONTRAKT_NAVYKA.md, docs/README.md
 - docs/SECURITY_FIXES_2026-09-26.md ← docs/README.md, docs/SESSION_SUMMARY_2026-09-27.md, README.md
-- docs/SECURITY_INCIDENT_2026-10-19.md — (orphan)
+- docs/SECURITY_INCIDENT_2026-10-19.md ← docs/README.md
 - docs/SESSION_SUMMARY_2026-09-14.md ← docs/README.md
 - docs/SESSION_SUMMARY_2026-09-24.md ← docs/README.md
 - docs/SESSION_SUMMARY_2026-09-25.md ← docs/README.md
 - docs/SESSION_SUMMARY_2026-09-27.md ← docs/README.md
 - docs/SESSION_SUMMARY_2026-10-06.md ← docs/README.md
-- docs/SILNYE_STORONY.md — (orphan)
-- docs/SKILL_TEMPLATES.md ← docs/DEPLOY.md, docs/KONTRAKT_NAVYKA.md, docs/README.md, docs/SESSION_SUMMARY_2026-09-27.md, README.md
+- docs/SILNYE_STORONY.md ← docs/README.md
+- docs/SKILL_TEMPLATES.md ← docs/KONTRAKT_NAVYKA.md, docs/README.md, docs/SESSION_SUMMARY_2026-09-27.md, README.md
 - docs/SS_DOSTUPY.md ← docs/README.md, docs/SS_PROVERKA_DOSTUPA_2026-10-30.md
-- docs/SS_PROGON_RASHOZHDENIY_2026-10-30.md — (orphan)
-- docs/SS_PROVERKA_DOSTUPA_2026-10-30.md ← docs/SS_PROGON_RASHOZHDENIY_2026-10-30.md
+- docs/SS_PROGON_RASHOZHDENIY_2026-10-30.md ← docs/README.md
+- docs/SS_PROVERKA_DOSTUPA_2026-10-30.md ← docs/README.md, docs/SS_PROGON_RASHOZHDENIY_2026-10-30.md
 - docs/SS_TEHPROVERKA_2026-10-28.md ← docs/PERVICHKA_KONVEJER.md, docs/README.md, docs/SS_DOSTUPY.md
 - docs/START.md ← docs/README.md
 - docs/STRESS_TEST_DESKTOP.md ← docs/README.md
-- docs/STYLE_APP.md — (orphan)
-- docs/STYLE_APP_DESKTOP.md — (orphan)
+- docs/STYLE_APP.md ← docs/README.md
+- docs/STYLE_APP_DESKTOP.md ← docs/README.md
 - docs/STYLE_REPORTS.md ← docs/README.md, docs/STYLE_APP.md
 - docs/SUBPRODUKT_1C.md ← docs/README.md
 - docs/SVERKA_PULT.md ← docs/README.md, docs/RELEASE_DISCIPLINE.md
 - docs/SVOD_PORTFELYA_I_ISTORIYA.md ← docs/README.md
-- docs/UIUX_RAZBOR_PULT_20_11.md — (orphan)
-- docs/UIUX_RAZBOR_V5.md — (orphan)
+- docs/UIUX_RAZBOR_PULT_20_11.md ← docs/README.md
+- docs/UIUX_RAZBOR_V5.md ← docs/README.md
 - docs/UPAKOVKA.md ← docs/MONETIZATION.md, docs/README.md
 - docs/UX_ANALYSIS_OPS_LENS_2026-10-07.md — (orphan)
 - docs/UX_AUDIT_2026-09-25.md ← docs/README.md
@@ -127,6 +146,7 @@
 - docs/VERTIKALI_I_OBOLOCHKA.md ← docs/README.md
 - docs/VYGRUZKA_1C.md ← docs/README.md, docs/SUBPRODUKT_1C.md
 - docs/VYGRUZKA_1C_SVERKA.md ← docs/PRD_VERTIKAL_FINANSY.md, docs/README.md, docs/SS_PROVERKA_DOSTUPA_2026-10-30.md
+- docs/ZAPROS_DANNYH_600GB_ZAMER.md ← docs/README.md
 - docs/ZAPROS_DANNYH_ESDO_PROVODKI.md ← docs/PERVICHKA_KONVEJER.md, docs/README.md
 - docs/alternatives.md ← docs/README.md
 - docs/architecture.md ← docs/README.md
@@ -160,6 +180,7 @@
 - skills/budget-forecast/SKILL.md — (orphan)
 - skills/c4-diagram/SKILL.md — (orphan)
 - skills/client-letter/SKILL.md — (orphan)
+- skills/code-fix/SKILL.md — (orphan)
 - skills/conventional-commits/SKILL.md — (orphan)
 - skills/cost-estimator/SKILL.md — (orphan)
 - skills/daily-plan/SKILL.md — (orphan)
@@ -206,6 +227,7 @@
 - skills/roadmap-fact/SKILL.md — (orphan)
 - skills/spec-reviewer/SKILL.md — (orphan)
 - skills/status-report/SKILL.md — (orphan)
+- skills/sverka-acts/SKILL.md — (orphan)
 - skills/sverka-report/SKILL.md — (orphan)
 - skills/test-writer/SKILL.md — (orphan)
 - skills/three-statement-model/SKILL.md — (orphan)
