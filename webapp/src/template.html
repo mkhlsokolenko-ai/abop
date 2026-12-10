@@ -987,6 +987,7 @@
               <button sc-camel-on-click="{{ llmReload }}" style="padding: 7px 12px; border: 1px solid var(--w14); border-radius: 9px; background: var(--w5); color: var(--ink); font-size: 11.5px; font-weight: 600;">Проверить</button>
               <sc-if value="{{ llmScreenOn }}" hint-placeholder-val="{{ false }}"><button sc-camel-on-click="{{ goLlmScreen }}" title="Провайдеры, пулы и ключи — экран LLM Proxy" style="padding: 7px 12px; border: 1px solid var(--w14); border-radius: 9px; background: var(--w5); color: var(--ink); font-size: 11.5px; font-weight: 600;">LLM Proxy ▸</button></sc-if>
               <sc-if value="{{ toolsGwOn }}" hint-placeholder-val="{{ false }}"><button sc-camel-on-click="{{ goToolsScreen }}" title="Реестр тулов отдела и живой тест песочницы — экран Инструменты" style="padding: 7px 12px; border: 1px solid var(--w14); border-radius: 9px; background: var(--w5); color: var(--ink); font-size: 11.5px; font-weight: 600;">Инструменты ▸</button></sc-if>
+              <sc-if value="{{ kbGwOn }}" hint-placeholder-val="{{ false }}"><button sc-camel-on-click="{{ goKbScreen }}" title="Корпуса sLAVA, личное пространство и сид семей — экран База знаний" style="padding: 7px 12px; border: 1px solid var(--w14); border-radius: 9px; background: var(--w5); color: var(--ink); font-size: 11.5px; font-weight: 600;">База знаний ▸</button></sc-if>
             </div>
 
             <sc-if value="{{ firstRun }}" hint-placeholder-val="{{ false }}">
@@ -3050,6 +3051,92 @@
           </div>
         </sc-if>
 
+        <!-- v9 #12 «База знаний» (гейт kb): живые корпуса sLAVA + личное пространство;
+             коннекторы источников и синк по расписанию — §5.14 Этап 5, ручек нет -->
+        <sc-if value="{{ isKbScreen }}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; flex-direction: column; gap: 20px; animation: ab-in .35s ease-out;">
+            <div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; flex-wrap: wrap;">
+              <div>
+                <h1 style="margin: 0; font-size: 27px; font-weight: 800; letter-spacing: -.7px;">База знаний</h1>
+                <p style="margin: 6px 0 0; font-size: 13px; color: var(--w62); max-width: 720px;">Корпуса sLAVA: знание семей, общие корпуса и личное пространство — агенты ищут по ним по смыслу. Коннекторы внешних источников (jira/confluence/outline) и синк по расписанию — Этап 5 (§5.14), ещё не построены.</p>
+              </div>
+              <span style="padding: 6px 12px; border-radius: 9999px; background: var(--w4); border: 1px solid var(--w12); color: var(--w72); font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600;">{{ kbTotalsLine }}</span>
+            </div>
+
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px;">
+              <div style="padding: 18px; border-radius: 16px; background: var(--w5); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 8px;">
+                <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase; color: var(--w62);">1 · хранение</div>
+                <div style="font-family: 'JetBrains Mono', monospace; font-size: 12.5px; color: var(--ink); line-height: 1.55;">sLAVA + Qdrant, коллекции-семьи</div>
+                <div style="font-size: 12px; color: var(--w55);">RAG-платформа на сервере-2; знание каждой семьи — свой корпус slava_fam_&lt;семья&gt;, изоляция корпусов</div>
+              </div>
+              <div style="padding: 18px; border-radius: 16px; background: var(--w5); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 8px;">
+                <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase; color: var(--w62);">2 · поиск</div>
+                <div style="font-family: 'JetBrains Mono', monospace; font-size: 12.5px; color: var(--ink); line-height: 1.55;">векторный + ререйк</div>
+                <div style="font-size: 12px; color: var(--w55);">агент спрашивает смыслом — sLAVA отдаёт топ-K кусков; гейт на MCP-шлюзе тем же access-слоем (ABAC)</div>
+              </div>
+              <div style="padding: 18px; border-radius: 16px; background: var(--w5); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 8px;">
+                <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase; color: var(--w62);">3 · наполнение</div>
+                <div style="font-family: 'JetBrains Mono', monospace; font-size: 12.5px; color: var(--ink); line-height: 1.55;">сид из каталога навыков</div>
+                <div style="font-size: 12px; color: var(--w55);">тела методик — в корпус семьи (кнопка ниже, admin); личное кладётся из чата десктопа</div>
+              </div>
+            </div>
+
+            <!-- каталог корпусов: живой список коллекций sLAVA (points = векторы) -->
+            <div style="display: flex; flex-direction: column; gap: 10px;">
+              <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: var(--w62);">корпуса · что установке есть</span>
+              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px;">
+                <sc-for list="{{ kbRows }}" as="c" hint-placeholder-count="24">
+                  <div style="padding: 16px 18px; border-radius: 14px; background: var(--w5); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 8px;">
+                    <div style="display: flex; align-items: center; gap: 10px;">
+                      <span style="font-family: 'JetBrains Mono', monospace; font-size: 11.5px; font-weight: 700; color: var(--acc-ink2);">{{ c.name }}</span>
+                      <span style="flex: 1;"></span>
+                      <span style="padding: 3px 10px; border-radius: 9999px; background: {{ c.badgeBg }}; border: 1px solid {{ c.badgeBd }}; color: {{ c.badgeFg }}; font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 700;">{{ c.badge }}</span>
+                    </div>
+                    <div style="font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: var(--w45);">{{ c.subLine }}</div>
+                    <div style="font-family: 'JetBrains Mono', monospace; font-size: 11.5px; color: var(--w72);">{{ c.ptsLine }}</div>
+                  </div>
+                </sc-for>
+              </div>
+              <sc-if value="{{ kbEmpty }}" hint-placeholder-val="{{ false }}"><div style="padding: 26px; border-radius: 12px; border: 1px dashed var(--w14); text-align: center; color: var(--w60); font-size: 13px;">Корпусов нет — sLAVA пуста или недоступна. Семейные корпуса сеет методолог кнопкой ниже; личное кладётся из десктопа.</div></sc-if>
+            </div>
+
+            <!-- личное: только ваш sub, из /api/me/kb -->
+            <div style="display: flex; flex-direction: column; gap: 10px;">
+              <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: var(--w62);">личное · только ваш sub</span>
+              <div style="padding: 16px 18px; border-radius: 14px; background: var(--w5); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 10px;">
+                <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                  <span style="font-family: 'JetBrains Mono', monospace; font-size: 11.5px; font-weight: 700; color: var(--acc-ink2);">{{ kbCollection }}</span>
+                </div>
+                <div style="font-size: 12px; color: var(--w55);">{{ kbRule }}</div>
+                <sc-for list="{{ kbDocs }}" as="d" hint-placeholder-count="12">
+                  <div style="display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 9px; background: var(--w4); border: 1px solid var(--w10);">
+                    <span style="flex: 1; min-width: 0; font-size: 12.5px; font-weight: 600; color: var(--ink);">{{ d.name }}</span>
+                    <span style="font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: var(--w45);">{{ d.line }}</span>
+                  </div>
+                </sc-for>
+                <sc-if value="{{ kbDocsEmpty }}" hint-placeholder-val="{{ false }}"><div style="padding: 14px; border-radius: 9px; border: 1px dashed var(--w14); text-align: center; color: var(--w60); font-size: 12.5px;">Документов нет. Положить можно из чата десктопа — личное годится сформулировать, считать и сверять по нему нельзя.</div></sc-if>
+              </div>
+            </div>
+
+            <!-- сид корпуса семьи: живая admin-ручка POST /api/family/seed (методолог) -->
+            <sc-if value="{{ kbSeedVisible }}" hint-placeholder-val="{{ false }}">
+              <div style="padding: 16px 18px; border-radius: 14px; background: var(--w4); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 8px;">
+                <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+                  <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase; color: var(--w62);">наполнение корпуса семьи</span>
+                  <span style="flex: 1;"></span>
+                  <button onClick="{{ runKbSeed }}" title="Живая ручка: POST /api/family/seed — тела методик каталога навыков в slava_fam_<ваша семья>" style="padding: 8px 14px; border: none; border-radius: 9px; background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff; font-size: 12px; font-weight: 600; cursor: pointer;">{{ kbSeedLabel }}</button>
+                </div>
+                <div style="font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: {{ kbSeedFg }};">{{ kbSeedLine }}</div>
+              </div>
+            </sc-if>
+
+            <div style="padding: 18px 20px; border-radius: 16px; background: var(--w4); border: 1px solid var(--w10);">
+              <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase; color: var(--w62);">чего на экране нет</span>
+              <div style="margin-top: 8px; font-size: 12.5px; color: var(--w62);">Создание коннекторов знаний (jira/confluence/outline/http/mcp), синк по расписанию и обмен с базами данных (↔/←/→) — §5.14 Этап 5: knowledge_store и синк-воркер не построены, кнопок мокапа нет. Рабочие системы (Redmine/1С/почта) остаются в реестре «Данные → Коннекторы».</div>
+            </div>
+          </div>
+        </sc-if>
+
   <sc-if value="{{ anyOverlay }}" hint-placeholder-val="{{ false }}">
     <dc-import name="Overlays" ov="{{ mModal }}" hint-size="100%,100%"></dc-import>
   </sc-if>
@@ -4764,7 +4851,7 @@ class Component extends DCLogic {
     this.onResize = () => this._applyNarrow();
     window.addEventListener('resize', this.onResize);
     const fromHash = (window.location.hash || '').replace('#', '');
-    const screens = ['overview','ingress','canvas','data','skills','agents','settings','security','lk','clients','spend','mcpgw','llm','tools']; this.loadBackend(); this.loadMe(); this.reloadAgents(); this.loadOutChannels();   /* loadRuns ушёл в отложенную очередь loadBackend: журнал прогонов не виден в первую секунду */   // каналы вывода — с сервера, а не из списка в вёрстке
+    const screens = ['overview','ingress','canvas','data','skills','agents','settings','security','lk','clients','spend','mcpgw','llm','tools','kb']; this.loadBackend(); this.loadMe(); this.reloadAgents(); this.loadOutChannels();   /* loadRuns ушёл в отложенную очередь loadBackend: журнал прогонов не виден в первую секунду */   // каналы вывода — с сервера, а не из списка в вёрстке
     this.sanitize();
 
     const legacyLens = { fleet: 'ops', map: 'ops', runs: 'run', passport: 'envelope' };
@@ -4776,6 +4863,7 @@ class Component extends DCLogic {
     if (fromHash === 'mcpgw') { this.loadMe(); this.loadMcp(); }  // v9 #9: прямая ссылка #mcpgw
     if (fromHash === 'llm') { this.loadModels(); }  // v9 #10: прямая ссылка #llm — профили/провайдеры/каскад
     if (fromHash === 'tools') { this.loadTools(); }  // v9 #11: прямая ссылка #tools — каталог тулов
+    if (fromHash === 'kb') { this.loadKb(); }  // v9 #12: прямая ссылка #kb — корпуса sLAVA + личное
     this.onHash = () => {
       const h = (window.location.hash || '').replace('#', '');
       if (legacyLens[h]) { this.setState({ screen: 'canvas', lens: legacyLens[h] }); return; }
@@ -4785,6 +4873,7 @@ class Component extends DCLogic {
       if (h === 'mcpgw') { this.loadMe(); this.loadMcp(); }  // v9 #9: шлюзу нужны отдел и реестр серверов
       if (h === 'llm') { this.loadModels(); }  // v9 #10: экрану LLM нужны модели, провайдеры и статус
       if (h === 'tools') { this.loadTools(); }  // v9 #11: каталог тулов отдела при прямой ссылке #tools
+      if (h === 'kb') { this.loadKb(); }  // v9 #12: корпуса sLAVA и личное при прямой ссылке #kb
       if (h === 'settings') this.route('settings');  // v9: чеклисту и людям нужны данные при прямой ссылке
       if (h === 'security' && !(this.state.adminUsers || []).length && !this.state.adminLoading) this.loadAdmin();
     };
@@ -9065,6 +9154,66 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
           runTest: () => this.runToolTest(t.id)
         };
       }),
+      // v9 #12 «База знаний»: экран за гейтом kb; живое — корпуса sLAVA
+      // (/api/family/collections: fam-корпуса + общие, points = векторы) и личное
+      // пространство (/api/me/kb). Коннекторы источников и синк по расписанию
+      // (jira/confluence/outline, БД-обмен ↔/←/→) — §5.14 Этап 5, ручек нет.
+      isKbScreen: s.screen === 'kb' && (s.uiScreens || []).indexOf('kb') > -1,
+      kbGwOn: (s.uiScreens || []).indexOf('kb') > -1,
+      kbEmpty: !(s.kbCols || []).length,
+      kbDocsEmpty: !(s.kbDocs || []).length,
+      goKbScreen: () => this.go('kb'),
+      kbTotalsLine: (function () {
+        // считается из сырого kbCols, а не из вычисляемого kbRows: тот отстаёт на рендер,
+        // и чип в шапке показал бы «корпусов нет» при уже отрисованных карточках
+        var dep = (s.me || {}).department;
+        var rows = (s.kbCols || []).filter(function (c) {
+          var n = c.name || '';
+          if (n.indexOf('ape_stu_') === 0 || n.indexOf('slava_user_') === 0) return false;
+          return (c.points || 0) > 0 || (n.indexOf('slava_fam_') === 0 && n.slice(10) === dep);
+        });
+        if (!rows.length) return 'корпусов нет';
+        var pts = 0; rows.forEach(function (r) { pts += (r.points || 0); });
+        var w = pts % 10 === 1 && pts % 100 !== 11 ? 'вектор' : (pts % 10 >= 2 && pts % 10 <= 4 && (pts % 100 < 12 || pts % 100 > 14) ? 'вектора' : 'векторов');
+        return rows.length + ' корпусов · ' + pts.toLocaleString('ru-RU') + ' ' + w;
+      })(),
+      kbRows: (function () {
+        var dep = (s.me || {}).department;
+        return (s.kbCols || []).filter(function (c) {
+          var n = c.name || '';
+          if (n.indexOf('ape_stu_') === 0 || n.indexOf('slava_user_') === 0) return false;  // песочницы навыков и чужое личное — не для глаза
+          return (c.points || 0) > 0 || (n.indexOf('slava_fam_') === 0 && n.slice(10) === dep);  // пустой корпус своей семьи показываем
+        }).map(function (c) {
+          var n = c.name || '';
+          var fam = n.indexOf('slava_fam_') === 0 ? n.slice(10) : '';
+          var mine = !!fam && fam === dep;
+          var p = c.points || 0;
+          var w = p % 10 === 1 && p % 100 !== 11 ? 'вектор' : (p % 10 >= 2 && p % 10 <= 4 && (p % 100 < 12 || p % 100 > 14) ? 'вектора' : 'векторов');
+          return {
+            name: n, pts: p, mine: mine,
+            ptsLine: p.toLocaleString('ru-RU') + ' ' + w,
+            badge: mine ? 'ваша семья' : (fam ? 'семья' : 'общий'),
+            badgeBg: mine ? 'rgba(99,102,241,.14)' : 'var(--w4)',
+            badgeBd: mine ? 'rgba(129,140,248,.4)' : 'var(--w12)',
+            badgeFg: mine ? 'var(--acc-ink2)' : 'var(--w62)',
+            subLine: fam ? 'изолированный корпус семьи ' + fam + ' · гейт ABAC на MCP-шлюзе' : 'общий корпус установки'
+          };
+        }).sort(function (a, b) {
+          if (!!a.mine !== !!b.mine) return a.mine ? -1 : 1;
+          return (b.pts || 0) - (a.pts || 0);
+        });
+      })(),
+      kbDocs: (s.kbDocs || []).map(function (d) {
+        return { name: d.name || d.id || 'без имени',
+                 line: (d.kind || 'note') + ' · ' + (d.chars || 0).toLocaleString('ru-RU') + ' симв.' };
+      }),
+      kbCollection: s.kbCollection || '—',
+      kbRule: s.kbRule || '',
+      kbSeedVisible: ((s.me || {}).level === 'admin'),
+      kbSeedLabel: '＋ наполнить корпус семьи из навыков',
+      kbSeedLine: (s.kbSeed || {}).line || 'тела методик каталога навыков → slava_fam_<семья> (методолог, admin)',
+      kbSeedFg: (s.kbSeed || {}).ok === true ? 'var(--ok-ink)' : ((s.kbSeed || {}).ok === false ? 'var(--err-ink)' : 'var(--w45)'),
+      runKbSeed: () => this.runKbSeed(),
       spendDays: s.spendDays || 30,
       setSpendDays: (e) => { this.setState({ spendDays: parseInt(e.target.value, 10) || 30 }); this.loadSpend(); },
       spendChips: [['агент', 'агент'], ['пользователь', 'пользователи'], ['отдел', 'отдел'], ['модель', 'модель']].map(p => ({
@@ -10844,6 +10993,35 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
         st3[id] = { ok: false, line: '✕ сеть: ' + e };
         self.setState({ toolTests: st3 });
       });
+  }
+  // v9 #12 «База знаний»: корпуса sLAVA (/api/family/collections) и личное (/api/me/kb).
+  // sLAVA недоступна → 502 → пустой список: экран честно покажет пусто-стейт, не «заглушку».
+  loadKb() {
+    var self = this;
+    fetch('/api/family/collections').then(function(r){ return r.ok ? r.json() : null; }).then(function(d){
+      if (d) self.setState({ kbCols: ((d.collections || {}).collections) || [] });
+    }).catch(function(){});
+    fetch('/api/me/kb').then(function(r){ return r.ok ? r.json() : null; }).then(function(d){
+      if (d) self.setState({ kbDocs: d['документы'] || [], kbCollection: d['коллекция'] || '—', kbRule: d['правило'] || '' });
+    }).catch(function(){});
+  }
+  // v9 #12: сид корпуса СВОЕЙ семьи из каталога навыков — живая admin-ручка POST /api/family/seed.
+  runKbSeed() {
+    var self = this;
+    var dep = (this.state.me || {}).department || '';
+    this.setState({ kbSeed: { busy: true, line: 'наполняю slava_fam_' + dep + ' телами навыков…', ok: null } });
+    fetch('/api/family/seed', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ family: dep }) })
+      .then(function(r){ return r.ok ? r.json() : { 'ошибка': 'HTTP ' + r.status }; })
+      .then(function(d){
+        if (d && d.seeded) {
+          var it = d.seeded[dep] || {};
+          self.setState({ kbSeed: { ok: true, line: '✓ ' + (it.collection || ('slava_fam_' + dep)) + ': +' + (it.skills_ingested || 0) + ' навыков' } });
+          self.loadKb();
+        } else {
+          self.setState({ kbSeed: { ok: false, line: '✕ ' + ((d && (d.detail || d['ошибка'])) || 'сид не прошёл') } });
+        }
+      })
+      .catch(function(e){ self.setState({ kbSeed: { ok: false, line: '✕ сеть: ' + e } }); });
   }
   saveProvider(pv) {
     var self = this;
