@@ -3,6 +3,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ABOP — среда агентов</title>
+<style>
+  /* FOUC-заглушка (dc-грабля №9): бандлер ставит шаблон в документ через
+     documentElement.replaceWith ДО бута dc-runtime — x-dc с «открытыми»
+     sc-if-гейтами один кадр рендерится голым HTML (модалки/логин/поля всех
+     экранов). Прячем x-dc до replaceWith(#dc-root); фон = как у лоадера. */
+  x-dc { display: none; }
+  html { background: #0f172a; }
+</style>
 <script src="c33967c5-5a06-403c-acd0-405675696cee"></script>
 
 </head>
@@ -2226,6 +2234,71 @@
           </div>
         </sc-if>
 
+        <!-- ══ Модалки B1/B2/invite (экраны #7 и #8): вынесены из settings-подсекции, чтобы
+             работали и в «Людях» настроек, и в «Пользователях» админ-панели. Все fixed. -->
+        <!-- B1: права пользователя — редактор КОПИИ, Esc/Отмена/✕ прав в памяти не оставляют -->
+        <sc-if value="{{ accessDlg }}" hint-placeholder-val="{{ false }}">
+          <div role="dialog" aria-modal="true" aria-label="Права пользователя" style="position: fixed; inset: 0; z-index: 87; display: flex; align-items: center; justify-content: center; padding: 24px;">
+            <div sc-camel-on-click="{{ closeDlg7 }}" style="position: absolute; inset: 0; background: rgba(8,12,24,.72);"></div>
+            <div style="position: relative; width: 100%; max-width: 460px; background: var(--bg); border: 1px solid rgba(129,140,248,.35); border-radius: 18px; padding: 22px; display: flex; flex-direction: column; gap: 14px;">
+              <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                <b style="font-size: 16px;">Права · {{ accName }}</b>
+                <button sc-camel-on-click="{{ closeDlg7 }}" aria-label="Закрыть" style="margin-left: auto; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--w14); background: var(--w5); color: var(--ink); font-size: 12px;">✕</button>
+              </div>
+              <div style="display: flex; flex-direction: column; gap: 10px; font-size: 12.5px;">
+                <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">уровень<select value="{{ accLevel }}" onChange="{{ setAccLevel }}" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px;"><sc-for list="{{ accLevels }}" as="lv" hint-placeholder-count="4"><option value="{{ lv.v }}">{{ lv.label }}</option></sc-for></select></label>
+                <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">отдел (ABAC)<input value="{{ accDept }}" onInput="{{ setAccDept }}" placeholder="finance · audit · * не пишется" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px; font-family: 'JetBrains Mono', monospace;"></label>
+                <label style="display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: var(--w62);"><input type="checkbox" checked="{{ accEnabled }}" onChange="{{ setAccEnabled }}" style="width: 15px; height: 15px;" />учётка активна — отзыв гасит вход, права остаются в Keycloak</label>
+              </div>
+              <div style="display: flex; gap: 10px; justify-content: flex-end;">
+                <button sc-camel-on-click="{{ closeDlg7 }}" style="padding: 9px 16px; border: 1px solid var(--w14); border-radius: 10px; background: var(--w5); color: var(--ink); font-size: 12.5px; font-weight: 600;">Отмена</button>
+                <button sc-camel-on-click="{{ saveAccess }}" style="padding: 9px 16px; border: none; border-radius: 10px; background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff; font-size: 12.5px; font-weight: 600;">Сохранить</button>
+              </div>
+            </div>
+          </div>
+        </sc-if>
+
+        <!-- B2: массовый отзыв — подтверждение с числом и именами -->
+        <sc-if value="{{ massDlgOn }}" hint-placeholder-val="{{ false }}">
+          <div role="dialog" aria-modal="true" aria-label="Массовый отзыв доступа" style="position: fixed; inset: 0; z-index: 87; display: flex; align-items: center; justify-content: center; padding: 24px;">
+            <div sc-camel-on-click="{{ closeDlg7 }}" style="position: absolute; inset: 0; background: rgba(8,12,24,.72);"></div>
+            <div style="position: relative; width: 100%; max-width: 460px; background: var(--bg); border: 1px solid rgba(239,68,68,.4); border-radius: 18px; padding: 22px; display: flex; flex-direction: column; gap: 14px;">
+              <b style="font-size: 16px;">Отозвать доступ у {{ massN }}?</b>
+              <div style="font-size: 12.5px; color: var(--w62); line-height: 1.6;">Вход гасится сразу: {{ massNamesLine }}. Права остаются в Keycloak — вернуть можно повторным включением учётки.</div>
+              <div style="display: flex; gap: 10px; justify-content: flex-end;">
+                <button sc-camel-on-click="{{ closeDlg7 }}" style="padding: 9px 16px; border: 1px solid var(--w14); border-radius: 10px; background: var(--w5); color: var(--ink); font-size: 12.5px; font-weight: 600;">Отмена</button>
+                <button sc-camel-on-click="{{ doMassRevoke }}" style="padding: 9px 16px; border: 1px solid rgba(239,68,68,.35); border-radius: 10px; background: rgba(239,68,68,.14); color: var(--err-ink); font-size: 12.5px; font-weight: 700;">Отозвать</button>
+              </div>
+            </div>
+          </div>
+        </sc-if>
+
+        <!-- Приглашение: учётка в Keycloak, пароль временный -->
+        <sc-if value="{{ inviteDlg }}" hint-placeholder-val="{{ false }}">
+          <div role="dialog" aria-modal="true" aria-label="Пригласить" style="position: fixed; inset: 0; z-index: 87; display: flex; align-items: center; justify-content: center; padding: 24px;">
+            <div sc-camel-on-click="{{ closeDlg7 }}" style="position: absolute; inset: 0; background: rgba(8,12,24,.72);"></div>
+            <div style="position: relative; width: 100%; max-width: 460px; background: var(--bg); border: 1px solid rgba(129,140,248,.35); border-radius: 18px; padding: 22px; display: flex; flex-direction: column; gap: 12px;">
+              <b style="font-size: 16px;">Пригласить</b>
+              <input value="{{ invUser }}" onInput="{{ setInvUser }}" placeholder="логин (например ivanov)" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px; font-family: 'JetBrains Mono', monospace;">
+              <input value="{{ invEmail }}" onInput="{{ setInvEmail }}" placeholder="почта (необязательно)" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px;">
+              <div style="display: flex; gap: 10px;">
+                <label style="flex: 1; display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">роль<select value="{{ invRole }}" onChange="{{ setInvRole }}" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px;"><sc-for list="{{ invRoles }}" as="lv" hint-placeholder-count="4"><option value="{{ lv.v }}">{{ lv.label }}</option></sc-for></select></label>
+                <label style="flex: 1; display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">отдел<input value="{{ invDept }}" onInput="{{ setInvDept }}" placeholder="finance" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px; font-family: 'JetBrains Mono', monospace;"></label>
+              </div>
+              <div style="display: flex; gap: 10px; justify-content: flex-end;">
+                <button sc-camel-on-click="{{ closeDlg7 }}" style="padding: 9px 16px; border: 1px solid var(--w14); border-radius: 10px; background: var(--w5); color: var(--ink); font-size: 12.5px; font-weight: 600;">Отмена</button>
+                <button sc-camel-on-click="{{ saveInvite }}" style="padding: 9px 16px; border: none; border-radius: 10px; background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff; font-size: 12.5px; font-weight: 600;">Пригласить</button>
+              </div>
+            </div>
+          </div>
+        </sc-if>
+  <sc-if value="{{ hasToasts }}" hint-placeholder-val="{{ false }}">
+    <div aria-live="polite" style="position: fixed; top: 76px; left: 50%; z-index: 80; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; align-items: center; pointer-events: none;">
+      <sc-for list="{{ toasts }}" as="t" hint-placeholder-count="0">
+        <div style="padding: 12px 18px; border-radius: 12px; background: var(--bg4); border: 1px solid var(--w14); box-shadow: 0 16px 44px var(--sh45); font-size: 13px; color: var(--ink); animation: ab-in .25s ease-out; max-width: 70vw; pointer-events: auto;">{{ t.text }}</div>
+      </sc-for>
+    </div>
+  </sc-if>
         <sc-if value="{{ isSecScreen }}" hint-placeholder-val="{{ false }}">
         <div style="display: flex; flex-direction: column; gap: 18px;">
           <div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap;">
@@ -2233,6 +2306,7 @@
               <h1 style="margin: 0; font-size: 26px; font-weight: 800; letter-spacing: -.6px; color: var(--ink);">Админ-панель</h1><div style="margin-top: 4px; font-size: 12.5px; color: var(--w62);">Пользователи и роли ведутся в Keycloak (realm abop), штат — в Redmine. Уровень admin правит роль, область и доступ отсюда; IdP может провизионировать тех же людей по SCIM.</div>
               <div style="font-size: 12.5px; color: var(--w50);">Управление доступом, ролями и областями · RBAC + ABAC · {{ secSourceNote }}</div>
             </div>
+            <sc-if value="{{ isAdmV9 }}" hint-placeholder-val="{{ false }}"><button sc-camel-on-click="{{ askMassRevoke }}" style="padding: 8px 14px; border: 1px solid rgba(239,68,68,.35); border-radius: 10px; background: rgba(239,68,68,.12); color: var(--err-ink); font-size: 12.5px; font-weight: 600; display: {{ massRevokeDisp }};">Отозвать доступ ({{ massSelN }})</button></sc-if>
             <button sc-camel-on-click="{{ reloadAdmin }}" style="padding: 8px 14px; border: 1px solid var(--w14); border-radius: 10px; background: var(--w5); color: var(--ink); font-size: 12.5px;" style-hover="background: var(--w9);">Обновить</button>
           </div>
           <div style="display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--w5); border: 1px solid var(--w10); width: fit-content; flex-wrap: wrap;">
@@ -2270,10 +2344,12 @@
                 <span style="font-size: 12px; color: var(--w72);">{{ u.department }}</span>
                 <span><span style="width: 8px; height: 8px; border-radius: 9999px; background: {{ u.statusDot }}; display: inline-block;"></span></span>
                 <span style="display: flex; gap: 6px; align-items: center;">
+                  <sc-if value="{{ isAdmV9 }}" hint-placeholder-val="{{ false }}"><input type="checkbox" checked="{{ u.checked }}" onChange="{{ u.tgMass }}" title="Отметить для массового отзыва" style="width: 14px; height: 14px; cursor: pointer;" /></sc-if>
                   <sc-if value="{{ canAdminUsers }}" hint-placeholder-val="{{ false }}">
                     <select value="{{ u.level }}" onChange="{{ u.setRole }}" style="padding: 5px 8px; border-radius: 8px; border: 1px solid var(--w14); background: var(--s70); color: var(--ink); font-size: 11px;">
                       <option value="analyst">analyst</option><option value="manager">manager</option><option value="support">support</option><option value="admin">admin</option>
                     </select>
+                    <sc-if value="{{ isAdmV9 }}" hint-placeholder-val="{{ false }}"><button sc-camel-on-click="{{ u.openAcc }}" title="Права уровня, отдел ABAC и статус учётки" style="padding: 5px 10px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--w66); font-size: 11px;">права ▾</button></sc-if>
                     <button sc-camel-on-click="{{ u.toggle }}" style="padding: 5px 10px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--w66); font-size: 11px;">{{ u.toggleLabel }}</button>
                   </sc-if>
                 </span>
@@ -2284,6 +2360,13 @@
           </sc-if>
           <sc-if value="{{ isAR }}" hint-placeholder-val="{{ false }}">
           <div style="display: flex; flex-direction: column; gap: 10px;">
+            <sc-if value="{{ isAdmV9 }}" hint-placeholder-val="{{ false }}">
+              <div style="padding: 14px 16px; border-radius: 14px; background: var(--w4); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 6px;">
+                <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase; color: var(--w62);">матрица прав · гейты кода</span>
+                <div style="font-size: 12.5px; color: var(--w62);">Матрица отражает гейты кода сервера: правится только то, что не зашито в код. Роли задаются в Keycloak, гейты — в исходнике; персональные надбавки (§5.10) за флагом.</div>
+                <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--acc-ink2);">{{ enfLine }}</div>
+              </div>
+            </sc-if>
             <sc-for list="{{ rolesMatrix }}" as="r" hint-placeholder-count="4">
               <div style="border: 1px solid {{ r.border }}; border-radius: 12px; padding: 14px 16px; background: {{ r.bg }};">
                 <div style="display: flex; align-items: center; gap: 10px;">
@@ -2312,11 +2395,63 @@
             <div style="padding: 10px 16px; border-top: 1px solid var(--w6); font-size: 11.5px; color: var(--w62);">Источник: Redmine · штатное расписание → ABAC-области</div>
           </div>
           </sc-if>
-          <sc-if value="{{ isAA }}" hint-placeholder-val="{{ false }}">
+          <!-- Аудит ИБ: v9-журнал из живого /api/admin/audit (заглушка оставлена для !admin) -->
+          <sc-if value="{{ isAuditV9 }}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; flex-direction: column; gap: 14px;">
+            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+              <sc-for list="{{ auditChips }}" as="c" hint-placeholder-count="3">
+                <button sc-camel-on-click="{{ c.pick }}" style="padding: 7px 13px; border-radius: 9999px; background: {{ c.bg }}; border: 1px solid {{ c.border }}; color: {{ c.fg }}; font-size: 12px; font-weight: 600;">{{ c.label }}</button>
+              </sc-for>
+              <span style="flex: 1;"></span>
+              <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w45);">{{ auditNote }}</span>
+            </div>
+            <div style="border: 1px solid var(--w10); border-radius: 14px; overflow: hidden;">
+              <div style="display: grid; grid-template-columns: .9fr 1.6fr 1fr .6fr; padding: 9px 16px; background: var(--w5); font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 1px; color: var(--w42); font-weight: 600;">
+                <span>КОГДА</span><span>СОБЫТИЕ</span><span>КТО</span><span>УРОВЕНЬ</span>
+              </div>
+              <sc-for list="{{ auditSecRows }}" as="a" hint-placeholder-count="4">
+                <div title="{{ a.detailTitle }}" style="display: grid; grid-template-columns: .9fr 1.6fr 1fr .6fr; padding: 10px 16px; border-top: 1px solid var(--w6); align-items: center;">
+                  <span style="font-family: 'JetBrains Mono', monospace; font-size: 11.5px; color: var(--w60);">{{ a.when }}</span>
+                  <span style="font-size: 12.5px;">{{ a.text }}</span>
+                  <span style="font-size: 12px; color: var(--w62);">{{ a.who }}</span>
+                  <span><span style="padding: 3px 9px; border-radius: 9999px; background: {{ a.lvlBg }}; color: {{ a.lvlFg }}; font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 700;">{{ a.lvlLabel }}</span></span>
+                </div>
+              </sc-for>
+            </div>
+            <sc-if value="{{ auditV9Empty }}" hint-placeholder-val="{{ false }}"><div style="padding: 18px; border: 1px dashed var(--w14); border-radius: 12px; color: var(--w55); font-size: 13px;">Событий в фильтре нет — журнал пуст или ручка недоступна (нужен уровень «поддержка»).</div></sc-if>
+            <div style="font-size: 12px; color: var(--w55);">Источник: audit_log Postgres — governance-события среды (права, лимиты, конфиг, SCIM). Журнал неизменяемый, свежие сверху.</div>
+          </div>
+          </sc-if>
+          <sc-if value="{{ isAuditOld }}" hint-placeholder-val="{{ false }}">
           <div style="padding: 18px; border: 1px dashed var(--w14); border-radius: 12px; color: var(--w55); font-size: 13px; line-height: 1.5;">Аудит ИБ · журнал действий с хэш-цепочкой. Подключение к реальному аудит-логу governance — следующий шаг.</div>
           </sc-if>
           <sc-if value="{{ isAL }}" hint-placeholder-val="{{ false }}">
           <div style="display: flex; flex-direction: column; gap: 14px;">
+            <sc-if value="{{ isAdmV9 }}" hint-placeholder-val="{{ false }}">
+              <div style="display: flex; flex-direction: column; gap: 12px;">
+                <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 1px; color: var(--w62);">РУБЛЁВЫЕ ЛИМИТЫ (LLM) · ЖИВЫЕ СКОУПЫ</div>
+                <sc-for list="{{ adminLimitRows }}" as="lr" hint-placeholder-count="3">
+                  <div style="display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 20px; align-items: center; padding: 16px 18px; border-radius: 14px; background: var(--w5); border: 1px solid {{ lr.border }};">
+                    <div>
+                      <div style="font-size: 13.5px; font-weight: 650;">{{ lr.kindLabel }}</div>
+                      <div style="font-size: 12px; color: var(--w55); margin-top: 2px;">{{ lr.hint }}</div>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                      <input value="{{ lr.soft }}" onInput="{{ lr.setSoft }}" aria-label="Мягкий лимит ₽" placeholder="soft" style="width: 84px; padding: 8px 10px; border: 1px solid var(--w12); border-radius: 9px; background: var(--s80); color: var(--ink); font-family: 'JetBrains Mono', monospace; font-size: 12px; text-align: right;"/><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--w55);">₽</span>
+                      <input value="{{ lr.hard }}" onInput="{{ lr.setHard }}" aria-label="Жёсткий лимит ₽" placeholder="hard" style="width: 84px; padding: 8px 10px; border: 1px solid var(--w12); border-radius: 9px; background: var(--s80); color: var(--ink); font-family: 'JetBrains Mono', monospace; font-size: 12px; text-align: right;"/><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--w55);">₽</span>
+                      <input value="{{ lr.hours }}" onInput="{{ lr.setHours }}" aria-label="Окно лимита, часы" title="Окно скользящее, часы" style="width: 64px; padding: 8px 10px; border: 1px solid var(--w12); border-radius: 9px; background: var(--s80); color: var(--ink); font-family: 'JetBrains Mono', monospace; font-size: 12px; text-align: right;"/>
+                      <button sc-camel-on-click="{{ lr.apply }}" style="padding: 8px 13px; border: 1px solid var(--w14); border-radius: 9px; background: var(--w6); color: var(--ink); font-size: 12px; font-weight: 600;">Применить</button>
+                      <button sc-camel-on-click="{{ lr.reset }}" title="{{ lr.resetTitle }}" style="padding: 8px 10px; border: 1px solid var(--w12); border-radius: 9px; background: transparent; color: var(--w55); font-size: 12px; opacity: {{ lr.resetOp }};">сбросить окно</button>
+                    </div>
+                  </div>
+                </sc-for>
+                <sc-if value="{{ adminLimitsEmpty }}" hint-placeholder-val="{{ false }}"><div style="padding: 16px 18px; border: 1px dashed var(--w14); border-radius: 12px; color: var(--w55); font-size: 12.5px;">Рублёвых лимитов нет. Личный и агентный лимит задаётся из «Расходов» (диалог лимита в ledger); скоуп появится здесь.</div></sc-if>
+                <div style="display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 20px; align-items: center; padding: 16px 18px; border-radius: 14px; background: var(--w5); border: 1px solid var(--w10);">
+                  <div><div style="font-size: 13.5px; font-weight: 650;">На пределе лимита</div><div style="font-size: 12px; color: var(--w55); margin-top: 2px;">Что делает среда, когда лимит исчерпан. «спросить» — каждый следующий шаг через подтверждение владельца лимита.</div></div>
+                  <select value="{{ quotaPolicy }}" onChange="{{ setQuotaPolicy }}" aria-label="Политика на пределе лимита" style="padding: 8px 10px; border-radius: 9px; border: 1px solid var(--w12); background: var(--s80); color: var(--ink); font-size: 12px;"><option value="stop">остановить</option><option value="ask">спросить</option><option value="go">продолжить</option></select>
+                </div>
+              </div>
+            </sc-if>
             <div style="font-size: 12.5px; line-height: 1.55; color: var(--w55);">{{ limitsNote }}</div>
             <sc-for list="{{ limitRows }}" as="lr" hint-placeholder-count="6">
               <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 11px 14px; border-radius: 12px; background: var(--s50); border: 1px solid var(--w7);">
@@ -2535,63 +2670,6 @@
                 </div>
               </div>
 
-              <!-- B1: права пользователя — редактор КОПИИ, Esc/Отмена/✕ прав в памяти не оставляют -->
-              <sc-if value="{{ accessDlg }}" hint-placeholder-val="{{ false }}">
-                <div role="dialog" aria-modal="true" aria-label="Права пользователя" style="position: fixed; inset: 0; z-index: 87; display: flex; align-items: center; justify-content: center; padding: 24px;">
-                  <div sc-camel-on-click="{{ closeDlg7 }}" style="position: absolute; inset: 0; background: rgba(8,12,24,.72);"></div>
-                  <div style="position: relative; width: 100%; max-width: 460px; background: var(--bg); border: 1px solid rgba(129,140,248,.35); border-radius: 18px; padding: 22px; display: flex; flex-direction: column; gap: 14px;">
-                    <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-                      <b style="font-size: 16px;">Права · {{ accName }}</b>
-                      <button sc-camel-on-click="{{ closeDlg7 }}" aria-label="Закрыть" style="margin-left: auto; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--w14); background: var(--w5); color: var(--ink); font-size: 12px;">✕</button>
-                    </div>
-                    <div style="display: flex; flex-direction: column; gap: 10px; font-size: 12.5px;">
-                      <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">уровень<select value="{{ accLevel }}" onChange="{{ setAccLevel }}" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px;"><sc-for list="{{ accLevels }}" as="lv" hint-placeholder-count="4"><option value="{{ lv.v }}">{{ lv.label }}</option></sc-for></select></label>
-                      <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">отдел (ABAC)<input value="{{ accDept }}" onInput="{{ setAccDept }}" placeholder="finance · audit · * не пишется" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px; font-family: 'JetBrains Mono', monospace;"></label>
-                      <label style="display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: var(--w62);"><input type="checkbox" checked="{{ accEnabled }}" onChange="{{ setAccEnabled }}" style="width: 15px; height: 15px;" />учётка активна — отзыв гасит вход, права остаются в Keycloak</label>
-                    </div>
-                    <div style="display: flex; gap: 10px; justify-content: flex-end;">
-                      <button sc-camel-on-click="{{ closeDlg7 }}" style="padding: 9px 16px; border: 1px solid var(--w14); border-radius: 10px; background: var(--w5); color: var(--ink); font-size: 12.5px; font-weight: 600;">Отмена</button>
-                      <button sc-camel-on-click="{{ saveAccess }}" style="padding: 9px 16px; border: none; border-radius: 10px; background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff; font-size: 12.5px; font-weight: 600;">Сохранить</button>
-                    </div>
-                  </div>
-                </div>
-              </sc-if>
-
-              <!-- B2: массовый отзыв — подтверждение с числом и именами -->
-              <sc-if value="{{ massDlgOn }}" hint-placeholder-val="{{ false }}">
-                <div role="dialog" aria-modal="true" aria-label="Массовый отзыв доступа" style="position: fixed; inset: 0; z-index: 87; display: flex; align-items: center; justify-content: center; padding: 24px;">
-                  <div sc-camel-on-click="{{ closeDlg7 }}" style="position: absolute; inset: 0; background: rgba(8,12,24,.72);"></div>
-                  <div style="position: relative; width: 100%; max-width: 460px; background: var(--bg); border: 1px solid rgba(239,68,68,.4); border-radius: 18px; padding: 22px; display: flex; flex-direction: column; gap: 14px;">
-                    <b style="font-size: 16px;">Отозвать доступ у {{ massN }}?</b>
-                    <div style="font-size: 12.5px; color: var(--w62); line-height: 1.6;">Вход гасится сразу: {{ massNamesLine }}. Права остаются в Keycloak — вернуть можно повторным включением учётки.</div>
-                    <div style="display: flex; gap: 10px; justify-content: flex-end;">
-                      <button sc-camel-on-click="{{ closeDlg7 }}" style="padding: 9px 16px; border: 1px solid var(--w14); border-radius: 10px; background: var(--w5); color: var(--ink); font-size: 12.5px; font-weight: 600;">Отмена</button>
-                      <button sc-camel-on-click="{{ doMassRevoke }}" style="padding: 9px 16px; border: 1px solid rgba(239,68,68,.35); border-radius: 10px; background: rgba(239,68,68,.14); color: var(--err-ink); font-size: 12.5px; font-weight: 700;">Отозвать</button>
-                    </div>
-                  </div>
-                </div>
-              </sc-if>
-
-              <!-- Приглашение: учётка в Keycloak, пароль временный -->
-              <sc-if value="{{ inviteDlg }}" hint-placeholder-val="{{ false }}">
-                <div role="dialog" aria-modal="true" aria-label="Пригласить" style="position: fixed; inset: 0; z-index: 87; display: flex; align-items: center; justify-content: center; padding: 24px;">
-                  <div sc-camel-on-click="{{ closeDlg7 }}" style="position: absolute; inset: 0; background: rgba(8,12,24,.72);"></div>
-                  <div style="position: relative; width: 100%; max-width: 460px; background: var(--bg); border: 1px solid rgba(129,140,248,.35); border-radius: 18px; padding: 22px; display: flex; flex-direction: column; gap: 12px;">
-                    <b style="font-size: 16px;">Пригласить</b>
-                    <input value="{{ invUser }}" onInput="{{ setInvUser }}" placeholder="логин (например ivanov)" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px; font-family: 'JetBrains Mono', monospace;">
-                    <input value="{{ invEmail }}" onInput="{{ setInvEmail }}" placeholder="почта (необязательно)" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px;">
-                    <div style="display: flex; gap: 10px;">
-                      <label style="flex: 1; display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">роль<select value="{{ invRole }}" onChange="{{ setInvRole }}" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px;"><sc-for list="{{ invRoles }}" as="lv" hint-placeholder-count="4"><option value="{{ lv.v }}">{{ lv.label }}</option></sc-for></select></label>
-                      <label style="flex: 1; display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">отдел<input value="{{ invDept }}" onInput="{{ setInvDept }}" placeholder="finance" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px; font-family: 'JetBrains Mono', monospace;"></label>
-                    </div>
-                    <div style="display: flex; gap: 10px; justify-content: flex-end;">
-                      <button sc-camel-on-click="{{ closeDlg7 }}" style="padding: 9px 16px; border: 1px solid var(--w14); border-radius: 10px; background: var(--w5); color: var(--ink); font-size: 12.5px; font-weight: 600;">Отмена</button>
-                      <button sc-camel-on-click="{{ saveInvite }}" style="padding: 9px 16px; border: none; border-radius: 10px; background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff; font-size: 12.5px; font-weight: 600;">Пригласить</button>
-                    </div>
-                  </div>
-                </div>
-              </sc-if>
-        </sc-if>
         <!-- ══ РАСХОДЫ (v9, экран #6): дословный перенос scr-spend, числа живые — /api/billing ══ -->
         <sc-if value="{{ isSpendScreen }}" hint-placeholder-val="{{ false }}">
           <div style="display: flex; flex-direction: column; gap: 20px; animation: ab-in .35s ease-out;">
@@ -3021,13 +3099,6 @@
     </div>
   </sc-if>
 
-  <sc-if value="{{ hasToasts }}" hint-placeholder-val="{{ false }}">
-    <div aria-live="polite" style="position: fixed; top: 76px; left: 50%; z-index: 80; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; align-items: center; pointer-events: none;">
-      <sc-for list="{{ toasts }}" as="t" hint-placeholder-count="0">
-        <div style="padding: 12px 18px; border-radius: 12px; background: var(--bg4); border: 1px solid var(--w14); box-shadow: 0 16px 44px var(--sh45); font-size: 13px; color: var(--ink); animation: ab-in .25s ease-out; max-width: 70vw; pointer-events: auto;">{{ t.text }}</div>
-      </sc-for>
-    </div>
-  </sc-if>
   <sc-if value="{{ toast }}" hint-placeholder-val="{{ false }}">
     <div role="status" aria-live="polite" style="position: fixed; bottom: 28px; left: 50%; z-index: 80; transform: translateX(-50%); display: flex; align-items: center; gap: 16px; padding: 14px 20px; border-radius: 12px; background: var(--bg4); border: 1px solid var(--w14); box-shadow: 0 16px 44px var(--sh45); animation: ab-in .25s ease-out;">
       <span style="font-size: 13px; color: var(--ink);">{{ toast.text }}</span>
@@ -4453,7 +4524,9 @@ class Component extends DCLogic {
     if (window.__abopLive === this) window.__abopLive = null;
   }
 
-  _canMutate() { var m=this.state.me; return !!m && ['manager','support','admin'].indexOf(m.level)>-1; } loadAdmin() { var self=this; self.setState({ adminLoading:true, adminErr:'' }); fetch('/api/admin/users').then(function(r){ if(!r.ok) throw new Error(r.status); return r.json(); }).then(function(d){ self.setState({ adminUsers: d.users||[], adminLoading:false }); }).catch(function(e){ self.setState({ adminUsers:[], adminLoading:false, adminErr:'нет доступа или ошибка ('+e.message+')' }); }); fetch('/api/admin/staff').then(function(r){ return r.ok ? r.json() : {staff:[]}; }).then(function(d){ self.setState({ adminStaff: d.staff||[] }); }).catch(function(){ self.setState({ adminStaff:[] }); }); fetch('/api/admin/audit').then(function(r){ return r.ok ? r.json() : {events:[]}; }).then(function(d){ self.setState({ adminAudit: d.events||[] }); }).catch(function(){ self.setState({ adminAudit:[] }); }); fetch('/api/admin/rbac').then(function(r){ return r.ok ? r.json() : {rows:[]}; }).then(function(d){ self.setState({ adminRbac: d.rows||[] }); }).catch(function(){ self.setState({ adminRbac:[] }); }); fetch('/scim/v2/ServiceProviderConfig').then(function(r){ self.setState({ scimOn: (r.status === 200 || r.status === 401) }); }).catch(function(){ self.setState({ scimOn: false }); }); } loadMcp() { var self=this; fetch('/api/mcp/servers').then(function(r){ return r.ok ? r.json() : {servers:[]}; }).then(function(d){ self.setState({ mcpServers: d.servers||[] }); }).catch(function(){ self.setState({ mcpServers:[] }); }); } mcpAction(id, act) { var self=this; var body='{}'; if(act==='reject'||act==='revoke'){ var n=window.prompt(act==='reject'?'Причина отклонения (обязательна):':'Причина отзыва (по желанию):'); if(act==='reject' && !n) return; body=JSON.stringify({ note:n||'' }); } fetch('/api/mcp/servers/'+encodeURIComponent(id)+'/'+act, { method:'POST', headers:{ 'Content-Type':'application/json' }, body:body }).then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ return {ok:r.ok, j:j||{}}; }); }).then(function(x){ if(!x.ok){ self.showToast('Не выполнено: '+((x.j&&x.j.detail)||'ошибка')); return; } var msg={discover:'Сервер проверен — тулы записаны', submit:'Отправлено на ревью', approve:'Опубликован', reject:'Отклонён', revoke:'Отозван'}[act]||'Готово'; self.showToast(msg); self.loadMcp(); }).catch(function(){ self.showToast('ABOP недоступен'); }); } mcpSave() { var self=this; var d=this.state.mcpDraft||{}; var body={ id:String(d.id||'').trim(), title:String(d.title||'').trim(), url:String(d.url||'').trim(), scope:String(d.scope||'').split(',').map(function(x){ return x.trim(); }).filter(Boolean) }; if(!body.id || !body.url){ self.showToast('Нужны имя и URL сервера'); return; } fetch('/api/mcp/servers', { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify(body) }).then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ return {ok:r.ok, j:j||{}}; }); }).then(function(x){ if(!x.ok){ self.showToast('Не сохранено: '+((x.j&&x.j.detail)||'ошибка')); return; } self.setState({ mcpDraft:{ id:'', title:'', url:'', scope:'' } }); self.loadMcp();
+  _canMutate() { var m=this.state.me; return !!m && ['manager','support','admin'].indexOf(m.level)>-1; } loadAdmin() { var self=this; self.setState({ adminLoading:true, adminErr:'' }); fetch('/api/admin/users').then(function(r){ if(!r.ok) throw new Error(r.status); return r.json(); }).then(function(d){ self.setState({ adminUsers: d.users||[], adminLoading:false }); }).catch(function(e){ self.setState({ adminUsers:[], adminLoading:false, adminErr:'нет доступа или ошибка ('+e.message+')' }); }); fetch('/api/admin/staff').then(function(r){ return r.ok ? r.json() : {staff:[]}; }).then(function(d){ self.setState({ adminStaff: d.staff||[] }); }).catch(function(){ self.setState({ adminStaff:[] }); }); fetch('/api/admin/audit').then(function(r){ return r.ok ? r.json() : {events:[]}; }).then(function(d){ self.setState({ adminAudit: d.events||[] }); }).catch(function(){ self.setState({ adminAudit:[] }); }); fetch('/api/admin/rbac').then(function(r){ return r.ok ? r.json() : {rows:[]}; }).then(function(d){ self.setState({ adminRbac: d.rows||[], adminRbacEnf: d.enforcement||null }); }).catch(function(){ self.setState({ adminRbac:[], adminRbacEnf:null }); });
+    // #8 v9: рублёвые лимиты LLM (скоупы user/dept/agent/global) — карточки вкладки «Лимиты»
+    fetch('/api/admin/llm-limits').then(function(r){ return r.ok ? r.json() : {'лимиты': []}; }).then(function(d){ self.setState({ adminLimits: (d && d['лимиты']) || [] }); }).catch(function(){ self.setState({ adminLimits: [] }); }); fetch('/scim/v2/ServiceProviderConfig').then(function(r){ self.setState({ scimOn: (r.status === 200 || r.status === 401) }); }).catch(function(){ self.setState({ scimOn: false }); }); } loadMcp() { var self=this; fetch('/api/mcp/servers').then(function(r){ return r.ok ? r.json() : {servers:[]}; }).then(function(d){ self.setState({ mcpServers: d.servers||[] }); }).catch(function(){ self.setState({ mcpServers:[] }); }); } mcpAction(id, act) { var self=this; var body='{}'; if(act==='reject'||act==='revoke'){ var n=window.prompt(act==='reject'?'Причина отклонения (обязательна):':'Причина отзыва (по желанию):'); if(act==='reject' && !n) return; body=JSON.stringify({ note:n||'' }); } fetch('/api/mcp/servers/'+encodeURIComponent(id)+'/'+act, { method:'POST', headers:{ 'Content-Type':'application/json' }, body:body }).then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ return {ok:r.ok, j:j||{}}; }); }).then(function(x){ if(!x.ok){ self.showToast('Не выполнено: '+((x.j&&x.j.detail)||'ошибка')); return; } var msg={discover:'Сервер проверен — тулы записаны', submit:'Отправлено на ревью', approve:'Опубликован', reject:'Отклонён', revoke:'Отозван'}[act]||'Готово'; self.showToast(msg); self.loadMcp(); }).catch(function(){ self.showToast('ABOP недоступен'); }); } mcpSave() { var self=this; var d=this.state.mcpDraft||{}; var body={ id:String(d.id||'').trim(), title:String(d.title||'').trim(), url:String(d.url||'').trim(), scope:String(d.scope||'').split(',').map(function(x){ return x.trim(); }).filter(Boolean) }; if(!body.id || !body.url){ self.showToast('Нужны имя и URL сервера'); return; } fetch('/api/mcp/servers', { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify(body) }).then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ return {ok:r.ok, j:j||{}}; }); }).then(function(x){ if(!x.ok){ self.showToast('Не сохранено: '+((x.j&&x.j.detail)||'ошибка')); return; } self.setState({ mcpDraft:{ id:'', title:'', url:'', scope:'' } }); self.loadMcp();
   // Archestra-приём «test & create»: проверка сервера в том же действии, что сохранение, —
   // заявка уходит в реестр уже с числом тулов и ценой контекста
   fetch('/api/mcp/servers/'+encodeURIComponent(body.id)+'/discover', { method:'POST', headers:{ 'Content-Type':'application/json' }, body:'{}' })
@@ -4828,6 +4901,37 @@ class Component extends DCLogic {
       self.setState({ modal: null, massDlg: null, massSel: {} });
       self.loadAdmin();
     });
+  }
+
+  // #8 v9: правка рублёвого лимита из карточки админки — один POST со всеми полями скоупа
+  applyAdminLimit(i) {
+    var l = (this.state.adminLimits || [])[i]; if (!l) return;
+    var num = function (v) { v = parseFloat(v); return isNaN(v) ? null : v; };
+    var hours = Math.round(parseInt(l['окно_с'], 10) / 3600) || 1;
+    var self = this;
+    fetch('/api/admin/llm-limits', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ scope_kind: l['скоуп'], scope_id: l.id || '', soft_rub: num(l['soft_₽']), hard_rub: num(l['hard_₽']), window_sec: hours * 3600 })
+    }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (x) {
+        if (!x.ok) { self.showToast('Лимит не сохранён: ' + ((x.j && x.j.detail) || 'ошибка')); return; }
+        self.showToast('Лимит сохранён: ' + l['скоуп'] + (l.id ? ' · ' + l.id : '') + ' · окно ' + hours + ' ч');
+        self.loadAdmin();
+      })
+      .catch(function () { self.showToast('ABOP недоступен'); });
+  }
+  // #8 v9: сброс окна — обнуляет траты скоупа за его окно, лимит прежний (llm_spend_log за окно)
+  resetAdminLimitWindow(i) {
+    var l = (this.state.adminLimits || [])[i]; if (!l) return;
+    var self = this;
+    fetch('/api/admin/llm-limits/reset', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ scope_kind: l['скоуп'], scope_id: l.id || '' })
+    }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (x) {
+        if (!x.ok) { self.showToast('Не сброшено: ' + ((x.j && x.j.detail) || 'ошибка')); return; }
+        self.showToast('Окно сброшено: снято ' + (x.j['снято_руб'] || 0) + ' ₽ — счётчик с нуля');
+        self.loadAdmin();
+      })
+      .catch(function () { self.showToast('ABOP недоступен'); });
   }
 
   openInvite() { this.setState({ modal: 'invite', inviteDraft: { username: '', email: '', role: 'analyst', department: '' } }); }
@@ -6537,7 +6641,11 @@ class Component extends DCLogic {
       tenantForeign: !!(s.me && (s.me.tenant_active || 'default') !== (s.me.tenant || 'default')),
       tenantForeignLine: 'Вы смотрите данные арендатора «' + ((s.me && s.me.tenant_active) || '')
         + '». Это чужая компания — правки уйдут ей.',
-      meName: (s.me && s.me.name) || 'Гость', meRole: s.me ? ({admin:'администратор',support:'поддержка',manager:'менеджер',analyst:'аналитик'}[s.me.level] || s.me.level) : 'вход не выполнен', meDept: s.me ? (s.me.department === '*' ? 'все области' : s.me.department) : '—', meInitials: (((s.me && s.me.name) || 'МС').replace('@','')).substr(0,2).toUpperCase(), meRing: s.me ? 'rgba(129,140,248,.5)' : 'var(--w10)', meAvatarBg: s.me ? (s.me.level==='admin' ? 'linear-gradient(135deg,#8b5cf6,#6366f1)' : (s.me.department==='finance' ? 'linear-gradient(135deg,#34d399,#059669)' : 'linear-gradient(135deg,#f59e0b,#d97706)')) : 'linear-gradient(135deg, #6366f1, #8b5cf6)', canMutate: !!s.me && ['manager','support','admin'].indexOf(s.me.level) > -1, notAuthed: !s.me, authed: !!s.me, userMenu: !!s.userMenu, toggleUserMenu: () => this.setState({ userMenu: !s.userMenu }), doLogout: () => this.logout(), demoUsers: this.demoAccounts().map(u => ({ username: u.username, label: u.label, deptLabel: u.deptLabel, tone: u.tone, pick: () => this.setState({ loginEmail: u.username }), bg: (s.me && s.me.department === u.deptId) ? 'rgba(129,140,248,.16)' : 'var(--w3)', ring: (s.me && s.me.department === u.deptId) ? 'rgba(129,140,248,.5)' : 'var(--w8)' })), loginEmail: s.loginEmail || '', setLoginEmail: (e) => this.setState({ loginEmail: e.target.value }), loginPass: (s.loginPass || ''), setLoginPass: (e) => this.setState({ loginPass: e.target.value }), loginJwt: s.loginJwt || '', setLoginJwt: (e) => this.setState({ loginJwt: e.target.value }), doLoginForm: () => { if (!s.loginEmail || !s.loginPass) { this.showToast('Введите логин и пароль'); return; } this.doLogin(s.loginEmail, s.loginPass); }, applyJwt: () => this.applyJwt(s.loginJwt), quickUsers: ['admin.abop','buh.analyst','pm.manager'].map(n => ({ name: n, fill: () => this.setState({ loginEmail: n }) })), readOnly: !!(s.me && s.me.level === 'analyst'), goLk: () => { this.setState({ userMenu: false }); this.go('lk'); }, goSettings: () => { this.setState({ userMenu: false }); this.go('settings'); }, goAdmin: () => { this.setState({ userMenu: false }); this.go('security'); this.loadAdmin(); }, isAdmin: !!s.me && (s.me.level === 'admin' || s.me.level === 'support'), isLkScreen: s.screen === 'lk', isSettingsScreen: s.screen === 'settings', isSecScreen: s.screen === 'security', adminTab: s.adminTab || 'users', adminTabs: [['users','Пользователи'],['roles','Роли и области'],['staff','Штат'],['limits','Лимиты'],['mcp','MCP'],['audit','Аудит ИБ']].map(t => ({ label: t[1], pick: () => { this.setState({ adminTab: t[0] }); if (t[0] === 'limits') { this.loadRunLimits(); this.loadParallelism(); this.loadSchedTz(); } if (t[0] === 'mcp') this.loadMcp(); }, bg: (s.adminTab||'users')===t[0] ? 'linear-gradient(135deg,#6366f1,#8b5cf6)' : 'transparent', fg: (s.adminTab||'users')===t[0] ? 'var(--ink)' : 'var(--w55)' })), isAU: (s.adminTab||'users')==='users', isAR: (s.adminTab||'users')==='roles', isAS: (s.adminTab||'users')==='staff', isAA: (s.adminTab||'users')==='audit', isAL: (s.adminTab||'users')==='limits', isAM: (s.adminTab||'users')==='mcp',
+      meName: (s.me && s.me.name) || 'Гость', meRole: s.me ? ({admin:'администратор',support:'поддержка',manager:'менеджер',analyst:'аналитик'}[s.me.level] || s.me.level) : 'вход не выполнен', meDept: s.me ? (s.me.department === '*' ? 'все области' : s.me.department) : '—', meInitials: (((s.me && s.me.name) || 'МС').replace('@','')).substr(0,2).toUpperCase(), meRing: s.me ? 'rgba(129,140,248,.5)' : 'var(--w10)', meAvatarBg: s.me ? (s.me.level==='admin' ? 'linear-gradient(135deg,#8b5cf6,#6366f1)' : (s.me.department==='finance' ? 'linear-gradient(135deg,#34d399,#059669)' : 'linear-gradient(135deg,#f59e0b,#d97706)')) : 'linear-gradient(135deg, #6366f1, #8b5cf6)', canMutate: !!s.me && ['manager','support','admin'].indexOf(s.me.level) > -1, notAuthed: !s.me, authed: !!s.me, userMenu: !!s.userMenu, toggleUserMenu: () => this.setState({ userMenu: !s.userMenu }), doLogout: () => this.logout(), demoUsers: this.demoAccounts().map(u => ({ username: u.username, label: u.label, deptLabel: u.deptLabel, tone: u.tone, pick: () => this.setState({ loginEmail: u.username }), bg: (s.me && s.me.department === u.deptId) ? 'rgba(129,140,248,.16)' : 'var(--w3)', ring: (s.me && s.me.department === u.deptId) ? 'rgba(129,140,248,.5)' : 'var(--w8)' })), loginEmail: s.loginEmail || '', setLoginEmail: (e) => this.setState({ loginEmail: e.target.value }), loginPass: (s.loginPass || ''), setLoginPass: (e) => this.setState({ loginPass: e.target.value }), loginJwt: s.loginJwt || '', setLoginJwt: (e) => this.setState({ loginJwt: e.target.value }), doLoginForm: () => { if (!s.loginEmail || !s.loginPass) { this.showToast('Введите логин и пароль'); return; } this.doLogin(s.loginEmail, s.loginPass); }, applyJwt: () => this.applyJwt(s.loginJwt), quickUsers: ['admin.abop','buh.analyst','pm.manager'].map(n => ({ name: n, fill: () => this.setState({ loginEmail: n }) })), readOnly: !!(s.me && s.me.level === 'analyst'), goLk: () => { this.setState({ userMenu: false }); this.go('lk'); }, goSettings: () => { this.setState({ userMenu: false }); this.go('settings'); }, goAdmin: () => { this.setState({ userMenu: false }); this.go('security'); this.loadAdmin(); }, isAdmin: !!s.me && (s.me.level === 'admin' || s.me.level === 'support'), isLkScreen: s.screen === 'lk', isSettingsScreen: s.screen === 'settings', isSecScreen: s.screen === 'security', adminTab: s.adminTab || 'users', adminTabs: [['users','Пользователи'],['roles','Роли и области'],['staff','Штат'],['limits','Лимиты'],['mcp','MCP'],['audit','Аудит ИБ']].map(t => ({ label: (t[0] === 'roles' && s.screen === 'security' && (s.uiScreens || []).indexOf('admin') > -1) ? 'Права' : t[1], pick: () => { this.setState({ adminTab: t[0] }); if (t[0] === 'limits') { this.loadRunLimits(); this.loadParallelism(); this.loadSchedTz(); } if (t[0] === 'mcp') this.loadMcp(); }, bg: (s.adminTab||'users')===t[0] ? 'linear-gradient(135deg,#6366f1,#8b5cf6)' : 'transparent', fg: (s.adminTab||'users')===t[0] ? 'var(--ink)' : 'var(--w55)' })), isAU: (s.adminTab||'users')==='users', isAR: (s.adminTab||'users')==='roles', isAS: (s.adminTab||'users')==='staff', isAA: (s.adminTab||'users')==='audit', isAL: (s.adminTab||'users')==='limits', isAM: (s.adminTab||'users')==='mcp',
+      // v9-экран #8 «Админ»: гейт ABOP_UI_SCREENS=admin; Аудит ИБ — живой журнал вместо заглушки
+      isAdmV9: s.screen === 'security' && (s.uiScreens || []).indexOf('admin') > -1,
+      isAuditV9: (s.adminTab||'users')==='audit' && s.screen === 'security' && (s.uiScreens || []).indexOf('admin') > -1,
+      isAuditOld: (s.adminTab||'users')==='audit' && !(s.screen === 'security' && (s.uiScreens || []).indexOf('admin') > -1),
       // этап 4б: статус SCIM — IdP-точка отвечает 401 когда токен задан (ждёт Bearer IdP), 503 когда нет
       scimLabel: (s.scimOn === null || s.scimOn === undefined) ? 'проверяю' : (s.scimOn ? 'подключён' : 'не включён'),
       scimBg: (s.scimOn ? 'rgba(16,185,129,.14)' : 'var(--w5)'),
@@ -6572,7 +6680,7 @@ class Component extends DCLogic {
             self.showToast('Пользователь заведён — роль и область в Keycloak'); self.loadAdmin(); })
           .catch(function(){ self.showToast('ABOP недоступен'); });
       },
-      adminUsers: (s.adminUsers||[]).map(x => { var c={admin:['rgba(139,92,246,.16)','var(--vio-ink)'],support:['rgba(59,130,246,.16)','#93c5fd'],manager:['rgba(245,158,11,.16)','var(--warn-ink)'],analyst:['rgba(52,211,153,.16)','var(--ok-ink)']}[x.level] || ['var(--w8)','var(--ink)']; return { id: x.id, username: x.username, email: x.email || '—', department: x.department || '—', level: x.level, enabled: x.enabled !== false, toggleLabel: x.enabled === false ? 'включить' : 'отключить', levelLabel: {admin:'администратор',support:'поддержка',manager:'менеджер',analyst:'аналитик'}[x.level] || x.level, roleBg: c[0], roleFg: c[1], statusDot: x.enabled ? '#34d399' : '#6b7280',
+      adminUsers: (s.adminUsers||[]).map(x => { var c={admin:['rgba(139,92,246,.16)','var(--vio-ink)'],support:['rgba(59,130,246,.16)','#93c5fd'],manager:['rgba(245,158,11,.16)','var(--warn-ink)'],analyst:['rgba(52,211,153,.16)','var(--ok-ink)']}[x.level] || ['var(--w8)','var(--ink)']; return { id: x.id, username: x.username, email: x.email || '—', department: x.department || '—', level: x.level, enabled: x.enabled !== false, toggleLabel: x.enabled === false ? 'включить' : 'отключить', levelLabel: {admin:'администратор',support:'поддержка',manager:'менеджер',analyst:'аналитик'}[x.level] || x.level, roleBg: c[0], roleFg: c[1], statusDot: x.enabled ? '#34d399' : '#6b7280', checked: !!((s.massSel||{})[x.id]), tgMass: () => this.toggleMassUser(x.id), openAcc: () => this.openAccess(x.id),
         setRole: (e) => { var v = e.target.value, self = this;
           fetch('/api/admin/users/' + x.id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ role: v }) })
             .then(function(r){ return r.json().then(function(j){ return { ok: r.ok, j: j || {} }; }); })
@@ -6582,7 +6690,79 @@ class Component extends DCLogic {
           fetch('/api/admin/users/' + x.id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: x.enabled === false }) })
             .then(function(r){ return r.json().then(function(j){ return { ok: r.ok, j: j || {} }; }); })
             .then(function(res){ if (!res.ok) { self.showToast('Не изменено: ' + (res.j.detail || 'ошибка')); return; } self.showToast(x.enabled === false ? 'Доступ включён' : 'Доступ отключён'); self.loadAdmin(); })
-            .catch(function(){ self.showToast('ABOP недоступен'); }); } }; }), adminStaff: (s.adminStaff||[]).map(p => ({ login: p.login, name: p.name || '—', mail: p.mail || '—' })), adminEmpty: !(s.adminUsers||[]).length, adminNote: s.adminLoading ? 'Загрузка…' : (s.adminErr || 'Нет данных (нужны права admin/support)'), rolesMatrix: ['admin','support','manager','analyst'].map(lv => { var us=(s.adminUsers||[]).filter(x => x.level===lv); var ar=[]; us.forEach(x => { if(x.department && ar.indexOf(x.department)<0) ar.push(x.department); }); var c={admin:['rgba(139,92,246,.16)','var(--vio-ink)'],support:['rgba(59,130,246,.16)','#93c5fd'],manager:['rgba(245,158,11,.16)','var(--warn-ink)'],analyst:['rgba(52,211,153,.16)','var(--ok-ink)']}[lv]; var срв=((s.adminRbac||[]).filter(function(x){return x.role===lv;})[0]||{}); var ен=срв.enforced||null; return { label: {admin:'администратор',support:'поддержка',manager:'менеджер',analyst:'аналитик'}[lv], count: us.length, rights: {admin:'полный доступ · роли и области · governance',support:'сквозной доступ (чтение) · поддержка',manager:'сборка и публикация агентов в своём отделе · прогоны',analyst:'только чтение · агенты и данные своей области'}[lv], areas: (ar.join(', ') || '—'), hasEnforced: !!ен, enforcedText: ен ? ('по факту: мутаций разрешено ' + ен.allowed_count + ', закрыто ' + ен.denied_count + ' (выведено из гейтов кода)') : 'фактические гейты не загружены — показана только подпись уровня', enforcedSample: ен ? (ен.denied_sample||[]).join(' · ') : '', roleBg: c[0], roleFg: c[1], bg: 'var(--w3)', border: 'var(--w9)' }; }), reloadAdmin: () => this.loadAdmin(), runsJournal: (function(){ var mapRow = (r) => ({ agent: r.agent_name || r.agent_id, ver: r.version ? ('v'+r.version) : '—', startedBy: r.started_by || '—', vLabel: r.verdict_ok ? 'пройден' : 'замечания', vBg: r.verdict_ok ? 'rgba(16,185,129,.14)' : 'rgba(239,68,68,.14)', vFg: r.verdict_ok ? 'var(--ok-ink)' : 'var(--err-ink)', autonomy: r.autonomy_used || '—', hitl: String(r.hitl_count || 0), when: (r.created_at || '').replace('T', ' ').slice(0, 16) }); return (s.runsList||[]).map(mapRow); })(),
+            .catch(function(){ self.showToast('ABOP недоступен'); }); } }; }), adminStaff: (s.adminStaff||[]).map(p => ({ login: p.login, name: p.name || '—', mail: p.mail || '—' })), adminEmpty: !(s.adminUsers||[]).length, adminNote: s.adminLoading ? 'Загрузка…' : (s.adminErr || 'Нет данных (нужны права admin/support)'), rolesMatrix: ['admin','support','manager','analyst'].map(lv => { var us=(s.adminUsers||[]).filter(x => x.level===lv); var ar=[]; us.forEach(x => { if(x.department && ar.indexOf(x.department)<0) ar.push(x.department); }); var c={admin:['rgba(139,92,246,.16)','var(--vio-ink)'],support:['rgba(59,130,246,.16)','#93c5fd'],manager:['rgba(245,158,11,.16)','var(--warn-ink)'],analyst:['rgba(52,211,153,.16)','var(--ok-ink)']}[lv]; var срв=((s.adminRbac||[]).filter(function(x){return x.role===lv;})[0]||{}); var ен=срв.enforced||null; return { label: {admin:'администратор',support:'поддержка',manager:'менеджер',analyst:'аналитик'}[lv], count: us.length, rights: {admin:'полный доступ · роли и области · governance',support:'сквозной доступ (чтение) · поддержка',manager:'сборка и публикация агентов в своём отделе · прогоны',analyst:'только чтение · агенты и данные своей области'}[lv], areas: (ar.join(', ') || '—'), hasEnforced: !!ен, enforcedText: ен ? ('по факту: мутаций разрешено ' + ен.allowed_count + ', закрыто ' + ен.denied_count + ' (выведено из гейтов кода)') : 'фактические гейты не загружены — показана только подпись уровня', enforcedSample: ен ? (ен.denied_sample||[]).join(' · ') : '', roleBg: c[0], roleFg: c[1], bg: 'var(--w3)', border: 'var(--w9)' }; }), reloadAdmin: () => this.loadAdmin(),
+      // #8 v9: Права — сводка гейтов кода из живого /api/admin/rbac (enforcement-счётчики)
+      enfLine: (function () {
+        var e = s.adminRbacEnf;
+        if (!e) return 'гейты кода не загружены — нужен уровень «поддержка»';
+        return 'гейты кода: ' + e.routes_gated + ' маршрутов защищено из ' + e.routes_total + ' · вывод из ' + (e.derived_from || 'rbac_map');
+      })(),
+      // #8 v9: Лимиты — рублёвые скоупы из /api/admin/llm-limits, правка и сброс окна живые
+      adminLimitRows: (s.adminLimits || []).map((l, i) => {
+        var kl = { user: 'Личный лимит · ', dept: 'Лимит · отдел · ', agent: 'Лимит · агент · ', global: 'Лимит · вся среда (контур)' }[l['скоуп']] || ('Лимит · ' + (l['скоуп'] || 'скоуп'));
+        if (l['скоуп'] !== 'global') kl = kl + (l.id || '—');
+        var est = (l['soft_₽'] != null) || (l['hard_₽'] != null);
+        return {
+          kindLabel: kl,
+          hint: 'soft предупреждает, hard отказывает 402 · окно скользящее' + (est ? '' : ' · лимит ещё не задан'),
+          soft: l['soft_₽'] != null ? String(l['soft_₽']) : '', hard: l['hard_₽'] != null ? String(l['hard_₽']) : '',
+          hours: String(Math.max(1, Math.round((l['окно_с'] || 86400) / 3600))),
+          border: est ? 'var(--w10)' : 'dashed var(--w14)',
+          resetTitle: est ? 'Обнулить траты окна — лимит прежний' : 'Лимита нет — сбрасывать нечего',
+          resetOp: est ? 1 : 0.5,
+          setSoft: (e) => this.setState({ adminLimits: (s.adminLimits || []).map((x, j) => j === i ? Object.assign({}, x, { 'soft_₽': e.target.value }) : x) }),
+          setHard: (e) => this.setState({ adminLimits: (s.adminLimits || []).map((x, j) => j === i ? Object.assign({}, x, { 'hard_₽': e.target.value }) : x) }),
+          setHours: (e) => this.setState({ adminLimits: (s.adminLimits || []).map((x, j) => j === i ? Object.assign({}, x, { 'окно_с': Math.max(1, (parseFloat(e.target.value) || 1)) * 3600 }) : x) }),
+          apply: () => this.applyAdminLimit(i),
+          reset: () => this.resetAdminLimitWindow(i)
+        };
+      }),
+      adminLimitsEmpty: !(s.adminLimits || []).length,
+      setQuotaPolicy: (e) => { var v = e.target.value; this.setState({ quotaPolicy: v }); this.saveConfig('quotaPolicy', v); this.showToast('На пределе лимита: ' + ({ stop: 'остановить', ask: 'спросить', go: 'продолжить' }[v] || v)); },
+      // #8 v9: Аудит ИБ — журнал /api/admin/audit, фильтры-чипы по мокапу (все/отказы/права)
+      auditChips: (() => {
+        var evs = s.adminAudit || [];
+        var err = evs.filter(function (a) { var v = a.severity || 'info'; return v === 'error' || v === 'fail' || v === 'critical'; }).length;
+        var prav = evs.filter(function (a) { return /^admin\.(users|rbac|grant)/.test(a.action || ''); }).length;
+        return [['все', 'все · ' + evs.length], ['отказы', 'отказы · ' + err], ['права', 'права · ' + prav]].map(t => {
+          var on = (s.secFilter || 'все') === t[0];
+          return {
+            label: t[1], pick: () => this.setState({ secFilter: t[0] }),
+            bg: on ? 'rgba(99,102,241,.14)' : 'var(--w4)',
+            border: on ? 'rgba(129,140,248,.4)' : 'var(--w12)',
+            fg: on ? 'var(--acc-ink2)' : 'var(--w62)'
+          };
+        });
+      })(),
+      auditSecRows: (() => {
+        var evs = s.adminAudit || [];
+        var f = s.secFilter || 'все';
+        var errs = function (a) { var v = a.severity || 'info'; return v === 'error' || v === 'fail' || v === 'critical'; };
+        var rows = (f === 'все') ? evs.slice() : (f === 'отказы') ? evs.filter(errs) : evs.filter(function (a) { return /^admin\.(users|rbac|grant)/.test(a.action || ''); });
+        return rows.map(function (a) {
+          var v = a.severity || 'info';
+          var lvl = (v === 'error' || v === 'fail' || v === 'critical') ? ['ошибка', 'rgba(239,68,68,.12)', 'var(--err-ink)']
+            : (v === 'warn' || v === 'warning') ? ['внимание', 'rgba(245,158,11,.12)', 'var(--warn-ink)']
+            : ['инфо', 'var(--w8)', 'var(--w62)'];
+          var d = a.ts ? new Date(a.ts) : null;
+          var when = (d && !isNaN(d)) ? (('0' + d.getDate()).slice(-2) + '.' + ('0' + (d.getMonth() + 1)).slice(-2) + ' ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2)) : '—';
+          return {
+            when: when, text: (a.action || 'событие') + (a.target ? ' · ' + a.target : ''),
+            who: a.actor || 'система', lvlLabel: lvl[0], lvlBg: lvl[1], lvlFg: lvl[2],
+            detailTitle: a.detail ? JSON.stringify(a.detail) : ''
+          };
+        });
+      })(),
+      auditV9Empty: !(function () {
+        var evs = s.adminAudit || []; var f = s.secFilter || 'все';
+        var errs = function (a) { var v = a.severity || 'info'; return v === 'error' || v === 'fail' || v === 'critical'; };
+        return (f === 'все') ? evs : (f === 'отказы') ? evs.filter(errs) : evs.filter(function (a) { return /^admin\.(users|rbac|grant)/.test(a.action || ''); });
+      })().length,
+      auditNote: (function () {
+        var evs = s.adminAudit || []; var wk = 0; var now = Date.now();
+        evs.forEach(function (a) { if (a.ts && now - new Date(a.ts).getTime() < 7 * 864e5) wk++; });
+        return 'за 7 дней · ' + wk + ' · audit_log';
+      })(), runsJournal: (function(){ var mapRow = (r) => ({ agent: r.agent_name || r.agent_id, ver: r.version ? ('v'+r.version) : '—', startedBy: r.started_by || '—', vLabel: r.verdict_ok ? 'пройден' : 'замечания', vBg: r.verdict_ok ? 'rgba(16,185,129,.14)' : 'rgba(239,68,68,.14)', vFg: r.verdict_ok ? 'var(--ok-ink)' : 'var(--err-ink)', autonomy: r.autonomy_used || '—', hitl: String(r.hitl_count || 0), when: (r.created_at || '').replace('T', ' ').slice(0, 16) }); return (s.runsList||[]).map(mapRow); })(),
       runsQuery: s.runsQuery || '',
       setRunsQuery: (e) => this.setState({ runsQuery: e.target.value }),
       runsVerdicts: [['', 'любой вердикт'], ['ok', 'пройден'], ['no', 'с замечаниями']].map(function(x){
