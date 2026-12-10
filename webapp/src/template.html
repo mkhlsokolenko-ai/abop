@@ -770,7 +770,7 @@
 <div id="abopShell" style="display: flex; min-height: 100vh; background: var(--bg); background-image: radial-gradient(50% 40% at 8% 0%, rgba(99,102,241,.16), transparent 70%), radial-gradient(45% 40% at 96% 4%, rgba(139,92,246,.14), transparent 70%); font-family: 'Inter', system-ui, sans-serif; color: var(--ink);">
 
   <aside id="abopRail" style="position: sticky; top: 0; align-self: flex-start; height: 100vh; width: {{ navW }}px; flex: none; display: flex; flex-direction: column; gap: 22px; padding: 20px {{ navPad }}px; transition: width .26s cubic-bezier(.4,0,.2,1); background: var(--w4); border-right: 1px solid var(--w9); backdrop-filter: blur(18px);">
-    <div style="display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: nowrap;">
+    <div style="position: relative; display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: nowrap;">
       <button sc-camel-on-click="{{ goOverview }}" title="ABOP · Эйп" style="display: flex; align-items: center; gap: 12px; padding: 4px; border: none; border-radius: 12px; background: transparent; text-align: left;">
         <svg width="36" height="36" sc-camel-view-box="0 0 72 72" fill="none" style="flex: none;">
         <defs>
@@ -797,14 +797,17 @@
         </sc-if>
       </button>
 
-      <button sc-camel-on-click="{{ toggleNav }}" title="{{ navToggleTitle }}" style="margin-left: {{ navToggleGap }}; width: 30px; height: 30px; flex: none; border: 1px solid var(--w12); border-radius: 9px; background: var(--w5); color: var(--acc-ink2); font-size: 13px;" style-hover="border-color: #818cf8; color: var(--ink);">{{ navToggleGlyph }}</button>
+      <!-- navFold по мокапу v9 (:170): круглая кнопка на границе рейла, а не в ряд с лого -->
+      <button sc-camel-on-click="{{ toggleNav }}" title="{{ navToggleTitle }}" style="position: absolute; right: -15px; top: 28px; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--w12); border-radius: 9999px; background: var(--bg); color: var(--acc-ink2); font-size: 14px; font-weight: 700; line-height: 1; box-shadow: 0 4px 14px rgba(8,12,24,.4); cursor: pointer; z-index: 5;">{{ navToggleGlyph }}</button>
     </div>
 
     <nav aria-label="Маршрут" style="display: flex; flex-direction: column; gap: 4px;">
-      <sc-if value="{{ navOpen }}" hint-placeholder-val="{{ true }}">
-      <div style="padding: 0 10px 6px; font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 1px; color: var(--w55);">МАРШРУТ</div>
-      </sc-if>
       <sc-for list="{{ nav }}" as="item" hint-placeholder-count="7">
+        <div style="display: contents;">
+        <sc-if value="{{ item.isHdr }}" hint-placeholder-val="{{ false }}">
+        <div style="padding: {{ item.hdrPad }}; font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 1px; color: var(--w55);">{{ item.hdr }}</div>
+        </sc-if>
+        <sc-if value="{{ item.isBtn }}" hint-placeholder-val="{{ true }}">
         <button sc-camel-on-click="{{ item.go }}" aria-current="{{ item.current }}" title="{{ item.label }}" style="display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px {{ item.padX }}px; border: none; border-left: 3px solid {{ item.bar }}; border-radius: 0 10px 10px 0; background: {{ item.bg }}; color: {{ item.fg }}; font-size: 13.5px; font-weight: 600; text-align: left;" style-hover="background: var(--w7); color: var(--ink);">
           <span style="width: 22px; height: 22px; flex: none; border-radius: 7px; background: var(--w7); display: flex; align-items: center; justify-content: center; font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 700;">{{ item.glyph }}</span>
           <sc-if value="{{ navOpen }}" hint-placeholder-val="{{ true }}">
@@ -814,6 +817,8 @@
             <span style="padding: 2px 7px; border-radius: 9999px; background: {{ item.badgeBg }}; color: {{ item.badgeFg }}; font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 700;">{{ item.badge }}</span>
           </sc-if>
         </button>
+        </sc-if>
+        </div>
       </sc-for>
     </nav>
 
@@ -866,12 +871,10 @@
             </div>
           </div>
         </sc-if>
-        <button sc-camel-on-click="{{ toggleTheme }}" title="Переключить светлую/тёмную тему" style="display: flex; align-items: center; gap: 8px; padding: 9px 12px; border: 1px solid var(--w12); border-radius: 10px; background: var(--w4); color: var(--ink); font-size: 12.5px; font-weight: 600; text-align: left;" style-hover="background: var(--w8);">{{ themeLabel }}</button>
+        <!-- Развод чипа профиля (слово владельца: «сейчас там и админ панель и тёмная тема»):
+             админ-панель и настройки — пункты рейла (УПРАВЛЕНИЕ), тема — Настройки → Внешний
+             вид и ⌘K-палитра. В чипе остаётся профильное: кто я, ЛК, вход и выход. -->
         <button sc-camel-on-click="{{ goLk }}" style="display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--w10); border-radius: 10px; background: var(--w4); color: var(--ink); font-size: 12.5px; text-align: left;" style-hover="background: var(--w8);"><span style="width: 7px; height: 7px; border-radius: 9999px; background: #818cf8;"></span>Личный кабинет</button>
-        <sc-if value="{{ isAdmin }}" hint-placeholder-val="{{ true }}">
-        <button sc-camel-on-click="{{ goAdmin }}" style="display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid rgba(129,140,248,.3); border-radius: 10px; background: rgba(129,140,248,.1); color: var(--acc-ink2); font-size: 12.5px; text-align: left;" style-hover="background: rgba(129,140,248,.2);"><span style="width: 7px; height: 7px; border-radius: 9999px; background: var(--acc-ink);"></span>Админ-панель</button>
-        <button sc-camel-on-click="{{ goSettings }}" style="display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--w10); border-radius: 10px; background: var(--w4); color: var(--ink); font-size: 12.5px; text-align: left;" style-hover="background: var(--w8);"><span style="width: 7px; height: 7px; border-radius: 9999px; background: #34d399;"></span>Настройки среды</button>
-        </sc-if>
         <sc-if value="{{ notAuthed }}" hint-placeholder-val="{{ true }}">
         <div style="height: 1px; background: var(--w8); margin: 2px 0;"></div>
         <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 1px; color: var(--w60);">ВОЙТИ ПО ПОЧТЕ</div>
@@ -3007,7 +3010,13 @@
                 <h1 style="margin: 0; font-size: 27px; font-weight: 800; letter-spacing: -.7px;">Инструменты</h1>
                 <p style="margin: 6px 0 0; font-size: 13px; color: var(--w62); max-width: 720px;">Докер-тулы отдела: расчёты, разбор файлов, конвертация, веб-запросы. Песочница эфемерна — контейнер поднимается на одно выполнение и умирает (ADR-101).</p>
               </div>
-              <span style="padding: 6px 12px; border-radius: 9999px; background: var(--w4); border: 1px solid var(--w12); color: var(--w72); font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600;">{{ toolsCountLine }}</span>
+              <div style="display: flex; align-items: center; gap: 10px;">
+                <span style="padding: 6px 12px; border-radius: 9999px; background: var(--w4); border: 1px solid var(--w12); color: var(--w72); font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600;">{{ toolsCountLine }}</span>
+                <!-- v9 §5.9: «＋ Завести инструмент» (мокап scr-tools) — живая ручка POST /api/tools:
+                     рукописный тул методолога дописывается в сущность «тул» без reset, сид каталога
+                     (recipe «каталог-тулов») его не трогает. Manager — свой отдел, общий — admin. -->
+                <sc-if value="{{ toolNewVisible }}" hint-placeholder-val="{{ false }}"><button sc-camel-on-click="{{ openToolNew }}" title="Живая ручка: POST /api/tools — запись сущности «тул» в Data Plane, рукописный тул методолога" style="padding: 8px 14px; border: none; border-radius: 10px; background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff; font-size: 12px; font-weight: 700; cursor: pointer;">＋ Завести инструмент</button></sc-if>
+              </div>
             </div>
 
             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px;">
@@ -3044,10 +3053,36 @@
                     <div style="font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: {{ t.testFg }};">{{ t.testLine }}</div>
                   </div>
                 </sc-for>
+                <!-- мокап scr-tools: dashed-карточка в конце сетки — вторая дверь к той же модалке -->
+                <sc-if value="{{ toolNewVisible }}" hint-placeholder-val="{{ false }}"><button sc-camel-on-click="{{ openToolNew }}" style="padding: 16px 18px; border-radius: 14px; border: 1px dashed var(--w18); background: transparent; color: var(--w60); font-size: 13px; font-weight: 600; min-height: 110px; cursor: pointer; display: flex; align-items: center; justify-content: center;" style-hover="border-color: #818cf8; color: var(--ink);">＋ Завести инструмент — рукописный тул методолога, запись Data Plane</button></sc-if>
               </div>
               <sc-if value="{{ toolsEmpty }}" hint-placeholder-val="{{ false }}"><div style="padding: 26px; border-radius: 12px; border: 1px dashed var(--w14); text-align: center; color: var(--w60); font-size: 13px;">Тулов для вашего отдела нет — реестр Data Plane пуст. Вертикаль может объявлять свои; каталог сеет методолог (scripts/seed_tools.py, идемпотентно).</div></sc-if>
-              <div style="font-size: 12px; color: var(--w50);">Запуск с данными — шторка чата десктопа (форма по контракту, файлы, артефакты). Заведение тулов и лицензии (§5.9 роадмапа) ручек не имеет — кнопок мокапа на экране нет.</div>
+              <div style="font-size: 12px; color: var(--w50);">Запуск с данными — шторка чата десктопа (форма по контракту, файлы, артефакты). Заведение — «＋ Завести инструмент» (POST /api/tools, manager+; сид каталога рукописные записи не трогает); загрузка лицензии — оставшийся срез §5.9, ручки нет.</div>
             </div>
+
+            <!-- модалка заведения: поля по формату записи сущности «тул» (ADR-101);
+                 образ обязателен — без него «тест» всегда отказ среды -->
+            <sc-if value="{{ toolNewDlg }}" hint-placeholder-val="{{ false }}">
+              <div role="dialog" aria-modal="true" aria-label="Завести инструмент" style="position: fixed; inset: 0; z-index: 87; display: flex; align-items: center; justify-content: center; padding: 24px;">
+                <div sc-camel-on-click="{{ closeToolNew }}" style="position: absolute; inset: 0; background: rgba(8,12,24,.72);"></div>
+                <div style="position: relative; width: 100%; max-width: 540px; background: var(--bg); border: 1px solid rgba(129,140,248,.35); border-radius: 18px; padding: 22px; display: flex; flex-direction: column; gap: 12px;">
+                  <b style="font-size: 16px;">Завести инструмент</b>
+                  <div style="display: flex; gap: 10px;">
+                    <label style="flex: 1; display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">id<input value="{{ toolNewId }}" onInput="{{ setToolNewId }}" placeholder="pdf-разбор" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px; font-family: 'JetBrains Mono', monospace;"></label>
+                    <label style="flex: 1; display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">название<input value="{{ toolNewName }}" onInput="{{ setToolNewName }}" placeholder="Разбор PDF" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px;"></label>
+                  </div>
+                  <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">образ (docker)<input value="{{ toolNewImage }}" onInput="{{ setToolNewImage }}" placeholder="abop-toolbox-8:1" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px; font-family: 'JetBrains Mono', monospace;"></label>
+                  <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">кому виден<select value="{{ toolNewDept }}" onChange="{{ setToolNewDept }}" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px;"><sc-for list="{{ toolNewDeptOptions }}" as="o" hint-placeholder-count="2"><option value="{{ o.v }}">{{ o.label }}</option></sc-for></select></label>
+                  <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">описание<input value="{{ toolNewDesc }}" onInput="{{ setToolNewDesc }}" placeholder="классифицирует PDF и вынимает текстовый слой" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px;"></label>
+                  <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">контракт<input value="{{ toolNewContract }}" onInput="{{ setToolNewContract }}" placeholder="вход: {файлы:[pdf]} → stdout JSON {типы, страницы}" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px; font-family: 'JetBrains Mono', monospace;"></label>
+                  <div style="font-size: 11.5px; color: var(--w50); line-height: 1.5;">Образ соберёт ops (toolbox-раннер): команда фиксирована `python /tool.py`, аргументы — JSON в stdin, сеть выключена. Контракт объяснит шторке чата, какую форму рисовать.</div>
+                  <div style="display: flex; gap: 10px; justify-content: flex-end;">
+                    <button sc-camel-on-click="{{ closeToolNew }}" style="padding: 9px 16px; border: 1px solid var(--w14); border-radius: 10px; background: var(--w5); color: var(--ink); font-size: 12.5px; font-weight: 600;">Отмена</button>
+                    <button sc-camel-on-click="{{ saveToolNew }}" style="padding: 9px 16px; border: none; border-radius: 10px; background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff; font-size: 12.5px; font-weight: 600;">Завести</button>
+                  </div>
+                </div>
+              </div>
+            </sc-if>
           </div>
         </sc-if>
 
@@ -4197,9 +4232,8 @@ class Component extends DCLogic {
 
   loadBackend() {
     var self = this;
-    // v9-перенос (ABOP_UI_SCREENS → /api/health): какие экраны v9 включены env-ом. Фронт
-    // прячет/показывает их узлы по списку — как SCIM-плашка. Пусто = прежний вид без правок.
-    fetch('/api/health').then(function(r){ return r.ok ? r.json() : null; }).then(function(d){ self.setState({ uiScreens: ((d && d.ui_screens) || []) }); }).catch(function(){ self.setState({ uiScreens: [] }); });
+    // v9-перенос завершён 10.12: гейт ABOP_UI_SCREENS выпилен («убирай флаги») —
+    // все экраны v9 включены безусловно, health для включения больше не спрашиваем.
     var FAM = {};
     fetch('/api/families').then(function(r){return r.ok?r.json():{families:[]};}).then(function(fd){ (fd.families||[]).forEach(function(f){ FAM[f.id]=f.title||f.id; }); }).catch(function(){}).then(function(){ return fetch('/api/skills').then(function(r){return r.json();}); }).then(function(d){
       var list=(d.skills||[]).map(function(x){var sf=x.safety||{};var secs=x.sections||[];var secOf=function(kw){for(var i=0;i<secs.length;i++){if(((secs[i].head||'').toLowerCase()).indexOf(kw)>-1)return secs[i].text||'';}return '';};return {id:x.id,title:x.title,mode:sf.mode||'read',egress:sf.egress||'internal',cite:!!sf.cite,output:sf.output||'structured',famIds:(x.families||[]),families:(x.families||[]).map(function(f){return FAM[f]||f;}),desc:x.short||'',when:x.when||secOf('когда'),method:x.method||secOf('метод'),dod:x.dod||secOf('definition'),anti:x.anti||secOf('анти'),flow:x.flow||[],sections:secs,datasources:x.datasources||[],usedBy:(x.used_by||0),custom:!!x.custom};});
@@ -4993,8 +5027,8 @@ class Component extends DCLogic {
     if (screen === 'canvas') this.loadOutChannels();
     if (screen === 'clients') this.loadClients();
     if (screen === 'spend') this.loadSpend();
-    // v9-Настройки (#7): чеклисту «Обзор» нужны SCIM-статус и люди, сайдбару — системы
-    if (screen === 'settings' && (this.state.uiScreens || []).indexOf('settings') > -1) {
+    // v9-Настройки (#7, гейт выпилен): чеклисту «Обзор» нужны SCIM-статус и люди, сайдбару — системы
+    if (screen === 'settings') {
       if (!(this.state.adminUsers || []).length) this.loadAdmin();
       if (!(this.state.systemsList || []).length) this.loadSystems();
     }
@@ -5365,22 +5399,35 @@ class Component extends DCLogic {
     const finished = !!s.lastRun && !s.runBusy && !s.runJob;
     const isRealRun = !!(s.lastRun && (s.lastRun.run_id || s.lastRun.trace_id || (Array.isArray(s.lastRun.waves) && s.lastRun.waves.length)));
 
+    // v9-рейл (мокап _deck_tmp/mockup_web_v9.html:173-236, слово владельца «как в мокапе 9»):
+    // три группы — РАБОТА / ИНСТРУМЕНТЫ / УПРАВЛЕНИЕ. Порядок и глифы — мокапные;
+    // отличия от мокапа живые: «Мой отдел» (дверь Верстака по department из JWT) и бейдж
+    // «ждёт настройки» у Настроек — число пунктов чеклиста, а не мокапная константа «3».
     const navDefs = [
-      ['overview', 'Обзор'], ['ingress', 'Загрузка аудитов'], ['canvas', 'Граф'], ['skills', 'Навыки'],
-      ['data', 'Данные'], ['agents', 'Агенты'],
-      // Третий элемент — адрес: пункт ведёт на ОТДЕЛЬНУЮ страницу, а не переключает экран внутри
-      // приложения. «Клиенты» (v9, перенос #2): при включённом флаге ABOP_UI_SCREENS пункт
-      // переключает на экран внутри приложения, без флага — прежняя дверь на страницу Верстака
-      // (docs/STYLE_APP.md: экраны переносятся по одному, старые живут как есть).
-      ['clients', 'Клиенты', (s.uiScreens || []).indexOf('clients') > -1 ? '' : '/verstak/clients.html'],
-      // «Расходы» (v9, экран #6): без флага spend пункта нет — старой двери не было,
-      // биллинг живёт вкладкой «Настройки». С флагом — экран внутри приложения.
-      ...((s.uiScreens || []).indexOf('spend') > -1 ? [['spend', 'Расходы']] : []),
-      // Рабочее место отдела — тоже экран Верстака (P1-9): дверь открывает экран СВОЕГО отдела
+      { hdr: 'РАБОТА' },
+      ['overview', 'Обзор'],
+      ['agents', 'Агенты'],
+      ['clients', 'Клиенты'],
+      // Рабочее место отдела — экран Верстака (P1-9): дверь открывает экран СВОЕГО отдела
       // (department из JWT); без своего отдела пункта нет — админ видит пульты отдела в десктопе.
       ...((s.me && s.me.department && s.me.department !== '*')
         ? [['dept', 'Мой отдел', '/verstak/otdel.html?отдел=' + encodeURIComponent(s.me.department)]]
-        : [])
+        : []),
+      { hdr: 'ИНСТРУМЕНТЫ' },
+      ['canvas', 'Граф'],
+      ['skills', 'Навыки'],
+      ['data', 'Данные'],
+      ['kb', 'База знаний'],
+      ['ingress', 'Загрузка аудитов'],
+      { hdr: 'УПРАВЛЕНИЕ' },
+      ['mcpgw', 'MCP Gateway'],
+      ['llm', 'LLM Proxy'],
+      ['tools', 'Инструменты'],
+      ['settings', 'Настройки'],
+      ['spend', 'Расходы'],
+      // «Админ-панель» в мокапе v9 живёт в рейле; вход дублирует меню профиля (goAdmin:
+      // экран security + загрузка), не-админу экран честно скажет «нужны права».
+      ['security', 'Админ-панель']
     ];
     // Жёсткие ссылки на наблюдаемость (тот же хост, что ABOP): Grafana/Prometheus/сырые метрики.
     // Loki и OpenTelemetry ведут в ту же Grafana (Explore): логи и трейсы последнего прогона
@@ -5410,18 +5457,35 @@ class Component extends DCLogic {
     // Бейдж «нарушения» считался от демо-константы REATTEST плюс выдуманная добавка за уровень
     // прав. Считаем по тому, что действительно есть: события аудита с пометкой отказа.
     const secViolations = (s.adminAudit || []).filter(e => e.severity === 'error' || e.severity === 'fail').length;
-    const nav = navDefs.map(([id, label, href]) => {
+    const nav = navDefs.map((d, i) => {
+      // заголовок группы v9-рейла: РАБОТА / ИНСТРУМЕНТЫ / УПРАВЛЕНИЕ (мокап:174,188,210);
+      // в свёрнутом рейле заголовков нет — только глифы пунктов
+      if (d.hdr) return { isHdr: s.navOpen !== false, isBtn: false, hdr: d.hdr,
+                          hdrPad: i === 0 ? '0 10px 6px' : '12px 10px 6px' };
+      const [id, label, href] = d;
       const active = s.screen === id;
       const glyphs = { overview: '◉', canvas: '⊞', skills: '✦', data: '⛁', agents: '◈', settings: '⚙', security: '⛨',
-                       clients: '⌂', dept: '▦', spend: '₽' };
+                       clients: '⌂', dept: '▦', spend: '₽', kb: '▤', ingress: '⤓', mcpgw: '⧉', llm: '◇', tools: '⌥' };
       let badge = id === 'runs' ? (!s.startedOnce ? '' : hitlPending ? '1' : (finished ? '' : '•')) : '';
       if (id === 'canvas') badge = hitlPending ? '1' : (s.startedOnce && !finished ? '•' : '');
-      // Пункта «security» в рейле нет (экран открывается из меню профиля), поэтому бейдж для
-      // него считался в никуда. Оставлен только живой — очередь HITL.
+      // бейдж «ждёт настройки» у Настроек — живое число чеклиста (checkWarnN ниже по рендеру
+      // считает те же четыре условия; здесь дубль, потому что nav строится раньше)
+      if (id === 'settings') {
+        const warnN = ((s.providers || []).filter(p => p.enabled).length ? 0 : 1) + (s.me ? 0 : 1)
+          + (s.scimOn ? 0 : 1) + ((s.systemsList || []).filter(x => x.allowed === false).length ? 1 : 0);
+        badge = warnN ? String(warnN) : '';
+      }
       return {
         // Уход на отдельную страницу проходит через тот же предохранитель, что смена экрана:
         // несохранённый холст не должен пропадать от клика по рейлу.
-        label, go: () => (href ? this.guardedGo({ kind: 'away', href: href }) : this.go(id)),
+        isBtn: true,
+        // «Админ-панель» идёт путём goAdmin из меню профиля (goAdmin — renderVals-ключ,
+        // в этой точке объекта ещё нет — тело стрелки повторяет его шаги)
+        label, go: () => {
+          if (href) return this.guardedGo({ kind: 'away', href: href });
+          if (id === 'security') { this.setState({ userMenu: false }); this.go('security'); this.loadAdmin(); return; }
+          this.go(id);
+        },
         current: active ? 'page' : 'false',
         glyph: glyphs[id] || '·',
         padX: s.navOpen === false ? 8 : 12,
@@ -5429,8 +5493,8 @@ class Component extends DCLogic {
         fg: active ? 'var(--ink)' : 'var(--w62)',
         bar: active ? '#818cf8' : 'transparent',
         badge,
-        badgeBg: (hitlPending && id === 'runs') ? 'rgba(245,158,11,.25)' : 'var(--w12)',
-        badgeFg: (hitlPending && id === 'runs') ? 'var(--warn-ink)' : 'var(--w65)'
+        badgeBg: (hitlPending && id === 'runs') || id === 'settings' ? 'rgba(245,158,11,.25)' : 'var(--w12)',
+        badgeFg: (hitlPending && id === 'runs') || id === 'settings' ? 'var(--warn-ink)' : 'var(--w65)'
       };
     });
 
@@ -5924,7 +5988,11 @@ class Component extends DCLogic {
     }));
 
     const cmdkItems = [
-      ...navDefs.map(([id, label]) => ({ kind: 'экран', label, hint: 'перейти', go: () => this.go(id), kindBg: 'rgba(99,102,241,.16)', kindFg: 'var(--acc-ink)' })),
+      // navDefs v9 несёт и заголовки групп (hdr-объекты) — в палитру идут только пункты;
+      // «Админ-панель» ведёт экраном security тем же путём, что кнопка рейла
+      ...navDefs.filter(d => Array.isArray(d)).map(([id, label]) => ({ kind: 'экран', label, hint: 'перейти',
+        go: () => { if (id === 'security') { this.setState({ userMenu: false }); this.go('security'); this.loadAdmin(); } else { this.go(id); } },
+        kindBg: 'rgba(99,102,241,.16)', kindFg: 'var(--acc-ink)' })),
       ...EFF_SKILLS.map(k => ({ kind: 'навык', label: k.title, hint: k.id, go: () => this.setState({ screen: 'skills', modal: 'drawer', skillId: k.id }), kindBg: 'rgba(124,58,237,.18)', kindFg: 'var(--vio-ink)' })),
       { kind: 'прогон', label: (this.allScenarios()[s.scenario] || SCENARIOS.fin).label, hint: 'пульт прогона', go: () => { this.setState({ screen: 'canvas', lens: 'run' }); this.route('canvas'); }, kindBg: 'rgba(16,185,129,.16)', kindFg: 'var(--ok-ink)' },
       { kind: 'действие', label: 'Новый прогон', hint: '⌘N', go: () => this.setState({ modal: 'launch' }), kindBg: 'rgba(245,158,11,.16)', kindFg: 'var(--warn-ink)' },
@@ -6933,7 +7001,6 @@ class Component extends DCLogic {
       navPad: s.navOpen === false ? 8 : 16,
       navToggleGlyph: s.navOpen === false ? '›' : '‹',
       navToggleTitle: s.navOpen === false ? 'Развернуть меню' : 'Свернуть меню до символов',
-      navToggleGap: s.navOpen === false ? '0' : 'auto',
       toggleNav: () => this.setState({ navOpen: s.navOpen === false }),
       backToMapShow: !!s.fromOps && s.screen !== 'canvas',
       backToMapText: '↩ к карте' + (s.fromOps && s.fromOps.crumb ? ' · ' + s.fromOps.crumb : ''),
@@ -6957,23 +7024,21 @@ class Component extends DCLogic {
       tenantForeign: !!(s.me && (s.me.tenant_active || 'default') !== (s.me.tenant || 'default')),
       tenantForeignLine: 'Вы смотрите данные арендатора «' + ((s.me && s.me.tenant_active) || '')
         + '». Это чужая компания — правки уйдут ей.',
-      meName: (s.me && s.me.name) || 'Гость', meRole: s.me ? ({admin:'администратор',support:'поддержка',manager:'менеджер',analyst:'аналитик'}[s.me.level] || s.me.level) : 'вход не выполнен', meDept: s.me ? (s.me.department === '*' ? 'все области' : s.me.department) : '—', meInitials: (((s.me && s.me.name) || 'МС').replace('@','')).substr(0,2).toUpperCase(), meRing: s.me ? 'rgba(129,140,248,.5)' : 'var(--w10)', meAvatarBg: s.me ? (s.me.level==='admin' ? 'linear-gradient(135deg,#8b5cf6,#6366f1)' : (s.me.department==='finance' ? 'linear-gradient(135deg,#34d399,#059669)' : 'linear-gradient(135deg,#f59e0b,#d97706)')) : 'linear-gradient(135deg, #6366f1, #8b5cf6)', canMutate: !!s.me && ['manager','support','admin'].indexOf(s.me.level) > -1, notAuthed: !s.me, authed: !!s.me, userMenu: !!s.userMenu, toggleUserMenu: () => this.setState({ userMenu: !s.userMenu }), doLogout: () => this.logout(), demoUsers: this.demoAccounts().map(u => ({ username: u.username, label: u.label, deptLabel: u.deptLabel, tone: u.tone, pick: () => this.setState({ loginEmail: u.username }), bg: (s.me && s.me.department === u.deptId) ? 'rgba(129,140,248,.16)' : 'var(--w3)', ring: (s.me && s.me.department === u.deptId) ? 'rgba(129,140,248,.5)' : 'var(--w8)' })), loginEmail: s.loginEmail || '', setLoginEmail: (e) => this.setState({ loginEmail: e.target.value }), loginPass: (s.loginPass || ''), setLoginPass: (e) => this.setState({ loginPass: e.target.value }), loginJwt: s.loginJwt || '', setLoginJwt: (e) => this.setState({ loginJwt: e.target.value }), doLoginForm: () => { if (!s.loginEmail || !s.loginPass) { this.showToast('Введите логин и пароль'); return; } this.doLogin(s.loginEmail, s.loginPass); }, applyJwt: () => this.applyJwt(s.loginJwt), quickUsers: ['admin.abop','buh.analyst','pm.manager'].map(n => ({ name: n, fill: () => this.setState({ loginEmail: n }) })), readOnly: !!(s.me && s.me.level === 'analyst'), goLk: () => { this.setState({ userMenu: false }); this.go('lk'); }, goSettings: () => { this.setState({ userMenu: false }); this.go('settings'); }, goAdmin: () => { this.setState({ userMenu: false }); this.go('security'); this.loadAdmin(); }, isAdmin: !!s.me && (s.me.level === 'admin' || s.me.level === 'support'), isLkScreen: s.screen === 'lk', isSettingsScreen: s.screen === 'settings', isSecScreen: s.screen === 'security', adminTab: s.adminTab || 'users', adminTabs: [['users','Пользователи'],['roles','Роли и области'],['staff','Штат'],['limits','Лимиты'],['mcp','MCP'],['audit','Аудит ИБ']].map(t => ({ label: (t[0] === 'roles' && s.screen === 'security' && (s.uiScreens || []).indexOf('admin') > -1) ? 'Права' : t[1], pick: () => { this.setState({ adminTab: t[0] }); if (t[0] === 'limits') { this.loadRunLimits(); this.loadParallelism(); this.loadSchedTz(); } if (t[0] === 'mcp') this.loadMcp(); }, bg: (s.adminTab||'users')===t[0] ? 'linear-gradient(135deg,#6366f1,#8b5cf6)' : 'transparent', fg: (s.adminTab||'users')===t[0] ? 'var(--ink)' : 'var(--w55)' })), isAU: (s.adminTab||'users')==='users', isAR: (s.adminTab||'users')==='roles', isAS: (s.adminTab||'users')==='staff', isAA: (s.adminTab||'users')==='audit', isAL: (s.adminTab||'users')==='limits', isAM: (s.adminTab||'users')==='mcp',
-      // v9-экран #8 «Админ»: гейт ABOP_UI_SCREENS=admin; Аудит ИБ — живой журнал вместо заглушки
-      isAdmV9: s.screen === 'security' && (s.uiScreens || []).indexOf('admin') > -1,
-      isAuditV9: (s.adminTab||'users')==='audit' && s.screen === 'security' && (s.uiScreens || []).indexOf('admin') > -1,
-      isAuditOld: (s.adminTab||'users')==='audit' && !(s.screen === 'security' && (s.uiScreens || []).indexOf('admin') > -1),
+      meName: (s.me && s.me.name) || 'Гость', meRole: s.me ? ({admin:'администратор',support:'поддержка',manager:'менеджер',analyst:'аналитик'}[s.me.level] || s.me.level) : 'вход не выполнен', meDept: s.me ? (s.me.department === '*' ? 'все области' : s.me.department) : '—', meInitials: (((s.me && s.me.name) || 'МС').replace('@','')).substr(0,2).toUpperCase(), meRing: s.me ? 'rgba(129,140,248,.5)' : 'var(--w10)', meAvatarBg: s.me ? (s.me.level==='admin' ? 'linear-gradient(135deg,#8b5cf6,#6366f1)' : (s.me.department==='finance' ? 'linear-gradient(135deg,#34d399,#059669)' : 'linear-gradient(135deg,#f59e0b,#d97706)')) : 'linear-gradient(135deg, #6366f1, #8b5cf6)', canMutate: !!s.me && ['manager','support','admin'].indexOf(s.me.level) > -1, notAuthed: !s.me, authed: !!s.me, userMenu: !!s.userMenu, toggleUserMenu: () => this.setState({ userMenu: !s.userMenu }), doLogout: () => this.logout(), demoUsers: this.demoAccounts().map(u => ({ username: u.username, label: u.label, deptLabel: u.deptLabel, tone: u.tone, pick: () => this.setState({ loginEmail: u.username }), bg: (s.me && s.me.department === u.deptId) ? 'rgba(129,140,248,.16)' : 'var(--w3)', ring: (s.me && s.me.department === u.deptId) ? 'rgba(129,140,248,.5)' : 'var(--w8)' })), loginEmail: s.loginEmail || '', setLoginEmail: (e) => this.setState({ loginEmail: e.target.value }), loginPass: (s.loginPass || ''), setLoginPass: (e) => this.setState({ loginPass: e.target.value }), loginJwt: s.loginJwt || '', setLoginJwt: (e) => this.setState({ loginJwt: e.target.value }), doLoginForm: () => { if (!s.loginEmail || !s.loginPass) { this.showToast('Введите логин и пароль'); return; } this.doLogin(s.loginEmail, s.loginPass); }, applyJwt: () => this.applyJwt(s.loginJwt), quickUsers: ['admin.abop','buh.analyst','pm.manager'].map(n => ({ name: n, fill: () => this.setState({ loginEmail: n }) })), readOnly: !!(s.me && s.me.level === 'analyst'), goLk: () => { this.setState({ userMenu: false }); this.go('lk'); }, isLkScreen: s.screen === 'lk', isSettingsScreen: s.screen === 'settings', isSecScreen: s.screen === 'security', adminTab: s.adminTab || 'users', adminTabs: [['users','Пользователи'],['roles','Роли и области'],['staff','Штат'],['limits','Лимиты'],['mcp','MCP'],['audit','Аудит ИБ']].map(t => ({ label: (t[0] === 'roles' && s.screen === 'security') ? 'Права' : t[1], pick: () => { this.setState({ adminTab: t[0] }); if (t[0] === 'limits') { this.loadRunLimits(); this.loadParallelism(); this.loadSchedTz(); } if (t[0] === 'mcp') this.loadMcp(); }, bg: (s.adminTab||'users')===t[0] ? 'linear-gradient(135deg,#6366f1,#8b5cf6)' : 'transparent', fg: (s.adminTab||'users')===t[0] ? 'var(--ink)' : 'var(--w55)' })), isAU: (s.adminTab||'users')==='users', isAR: (s.adminTab||'users')==='roles', isAS: (s.adminTab||'users')==='staff', isAA: (s.adminTab||'users')==='audit', isAL: (s.adminTab||'users')==='limits', isAM: (s.adminTab||'users')==='mcp',
+      // v9-экран #8 «Админ» (гейт admin выпилен): Аудит ИБ — живой журнал, старая заглушка мертва
+      isAdmV9: s.screen === 'security',
+      isAuditV9: (s.adminTab||'users')==='audit' && s.screen === 'security',
+      isAuditOld: false,
       // этап 4б: статус SCIM — IdP-точка отвечает 401 когда токен задан (ждёт Bearer IdP), 503 когда нет
       scimLabel: (s.scimOn === null || s.scimOn === undefined) ? 'проверяю' : (s.scimOn ? 'подключён' : 'не включён'),
       scimBg: (s.scimOn ? 'rgba(16,185,129,.14)' : 'var(--w5)'),
       scimFg: (s.scimOn ? 'var(--ok-ink)' : 'var(--w66)'),
-      // v9-перенос: экраны v9 из env (ABOP_UI_SCREENS через /api/health). Узел экрана показывается
-      // только когда экран задеплоен и включён — кнопка «LLM Proxy ▸» на Обзоре, позже пункты рейла.
-      llmScreenOn: (s.uiScreens || []).indexOf('llm') > -1,
+      // v9-перенос завершён («убирай флаги»): кнопка «LLM Proxy ▸» на Обзоре — всегда.
+      llmScreenOn: true,
       goLlmScreen: () => this.go('llm'),
-      // v9-перенос (экран #3 «Данные»): флаг env включает v9-кожух рецептов и коннекторов —
-      // редакторы, которых в старой вёрстке не было (клики вели в никуда). Правила и Карта —
-      // живой прод-канон, не переодеваются (правило переноса: живое не переделывается).
-      dataScreenOn: (s.uiScreens || []).indexOf('data') > -1,
+      // v9 «Данные» (экран #3, гейт data выпилен): кожух рецептов и коннекторов включён
+      // безусловно. Правила и Карта — живой прод-канон, не переодеваются.
+      dataScreenOn: true,
       // Archestra-приём «pinned над таблицей»: утверждённые серверы — шлюз отдела — карточкой
       // наверху с относительным временем проверки и ценой контекста; остальное — реестром ниже
       mcpPinned: (s.mcpServers||[]).filter(function(c){ return c.status==='approved'; }).map(c => { var rel=(function(iso){ if(!iso) return 'когда-то'; var m=Math.max(0,Math.round((Date.now()-new Date(iso).getTime())/60000)); if(m<1) return 'только что'; if(m<60) return m+' мин назад'; var h=Math.round(m/60); if(h<24) return h+' ч назад'; return Math.round(h/24)+' дн назад'; })(c.checked_at); var n=(c.tools||[]).length; var tk=((c.ctx||{}).ctx_tokens)||0; return { id:c.id, title:c.title||c.id, rel: rel, costLine: n+' '+this.plural(n,'тул','тула','тулов')+' · ~'+tk+' ток.', scopeLine: ((c.scope||[]).join(', ')||'все области'), toolsNames:(c.tools||[]).map(function(t){return t.name;}).join(', ')||'нет тулов', discover:() => this.mcpAction(c.id,'discover'), revoke:() => this.mcpAction(c.id,'revoke') }; }),
@@ -7201,10 +7266,9 @@ class Component extends DCLogic {
       ].filter(h => { const q = (s.helpQuery || '').trim().toLowerCase(); return !q || (h.q + ' ' + h.a).toLowerCase().includes(q); }),
       helpEmpty: (() => { const q = (s.helpQuery || '').trim().toLowerCase(); if (!q) return false; return !['конверт','cite','hitl','рецепт','сохран','прод','автосейв','контракт'].some(k => k.indexOf(q) >= 0 || q.indexOf(k) >= 0); })(),
       goSettingsBilling: () => { this.setState({ screen: 'settings', settingsTab: 'Биллинг', modal: null }); this.route('settings'); },
-      // «Мой расход» в ЛК: с экраном «Расходы» (v9 #6) ведёт туда, без флага — прежняя
-      // вкладка «Настройки → Биллинг», как до переноса.
-      goMySpend: () => { if ((s.uiScreens || []).indexOf('spend') > -1) { this.go('spend'); } else { this.goSettingsBilling(); } },
-      spendLinkLabel: (s.uiScreens || []).indexOf('spend') > -1 ? 'Реальные токены прогонов · подробнее в Расходах →' : 'Реальные токены прогонов · подробнее в Биллинге →',
+      // «Мой расход» в ЛК ведёт на экран «Расходы» (v9 #6, гейт spend выпилен).
+      goMySpend: () => { this.go('spend'); },
+      spendLinkLabel: 'Реальные токены прогонов · подробнее в Расходах →',
       openCmdk: () => this.setState({ modal: 'cmdk' }), openLaunch: () => this.setState({ modal: 'launch', planIntent: null }),
       openHitl: () => { this.setState({ modal: 'hitl' }); if (realHitl.length) this.loadHitlPreview(realHitl[0].id); }, openConnector: () => this.setState({ modal: 'connector' }),
       closeModal: () => this.setState({ modal: null, planIntent: null }), askStop: () => { if (s.runReadOnly) { this.showToast('Архивный прогон — только чтение'); return; } this.setState({ modal: 'stop' }); },
@@ -7902,8 +7966,8 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
       // строка — правило со своим кодом; состояние честное: сломан/правка не прогнана/пакет,
       // после сухого прогона — «прогон ✓ · N». Данных мокапа, которых в модели нет
       // (CANON-блок, версии правил, пользователи правила), не рисуем — фейков не завозит.
-      isRulesV9: s.dataTab === 'rules' && (s.uiScreens || []).indexOf('data') > -1,
-      isRulesOld: s.dataTab === 'rules' && (s.uiScreens || []).indexOf('data') < 0,
+      isRulesV9: s.dataTab === 'rules',
+      isRulesOld: false,
       ruleQuery: s.ruleQuery,   // без этого value инпута = undefined → поле «стирает» печать, а фильтр живёт
       setRuleQuery: (e) => this.setState({ ruleQuery: e.target.value }),
       ruleGroupChips: (function (self) {
@@ -8127,14 +8191,10 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
       ruleDryCut: ((s.ruleDry || {}).обрезано) ? ('показаны первые 12 из ' + s.ruleDry.находок) : '',
       ruleDryHasCut: !!((s.ruleDry || {}).обрезано),
       dataSubtitle: s.dataTab === 'recipes'
-        ? ((s.uiScreens || []).indexOf('data') > -1
-          ? 'Коннекторы наполняют сущности рецептами, навыки читают их в границах конверта агента.'
-          : 'Рецепты «источник → каноническая сущность»: плитка — один рецепт, клик открывает настройку.')
+        ? 'Коннекторы наполняют сущности рецептами, навыки читают их в границах конверта агента.'
         : (s.dataTab === 'rules'
           ? 'Наборы правил: что считается нарушением. Правило — предикат с параметрами, прогон на выборке — до сохранения.'
-          : ((s.uiScreens || []).indexOf('data') > -1
-            ? 'Источник живёт в коннекторе: адрес, токен и расписание — здесь; сущности наполняются рецептами.'
-            : 'Коннекторы к источникам: креды живут в шлюзе, egress — через прокси sLAVA.')),
+          : 'Источник живёт в коннекторе: адрес, токен и расписание — здесь; сущности наполняются рецептами.'),
       recipeTiles,
       connectorTiles: s.connectorsList.map(k => ({
         abbr: k.adapter.slice(0, 4).toUpperCase(), title: k.title, target: k.target,
@@ -8176,11 +8236,11 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
       setRecipeTitle: (e) => { const v = e.target.value; this.setState({ recipesList: s.recipesList.map(r => r.id === s.activeRecipe ? Object.assign({}, r, { title: v }) : r) }); },
       openNewRecipe: () => this.openRecipe(null),
       deleteActiveRecipe: () => { const _r = s.recipesList.find(r => r.id === s.activeRecipe); this.setState({ modal: null }); if (_r) this.askDelete('recipe', _r); },
-      // ── v9 «Данные» (экран #3): кожух табов + модалки рецепта/коннектора/назначений ──
-      isRecipesV9: s.dataTab === 'recipes' && (s.uiScreens || []).indexOf('data') > -1,
-      isRecipesOld: s.dataTab === 'recipes' && (s.uiScreens || []).indexOf('data') < 0,
-      isConnectorsV9: s.dataTab === 'connectors' && (s.uiScreens || []).indexOf('data') > -1,
-      isConnectorsOld: s.dataTab === 'connectors' && (s.uiScreens || []).indexOf('data') < 0,
+      // ── v9 «Данные» (экран #3, гейт data выпилен): кожух табов + модалки ──
+      isRecipesV9: s.dataTab === 'recipes',
+      isRecipesOld: false,
+      isConnectorsV9: s.dataTab === 'connectors',
+      isConnectorsOld: false,
       v9RecChips: (function (self) {
         var rs = s.recipesList || []; var seen = []; var chips = [['все', rs.length]];
         rs.forEach(function (r) { (r.depts || []).forEach(function (d) { if (seen.indexOf(d) < 0) { seen.push(d); chips.push([d, 0]); } }); });
@@ -9045,8 +9105,8 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
       })(),
       // ── «Расходы» (v9, экран #6) ────────────────────────────────────────────────
       isSpendScreen: s.screen === 'spend',
-      isMcpGwScreen: s.screen === 'mcpgw' && (s.uiScreens || []).indexOf('mcp') > -1,
-      mcpGwOn: (s.uiScreens || []).indexOf('mcp') > -1,
+      isMcpGwScreen: s.screen === 'mcpgw',
+      mcpGwOn: true,
       goMcpgw: () => { this.setState({ userMenu: false }); this.go('mcpgw'); },
       mcpGwDept: s.me ? (s.me.department === '*' ? 'все области' : (s.me.department || '—')) : '—',
       mcpGwEndpoint: (typeof window !== 'undefined' && window.location ? window.location.origin : '') + '/mcp',
@@ -9080,10 +9140,10 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
         var p = function (x) { return (x < 10 ? '0' : '') + x; };
         return p(d.getDate()) + '.' + p(d.getMonth() + 1) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
       })(),
-      // v9 #10 «LLM Proxy»: экран за гейтом llm; данные — те же живые массивы, что вкладка
+      // v9 #10 «LLM Proxy» (гейт llm выпилен): данные — те же живые массивы, что вкладка
       // Настройки → Модели (modelRows/providerRows), плюс каскад A6 из /api/llm/status.
-      isLlmScreen: s.screen === 'llm' && (s.uiScreens || []).indexOf('llm') > -1,
-      llmGwOn: (s.uiScreens || []).indexOf('llm') > -1,
+      isLlmScreen: s.screen === 'llm',
+      llmGwOn: true,
       llmProvEmpty: !(s.providers || []).length,
       goModelsTab: () => { this.setState({ userMenu: false, settingsSub: 'models' }); this.go('settings'); this.loadModels(); },
       // A6 — каскад не статичная стрелка: порядок / при ошибке / временно недоступны
@@ -9128,11 +9188,12 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
         if (L.free) return '0 ₽ за 1К токенов · бесплатный контур';
         return (L.cost_per_1k_rub != null ? ('≈ ' + L.cost_per_1k_rub + ' ₽ за 1К токенов') : 'тариф уточняется');
       })(),
-      // v9 #11 «Инструменты»: экран за гейтом tools; реестр — живая /api/tools (ADR-101,
-      // каталог отдела), «тест» — POST /api/tools/{id}/run. Кнопки мокапа «＋ Завести
-      // инструмент»/«загрузить лицензию» (§5.9) ручек не имеют — на экране их нет.
-      isToolsScreen: s.screen === 'tools' && (s.uiScreens || []).indexOf('tools') > -1,
-      toolsGwOn: (s.uiScreens || []).indexOf('tools') > -1,
+      // v9 #11 «Инструменты» (гейт tools выпилен): реестр — живая /api/tools (ADR-101,
+      // каталог отдела), «тест» — POST /api/tools/{id}/run. «＋ Завести инструмент»
+      // (§5.9) — живое: POST /api/tools, запись сущности «тул» без reset (сид каталога
+      // идёт по recipe и рукописные не трогает). «Загрузить лицензию» — ручки нет.
+      isToolsScreen: s.screen === 'tools',
+      toolsGwOn: true,
       toolsEmpty: !(s.tools || []).length,
       goToolsScreen: () => this.go('tools'),
       toolsCountLine: (function () {
@@ -9141,6 +9202,32 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
         var w = n % 10 === 1 && n % 100 !== 11 ? 'тул' : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'тула' : 'тулов');
         return n + ' ' + w;
       })(),
+      // v9 §5.9 «Завести инструмент»: права зеркалят бэк (routes/tools.py) — manager+
+      // видит кнопку; свой отдел доступен всем, общий и чужие — admin (бэк скажет 403)
+      toolNewVisible: !!s.me && ['manager', 'support', 'admin'].indexOf(s.me.level) > -1,
+      toolNewDlg: s.modal === 'toolnew',
+      toolNewId: (s.toolDraft || {}).id || '',
+      setToolNewId: (e) => this.setState({ toolDraft: Object.assign({}, s.toolDraft, { id: e.target.value }) }),
+      toolNewName: (s.toolDraft || {})['название'] || '',
+      setToolNewName: (e) => this.setState({ toolDraft: Object.assign({}, s.toolDraft, { 'название': e.target.value }) }),
+      toolNewImage: (s.toolDraft || {}).образ || '',
+      setToolNewImage: (e) => this.setState({ toolDraft: Object.assign({}, s.toolDraft, { образ: e.target.value }) }),
+      toolNewDesc: (s.toolDraft || {}).описание || '',
+      setToolNewDesc: (e) => this.setState({ toolDraft: Object.assign({}, s.toolDraft, { описание: e.target.value }) }),
+      toolNewContract: (s.toolDraft || {}).контракт || '',
+      setToolNewContract: (e) => this.setState({ toolDraft: Object.assign({}, s.toolDraft, { контракт: e.target.value }) }),
+      toolNewDept: (s.toolDraft || {}).dept || ((s.me || {}).department && s.me.department !== '*' ? s.me.department : 'общий'),
+      setToolNewDept: (e) => this.setState({ toolDraft: Object.assign({}, s.toolDraft, { dept: e.target.value }) }),
+      toolNewDeptOptions: (function () {
+        var dep = (s.me || {}).department || '';
+        var own = dep && dep !== '*';
+        var opts = [{ v: 'общий', label: 'общий — виден всем отделам' }];
+        if (own) opts.push({ v: dep, label: 'мой отдел (' + dep + ')' });
+        return opts;
+      })(),
+      openToolNew: () => this.setState({ modal: 'toolnew' }),
+      closeToolNew: () => this.setState({ modal: null, toolDraft: null }),
+      saveToolNew: () => this.createTool(),
       toolRows: (s.tools || []).map((t) => {
         var tst = (s.toolTests || {})[t.id] || {};
         return {
@@ -9158,8 +9245,8 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
       // (/api/family/collections: fam-корпуса + общие, points = векторы) и личное
       // пространство (/api/me/kb). Коннекторы источников и синк по расписанию
       // (jira/confluence/outline, БД-обмен ↔/←/→) — §5.14 Этап 5, ручек нет.
-      isKbScreen: s.screen === 'kb' && (s.uiScreens || []).indexOf('kb') > -1,
-      kbGwOn: (s.uiScreens || []).indexOf('kb') > -1,
+      isKbScreen: s.screen === 'kb',
+      kbGwOn: true,
       kbEmpty: !(s.kbCols || []).length,
       kbDocsEmpty: !(s.kbDocs || []).length,
       goKbScreen: () => this.go('kb'),
@@ -9310,19 +9397,19 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
       spendRowsEmpty: !(((s.spendData || {})['строки']) || []).length,
       spendUsersEmpty: !(((s.spendData || {})['пользователи']) || []).length,
 
-      // ── v9-Настройки (экран #7): гейт 'settings', сайдбар-подсекции мокапа, B1/B2 ──
-      settingsV9: s.screen === 'settings' && (s.uiScreens || []).indexOf('settings') > -1,
-      settingsOld: s.screen === 'settings' && (s.uiScreens || []).indexOf('settings') < 0,
+      // ── v9-Настройки (экран #7, гейт 'settings' выпилен): сайдбар-подсекции мокапа, B1/B2 ──
+      settingsV9: s.screen === 'settings',
+      settingsOld: false,
       wsubNow: s.settingsSub || 'over',
       // «Модели»/«Подключения» и legacy-вкладки рендерятся живым AdminScreens без старой шапки
-      settingsTabBody: s.screen === 'settings' && (s.uiScreens || []).indexOf('settings') > -1
+      settingsTabBody: s.screen === 'settings'
         && ['models', 'conn', 'tab'].indexOf(s.settingsSub || 'over') > -1,
-      hideTabs: s.screen === 'settings' && (s.uiScreens || []).indexOf('settings') > -1,
+      hideTabs: s.screen === 'settings',
       // dc-resolve не умеет тернарники в {{ }}: display и цвета подсветки готовим здесь
-      gridDisp: s.screen === 'settings' && (s.uiScreens || []).indexOf('settings') > -1 ? 'grid' : 'block',
-      navDisp: s.screen === 'settings' && (s.uiScreens || []).indexOf('settings') > -1 ? 'flex' : 'none',
-      liveDisp: (s.screen === 'settings' && ((s.uiScreens || []).indexOf('settings') < 0
-        || ['models', 'conn', 'tab'].indexOf(s.settingsSub || 'over') > -1)) ? 'block' : 'none',
+      gridDisp: s.screen === 'settings' ? 'grid' : 'block',
+      navDisp: s.screen === 'settings' ? 'flex' : 'none',
+      liveDisp: (s.screen === 'settings'
+        && ['models', 'conn', 'tab'].indexOf(s.settingsSub || 'over') > -1) ? 'block' : 'none',
       massRevokeDisp: Object.keys(s.massSel || {}).length ? 'inline-block' : 'none',
       wsubs: [['over', 'Обзор', 'КОНТУР'], ['look', 'Внешний вид', 'КОНТУР'],
               ['people', 'Пользователи', 'ЛЮДИ И МОДЕЛИ'], ['models', 'Модели', 'ЛЮДИ И МОДЕЛИ'],
@@ -10993,6 +11080,24 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
         st3[id] = { ok: false, line: '✕ сеть: ' + e };
         self.setState({ toolTests: st3 });
       });
+  }
+  // v9 §5.9 «Завести инструмент»: рукописный тул методолога — POST /api/tools,
+  // запись сущности «тул» (без reset: сид каталога идёт по recipe, рукописные живы).
+  // Отказ (409 дубль, 422 нет образа, 403 чужой отдел) — словами в тосте, не 500.
+  createTool() {
+    var self = this, d = this.state.toolDraft || {};
+    if (!d.id || !d['название'] || !d.образ) { this.showToast('Нужны id, название и образ'); return; }
+    fetch('/api/tools', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: d.id, 'название': d['название'], 'описание': d['описание'] || '', 'контракт': d['контракт'] || '', 'образ': d.образ, 'отдел': d.dept || 'общий' })
+    }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (x) {
+        if (!x.ok) throw new Error((x.j && x.j.detail) || 'сервер отказал');
+        self.showToast('Инструмент заведён: ' + d.id + ' · ' + (x.j['виден'] || ''));
+        self.setState({ modal: null, toolDraft: null });
+        self.loadTools();
+      })
+      .catch(function (e) { self.showToast('Не заведён: ' + ((e && e.message) || e)); });
   }
   // v9 #12 «База знаний»: корпуса sLAVA (/api/family/collections) и личное (/api/me/kb).
   // sLAVA недоступна → 502 → пустой список: экран честно покажет пусто-стейт, не «заглушку».

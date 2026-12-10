@@ -27,7 +27,8 @@ def _b64(текст: str) -> str:
     return base64.b64encode(текст.encode("utf-8")).decode()
 
 
-def _стенд(monkeypatch, отдел="audit", исполнение=None):
+def _стенд(monkeypatch, отдел="audit", исполнение=None, уровень="viewer"):
+    from server import audit_store
     from server import dataplane_records as dr
     from server import department_tools as dt
     dr._сброс_для_тестов()
@@ -42,10 +43,15 @@ def _стенд(monkeypatch, отдел="audit", исполнение=None):
         return {"ок": True}
 
     monkeypatch.setattr(dt, "вызвать_эфемерно", фейк)
+
+    async def _тихо(*a, **k):  # журнал аудита — не про него тест
+        return None
+
+    monkeypatch.setattr(audit_store, "record", _тихо)
     app = FastAPI()
     app.include_router(модуль.router)
     app.dependency_overrides[user] = lambda: {
-        "sub": "u1", "name": "тест", "level": "viewer", "department": отдел, "roles": []}
+        "sub": "u1", "name": "тест", "level": уровень, "department": отдел, "roles": []}
     return TestClient(app)
 
 
@@ -102,3 +108,72 @@ def test_отказ_среды_данными_а_не_500(monkeypatch):
     cli = _стенд(monkeypatch, исполнение=исполнение)
     r = cli.post("/api/tools/ocr-скан/run", json={"вход": {}}).json()
     assert r["ok"] is False and "runner" in r["ошибка"] and r["артефакты"] == []
+
+
+# ---- §5.9 «＋ Завести инструмент»: POST /api/tools, рукописный тул методолога ----
+
+def _подменить_append(monkeypatch):
+    from server import dataplane_records as dr
+    поймано = []
+    monkeypatch.setattr(dr, "append",
+                        lambda entity, recs, **k: поймано.append((entity, recs)) or len(recs))
+    return поймано
+
+
+def test_заведение_пишет_рукописную_запись_тула(monkeypatch):
+    """Manager своего отдела: запись сущности «тул» через append БЕЗ reset —
+    сид каталога (recipe «каталог-тулов») рукописные записи не трогает."""
+    поймано = _подменить_append(monkeypatch)
+    cli = _стенд(monkeypatch, уровень="manager")
+    r = cli.post("/api/tools", json={
+        "id": "handmade", "название": "Рукописный", "образ": "abop-toolbox-8:1",
+        "отдел": "audit", "контракт": "вход → JSON", "описание": "из модалки"})
+    assert r.status_code == 200, r.text
+    assert r.json()["виден"] == "отделу audit"
+    [(сущность, записи)] = поймано
+    assert сущность == "тул" and len(записи) == 1
+    rec = записи[0]
+    assert rec["id"] == "handmade" and rec["автор"] == "тест"
+    assert rec["команда"] == ["python", "/tool.py"] and rec["таймаут"] == 120
+    assert "сеть" not in rec, "без доменов egress закрыт по умолчанию"
+
+
+def test_домены_открывают_egress_осознанно(monkeypatch):
+    поймано = _подменить_append(monkeypatch)
+    cli = _стенд(monkeypatch, уровень="admin", отдел="management")
+    r = cli.post("/api/tools", json={
+        "id": "web", "название": "Веб", "образ": "abop-toolbox-9:1",
+        "отдел": "общий", "домены": ["api.nalog.ru"]})
+    assert r.status_code == 200 and r.json()["виден"] == "всем отделам"
+    rec = поймано[0][1][0]
+    assert rec["сеть"] is True and rec["домены"] == ["api.nalog.ru"]
+
+
+def test_дубль_409_без_образа_422_плохой_id_422(monkeypatch):
+    _подменить_append(monkeypatch)
+    cli = _стенд(monkeypatch, уровень="manager")
+    assert cli.post("/api/tools", json={
+        "id": "ocr-скан", "название": "OCR2", "образ": "x:1"}).status_code == 409
+    assert cli.post("/api/tools", json={
+        "id": "норм", "название": "X", "образ": " "}).status_code == 422
+    assert cli.post("/api/tools", json={
+        "id": "Плохой ID", "название": "X", "образ": "x:1"}).status_code == 422
+    assert cli.post("/api/tools", json={
+        "id": "норм", "название": "", "образ": "x:1"}).status_code == 422
+
+
+def test_уровни_manager_свой_отдел_иначе_403(monkeypatch):
+    """Конверт отдела изнутри не расширяется: аналитик и общий отдел — 403,
+    admin может общий (сид семей тот же принцип)."""
+    _подменить_append(monkeypatch)
+    аналитик = _стенд(monkeypatch, уровень="analyst")
+    assert аналитик.post("/api/tools", json={
+        "id": "x1", "название": "X", "образ": "x:1", "отдел": "audit"}).status_code == 403
+    менеджер = _стенд(monkeypatch, уровень="manager")
+    assert менеджер.post("/api/tools", json={
+        "id": "x2", "название": "X", "образ": "x:1", "отдел": "общий"}).status_code == 403
+    assert менеджер.post("/api/tools", json={
+        "id": "x3", "название": "X", "образ": "x:1", "отдел": "finance"}).status_code == 403
+    босс = _стенд(monkeypatch, уровень="admin", отдел="*")
+    assert босс.post("/api/tools", json={
+        "id": "x4", "название": "X", "образ": "x:1", "отдел": "общий"}).status_code == 200

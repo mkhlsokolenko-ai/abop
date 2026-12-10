@@ -164,11 +164,10 @@ def guides() -> dict:
 
 @app.get("/api/health")
 def health() -> dict:
-    # v9-перенос: экраны, включённые env-ом ABOP_UI_SCREENS (механизм флагов, аудит v8 §6).
-    # Пусто = все v9-экраны погашены, фронт без изменений; откат = убрать экран из env.
-    screens = [x.strip() for x in (os.getenv("ABOP_UI_SCREENS") or "").split(",") if x.strip()]
+    # v9-перенос завершён 10.12: гейт ABOP_UI_SCREENS выпилен (владелец, слово
+    # «убирай флаги») — все экраны v9 включены в бандле безусловно.
     return {"ok": True, "families": len(ape.AGENT_FAMILIES), "skills": len(ape.SKILLS),
-            "adapters": sorted(ape.SOURCE_ADAPTERS), "ui_screens": screens}
+            "adapters": sorted(ape.SOURCE_ADAPTERS)}
 
 
 _GPU_CACHE: dict = {}

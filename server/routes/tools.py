@@ -11,14 +11,20 @@ Data Plane, доступ определяет отдел из JWT (квоты �
 from __future__ import annotations
 
 import asyncio
+import re
 
 from fastapi import APIRouter, Depends, HTTPException
 
 from .. import artifacts as _арт
-from .. import department_tools
-from ..deps import user
+from .. import audit_store, department_tools
+from .. import dataplane_records as dr
+from ..deps import require_level, user
 
 router = APIRouter(prefix="/api/tools")
+
+# id тулa — машинное имя каталога; сид и методолог пишут и кириллицу («ocr-скан»),
+# но не пробелы/заглавные хаотично: первый символ — буква или цифра
+_ID_RE = re.compile(r"^\w[\w.-]{1,63}$", re.UNICODE)
 
 
 @router.get("")
@@ -33,6 +39,60 @@ async def tools_list(u: dict = Depends(user)) -> dict:
          # типа молча уезжал в «пропущены» (репорт 02.12 — «Пустить ничего не делает»)
          "контракт": str(t.get("контракт") or "")[:400]}
         for t in department_tools.тулы_для(семья)]}
+
+
+@router.post("")
+async def tool_create(body: dict, u: dict = Depends(user)) -> dict:
+    """Завести тул (§5.9, мокап scr-tools «＋ Завести инструмент»): запись сущности
+    «тул» в Data Plane — рукописный тул методолога. Сид каталога (scripts/seed_tools.py,
+    reset по recipe «каталог-тулов») рукописные записи не трогает.
+
+    Право: manager — тул СВОЕГО отдела (конверт отдела изнутри не расширяется),
+    общий или чужой отдел требует admin — как seed семей. Образ обязателен: без него
+    карточка есть, а «тест» всегда отказ среды — репорт 02.12 («Пустить ничего не
+    делает»). Домены — осознанное egress-исключение (ADR-102), их видно в записи.
+    Тело: {id, название, описание?, контракт?, образ, отдел?, таймаут?, память?, цпу?, домены?}.
+    """
+    require_level(u, "manager")
+    b = body if isinstance(body, dict) else {}
+    id = str(b.get("id") or "").strip()
+    название = str(b.get("название") or "").strip()
+    образ = str(b.get("образ") or "").strip()
+    if not _ID_RE.match(id):
+        raise HTTPException(422, "id: машинное имя 2-64, [a-z0-9-._], с буквы/цифры")
+    if not название:
+        raise HTTPException(422, "название не задано")
+    if not образ or " " in образ:
+        raise HTTPException(422, "образ обязателен (например abop-toolbox-X:1) — без него тул неисполним")
+    # пустой отдел = свой отдел (дефолт модалки); у '*' (глобальный admin) — общий
+    свой = str(u.get("department") or "")
+    отдел = str(b.get("отдел") or "").strip() or (свой if свой and свой != "*" else "общий")
+    if отдел != свой:
+        require_level(u, "admin")  # общий и чужой отдел — расширение конверта, не изнутри
+    if any(t.get("id") == id for t in department_tools.записи()):
+        raise HTTPException(409, f"тул {id} уже есть в реестре установки")
+
+    try:
+        таймаут = int(b.get("таймаут") or 120)
+    except (TypeError, ValueError):
+        таймаут = 120
+    rec = {
+        "id": id, "название": название, "отдел": отдел, "тип": "docker",
+        "образ": образ, "команда": ["python", "/tool.py"],
+        "таймаут": max(5, min(таймаут, 900)),
+        "память": str(b.get("память") or "512m"), "цпу": str(b.get("цпу") or "0.5"),
+        "описание": str(b.get("описание") or "")[:600],
+        "контракт": str(b.get("контракт") or "")[:800],
+        "автор": str(u.get("name") or u.get("sub") or "методолог"),
+    }
+    домены = [str(d).strip() for d in (b.get("домены") or []) if str(d).strip()]
+    if домены:
+        rec["сеть"] = True
+        rec["домены"] = домены[:12]
+    await asyncio.to_thread(dr.append, "тул", [rec])
+    await audit_store.record(u.get("name") or u.get("sub") or "dev", "tool.create", id,
+                             {"отдел": отдел, "образ": образ})
+    return {"ok": True, "тул": rec, "виден": "всем отделам" if отдел == "общий" else f"отделу {отдел}"}
 
 
 @router.post("/{id}/run")
