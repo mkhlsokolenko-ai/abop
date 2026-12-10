@@ -58,6 +58,10 @@
               </sc-if>
               <sc-if value="{{ adm.isModelsTab }}" hint-placeholder-val="{{ false }}">
                 <div style="display: flex; flex-direction: column; gap: 12px;">
+                  <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+                    <div style="flex: 1; min-width: 0; font-size: 12.5px; line-height: 1.55; color: var(--w55);">Self-host бокс, внешний ACP-движок, провайдеры по API-ключу и профили моделей — маршрут прогонов и чата.</div>
+                    <sc-if value="{{ adm.llmGwOn }}" hint-placeholder-val="{{ false }}"><button sc-camel-on-click="{{ adm.goLlmScreen }}" title="Экран LLM Proxy: каскад, профили, реестр провайдеров" style="padding: 8px 14px; border: 1px solid rgba(129,140,248,.3); border-radius: 9px; background: rgba(99,102,241,.12); color: var(--acc-ink2); font-size: 12px; font-weight: 600;">LLM Proxy ▸</button></sc-if>
+                  </div>
                   <div style="padding:16px;border-radius:12px;background:rgba(99,102,241,.08);border:1px solid rgba(99,102,241,.28);display:flex;flex-direction:column;gap:10px;">
                     <div style="display:flex;align-items:center;gap:8px;"><span style="font-size:13px;font-weight:700;color:var(--ink);">Self-host LLM-инстанс (бокс)</span><span style="padding:2px 8px;border-radius:9999px;background:{{ adm.llmOverrideBg }};color:{{ adm.llmOverrideFg }};font-family:'JetBrains Mono',monospace;font-size:10px;">{{ adm.llmOverrideLabel }}</span></div>
                     <div style="font-size:11.5px;color:{{ adm.llmDot }};line-height:1.5;">{{ adm.llmNote }}<sc-if value="{{ adm.llmWarn }}" hint-placeholder-val="{{ false }}"> · <b>{{ adm.llmWarn }}</b></sc-if><sc-if value="{{ adm.llmGpu }}" hint-placeholder-val="{{ false }}"> · {{ adm.llmGpu }}</sc-if></div>

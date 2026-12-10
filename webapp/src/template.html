@@ -2904,6 +2904,98 @@
           </div>
         </sc-if>
 
+        <!-- ══ LLM Proxy (v9, экран #10): профили + реестр провайдеров + каскад A6 — живые
+             /api/models, /api/admin/providers, /api/llm/status; тот же контент, что вкладка Настройки·Модели ══ -->
+        <sc-if value="{{ isLlmScreen }}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; flex-direction: column; gap: 20px; animation: ab-in .35s ease-out;">
+            <div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; flex-wrap: wrap;">
+              <div>
+                <h1 style="margin: 0; font-size: 27px; font-weight: 800; letter-spacing: -.7px;">LLM Proxy</h1>
+                <p style="margin: 6px 0 0; font-size: 13px; color: var(--w62); max-width: 720px;">Маршрут прогонов и чата: профили моделей, реестр провайдеров и каскад откатов. Настройки — те же, что Настройки → Модели.</p>
+              </div>
+              <button sc-camel-on-click="{{ goModelsTab }}" style="padding: 10px 16px; border: 1px solid var(--w14); border-radius: 10px; background: var(--w5); color: var(--ink); font-size: 12.5px; font-weight: 600;">Настройки · Модели ▸</button>
+            </div>
+
+            <!-- A6: каскад — не статичная стрелка; три состояния из живого /api/llm/status -->
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px;">
+              <div style="padding: 18px; border-radius: 16px; background: var(--w5); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 8px;">
+                <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase; color: var(--w62);">1 · порядок новых запросов</div>
+                <div style="font-family: 'JetBrains Mono', monospace; font-size: 12.5px; color: var(--ink); line-height: 1.55;">{{ llmCascadeLine }}</div>
+                <div style="font-size: 12px; color: var(--w55);">{{ llmCascadeSub }}</div>
+              </div>
+              <div style="padding: 18px; border-radius: 16px; background: var(--w5); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 8px;">
+                <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase; color: var(--w62);">2 · при ошибке — откат</div>
+                <div style="font-family: 'JetBrains Mono', monospace; font-size: 12.5px; color: var(--ink); line-height: 1.55;">{{ llmFallbackLine }}</div>
+                <div style="font-size: 12px; color: var(--w55);">отказавшая модель пропускается — запрос уходит следующей в каскаде</div>
+              </div>
+              <div style="padding: 18px; border-radius: 16px; background: var(--w5); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 8px;">
+                <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase; color: var(--w62);">3 · временно недоступны</div>
+                <div style="display: flex; align-items: center; gap: 8px;">
+                  <span style="width: 8px; height: 8px; flex: none; border-radius: 9999px; background: {{ llmLocalDot }};"></span>
+                  <span style="font-size: 12.5px; color: var(--ink);">{{ llmLocalLine }}</span>
+                </div>
+                <div style="font-family: 'JetBrains Mono', monospace; font-size: 11.5px; color: var(--w55); line-height: 1.5;">{{ llmLocalSub }}</div>
+              </div>
+            </div>
+            <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
+              <span style="padding: 6px 12px; border-radius: 9999px; background: var(--w4); border: 1px solid var(--w12); color: var(--w72); font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600;">{{ llmCostLine }}</span>
+              <sc-if value="{{ llmGpu }}" hint-placeholder-val="{{ false }}"><span style="padding: 6px 12px; border-radius: 9999px; background: var(--w4); border: 1px solid var(--w12); color: var(--w72); font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600;">{{ llmGpu }}</span></sc-if>
+            </div>
+
+            <!-- профили: те же живые modelRows, что вкладка Модели -->
+            <div style="display: flex; flex-direction: column; gap: 10px;">
+              <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: var(--w62);">профили · куда уходят прогоны и чат</span>
+              <div style="font-size: 12.5px; line-height: 1.55; color: var(--w55);">Профиль задаёт, какая модель обслуживает класс задач. Периметровый профиль работает без выхода наружу — им закрываются данные под требованиями.</div>
+              <sc-for list="{{ modelRows }}" as="m" hint-placeholder-count="3">
+                <div style="display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 12px; background: var(--s50); border: 1px solid var(--w7); flex-wrap: wrap;">
+                  <div style="flex: 1; min-width: 170px; display: flex; flex-direction: column; gap: 3px;">
+                    <span style="font-size: 13px; font-weight: 600;">{{ m.label }}</span>
+                    <span style="font-size: 11.5px; color: var(--w45);">{{ m.note }}</span>
+                  </div>
+                  <select value="{{ m.model }}" onChange="{{ m.setModel }}" style="padding: 9px 11px; border-radius: 10px; border: 1px solid var(--w14); background: var(--s80); color: var(--ink); font-family: 'JetBrains Mono', monospace; font-size: 12px;">
+                    <sc-for list="{{ m.models }}" as="o" hint-placeholder-count="3"><option value="{{ o }}">{{ o }}</option></sc-for>
+                  </select>
+                  <select value="{{ m.temp }}" onChange="{{ m.setTemp }}" title="Температура" style="padding: 9px 11px; border-radius: 10px; border: 1px solid var(--w14); background: var(--s80); color: var(--ink); font-family: 'JetBrains Mono', monospace; font-size: 12px;">
+                    <sc-for list="{{ m.temps }}" as="o" hint-placeholder-count="3"><option value="{{ o }}">{{ o }}</option></sc-for>
+                  </select>
+                  <button onClick="{{ m.makeDefault }}" style="padding: 9px 13px; border: 1px solid {{ m.defBorder }}; border-radius: 10px; background: {{ m.defBg }}; color: {{ m.defFg }}; font-size: 12px; font-weight: 600;" style-hover="border-color: #818cf8;">{{ m.defLabel }}</button>
+                </div>
+              </sc-for>
+            </div>
+
+            <!-- реестр провайдеров ADR-091: карточки, тест, вкл/выкл, пул учёток -->
+            <div style="display: flex; flex-direction: column; gap: 10px;">
+              <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: var(--w62);">реестр провайдеров · ADR-091</span>
+              <sc-for list="{{ providerRows }}" as="pv" hint-placeholder-count="2">
+                <div style="display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 10px; background: var(--s50); border: 1px solid var(--w7); flex-wrap: wrap;">
+                  <span style="width: 8px; height: 8px; flex: none; border-radius: 9999px; background: {{ pv.dot }};"></span>
+                  <div style="flex: 1; min-width: 150px; display: flex; flex-direction: column; gap: 2px;">
+                    <span style="font-size: 12.5px; font-weight: 700;">{{ pv.name }}<sc-if value="{{ pv.poolsLine }}" hint-placeholder-val="{{ false }}"> · <span style="color: var(--ok-ink);">{{ pv.poolsLine }}</span></sc-if></span>
+                    <span style="font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: var(--w45);">{{ pv.base_url }} · {{ pv.keyMask }} · {{ pv.modelsLine }}</span>
+                  </div>
+                  <span style="font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: {{ pv.fg }};">{{ pv.status }}</span>
+                  <button onClick="{{ pv.test }}" style="padding: 7px 12px; border: 1px solid var(--w14); border-radius: 9px; background: var(--w5); color: var(--ink); font-size: 11.5px; font-weight: 600; cursor: pointer;">Проверить</button>
+                  <button onClick="{{ pv.toggle }}" style="padding: 7px 12px; border: 1px solid {{ pv.tBorder }}; border-radius: 9px; background: {{ pv.tBg }}; color: {{ pv.tFg }}; font-size: 11.5px; font-weight: 600; cursor: pointer;">{{ pv.tLabel }}</button>
+                  <sc-if value="{{ pv.acctRows.length }}" hint-placeholder-val="{{ false }}">
+                    <div style="display: flex; flex-direction: column; gap: 6px; width: 100%; padding-left: 20px;">
+                      <sc-for list="{{ pv.acctRows }}" as="a" hint-placeholder-count="2">
+                        <div style="display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 8px; background: var(--s70); border: 1px solid var(--w7);">
+                          <span style="width: 6px; height: 6px; flex: none; border-radius: 9999px; background: {{ a.dot }};"></span>
+                          <span style="font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: var(--w45); flex: 1; min-width: 120px;">{{ a.id }} · {{ a.keyMask }}</span>
+                          <button onClick="{{ a.toggle }}" style="padding: 4px 10px; border: 1px solid {{ a.tBorder }}; border-radius: 8px; background: {{ a.tBg }}; color: {{ a.tFg }}; font-size: 10.5px; font-weight: 600; cursor: pointer;">{{ a.tLabel }}</button>
+                          <button onClick="{{ a.remove }}" style="padding: 4px 10px; border: 1px solid rgba(239,68,68,.3); border-radius: 8px; background: transparent; color: var(--danger-ink); font-size: 10.5px; font-weight: 600; cursor: pointer;">×</button>
+                        </div>
+                      </sc-for>
+                    </div>
+                  </sc-if>
+                </div>
+              </sc-for>
+              <sc-if value="{{ llmProvEmpty }}" hint-placeholder-val="{{ false }}"><div style="padding: 26px; border-radius: 12px; border: 1px dashed var(--w14); text-align: center; color: var(--w60); font-size: 13px;">Внешних провайдеров нет — прогоны идут по каскаду из .env.</div></sc-if>
+              <div style="font-size: 12px; color: var(--w50);">Подключение нового провайдера (проверка и сохранение) — на вкладке «Модели»: тест до записи, ключи в пуле ротируются при отказе.</div>
+            </div>
+          </div>
+        </sc-if>
+
   <sc-if value="{{ anyOverlay }}" hint-placeholder-val="{{ false }}">
     <dc-import name="Overlays" ov="{{ mModal }}" hint-size="100%,100%"></dc-import>
   </sc-if>
@@ -4618,7 +4710,7 @@ class Component extends DCLogic {
     this.onResize = () => this._applyNarrow();
     window.addEventListener('resize', this.onResize);
     const fromHash = (window.location.hash || '').replace('#', '');
-    const screens = ['overview','ingress','canvas','data','skills','agents','settings','security','lk','clients','spend','mcpgw']; this.loadBackend(); this.loadMe(); this.reloadAgents(); this.loadOutChannels();   /* loadRuns ушёл в отложенную очередь loadBackend: журнал прогонов не виден в первую секунду */   // каналы вывода — с сервера, а не из списка в вёрстке
+    const screens = ['overview','ingress','canvas','data','skills','agents','settings','security','lk','clients','spend','mcpgw','llm']; this.loadBackend(); this.loadMe(); this.reloadAgents(); this.loadOutChannels();   /* loadRuns ушёл в отложенную очередь loadBackend: журнал прогонов не виден в первую секунду */   // каналы вывода — с сервера, а не из списка в вёрстке
     this.sanitize();
 
     const legacyLens = { fleet: 'ops', map: 'ops', runs: 'run', passport: 'envelope' };
@@ -4628,6 +4720,7 @@ class Component extends DCLogic {
     if (fromHash === 'clients') this.route('clients');   // экран живёт данными /api/clients
     if (fromHash === 'spend') this.route('spend');       // прямая ссылка #spend: биллинг грузится по приходу
     if (fromHash === 'mcpgw') { this.loadMe(); this.loadMcp(); }  // v9 #9: прямая ссылка #mcpgw
+    if (fromHash === 'llm') { this.loadModels(); }  // v9 #10: прямая ссылка #llm — профили/провайдеры/каскад
     this.onHash = () => {
       const h = (window.location.hash || '').replace('#', '');
       if (legacyLens[h]) { this.setState({ screen: 'canvas', lens: legacyLens[h] }); return; }
@@ -4635,6 +4728,7 @@ class Component extends DCLogic {
       if (h === 'clients') this.route('clients');   // данные реестра при прямой ссылке #clients
       if (h === 'spend') this.route('spend');
       if (h === 'mcpgw') { this.loadMe(); this.loadMcp(); }  // v9 #9: шлюзу нужны отдел и реестр серверов
+      if (h === 'llm') { this.loadModels(); }  // v9 #10: экрану LLM нужны модели, провайдеры и статус
       if (h === 'settings') this.route('settings');  // v9: чеклисту и людям нужны данные при прямой ссылке
       if (h === 'security' && !(this.state.adminUsers || []).length && !this.state.adminLoading) this.loadAdmin();
     };
@@ -8840,6 +8934,54 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
         var d = new Date(last);
         var p = function (x) { return (x < 10 ? '0' : '') + x; };
         return p(d.getDate()) + '.' + p(d.getMonth() + 1) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+      })(),
+      // v9 #10 «LLM Proxy»: экран за гейтом llm; данные — те же живые массивы, что вкладка
+      // Настройки → Модели (modelRows/providerRows), плюс каскад A6 из /api/llm/status.
+      isLlmScreen: s.screen === 'llm' && (s.uiScreens || []).indexOf('llm') > -1,
+      llmGwOn: (s.uiScreens || []).indexOf('llm') > -1,
+      llmProvEmpty: !(s.providers || []).length,
+      goModelsTab: () => { this.setState({ userMenu: false, settingsSub: 'models' }); this.go('settings'); this.loadModels(); },
+      // A6 — каскад не статичная стрелка: порядок / при ошибке / временно недоступны
+      llmCascadeLine: (function () {
+        var c = (s.llmStatus || {}).cascade || [];
+        if (!c.length) return 'каскад не задан — прогоны берут модель по умолчанию';
+        return c.join(' → ');
+      })(),
+      llmCascadeSub: (function () {
+        var L = s.llmStatus || {}, c = L.cascade || [];
+        if (!c.length) return 'правится ops-ом в .env (ABOP_LLM_CASCADE)';
+        return 'первая — активная (' + (L.active || c[0]) + '), её и берёт прогон';
+      })(),
+      llmFallbackLine: (function () {
+        var f = (s.llmStatus || {}).fallback || {};
+        if (!f.total) return 'откатов не было';
+        var n = f.total;
+        var w = n % 10 === 1 && n % 100 !== 11 ? 'откат' : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'отката' : 'откатов');
+        var d = f.last ? new Date(f.last) : null;
+        var p = function (x) { return (x < 10 ? '0' : '') + x; };
+        return n + ' ' + w + (d && !isNaN(d.getTime()) ? ' · последний: ' + p(d.getDate()) + '.' + p(d.getMonth() + 1) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) : '');
+      })(),
+      llmLocalLine: (function () {
+        var h = ((s.llmStatus || {}).local || {}).health || {};
+        if (!h.configured) return 'свой бокс не задан';
+        return h.ok ? 'свой бокс · доступен' : 'свой бокс · НЕ отвечает';
+      })(),
+      llmLocalSub: (function () {
+        var L = s.llmStatus || {}, l = L.local || {}, h = l.health || {};
+        var base = (l.base_url || '').replace(/^https?:\/\//, '');
+        var s2 = base ? (base + (l.model ? ' · ' + l.model : '')) : 'self-host инстанс не подключён';
+        if (h.configured && !h.ok) s2 += ' — прогоны уходят в облако';
+        return s2;
+      })(),
+      llmLocalDot: (function () {
+        var h = ((s.llmStatus || {}).local || {}).health || {};
+        if (!h.configured) return 'var(--w30)';
+        return h.ok ? 'var(--ok-ink)' : 'var(--danger-ink)';
+      })(),
+      llmCostLine: (function () {
+        var L = s.llmStatus || {};
+        if (L.free) return '0 ₽ за 1К токенов · бесплатный контур';
+        return (L.cost_per_1k_rub != null ? ('≈ ' + L.cost_per_1k_rub + ' ₽ за 1К токенов') : 'тариф уточняется');
       })(),
       spendDays: s.spendDays || 30,
       setSpendDays: (e) => { this.setState({ spendDays: parseInt(e.target.value, 10) || 30 }); this.loadSpend(); },
