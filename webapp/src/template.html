@@ -716,6 +716,19 @@
   @keyframes ab-drop { from { transform: translateY(-16px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
   @media (prefers-reduced-motion: reduce) { * { animation-duration: .001ms !important; animation-iteration-count: 1 !important; } }
 
+  /* ── Рейл: v9-групп дали пунктов больше, чем влезает в окно ноутбука (1214px контента
+     против 768-800px вьюпорта) — низ срезался без прокрутки. Рейл прокручивается внутри,
+     полосу не рисуем (в v9 её нет), overscroll держит колесо внутри рейла, пока не доскроллится. */
+  #abopRail { overflow-y: auto; scrollbar-width: none; overscroll-behavior: contain; }
+  #abopRail::-webkit-scrollbar { display: none; }
+
+  /* ── Модальные карточки на низком окне (ноут с Windows-масштабом 125%: видимая высота
+     ~610px) вылезали за края — «съехавшие границы форм». Все dc-диалоги свёрстаны одним
+     паттерном (подложка flex-center + карточка), поэтому ограничиваем высоту окна страницы
+     минус хедер и запас, прокрутка длинной карточки — внутри неё. Затемняющие подложки
+     (position:absolute; inset:0) этого правила не замечают: их ставит inset, не высота. */
+  [role="dialog"] > div { max-height: calc(100vh - 96px); overflow-y: auto; }
+
   /* ── Адаптив. Интерфейс написан инлайновыми стилями без единого класса, поэтому зацепиться
      медиазапросу не за что — кроме селекторов по подстроке самого инлайн-стиля. Приём грубый,
      но он соответствует тому, как свёрстан экран, и позволяет не переписывать 2 400 деклараций
@@ -2298,9 +2311,9 @@
           </div>
         </sc-if>
   <sc-if value="{{ hasToasts }}" hint-placeholder-val="{{ false }}">
-    <div aria-live="polite" style="position: fixed; top: 76px; left: 50%; z-index: 80; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; align-items: center; pointer-events: none;">
+    <div aria-live="polite" style="position: fixed; top: 76px; right: 24px; z-index: 80; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; pointer-events: none;">
       <sc-for list="{{ toasts }}" as="t" hint-placeholder-count="0">
-        <div style="padding: 12px 18px; border-radius: 12px; background: var(--bg4); border: 1px solid var(--w14); box-shadow: 0 16px 44px var(--sh45); font-size: 13px; color: var(--ink); animation: ab-in .25s ease-out; max-width: 70vw; pointer-events: auto;">{{ t.text }}</div>
+        <div style="padding: 12px 18px; border-radius: 12px; background: var(--bg4); border: 1px solid var(--w14); box-shadow: 0 16px 44px var(--sh45); font-size: 13px; color: var(--ink); animation: ab-in .25s ease-out; max-width: min(420px, 86vw); pointer-events: auto;">{{ t.text }}</div>
       </sc-for>
     </div>
   </sc-if>
