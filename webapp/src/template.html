@@ -1770,7 +1770,146 @@
                 <button sc-camel-on-click="{{ openTplEditor }}" style="padding:20px;border-radius:16px;border:1px dashed rgba(129,140,248,.3);background:transparent;color:rgba(199,210,254,.85);font-size:13.5px;font-weight:600;min-height:170px;cursor:pointer;">🧩 Редактор шаблонов</button>
               </div>
             </sc-if>
-            <sc-if value="{{ isRules }}" hint-placeholder-val="{{ false }}">
+            <sc-if value="{{ isRulesV9 }}" hint-placeholder-val="{{ false }}">
+              <!-- v9 «Правила» (мокап): слева ledger строк-правил, справа карточка выбранного правила.
+                   Живые данные: группа = набор, имя правила = его «название» (без него — причина), состояние честное. -->
+              <div style="display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.4fr); gap: 20px; align-items: start;">
+                <div style="display: flex; flex-direction: column; gap: 10px;">
+                  <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                    <input value="{{ ruleQuery }}" onChange="{{ setRuleQuery }}" placeholder="поиск по коду/имени" aria-label="Поиск правила по коду или имени" style="flex: 1; min-width: 140px; padding: 8px 11px; border-radius: 9px; border: 1px solid var(--w14); background: var(--s80); color: var(--ink); font-size: 12px;" style-focus="border-color: #6366f1;">
+                    <button onClick="{{ openNewRuleSet }}" title="Завести правило: предикат из библиотеки с параметрами" style="padding: 8px 13px; border: 1px solid var(--w14); border-radius: 9px; background: var(--w5); color: var(--ink); font-size: 12px; font-weight: 600;">＋ правило</button>
+                  </div>
+                  <div style="display: flex; gap: 6px; flex-wrap: wrap;" title="Группа правил — набор из пакета вертикали или правка из интерфейса">
+                    <sc-for list="{{ ruleGroupChips }}" as="g" hint-placeholder-count="4">
+                      <button onClick="{{ g.pick }}" style="padding: 6px 12px; border-radius: 9999px; background: {{ g.bg }}; border: 1px solid {{ g.border }}; color: {{ g.fg }}; font-size: 11.5px; font-weight: 600;">{{ g.label }}</button>
+                    </sc-for>
+                  </div>
+                  <div style="border: 1px solid var(--w10); border-radius: 14px; overflow: hidden;">
+                    <div style="display: grid; grid-template-columns: 84px 1fr auto; padding: 9px 14px; background: var(--w5); font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 1px; color: var(--w42); font-weight: 600;">
+                      <span>КОД</span><span>ПРАВИЛО</span><span>СОСТОЯНИЕ</span>
+                    </div>
+                    <sc-for list="{{ ruleLedgerRows }}" as="r" hint-placeholder-count="4">
+                      <div sc-camel-on-click="{{ r.pick }}" style="display: grid; grid-template-columns: 84px 1fr auto; padding: 11px 14px; border-top: 1px solid var(--w6); align-items: center; background: {{ r.rowBg }}; cursor: pointer;">
+                        <span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--acc-ink);">{{ r.code }}</span>
+                        <span title="{{ r.name }}" style="min-width: 0; display: flex; flex-direction: column; gap: 3px; overflow: hidden;">
+                          <span style="font-size: 12.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ r.name }}</span>
+                          <span style="font-size: 11px; color: var(--w55); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ r.sub }}</span>
+                        </span>
+                        <span><span style="padding: 3px 9px; border-radius: 9999px; background: {{ r.stateBg }}; color: {{ r.stateFg }}; font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 700;">{{ r.state }}</span></span>
+                      </div>
+                    </sc-for>
+                    <sc-if value="{{ ruleLedgerEmpty }}" hint-placeholder-val="{{ false }}"><div style="padding: 30px; text-align: center; color: var(--w60); font-size: 13px;">Правил по фильтру нет. «＋ правило» заводит первое — предикат из библиотеки с параметрами.</div></sc-if>
+                  </div>
+                  <div style="font-size: 12px; color: var(--w55);">Движок один — код проверяет, модель объясняет. Правило живёт данными: правка без сухого прогона не публикуется.</div>
+                </div>
+
+                <div class="ab-surface" style="padding: 18px 20px; border-radius: 16px; background: var(--w5); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 12px;">
+                  <sc-if value="{{ ruleFocusEmpty }}" hint-placeholder-val="{{ true }}">
+                    <div style="padding: 34px 8px; text-align: center; color: var(--w55); font-size: 14px; line-height: 1.6;">Кликните правило слева — карточка покажет предикат, параметры и сухой прогон.</div>
+                    <div style="display: flex; justify-content: center;">
+                      <button onClick="{{ addRuleRow }}" title="Добавить правило в набор" style="padding: 9px 15px; border: 1px dashed var(--w18); border-radius: 10px; background: transparent; color: var(--w60); font-size: 12.5px; font-weight: 600;">＋ правило в набор</button>
+                    </div>
+                  </sc-if>
+                  <sc-if value="{{ ruleFocusReady }}" hint-placeholder-val="{{ false }}">
+                    <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+                      <span style="display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 220px;">
+                        <span style="font-size: 15px; font-weight: 700;">{{ ruleTitle }}</span>
+                        <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w45);">предмет: {{ ruleSubject }} · {{ ruleEditedLine }}</span>
+                      </span>
+                      <span style="margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap;">
+                        <button onClick="{{ addRuleRow }}" title="Добавить правило в набор: предикат из библиотеки, параметры и название — в карточке" style="padding: 9px 15px; border: 1px dashed var(--w18); border-radius: 10px; background: transparent; color: var(--w60); font-size: 12.5px; font-weight: 600;">＋ правило в набор</button>
+                        <button onClick="{{ dryRunRules }}" style="padding: 9px 15px; border: 1px solid rgba(129,140,248,.4); border-radius: 10px; background: rgba(99,102,241,.14); color: var(--acc-ink2); font-size: 12.5px; font-weight: 600;">{{ ruleDryLabel }}</button>
+                        <button onClick="{{ saveRuleSet }}" style="padding: 9px 16px; border: none; border-radius: 10px; background: {{ ruleSaveBg }}; color: {{ ruleSaveFg }}; font-size: 12.5px; font-weight: 600;">{{ ruleSaveLabel }}</button>
+                      </span>
+                    </div>
+                    <sc-if value="{{ ruleIsNew }}" hint-placeholder-val="{{ false }}">
+                      <span style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+                        <input value="{{ ruleNewId }}" onChange="{{ setRuleNewId }}" placeholder="id набора (латиницей)" aria-label="Идентификатор набора правил" style="width: 190px; padding: 8px 10px; border: 1px solid var(--w12); border-radius: 9px; background: var(--w5); color: var(--ink); font-family: 'JetBrains Mono', monospace; font-size: 12px;" style-focus="border-color: #6366f1;">
+                        <input value="{{ ruleNewTitle }}" onChange="{{ setRuleNewTitle }}" placeholder="название набора" aria-label="Название набора правил" style="width: 230px; padding: 8px 10px; border: 1px solid var(--w12); border-radius: 9px; background: var(--w5); color: var(--ink); font-size: 12px;" style-focus="border-color: #6366f1;">
+                        <select value="{{ ruleNewSubject }}" onChange="{{ setRuleNewSubject }}" aria-label="Предмет проверки" style="padding: 8px 10px; border: 1px solid var(--w12); border-radius: 9px; background: var(--s70); color: var(--ink); font-family: 'JetBrains Mono', monospace; font-size: 12px;">
+                          <sc-for list="{{ ruleSubjectOpts }}" as="o" hint-placeholder-count="2"><option value="{{ o.value }}">{{ o.label }}</option></sc-for>
+                        </select>
+                      </span>
+                    </sc-if>
+                    <sc-if value="{{ ruleHasErr }}" hint-placeholder-val="{{ false }}"><div style="padding: 12px 14px; border-radius: 11px; background: rgba(239,68,68,.1); border: 1px solid rgba(239,68,68,.35); color: var(--err-ink); font-size: 12.5px; line-height: 1.5;">{{ ruleErr }}</div></sc-if>
+
+                    <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                      <input value="{{ ruleCardCode }}" onChange="{{ ruleCardSetCode }}" aria-label="Код правила" style="width: 120px; padding: 9px 11px; border-radius: 10px; border: 2px solid var(--w12); background: var(--s60); color: var(--ink); font-family: 'JetBrains Mono', monospace; font-size: 13px; font-weight: 700;" style-focus="border-color: #6366f1;">
+                      <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w66);">{{ ruleCardPredicate }}</span>
+                      <sc-if value="{{ ruleCardHasHits }}" hint-placeholder-val="{{ false }}"><span style="padding: 4px 10px; border-radius: 9999px; background: {{ ruleCardHitsBg }}; color: {{ ruleCardHitsFg }}; font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 700;">{{ ruleCardHits }}</span></sc-if>
+                      <button onClick="{{ ruleCardRemove }}" title="Удалить правило из набора (правка черновика)" style="margin-left: auto; padding: 8px 12px; border: 1px solid rgba(239,68,68,.3); border-radius: 9px; background: rgba(239,68,68,.1); color: var(--err-ink); font-size: 12px; font-weight: 600;">Удалить правило</button>
+                    </div>
+
+                    <label style="display: flex; flex-direction: column; gap: 7px;">
+                      <span style="display: flex; align-items: center; gap: 6px; font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: .8px; text-transform: uppercase; color: var(--w38);">название правила
+                        <button onClick="{{ ruleCardFocusName }}" title="Изменить название правила — оно показывается в журнале слева, «что считается нарушением» остаётся длинным пояснением" style="border: none; background: transparent; color: var(--w45); font-size: 12.5px; cursor: pointer; padding: 0 2px; line-height: 1;">✎</button>
+                      </span>
+                      <input value="{{ ruleCardName }}" onChange="{{ ruleCardSetName }}" placeholder="короткое имя для журнала правил" aria-label="Название правила" style="padding: 10px 13px; border-radius: 10px; border: 2px solid var(--w12); background: var(--s60); color: var(--ink); font-size: 13px; font-weight: 600;" style-focus="border-color: #6366f1;">
+                    </label>
+
+                    <label style="display: flex; flex-direction: column; gap: 7px;">
+                      <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: .8px; text-transform: uppercase; color: var(--w38);">что считается нарушением</span>
+                      <textarea value="{{ ruleCardReason }}" onChange="{{ ruleCardSetReason }}" rows="3" style="padding: 11px 13px; border-radius: 11px; border: 2px solid var(--w12); background: var(--s60); color: var(--ink); font-size: 13px; line-height: 1.5; resize: vertical;" style-focus="border-color: #6366f1;"></textarea>
+                    </label>
+
+                    <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
+                      <label style="display: flex; flex-direction: column; gap: 5px;">
+                        <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: .8px; text-transform: uppercase; color: var(--w38);">предикат</span>
+                        <select value="{{ ruleCardPredicate }}" onChange="{{ ruleCardSetPredicate }}" aria-label="Предикат правила" style="padding: 9px 11px; border: 1px solid var(--w12); border-radius: 9px; background: var(--s70); color: var(--ink); font-family: 'JetBrains Mono', monospace; font-size: 12px;">
+                          <sc-for list="{{ ruleCardPredicateOpts }}" as="o" hint-placeholder-count="3"><option value="{{ o.value }}">{{ o.label }}</option></sc-for>
+                        </select>
+                      </label>
+                      <label style="display: flex; flex-direction: column; gap: 5px;">
+                        <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: .8px; text-transform: uppercase; color: var(--w38);">серьёзность</span>
+                        <select value="{{ ruleCardSeverity }}" onChange="{{ ruleCardSetSeverity }}" aria-label="Серьёзность находки" style="padding: 9px 11px; border: 1px solid var(--w12); border-radius: 9px; background: var(--s70); color: var(--ink); font-family: 'JetBrains Mono', monospace; font-size: 12px;">
+                          <sc-for list="{{ ruleCardSeverityOpts }}" as="o" hint-placeholder-count="3"><option value="{{ o.value }}">{{ o.label }}</option></sc-for>
+                        </select>
+                      </label>
+                      <span style="font-size: 12px; color: var(--w55); line-height: 1.5; max-width: 340px;">{{ ruleCardDesc }}</span>
+                    </div>
+
+                    <sc-if value="{{ ruleCardParamsReady }}" hint-placeholder-val="{{ false }}">
+                      <div style="display: flex; flex-direction: column; gap: 9px; padding: 14px 16px; border-radius: 12px; background: rgba(99,102,241,.07); border: 1px solid rgba(99,102,241,.25);">
+                        <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: .8px; text-transform: uppercase; color: var(--w38);">параметры предиката</div>
+                        <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                          <sc-for list="{{ ruleCardParams }}" as="p" hint-placeholder-count="2">
+                            <label style="display: flex; flex-direction: column; gap: 4px;">
+                              <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w55);">{{ p.key }} <span style="color: var(--w40);">· {{ p.hint }}</span></span>
+                              <input value="{{ p.val }}" onChange="{{ p.set }}" style="width: 200px; padding: 9px 11px; border-radius: 9px; border: 1px solid var(--w12); background: var(--s80); color: var(--ink); font-family: 'JetBrains Mono', monospace; font-size: 12px;" style-focus="border-color: #6366f1;">
+                            </label>
+                          </sc-for>
+                        </div>
+                      </div>
+                    </sc-if>
+
+                    <sc-if value="{{ ruleDryDone }}" hint-placeholder-val="{{ false }}">
+                      <div style="display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-radius: 13px; background: var(--w4); border: 1px solid var(--w10);">
+                        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                          <span style="font-family: 'JetBrains Mono', monospace; font-size: 10.5px; letter-spacing: 1px; text-transform: uppercase; color: var(--w45);">сухой прогон</span>
+                          <span style="font-size: 12.5px; color: var(--ink);">{{ ruleDryLine }}</span>
+                          <span style="margin-left: auto; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w42);">{{ ruleDryRefs }}</span>
+                        </div>
+                        <sc-if value="{{ ruleFindingsEmpty }}" hint-placeholder-val="{{ false }}"><span style="font-size: 12px; color: var(--w60);">Ни одно правило не сработало на этой выборке. Это результат, а не ошибка: либо данные чистые, либо правило не о том.</span></sc-if>
+                        <sc-for list="{{ ruleFindings }}" as="f" hint-placeholder-count="3">
+                          <div style="display: flex; gap: 10px; padding: 8px 11px; border-radius: 9px; background: var(--w4); align-items: baseline; flex-wrap: wrap;">
+                            <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; color: var(--acc-ink2);">{{ f.code }}</span>
+                            <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w45);">{{ f.record }}</span>
+                            <span style="font-size: 12px; color: var(--w70);">{{ f.reason }}</span>
+                          </div>
+                        </sc-for>
+                      </div>
+                    </sc-if>
+
+                    <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: auto;">
+                      <sc-if value="{{ ruleEdited }}" hint-placeholder-val="{{ false }}"><button onClick="{{ revertRuleSet }}" title="Снять правку: набор снова такой, каким приехал в пакете" style="padding: 9px 15px; border: 1px solid rgba(245,158,11,.4); border-radius: 10px; background: rgba(245,158,11,.12); color: var(--warn-ink); font-size: 12.5px; font-weight: 600;">Вернуть версию пакета</button></sc-if>
+                      <sc-if value="{{ ruleSetRemovable }}" hint-placeholder-val="{{ false }}"><button onClick="{{ removeRuleSetV9 }}" title="Удалить набор, заведённый в интерфейсе" style="padding: 9px 15px; border: 1px solid rgba(239,68,68,.3); border-radius: 10px; background: rgba(239,68,68,.1); color: var(--err-ink); font-size: 12.5px; font-weight: 600;">Удалить набор</button></sc-if>
+                      <span style="margin-left: auto; font-size: 11.5px; color: var(--w45);">{{ rulesLibHint }}</span>
+                    </div>
+                  </sc-if>
+                </div>
+              </div>
+            </sc-if>
+            <sc-if value="{{ isRulesOld }}" hint-placeholder-val="{{ false }}">
               <sc-if value="{{ rulesListView }}" hint-placeholder-val="{{ true }}">
                 <div style="display: flex; flex-direction: column; gap: 14px;">
                   <span style="font-size: 12.5px; color: var(--w55);">{{ rulesLibHint }}</span>
@@ -3061,7 +3200,7 @@ class Component extends DCLogic {
   dragging = null;
   dragKind = null;
   state = {
-    screen: this.props.startScreen ?? 'overview', me: null, userMenu: false, tenantView: (function(){ try{ return localStorage.getItem('abop.tenant')||''; }catch(e){ return ''; } })(), loginEmail: '', loginPass: '', loginJwt: '', toasts: [], hitlQueue: [], hitlPreview: null, pendingDelete: null, planWavesReal: null, dataView: null, adminTab: 'users', adminUsers: [], adminStaff: [], adminLoading: false, adminErr: '', mcpServers: [], mcpDraft: { id: '', title: '', url: '', scope: '' }, parallel: null, parallelDraft: '', schedTz: null, schedTzDraft: '', paletteCollapsed: {}, scenPickerOpen: true, runsList: [], runsLoading: false, opsWide: false, settingsTab: 'Модели', dataTab: 'recipes', verticalsList: [], verticalsLoading: false, vtBusy: false, vtErr: '', vtReport: [], vtReportFor: '', rulesList: [], rulesLoading: false, rulePredicates: [], ruleSel: null, ruleDraft: null, ruleCard: null, ruleDry: null, ruleDirty: false, ruleBusy: false, ruleErr: '', agentsList: [], limboList: [], showLimbo: false, agentDetail: null, agentDrawerName: '', familiesList: [], recipeHeaders: {}, recipeEntity: 'transaction', recipeRoot: '', srcColumns: [], skillSrcDraft: [], lineage: null,
+    screen: this.props.startScreen ?? 'overview', me: null, userMenu: false, tenantView: (function(){ try{ return localStorage.getItem('abop.tenant')||''; }catch(e){ return ''; } })(), loginEmail: '', loginPass: '', loginJwt: '', toasts: [], hitlQueue: [], hitlPreview: null, pendingDelete: null, planWavesReal: null, dataView: null, adminTab: 'users', adminUsers: [], adminStaff: [], adminLoading: false, adminErr: '', mcpServers: [], mcpDraft: { id: '', title: '', url: '', scope: '' }, parallel: null, parallelDraft: '', schedTz: null, schedTzDraft: '', paletteCollapsed: {}, scenPickerOpen: true, runsList: [], runsLoading: false, opsWide: false, settingsTab: 'Модели', dataTab: 'recipes', verticalsList: [], verticalsLoading: false, vtBusy: false, vtErr: '', vtReport: [], vtReportFor: '', rulesList: [], rulesLoading: false, rulePredicates: [], ruleSel: null, ruleDraft: null, ruleCard: null, ruleDry: null, ruleDirty: false, ruleBusy: false, ruleErr: '', ruleFocus: null, ruleQuery: '', ruleGroup: null, agentsList: [], limboList: [], showLimbo: false, agentDetail: null, agentDrawerName: '', familiesList: [], recipeHeaders: {}, recipeEntity: 'transaction', recipeRoot: '', srcColumns: [], skillSrcDraft: [], lineage: null,
     playing: true, pct: 0, hitlResolved: false, stopped: false,
     modal: null, skillId: null, popNodeId: null,
     modeFilter: 'Все', familyFilter: 'Все', cmdkQuery: '',
@@ -3189,7 +3328,18 @@ class Component extends DCLogic {
   }
 
   closeRuleSet() {
-    this.setState({ ruleSel: null, ruleDraft: null, ruleCard: null, ruleDry: null, ruleDirty: false, ruleErr: '' });
+    this.setState({ ruleSel: null, ruleDraft: null, ruleCard: null, ruleDry: null, ruleDirty: false, ruleErr: '', ruleFocus: null });
+  }
+
+  // v9 «Правила» (мокап): клик по строке ledger открывает карточку ПРАВИЛА справа — набор
+  // подгружается как openRuleSet, но с фокусом на выбранной строке.
+  openRuleFocus(set, idx) {
+    var self = this;
+    if (this.state.ruleSel === set && this.state.ruleDraft) { this.setState({ ruleFocus: idx }); return; }
+    this.setState({ ruleSel: set, ruleFocus: idx, ruleDraft: null, ruleCard: null, ruleDry: null, ruleDirty: false, ruleErr: '' });
+    fetch('/api/data/rules/' + encodeURIComponent(set)).then(function (r) { return r.json(); }).then(function (d) {
+      self.setState({ ruleDraft: d.набор || null, ruleCard: d });
+    }).catch(function () { self.showToast('Не удалось открыть набор правил'); });
   }
 
   // Новый набор заводится тут же, а не «приезжает с пакетом»: предикаты уже в библиотеке, и
@@ -3255,12 +3405,20 @@ class Component extends DCLogic {
         причина: '', серьёзность: 'средняя', чинится: 'человеком'
       }]);
     });
+    // v9: новая строка сразу показывается карточкой справа — не заставляем искать её в списке
+    this.setState({ ruleFocus: ((this.state.ruleDraft || {}).правила || []).length - 1 });
   }
 
   removeRuleRow(i) {
     this._правкаНабора(function (d) {
       d.правила = (d.правила || []).filter(function (_, j) { return j !== i; });
     });
+    // v9: карточка удалённого правила закрывается, сосед сдвигается на его место
+    var ф = this.state.ruleFocus;
+    if (ф !== null && ф !== undefined) {
+      if (ф === i) this.setState({ ruleFocus: null });
+      else if (ф > i) this.setState({ ruleFocus: ф - 1 });
+    }
   }
 
   setRuleField(i, ключ, значение) {
@@ -3363,7 +3521,7 @@ class Component extends DCLogic {
     fetch('/api/health').then(function(r){ return r.ok ? r.json() : null; }).then(function(d){ self.setState({ uiScreens: ((d && d.ui_screens) || []) }); }).catch(function(){ self.setState({ uiScreens: [] }); });
     var FAM = {};
     fetch('/api/families').then(function(r){return r.ok?r.json():{families:[]};}).then(function(fd){ (fd.families||[]).forEach(function(f){ FAM[f.id]=f.title||f.id; }); }).catch(function(){}).then(function(){ return fetch('/api/skills').then(function(r){return r.json();}); }).then(function(d){
-      var list=(d.skills||[]).map(function(x){var sf=x.safety||{};var secs=x.sections||[];var secOf=function(kw){for(var i=0;i<secs.length;i++){if(((secs[i].head||'').toLowerCase()).indexOf(kw)>-1)return secs[i].text||'';}return '';};return {id:x.id,title:x.title,mode:sf.mode||'read',egress:sf.egress||'internal',cite:!!sf.cite,output:sf.output||'structured',famIds:(x.families||[]),families:(x.families||[]).map(function(f){return FAM[f]||f;}),desc:x.short||'',when:x.when||secOf('когда'),method:x.method||secOf('метод'),dod:x.dod||secOf('definition'),anti:x.anti||secOf('анти'),flow:x.flow||[],sections:secs,datasources:x.datasources||[],usedBy:(x.used_by||0)};});
+      var list=(d.skills||[]).map(function(x){var sf=x.safety||{};var secs=x.sections||[];var secOf=function(kw){for(var i=0;i<secs.length;i++){if(((secs[i].head||'').toLowerCase()).indexOf(kw)>-1)return secs[i].text||'';}return '';};return {id:x.id,title:x.title,mode:sf.mode||'read',egress:sf.egress||'internal',cite:!!sf.cite,output:sf.output||'structured',famIds:(x.families||[]),families:(x.families||[]).map(function(f){return FAM[f]||f;}),desc:x.short||'',when:x.when||secOf('когда'),method:x.method||secOf('метод'),dod:x.dod||secOf('definition'),anti:x.anti||secOf('анти'),flow:x.flow||[],sections:secs,datasources:x.datasources||[],usedBy:(x.used_by||0),custom:!!x.custom};});
       var meta={}; (d.skills||[]).forEach(function(x){ meta[x.id]={version:x.version||'v1.0', editor:x.editor||null, at:x.edited_at||null}; }); if(list.length) self.setState({skillList:list, skillMeta:meta, famCatalog:Object.keys(FAM).map(function(k){return {id:k,label:FAM[k]};})});
       // готовность каталога к сборке: схема, вход, выход, данные, предмет, доставка по каждому навыку
       fetch('/api/catalog/coverage').then(function(r){return r.ok?r.json():null;}).then(function(cv){
@@ -3544,7 +3702,7 @@ class Component extends DCLogic {
       }).catch(function(){ self.showToast('ABOP недоступен'); });
   }
 
-  openSkill(id) { var self = this; this.setState({ modal: 'drawer', skillId: id, skillTpl: null }); this.loadEntities(); this.loadSkillTemplate(id); fetch('/api/skills/' + encodeURIComponent(id)).then(function(r){ return r.json(); }).then(function(d){ self.setState({ skillSrcDraft: (d.datasources || []).map(function(x){ return { entity: x.entity, fields: x.fields || [], kind: x.kind, note: x.note }; }) }); }).catch(function(){}); } saveSkillSources() { if(!this._canMutate()){ this.showToast('Только чтение — недостаточно прав'); return; }  var self = this, sid = this.state.skillId; fetch('/api/skills/' + encodeURIComponent(sid) + '/datasources', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ datasources: this.state.skillSrcDraft }) }).then(function(r){ return r.json(); }).then(function(d){ self.setState({ skillSrcDraft: d.datasources || [] }); self.showToast('Источники навыка сохранены'); self.loadBackend(); }).catch(function(){ self.showToast('Не удалось сохранить источники'); }); } reloadAgents() { var self = this; if (self._agentsReq) { self._agentsAgain = true; return; } self._agentsReq = true; var конец = function () { self._agentsReq = false; if (self._agentsAgain) { self._agentsAgain = false; self.reloadAgents(); } }; self.setState({ agentsLoading: true, agentsError: '' }); fetch('/api/agents').then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(function(d){ self.setState({ agentsList: d.agents || [], agentsLoading: false, agentsError: '' }); конец(); }).catch(function(e){ self.setState({ agentsLoading: false, agentsError: 'список агентов не загрузился: ' + ((e && e.message) || e) }); конец(); }); fetch('/api/agents?archived=1').then(function(r){return r.json();}).then(function(d){ self.setState({ limboList: d.agents || [] }); }).catch(function(){}); } openAgent(a) { var self = this; this.setState({ agentPass: null, agentPassErr: '', agentPassBusy: false });
+  openSkill(id) { var self = this; this.setState({ modal: 'drawer', skillId: id, skillTpl: null }); this.loadEntities(); /* §5.15: у custom-навыка нет .md-базы — шаблона извлечения и контракта не существует, запрашивать их нечего (404 в консоли) */ var _k = (this.state.skillList || []).filter(function(x){ return x.id === id; })[0]; if (!(_k && _k.custom)) this.loadSkillTemplate(id); fetch('/api/skills/' + encodeURIComponent(id)).then(function(r){ return r.json(); }).then(function(d){ self.setState({ skillSrcDraft: (d.datasources || []).map(function(x){ return { entity: x.entity, fields: x.fields || [], kind: x.kind, note: x.note }; }) }); }).catch(function(){}); } saveSkillSources() { if(!this._canMutate()){ this.showToast('Только чтение — недостаточно прав'); return; }  var self = this, sid = this.state.skillId; fetch('/api/skills/' + encodeURIComponent(sid) + '/datasources', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ datasources: this.state.skillSrcDraft }) }).then(function(r){ return r.json(); }).then(function(d){ self.setState({ skillSrcDraft: d.datasources || [] }); self.showToast('Источники навыка сохранены'); self.loadBackend(); }).catch(function(){ self.showToast('Не удалось сохранить источники'); }); } reloadAgents() { var self = this; if (self._agentsReq) { self._agentsAgain = true; return; } self._agentsReq = true; var конец = function () { self._agentsReq = false; if (self._agentsAgain) { self._agentsAgain = false; self.reloadAgents(); } }; self.setState({ agentsLoading: true, agentsError: '' }); fetch('/api/agents').then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(function(d){ self.setState({ agentsList: d.agents || [], agentsLoading: false, agentsError: '' }); конец(); }).catch(function(e){ self.setState({ agentsLoading: false, agentsError: 'список агентов не загрузился: ' + ((e && e.message) || e) }); конец(); }); fetch('/api/agents?archived=1').then(function(r){return r.json();}).then(function(d){ self.setState({ limboList: d.agents || [] }); }).catch(function(){}); } openAgent(a) { var self = this; this.setState({ agentPass: null, agentPassErr: '', agentPassBusy: false });
     /* Клик по ДЕЙСТВУЮЩЕМУ агенту открывает его паспорт, а не роспись семьи. Спека (/api/agents/spec)
        строится из code-ростера AGENT_FAMILIES по паре семья+роль и о самом агенте не знает ничего:
        у кастомной семьи ростера нет (404 → модалка открывалась пустой), а у собранного из чата роль
@@ -4501,7 +4659,9 @@ class Component extends DCLogic {
       familyLine: k.families.join(' · '),
       // Archestra-приём «Source/Uses» (08.12): происхождение навыка и телеметрия — в карточке,
       // не в глубине drawer: «правленый v3» видно до открытия, «у N агентов» — что реально в сборке
-      srcLine: 'источник: встроенный' + (((s.skillMeta || {})[k.id] || {}).editor ? (' · правка ' + ((s.skillMeta[k.id] || {}).version || '') + ' (' + s.skillMeta[k.id].editor + ')') : ''),
+      srcLine: k.custom
+        ? 'источник: интерфейс' + (((s.skillMeta || {})[k.id] || {}).editor ? (' · ' + ((s.skillMeta[k.id] || {}).version || '') + ' (' + s.skillMeta[k.id].editor + ')') : '')
+        : 'источник: встроенный' + (((s.skillMeta || {})[k.id] || {}).editor ? (' · правка ' + ((s.skillMeta[k.id] || {}).version || '') + ' (' + s.skillMeta[k.id].editor + ')') : ''),
       usedBy: k.usedBy || 0,
       usedLine: (k.usedBy > 0) ? ('в сборке у ' + k.usedBy + ' ' + ((k.usedBy % 10 === 1 && k.usedBy % 100 !== 11) ? 'агента' : 'агентов')) : 'не используется агентами',
       usedFg: (k.usedBy > 0) ? 'var(--ok-ink)' : 'var(--w40)',
@@ -4789,9 +4949,20 @@ class Component extends DCLogic {
             : (s.delImpactErr ? ' Воздействие не посчиталось (ошибка чтения) — агентов не видно, но они могут быть.'
                : ' Развёрнутых агентов на этой цепочке нет.')))
       + ' Уже записанные записи не удаляются — пропадёт только правило наполнения.';
+    // §5.15: рецептная семантика (сущность/записи) навыку не подходит — custom-карточка целиком
+    // в PG, каталог skills/ не трогается; impact подскажет, у каких развёрнутых агентов навык в сборке.
+    const последствияНавыка = 'Карточка создана в интерфейсе и хранится в Postgres — каталог skills/ не трогается.'
+      + (битыеАгенты.length
+         ? (' Развёрнутые агенты, у которых навык в сборке: ' + битыеАгенты.join(', ') + ' — вызвать его они больше не смогут.')
+         : (s.delImpactBusy ? ' Считаю, кого это затронет…'
+            : (s.delImpactErr ? ' Воздействие не посчиталось (ошибка чтения) — агентов не видно, но они могут быть.'
+               : ' Развёрнутых агентов с этим навыком нет.')));
     const confirmSpec = s.confirmKind === 'deleteRecipe'
       ? { title: 'Удалить рецепт «' + (s.pendingDeleteName || '') + '»?', note: последствия,
           word: 'УДАЛИТЬ', btn: 'Удалить рецепт' }
+      : s.confirmKind === 'deleteSkill'
+      ? { title: 'Удалить навык «' + (s.pendingDeleteName || '') + '»?', note: последствияНавыка,
+          word: 'УДАЛИТЬ', btn: 'Удалить навык' }
       : s.confirmKind === 'deleteConnector'
       ? { title: 'Удалить коннектор «' + (s.pendingDeleteName || '') + '»?', note: последствия,
           word: 'УДАЛИТЬ', btn: 'Удалить коннектор' }
@@ -6003,8 +6174,9 @@ class Component extends DCLogic {
       confirmBtnFg: confirmOk ? '#1c1917' : 'var(--w40)',
       confirmDo: () => {
         if (!confirmOk) { this.showToast('Введите «' + confirmSpec.word + '» для подтверждения'); return; }
-        if (s.confirmKind === 'deleteRecipe' || s.confirmKind === 'deleteConnector') {
-          const _it = s.pendingDelItem, _k = s.confirmKind === 'deleteRecipe' ? 'recipe' : 'connector';
+        if (s.confirmKind === 'deleteRecipe' || s.confirmKind === 'deleteConnector' || s.confirmKind === 'deleteSkill') {
+          const _it = s.pendingDelItem, _k = s.confirmKind === 'deleteRecipe' ? 'recipe'
+            : s.confirmKind === 'deleteConnector' ? 'connector' : 'skill';
           this.setState({ modal: null, confirmText: '', pendingDelItem: null, pendingDeleteName: '', delImpact: null, delImpactBusy: false });
           // Пятисекундная отмена остаётся: подтверждение и возможность передумать не спорят.
           if (_it) this.scheduleDelete(_k, _it);
@@ -6199,10 +6371,14 @@ class Component extends DCLogic {
       },
       undoToast: () => {
         clearInterval(this.toastTimer);
-        if (s.pendingDelete) { clearTimeout(this.pendingDelTimer); this.setState({ toast: null, pendingDelete: null }); this.loadData(); this.showToast('Удаление отменено'); return; }
-        const snap = s.deletedSkills[0];
-        if (snap) this.setState({ toast: null, skillList: snap.list, skillEdits: snap.edits, deletedSkills: [] });
-        else this.setState({ toast: null, hitlResolved: false });
+        if (s.pendingDelete) {
+          clearTimeout(this.pendingDelTimer);
+          this.setState({ toast: null, pendingDelete: null });
+          // навыки живут не в data-срезе — их список перечитывает loadBackend
+          if (s.pendingDelete.kind === 'skill') this.loadBackend(); else this.loadData();
+          this.showToast('Удаление отменено'); return;
+        }
+        this.setState({ toast: null, hitlResolved: false });
       },
       toast: s.toast ? { text: s.toast.text, undo: s.toast.undo, left: s.toastLeft } : null, toasts: (s.toasts || []).map(t => ({ text: t.text })), pilotHas: ((s.findingsList || []).length > 0),
       pilotLoading: !!s.findingsLoading,
@@ -6731,6 +6907,147 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
         open: () => this.openRuleSet(н.id)
       })),
       rulesLibHint: 'в библиотеке ' + (s.rulePredicates || []).length + ' предикатов — правило это предикат с параметрами',
+
+      // ── v9 «Правила» (мокап, слово владельца 09.12 «полная идентичность»): слева ledger
+      // строк-правил с поиском и группами-чипами, справа — карточка выбранного правила.
+      // Группа в живой модели — НАБОР (мокапные «финансовые/учётные» — предмет набора);
+      // строка — правило со своим кодом; состояние честное: сломан/правка не прогнана/пакет,
+      // после сухого прогона — «прогон ✓ · N». Данных мокапа, которых в модели нет
+      // (CANON-блок, версии правил, пользователи правила), не рисуем — фейков не завозит.
+      isRulesV9: s.dataTab === 'rules' && (s.uiScreens || []).indexOf('data') > -1,
+      isRulesOld: s.dataTab === 'rules' && (s.uiScreens || []).indexOf('data') < 0,
+      ruleQuery: s.ruleQuery,   // без этого value инпута = undefined → поле «стирает» печать, а фильтр живёт
+      setRuleQuery: (e) => this.setState({ ruleQuery: e.target.value }),
+      ruleGroupChips: (function (self) {
+        var всегоПравил = (s.rulesList || []).reduce(function (n, н) { return n + (н.правил || 0); }, 0);
+        var чипы = [{
+          label: 'все группы · ' + всегоПравил, on: !s.ruleGroup,
+          bg: !s.ruleGroup ? 'rgba(99,102,241,.14)' : 'var(--w4)',
+          border: !s.ruleGroup ? 'rgba(129,140,248,.4)' : 'var(--w12)',
+          fg: !s.ruleGroup ? 'var(--acc-ink2)' : 'var(--w62)',
+          pick: () => self.setState({ ruleGroup: null })
+        }];
+        (s.rulesList || []).slice(0, 8).forEach(function (н) {
+          чипы.push({
+            label: н.id + ' · ' + (н.правил || 0), on: s.ruleGroup === н.id,
+            bg: s.ruleGroup === н.id ? 'rgba(99,102,241,.14)' : 'var(--w4)',
+            border: s.ruleGroup === н.id ? 'rgba(129,140,248,.4)' : 'var(--w12)',
+            fg: s.ruleGroup === н.id ? 'var(--acc-ink2)' : 'var(--w62)',
+            pick: () => self.setState({ ruleGroup: н.id })
+          });
+        });
+        return чипы;
+      })(this),
+      ruleLedgerRows: (function (self) {
+        var q = String(s.ruleQuery || '').toLowerCase().trim();
+        var строки = [];
+        var добавить = function (наборИд, п, idx, валиден, правка, версия, открыто, hits) {
+          if (q && String(п.код || '').toLowerCase().indexOf(q) < 0
+              && String(п.имя || '').toLowerCase().indexOf(q) < 0) return;
+          var state, bg, fg;
+          if (hits !== undefined && hits !== null) {
+            state = 'прогон ✓' + (hits ? (' · ' + hits) : ''); bg = 'rgba(16,185,129,.12)'; fg = 'var(--ok-ink)';
+          } else if (!валиден) {
+            state = 'набор сломан'; bg = 'rgba(239,68,68,.12)'; fg = 'var(--err-ink)';
+          } else if (правка === 'черновик') {
+            state = 'черновик'; bg = 'var(--w8)'; fg = 'var(--w62)';
+          } else if (правка) {
+            state = 'правка v' + (версия || '') + ' не прогнана'; bg = 'rgba(245,158,11,.12)'; fg = 'var(--warn-ink)';
+          } else {
+            state = 'пакет'; bg = 'var(--w8)'; fg = 'var(--w62)';
+          }
+          строки.push({
+            code: String(п.код || ''), name: String(п.имя || '—'),
+            sub: String(п.предикат || '')
+              + (п.параметров ? (' · параметров ' + п.параметров) : '') + ' · ' + наборИд,
+            state: state, stateBg: bg, stateFg: fg,
+            rowBg: открыто ? 'rgba(99,102,241,.1)' : 'transparent',
+            pick: () => self.openRuleFocus(наборИд, idx)
+          });
+        };
+        if (s.ruleSel === '__new__' && (s.ruleDraft || {}).правила) {
+          s.ruleDraft.правила.forEach(function (п, i) {
+            добавить('__new__', { код: п.код, имя: п.название || п.причина, предикат: п.предикат,
+                                  параметров: Object.keys(п.параметры || {}).length },
+                     i, true, 'черновик', '', s.ruleFocus === i, undefined);
+          });
+        }
+        (s.rulesList || []).forEach(function (н) {
+          if (s.ruleGroup && s.ruleGroup !== н.id) return;
+          var открыто = s.ruleSel === н.id;
+          // Открытый набор ledger рисует из ЧЕРНОВИКА (ruleDraft): правка названия или новое
+          // правило видны в журнале сразу, а не после «Сохранить правку» + перечитывания списка.
+          var правила = (открыто && ((s.ruleDraft || {}).правила || []).length)
+            ? (s.ruleDraft || {}).правила.map(function (п) {
+                return { код: п.код, имя: п.название || п.причина, предикат: п.предикат,
+                         параметров: Object.keys(п.параметры || {}).length };
+              })
+            : (н.правила || []);
+          правила.forEach(function (п, i) {
+            var hits = (открыто && ((s.ruleDry || {}).по_правилу || {})[String(п.код || '')]) || null;
+            добавить(н.id, п, i, н.валиден, н.правка, н.версия_правки, открыто && s.ruleFocus === i, hits);
+          });
+        });
+        return строки;
+      })(this),
+      ruleLedgerEmpty: !(function () {
+        var q = String(s.ruleQuery || '').toLowerCase().trim();
+        var есть = !!(s.ruleSel === '__new__' && (s.ruleDraft || {}).правила && s.ruleDraft.правила.length);
+        (s.rulesList || []).forEach(function (н) {
+          if (s.ruleGroup && s.ruleGroup !== н.id) return;
+          (н.правила || []).forEach(function (п) {
+            if (!q || String(п.код || '').toLowerCase().indexOf(q) >= 0
+                || String(п.имя || '').toLowerCase().indexOf(q) >= 0) есть = true;
+          });
+        });
+        return есть;
+      })(),
+      ruleLedgerCount: (s.rulesList || []).reduce(function (n, н) { return n + (н.правил || 0); }, 0),
+      // карточка выбранного правила (правая колонка) — те же правки, что в редакторе набора
+      ...(function (self) {
+        var i = s.ruleFocus;
+        var п = i === null || i === undefined ? null : (((s.ruleDraft || {}).правила) || [])[i];
+        if (!п) return { ruleFocusReady: false, ruleFocusEmpty: true };
+        var спека = (s.rulePredicates || []).find(x => x.имя === п.предикат) || null;
+        var сраб = ((s.ruleDry || {}).по_правилу || {})[String(п.код || '')];
+        return {
+          ruleFocusReady: true, ruleFocusEmpty: false,
+          ruleCardCode: п.код || '',
+          ruleCardSetCode: (e) => self.setRuleField(i, 'код', e.target.value),
+          // Название — короткое имя правила для журнала (10.12, слово владельца): отдельное поле,
+          // правится прямо в карточке, «что считается нарушением» остаётся длинным пояснением.
+          ruleCardName: п.название || '',
+          ruleCardSetName: (e) => self.setRuleField(i, 'название', e.target.value),
+          ruleCardFocusName: () => { var el = document.querySelector('input[aria-label="Название правила"]'); if (el) el.focus(); },
+          ruleCardPredicate: п.предикат || '',
+          ruleCardSetPredicate: (e) => self.setRulePredicate(i, e.target.value),
+          ruleCardPredicateOpts: (s.rulePredicates || []).map(x => ({ value: x.имя, label: x.имя })),
+          ruleCardDesc: спека ? спека.описание : 'предиката нет в библиотеке — правило не сработает',
+          ruleCardParams: Object.keys((спека && спека.параметры) || {}).map(ключ => {
+            const v = (п.параметры || {})[ключ];
+            return {
+              key: ключ, hint: ((спека && спека.параметры) || {})[ключ] || '',
+              val: (v === undefined || v === null) ? ''
+                : (typeof v === 'object' ? JSON.stringify(v, null, 0) : String(v)),
+              set: (e) => self.setRuleParam(i, ключ, e.target.value)
+            };
+          }),
+          ruleCardParamsReady: !!Object.keys((спека && спека.параметры) || {}).length,
+          ruleCardReason: п.причина || '',
+          ruleCardSetReason: (e) => self.setRuleField(i, 'причина', e.target.value),
+          ruleCardSeverity: п.серьёзность || 'средняя',
+          ruleCardSetSeverity: (e) => self.setRuleField(i, 'серьёзность', e.target.value),
+          ruleCardSeverityOpts: ['высокая', 'средняя', 'низкая'].map(x => ({ value: x, label: x })),
+          ruleCardHits: сраб === undefined ? '' : String(сраб),
+          ruleCardHasHits: сраб !== undefined,
+          ruleCardHitsBg: сраб === undefined ? 'transparent' : (сраб ? 'rgba(16,185,129,.14)' : 'rgba(245,158,11,.12)'),
+          ruleCardHitsFg: сраб ? 'var(--ok-ink)' : 'var(--warn-ink)',
+          ruleCardRemove: () => self.removeRuleRow(i),
+          // A4: набор удаляется целиком только если он заведён в интерфейсе (пакет неизменяем)
+          ruleSetRemovable: s.ruleSel && s.ruleSel !== '__new__' && !((s.ruleCard || {}).пакет),
+          removeRuleSetV9: () => self.removeRuleSet(s.ruleSel)
+        };
+      })(this),
 
       ruleTitle: ((s.ruleDraft || {}).название) || s.ruleSel || '',
       ruleSubject: ((s.ruleDraft || {}).предмет) || '—',
@@ -7922,25 +8239,28 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
     fetch('/api/data/connectors/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ adapter: d.adapter, target: d.target, headers: this._connHeaders(d.token), root: d.root || '' }) }).then(function(r){ return r.json(); }).then(function(x){ self.setState({ connTest: { ok: x.ok && x.rows_seen > 0, msg: x.ok ? (x.rows_seen > 0 ? ('✓ доступно · строк: ' + x.rows_seen + ' · поля: ' + (x.columns || []).join(', ')) : ('⚠ ' + (x.hint || '0 строк'))) : ('✗ ' + (x.error || 'ошибка')), fp: fp } }); }).catch(function(){ self.setState({ connTest: { ok: false, msg: '✗ сеть недоступна', fp: fp } }); }); } saveConnector() { if(!this._canMutate()){ this.showToast('Только чтение — недостаточно прав'); return; }  var self = this; var d = this.state.connDraft; var isSl = (d.adapter === 'slava' || d.adapter === 'vector'); if (!isSl && !(d.target || '').trim()) { this.showToast('Укажите путь или URL источника'); return; } if (isSl && !(d.family || d.collection)) { this.showToast('Выберите семью или коллекцию корпуса'); return; } var body = isSl ? { title: (d.title && d.title.trim()) || ('знание · ' + (d.family || d.collection)), adapter: d.adapter, system_id: d.system_id || 'qdrant', family: d.family || '', collection: d.collection || '', top_k: d.top_k || 4 } : { title: (d.title && d.title.trim()) || ((d.target || '').split('/').pop()) || (d.adapter + '-источник'), adapter: d.adapter, target: d.target, headers: this._connHeaders(d.token), root: d.root || '' }; fetch('/api/data/connectors', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(function(r){ return r.json(); }).then(function(){ self.setState({ modal: null }); self.loadData(); self.showToast(isSl ? 'Knowledge-коннектор подключён (корпус семьи)' : 'Коннектор подключён'); }).catch(function(){ self.showToast('Не удалось подключить коннектор'); }); }
 
   removeSkill(id) {
-    if (true) { this.showToast('Каталог навыков ведёт методолог в репозитории skills/ — здесь можно править описание и источники навыка'); return; }
     const k = this.state.skillList.find(x => x.id === id);
-    const before = this.state.skillList;
-    const edits = Object.assign({}, this.state.skillEdits); delete edits[id];
-    this.setState({ skillList: before.filter(x => x.id !== id), skillEdits: edits, deletedSkills: [{ list: before, edits: this.state.skillEdits }] });
-    clearInterval(this.toastTimer);
-    this.setState({ toast: { text: 'Навык «' + (k ? k.title : id) + '» удалён', undo: true }, toastLeft: 5 });
-    this.toastTimer = setInterval(() => {
-      const left = this.state.toastLeft - 1;
-      if (left <= 0) { clearInterval(this.toastTimer); this.setState({ toast: null, toastLeft: 5, deletedSkills: [] }); }
-      else this.setState({ toastLeft: left });
-    }, 1000);
+    // §5.15: пользовательский навык (создан в UI, хранится на сервере) удаляется всерьёз —
+    // через confirm-модалку с impact, как рецепты/коннекторы. Каталог (.md) ведёт методолог
+    // в skills/ — его из интерфейса не удаляем, только правим описание/источники.
+    if (k && k.custom) { this.askDelete('skill', k); return; }
+    if (k && !k.custom && String(k.id).indexOf('custom-skill-') === 0) {
+      // локальный черновик (ещё не сохранён) — убираем только из вкладки
+      const edits = Object.assign({}, this.state.skillEdits); delete edits[id];
+      this.setState({ skillList: this.state.skillList.filter(x => x.id !== id), skillEdits: edits });
+      this.showToast('Черновик навыка убран — на сервер он не сохранялся');
+      return;
+    }
+    this.showToast('Каталог навыков ведёт методолог в репозитории skills/ — здесь можно править описание и источники навыка');
   }
 
   createSkill() {
-    const n = this.state.skillList.length + 1;
-    const id = 'custom-skill-' + n;
+    // §5.15: id уникален по времени — счётчик «номер+1» после перезагрузки совпадал с уже
+    // сохранённым custom-навыком, и POST его ПАТЧИЛ вместо создания нового.
+    const stamp = Date.now().toString(36);
+    const id = 'custom-skill-' + stamp;
     const skill = {
-      id, title: 'Новый навык ' + n, mode: 'read', egress: 'internal', cite: true, families: ['Аналитика'],
+      id, title: 'Новый навык', mode: 'read', egress: 'internal', cite: true, families: ['Аналитика'],
       desc: 'Опишите, что навык делает и на каких данных работает.',
       when: 'Опишите ситуацию, в которой навык применяется.',
       method: 'Шаги: вход → преобразование → выход.',
@@ -8991,7 +9311,8 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
     if (!item || !item.id) { this.showToast('Нечего удалять'); return; }
     var self = this;
     this.setState({
-      modal: 'confirm', confirmKind: kind === 'recipe' ? 'deleteRecipe' : 'deleteConnector',
+      modal: 'confirm',
+      confirmKind: kind === 'recipe' ? 'deleteRecipe' : kind === 'connector' ? 'deleteConnector' : 'deleteSkill',
       pendingDelItem: item, pendingDeleteName: item.title || item.id, confirmText: '',
       delImpact: null, delImpactBusy: true, delImpactErr: false
     });
@@ -9012,13 +9333,17 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
     var upd = { pendingDelete: { kind: kind, item: item } };
     if (kind === 'recipe') upd.recipesList = this.state.recipesList.filter(function(x){ return x.id !== item.id; });
     if (kind === 'connector') upd.connectorsList = this.state.connectorsList.filter(function(x){ return x.id !== item.id; });
+    if (kind === 'skill') upd.skillList = this.state.skillList.filter(function(x){ return x.id !== item.id; });
     this.setState(upd);
-    this.showToast((kind === 'recipe' ? 'Рецепт «' : 'Коннектор «') + (item.title || item.id) + '» будет удалён', true);
+    var kindLabel = kind === 'recipe' ? 'Рецепт «' : kind === 'connector' ? 'Коннектор «' : 'Навык «';
+    this.showToast(kindLabel + (item.title || item.id) + '» будет удалён', true);
     this.pendingDelTimer = setTimeout(function(){ var p = self.state.pendingDelete; if (p) { self.setState({ pendingDelete: null }); self.commitDelete(p); } }, 5200);
   }
   commitDelete(p) {
-    var self = this, url = p.kind === 'recipe' ? '/api/data/recipes/' + encodeURIComponent(p.item.id) : '/api/data/connectors/' + encodeURIComponent(p.item.id);
-    fetch(url, { method: 'DELETE' }).then(function(r){ if (!r.ok) { self.showToast('Не удалось удалить на сервере (' + r.status + ')'); self.loadData(); } }).catch(function(){ self.showToast('ABOP недоступен — удаление не выполнено'); self.loadData(); });
+    var self = this,
+        base = p.kind === 'recipe' ? '/api/data/recipes/' : p.kind === 'connector' ? '/api/data/connectors/' : '/api/skills/',
+        url = base + encodeURIComponent(p.item.id);
+    fetch(url, { method: 'DELETE' }).then(function(r){ if (!r.ok) { self.showToast('Не удалось удалить на сервере (' + r.status + ')'); if (p.kind === 'skill') self.loadBackend(); else self.loadData(); } }).catch(function(){ self.showToast('ABOP недоступен — удаление не выполнено'); if (p.kind === 'skill') self.loadBackend(); else self.loadData(); });
   }
 
   setRightsLevel(v) {

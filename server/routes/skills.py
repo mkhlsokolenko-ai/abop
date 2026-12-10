@@ -63,6 +63,28 @@ def _skill_base_card(sid: str, fam: dict) -> dict:
             "datasources": ape.skill_datasources_resolved(sid)}
 
 
+def _custom_card(sid: str, ov: dict) -> dict:
+    """§5.15: карточка ПОЛЬЗОВАТЕЛЬСКОГО навыка (создан в UI, живёт в PG, .md-базы нет).
+    Исполнение в прогонах требует .md в образе — карточка честно помечена custom: интерфейс
+    показывает черновик-навык, а не притворяется каталоговым."""
+    patch = ov.get("patch") or {}
+    saf = {"mode": patch.get("mode") or "read", "egress": patch.get("egress") or "internal",
+           "cite": True}
+    for k in _SKILL_SAFETY_FIELDS:
+        if k in patch:
+            saf[k] = patch[k]
+    return {"id": sid, "title": patch.get("title") or sid, "short": patch.get("short") or "",
+            "safety": saf, "scope": {},
+            "families": sorted(set(patch.get("families") or [])),
+            "sections": [], "flow": patch.get("flow") or [],
+            "when": patch.get("when") or "", "method": patch.get("method") or "",
+            "dod": patch.get("dod") or "", "anti": patch.get("anti") or "",
+            "datasources": ov.get("datasources") or [],
+            "custom": True,
+            "version": ov.get("version"), "editor": ov.get("editor"),
+            "edited_at": ov.get("updated_at")}
+
+
 def _overlay_skill(card: dict, ov: dict | None) -> dict:
     """Наложить сохранённые в Postgres правки навыка (общие для всех) поверх базового каталога (.md).
     Governance-безопасность узла берётся АВТОРИТЕТНО из базового каталога (assembly), а не из правок."""
@@ -113,6 +135,9 @@ async def skills(u: dict = Depends(user), all: bool = False) -> dict:
     overrides = await skill_store.all()
     usage = await agent_store.skill_usage()   # телеметрия «Uses»: навык в сборке у N агентов
     cards = [_overlay_skill(_skill_base_card(sid, fam), overrides.get(sid)) for sid in ape.SKILLS]
+    # §5.15: пользовательские навыки (созданы в UI, хранятся в PG) — в списке рядом с каталогом
+    cards += [_custom_card(sid, ov) for sid, ov in sorted(overrides.items())
+              if sid not in ape.SKILLS and (ov.get("patch") or {}).get("custom")]
     for c in cards:
         c["used_by"] = usage.get(c.get("id") or "", 0)
     total = len(cards)
@@ -125,7 +150,15 @@ async def skills(u: dict = Depends(user), all: bool = False) -> dict:
 async def skill(sid: str, u: dict = Depends(user)) -> dict:
     """Полное тело навыка (progressive disclosure = use_skill) + PG-правки. §4 drawer."""
     if sid not in ape.SKILLS:
-        raise HTTPException(404, "нет навыка")
+        # §5.15: пользовательский навык — тело = правки из PG, .md-базы нет
+        ov = await skill_store.get(sid)
+        if not ov or not (ov.get("patch") or {}).get("custom"):
+            raise HTTPException(404, "нет навыка")
+        card = _custom_card(sid, ov)
+        card["body"] = ""
+        card["intro"] = (ov.get("patch") or {}).get("short") or ""
+        card["tools"] = []
+        return card
     card = _overlay_skill(_skill_base_card(sid, _skill_families()), await skill_store.get(sid))
     parsed = ape.parse_skill_md(sid)
     card["body"] = ape.load_skill_body(sid)
@@ -145,7 +178,13 @@ async def skill_save(sid: str, body: dict, u: dict = Depends(user)) -> dict:
     mode?, egress?, cite?, flow?, when?, method?, dod?, anti?}. §БД-фаза (persistence-localstorage-hole)."""
     require_level(u, "manager")  # analyst — только чтение
     if sid not in ape.SKILLS:
-        raise HTTPException(404, "нет навыка")
+        # §5.15: НОВЫЙ навык — upsert карточки целиком в PG (раньше POST на новый sid падал
+        # 404 и createSkill жил только в памяти вкладки, теряясь при перезагрузке).
+        import re as _re
+        if not _re.fullmatch(r"[a-z0-9_-]{2,64}", sid or ""):
+            raise HTTPException(422, "id навыка: строчные буквы/цифры/-/_ , 2–64 знака")
+        if not str((body or {}).get("title") or "").strip() and not (await skill_store.get(sid)):
+            raise HTTPException(422, "новому навыку нужно название (title)")
     allowed = set(_SKILL_TEXT_FIELDS) | set(_SKILL_SAFETY_FIELDS)
     patch = {k: v for k, v in (body or {}).items() if k in allowed}
     # тег семьи навыка: привязка к семьям из ЕДИНОГО реестра (известным ИЛИ своей кастомной через «＋»).
@@ -167,6 +206,8 @@ async def skill_save(sid: str, body: dict, u: dict = Depends(user)) -> dict:
         patch["families"] = sorted(set(fams))
     if not patch:
         raise HTTPException(422, "нет полей для сохранения")
+    if sid not in ape.SKILLS:
+        patch["custom"] = True      # маркер пользовательского навыка (список/GET/DELETE по нему)
     editor = u.get("name") or u.get("sub") or "dev"
     ov = await skill_store.save_patch(sid, patch, editor=editor)
     if "output" in patch or "families" in patch:  # формат вывода / привязка семьи → на другие реплики
@@ -174,7 +215,28 @@ async def skill_save(sid: str, body: dict, u: dict = Depends(user)) -> dict:
         await cachebus.notify("skills")
     await audit_store.record(editor, "skill.save", sid,
                              {"version": ov.get("version"), "fields": sorted(patch.keys())})
+    if sid not in ape.SKILLS:
+        return _custom_card(sid, ov)   # каталоговой базы нет — карточка целиком из PG
     return _overlay_skill(_skill_base_card(sid, _skill_families()), ov)
+
+
+@router.delete("/api/skills/{sid}")
+async def skill_delete(sid: str, u: dict = Depends(user)) -> dict:
+    """§5.15: удалить ПОЛЬЗОВАТЕЛЬСКИЙ навык (создан в UI → хранится в skill_overrides).
+    Навык каталога (.md, его ведёт методолог в skills/) из интерфейса не удаляется — 409
+    с пояснением: правки описания/источников доступны, сам каталог — нет."""
+    require_level(u, "manager")
+    if sid in ape.SKILLS:
+        raise HTTPException(409, "навык каталога ведёт методолог в репозитории skills/ — "
+                                 "из интерфейса только правки описания и источников")
+    ov = await skill_store.get(sid)
+    if not ov or not (ov.get("patch") or {}).get("custom"):
+        raise HTTPException(404, "нет навыка")
+    await skill_store.delete(sid)
+    await cachebus.notify("skills")
+    editor = u.get("name") or u.get("sub") or "dev"
+    await audit_store.record(editor, "skill.delete", sid, {"version": ov.get("version")})
+    return {"deleted": sid}
 
 
 @router.post("/api/skills/{sid}/datasources")
@@ -183,7 +245,9 @@ async def skill_datasources_set(sid: str, body: dict, u: dict = Depends(user)) -
     Тело: {datasources:[{entity, fields[], kind?, note?}]}. Возвращает резолвнутые (с рецептом по entity)."""
     require_level(u, "manager")
     if sid not in ape.SKILLS:
-        raise HTTPException(404, "нет навыка")
+        ov = await skill_store.get(sid)
+        if not ov or not (ov.get("patch") or {}).get("custom"):
+            raise HTTPException(404, "нет навыка")   # §5.15: источники custom-навыка — тоже PG
     norm = ape.normalize_skill_datasources((body or {}).get("datasources") or [])
     editor = u.get("name") or u.get("sub") or "dev"
     await skill_store.save_datasources(sid, norm, editor=editor)

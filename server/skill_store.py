@@ -150,3 +150,16 @@ async def save_patch(sid: str, patch: dict, editor: str = "dev") -> dict:
 async def save_datasources(sid: str, datasources: list, editor: str = "dev") -> dict:
     """Сохранить data-need навыка (источники) в PG (заменяет файловый override ape)."""
     return await _upsert(sid, datasources=datasources or [], editor=editor)
+
+
+async def delete(sid: str) -> bool:
+    """§5.15: удалить ПОЛЬЗОВАТЕЛЬСКИЙ навык (custom — карточка целиком наша, .md-базы нет).
+    Каталоговые (.md из образа) сюда не доходят — роутер отвечает 409 «ведёт методолог»."""
+    if not _has_pg():
+        return _MEM.pop(tenancy.ключ_памяти(sid), None) is not None
+    from .db import _conn
+    async with _conn() as conn:
+        cur = await conn.execute(
+            "DELETE FROM skill_overrides WHERE sid=%s AND tenant=%s",
+            (sid, tenancy.текущий()))
+        return bool(cur.rowcount)
