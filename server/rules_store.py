@@ -39,17 +39,20 @@ CREATE TABLE IF NOT EXISTS check_rules (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 """
-# Арендатор в ПЕРВИЧНОМ ключе: набор «showcase-b» правят у себя все, кто поставил вертикаль.
-SCHEMA += tenancy.миграция_ключа("check_rules", "id")
-# Семейный разрез правки (§5.14 фаза 3): '' — общий. Идемпотентно, живые таблицы не трогает.
-# PK расширяется до (tenant, family_id, id): один и тот же набор правится и в общем разрезе,
-# и в разрезе отдела — это две записи, не конфликт. Уникальность данных не нарушается:
-# старый ключ (tenant, id) строже нового.
+# Арендатор + семейный разрез в ПЕРВИЧНОМ ключе: (tenant, family_id, id). Один блок вместо
+# tenancy.миграция_ключа + fam-дополнения: tenantry-миграция по второму кругу видела
+# «tenant_pkey нет» (мы его дропнули при переходе на fam_pkey) и добавляла его обратно
+# поверх — рестарт контейнера падал «multiple primary keys» (прод 11.12, второй деплой).
+# Теперь любое состояние сходится к fam_pkey: свежая таблица / старый tenant_pkey / готовый
+# fam_pkey — и ни одна ветка не срабатывает дважды. Уникальность не сужается: старый ключ
+# (tenant, id) строже нового.
 SCHEMA += (
+    f"ALTER TABLE check_rules ADD COLUMN IF NOT EXISTS tenant TEXT NOT NULL DEFAULT '{tenancy.ПО_УМОЛЧАНИЮ}';\n"
     "ALTER TABLE check_rules ADD COLUMN IF NOT EXISTS family_id TEXT NOT NULL DEFAULT '';\n"
     "DO $$ BEGIN\n"
     "  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'check_rules_fam_pkey') THEN\n"
     "    ALTER TABLE check_rules DROP CONSTRAINT IF EXISTS check_rules_tenant_pkey;\n"
+    "    ALTER TABLE check_rules DROP CONSTRAINT IF EXISTS check_rules_pkey;\n"
     "    ALTER TABLE check_rules ADD CONSTRAINT check_rules_fam_pkey "
     "PRIMARY KEY (tenant, family_id, id);\n"
     "  END IF;\n"

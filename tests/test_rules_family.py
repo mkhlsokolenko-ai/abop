@@ -243,3 +243,20 @@ def test_семейная_правка_требует_реальной_семь�
     assert ex.value.status_code == 422
     r = run(routes.rule_save("audit1c-nsi", {"набор": набор, "family": "*"}, МГР))
     assert r["семья"] == "", " '*' — это общий контур, а не семья: сохраняем в общий слой"
+
+
+def test_миграция_идемпотентна_повторным_стартом():
+    """Прод 11.12 (второй деплой фазы 3): tenantry-миграция по второму кругу возвращала
+    tenant_pkey, который fam-блок дропнул при первом, — рестарт падал «multiple primary
+    keys». Миграция обязана сходиться к ОДНОМУ ключу и не добавлять старое имя никогда:
+    каждый рестарт контейнера исполняет SCHEMA заново."""
+    sql = rules_store.SCHEMA
+    assert "ADD CONSTRAINT check_rules_tenant_pkey" not in sql, (
+        "tenantry-миграция вернулась в SCHEMA check_rules — повторный старт добавит её "
+        "поверх fam_pkey и уронит прод")
+    # fam-блок сам поднимает tenant/family_id и сносит ОБА старых ключа (встроенный и tenant)
+    assert "ADD COLUMN IF NOT EXISTS tenant" in sql
+    assert "ADD COLUMN IF NOT EXISTS family_id" in sql
+    assert "DROP CONSTRAINT IF EXISTS check_rules_tenant_pkey" in sql
+    assert "DROP CONSTRAINT IF EXISTS check_rules_pkey" in sql
+    assert sql.count("PRIMARY KEY (tenant, family_id, id)") == 1
