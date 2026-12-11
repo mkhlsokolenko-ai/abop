@@ -10442,7 +10442,7 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
       kbSeedFg: (s.kbSeed || {}).ok === true ? 'var(--ok-ink)' : ((s.kbSeed || {}).ok === false ? 'var(--err-ink)' : 'var(--w45)'),
       runKbSeed: () => this.runKbSeed(),
       // §5.14 фаза 2: источник Outline (GET /api/knowledge/sources) + синк (POST /api/knowledge/sync)
-      kbSyncTarget: s.kbSyncTarget || 'fam',
+      kbSyncTarget: s.kbSyncTarget || (((s.me || {}).department || '') !== '' && ((s.me || {}).department || '') !== '*' ? 'fam' : 'outline'),
       setKbSyncTarget: (e) => this.setKbSyncTarget(e.target.value),
       kbSrcChip: (function () {
         var src = ((s.kbSources || [])[0]) || {};
@@ -12623,8 +12623,12 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
   setKbSyncTarget(v) { this.setState({ kbSyncTarget: v || 'fam' }); }
   runKbSync() {
     var self = this;
-    var цель = (this.state.kbSyncTarget === 'outline') ? 'outline' : ('fam:' + ((this.state.me || {}).department || ''));
-    if (цель.indexOf('fam:') === 0 && цель.length < 5) { this.showToast('у аккаунта нет отдела — синк некуда'); return; }
+    var отд = ((this.state.me || {}).department || '');
+    var цель = (this.state.kbSyncTarget === 'outline') ? 'outline' : ('fam:' + отд);
+    if (цель.indexOf('fam:') === 0 && (отд === '' || отд === '*' || цель.length < 5)) {
+      this.showToast('у аккаунта нет своей семьи (общий контур) — выберите «в общий корпус (admin)»');
+      return;
+    }
     this.setState({ kbSync: { ok: null, line: 'синк запущен…' } });
     fetch('/api/knowledge/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ source: 'outline', collection: цель }) })
       .then(function(r){ return r.ok ? r.json() : { detail: 'HTTP ' + r.status }; })
