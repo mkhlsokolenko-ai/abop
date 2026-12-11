@@ -2869,11 +2869,14 @@
           </div>
         </sc-if>
 
-        <!-- ══ MCP GATEWAY (v9, экран #9): единая точка входа агентов. Эндпоинт живой
-             (origin + /mcp, на проде ABOP_MCP=1 — рукопожатие открыто, тулы за Bearer),
-             серверы отдела — из живого реестра /api/mcp/servers. НЕ перенесено (ручек нет):
-             «Создать шлюз» §5.12, OAuth-клиенты/токен платформы §5.13, «настройки шлюзов»,
-             «другие шлюзы» — мокапные. Реестр-заявки живут в админ-вкладке MCP ══ -->
+        <!-- ══ MCP GATEWAY (v9, экран #9): вкладки «Реестр серверов» / «Шлюзы» — как в мокапе.
+             Endpoint живой (origin + /mcp, на проде ABOP_MCP=1 — рукопожатие открыто, тулы за
+             Bearer), серверы реестра — /api/mcp/servers, шлюзы отдела — /api/mcp/gateways
+             (§5.12: живой монтаж /mcp/{id}, тонкий прокси над реестром), OAuth-клиенты и токен
+             платформы — /api/mcp/clients (§5.13, Keycloak realm abop через kc_admin). Ревью
+             заявок (approve/reject/revoke) — админ-вкладка MCP, как в мокапе. Отклонения от
+             мокапа: «режим инструментов»/«сон» не переносим (прокси по составу — срез-2, сна
+             в одном процессе нет) — DEPLOY-журнал 11.12 ══ -->
         <sc-if value="{{ isMcpGwScreen }}" hint-placeholder-val="{{ false }}">
           <div style="display: flex; flex-direction: column; gap: 20px; animation: ab-in .35s ease-out;">
             <div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; flex-wrap: wrap;">
@@ -2881,16 +2884,46 @@
                 <h1 style="margin: 0; font-size: 27px; font-weight: 800; letter-spacing: -.7px;">MCP Gateway</h1>
                 <p style="margin: 6px 0 0; font-size: 13px; color: var(--w62); max-width: 720px;">Единая точка входа агентов к инструментам и субагентам. Все MCP-серверы из реестра подключаются сюда автоматически — агенту виден лишь утверждённый сервер его отдела.</p>
               </div>
-              <button sc-camel-on-click="{{ goMcpAdmin }}" style="padding: 10px 16px; border: 1px solid var(--w14); border-radius: 10px; background: var(--w5); color: var(--ink); font-size: 12.5px; font-weight: 600;">Реестр и заявки · Админ ▸</button>
+              <div style="display: flex; gap: 10px;">
+                <button sc-camel-on-click="{{ setMcpTabRegistry }}" style="padding: 10px 16px; border: 1px solid {{ mcpTabRegBd }}; border-radius: 10px; background: {{ mcpTabRegBg }}; color: {{ mcpTabRegFg }}; font-size: 12.5px; font-weight: 600;">Реестр серверов</button>
+                <button sc-camel-on-click="{{ setMcpTabGw }}" style="padding: 10px 16px; border: 1px solid {{ mcpTabGwBd }}; border-radius: 10px; background: {{ mcpTabGwBg }}; color: {{ mcpTabGwFg }}; font-size: 12.5px; font-weight: 600;">Шлюзы</button>
+              </div>
             </div>
 
-            <!-- чипы: «мои» — серверы отдела и общие; фильтруют строку подключённых в карточке -->
-            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-              <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase; color: var(--w45);">доступ:</span>
-              <button sc-camel-on-click="{{ setMcpFilterMine }}" style="padding: 7px 13px; border-radius: 9999px; background: {{ mcpFilterMineBg }}; border: 1px solid {{ mcpFilterMineBd }}; color: {{ mcpFilterMineFg }}; font-size: 12px; font-weight: 600;">Мои</button>
-              <button sc-camel-on-click="{{ setMcpFilterAll }}" style="padding: 7px 13px; border-radius: 9999px; background: {{ mcpFilterAllBg }}; border: 1px solid {{ mcpFilterAllBd }}; color: {{ mcpFilterAllFg }}; font-size: 12px; font-weight: 600;">Общие со мной</button>
-            </div>
+            <!-- ── вкладка «Реестр серверов»: живой реестр /api/mcp/servers прямо на экране ── -->
+            <sc-if value="{{ isMcpTabRegistry }}" hint-placeholder-val="{{ false }}">
+              <div style="display: flex; flex-direction: column; gap: 14px;">
+                <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                  <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: var(--w62);">реестр серверов</span>
+                  <span style="font-size: 12px; color: var(--w55);">заявка → проверка → ревью; решение по ревью — вкладка Админ · MCP</span>
+                  <sc-if value="{{ mcpRegCanAdd }}" hint-placeholder-val="{{ false }}"><button sc-camel-on-click="{{ openMcpServerNew }}" title="Живая ручка: POST /api/mcp/servers — черновик заявки (manager+)" style="padding: 8px 14px; margin-left: auto; border: none; border-radius: 10px; background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff; font-size: 12px; font-weight: 700; cursor: pointer;">＋ Подключить сервер</button></sc-if>
+                </div>
+                <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px;">
+                  <sc-for list="{{ mcpRegRows }}" as="c" hint-placeholder-count="2">
+                    <div style="padding: 16px 18px; border-radius: 14px; background: var(--w5); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 8px;">
+                      <div style="display: flex; align-items: center; gap: 10px;">
+                        <span style="flex: 1; font-size: 13.5px; font-weight: 700;">{{ c.title }}</span>
+                        <span style="padding: 3px 10px; border-radius: 9999px; background: {{ c.statusBg }}; color: {{ c.statusFg }}; font-family: 'JetBrains Mono', monospace; font-size: 10.5px; font-weight: 700;">{{ c.statusLabel }}</span>
+                      </div>
+                      <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w45); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ c.url }}</div>
+                      <div style="font-size: 11.5px; color: var(--w62); line-height: 1.5;">{{ c.toolsLine }}</div>
+                      <div style="font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: var(--w50);">области: {{ c.scopeLine }}</div>
+                      <sc-if value="{{ c.actsVisible }}" hint-placeholder-val="{{ false }}">
+                        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                          <sc-if value="{{ c.isDraft }}" hint-placeholder-val="{{ false }}"><button onClick="{{ c.discover }}" title="POST /api/mcp/servers/{id}/discover — тулы сервера, обязательный шаг до ревью" style="padding: 6px 12px; border: 1px solid var(--w14); border-radius: 9px; background: var(--w5); color: var(--ink); font-size: 11.5px; font-weight: 600; cursor: pointer;">Проверить</button></sc-if>
+                          <sc-if value="{{ c.isDraft }}" hint-placeholder-val="{{ false }}"><button onClick="{{ c.submit }}" title="POST /api/mcp/servers/{id}/submit — на ревью; только после зелёной проверки" style="padding: 6px 12px; border: none; border-radius: 9px; background: rgba(99,102,241,.14); color: var(--acc-ink2); font-size: 11.5px; font-weight: 600; cursor: pointer;">На ревью</button></sc-if>
+                        </div>
+                      </sc-if>
+                    </div>
+                  </sc-for>
+                </div>
+                <sc-if value="{{ mcpRegEmpty }}" hint-placeholder-val="{{ false }}"><div style="padding: 26px; border-radius: 12px; border: 1px dashed var(--w14); text-align: center; color: var(--w60); font-size: 13px;">Реестр пуст: первый сервер заведёт менеджер кнопкой «＋ Подключить сервер».</div></sc-if>
+              </div>
+            </sc-if>
 
+            <!-- ── вкладка «Шлюзы»: карточка отдела + настройки + другие шлюзы ── -->
+            <sc-if value="{{ isMcpTabGw }}" hint-placeholder-val="{{ false }}">
+              <div style="display: flex; flex-direction: column; gap: 20px;">
             <div style="padding: 20px; border-radius: 16px; background: var(--w5); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 14px;">
               <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
                 <span style="font-size: 15px; font-weight: 700;">Шлюз отдела · {{ mcpGwDept }}</span>
@@ -2899,6 +2932,9 @@
                 <span style="margin-left: auto; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w50);">использован: {{ mcpGwUsedRel }}</span>
               </div>
               <div style="font-size: 12.5px; color: var(--w62);">Все MCP-серверы, утверждённые в реестре для отдела, подключаются к этому шлюзу автоматически: {{ mcpGwServersLine }}</div>
+              <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                <button sc-camel-on-click="{{ openMcpGwGets }}" title="Тулы и цена контекста, которые получают агенты отдела от этого шлюза — из живого реестра" style="padding: 8px 14px; border: 1px solid rgba(129,140,248,.3); border-radius: 9px; background: rgba(99,102,241,.12); color: var(--acc-ink2); font-size: 12px; font-weight: 600; cursor: pointer;">Что получает агент ▸</button>
+              </div>
 
               <!-- нумерованные секции: Endpoint → Аутентификация → Первый вход -->
               <div style="display: flex; flex-direction: column; gap: 10px;">
@@ -2917,6 +2953,14 @@
                     <span style="padding: 6px 11px; border: 1px solid rgba(16,185,129,.3); border-radius: 8px; background: rgba(16,185,129,.13); color: var(--ok-ink); font-size: 11.5px; font-weight: 600;">включён</span>
                   </div>
                   <div style="display: flex; align-items: center; gap: 10px; padding: 9px 11px; border-radius: 9px; background: var(--s70); border: 1px solid var(--w14);">
+                    <span style="flex: 1; min-width: 0;"><b style="font-size: 12.5px;">OAuth-клиент</b><span style="display: block; font-size: 11.5px; color: var(--w55);">приложения зовут шлюз от своего имени, без входа человека — клиенты Keycloak realm abop</span></span>
+                    <sc-if value="{{ mcpGwAdmin }}" hint-placeholder-val="{{ false }}"><button sc-camel-on-click="{{ openMcpClients }}" title="Живые ручки: GET/POST /api/mcp/clients — Keycloak через kc_admin (admin)" style="padding: 6px 11px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--ink); font-size: 11.5px; font-weight: 600; cursor: pointer;">клиенты ▸</button></sc-if>
+                  </div>
+                  <div style="display: flex; align-items: center; gap: 10px; padding: 9px 11px; border-radius: 9px; background: var(--s70); border: 1px solid var(--w14);">
+                    <span style="flex: 1; min-width: 0;"><b style="font-size: 12.5px;">Токен платформы</b><span style="display: block; font-size: 11.5px; color: var(--w55);">headless-клиенты и автоматизации — client_credentials, с правами создателя клиента</span></span>
+                    <sc-if value="{{ mcpGwAdmin }}" hint-placeholder-val="{{ false }}"><button sc-camel-on-click="{{ openMcpClients }}" title="POST /api/mcp/clients/{cid}/token — выдать токен (admin), показ один раз" style="padding: 6px 11px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--ink); font-size: 11.5px; font-weight: 600; cursor: pointer;">выдать ▸</button></sc-if>
+                  </div>
+                  <div style="display: flex; align-items: center; gap: 10px; padding: 9px 11px; border-radius: 9px; background: var(--s70); border: 1px solid var(--w14);">
                     <span style="flex: 1; min-width: 0;"><b style="font-size: 12.5px;">Провайдер идентичности · JWT</b><span style="display: block; font-size: 11.5px; color: var(--w55);">Keycloak: запрос идёт с доступом вошедшего пользователя</span></span>
                     <span style="padding: 6px 11px; border: 1px solid rgba(16,185,129,.3); border-radius: 8px; background: rgba(16,185,129,.13); color: var(--ok-ink); font-size: 11.5px; font-weight: 600;">подключён</span>
                   </div>
@@ -2927,71 +2971,242 @@
                 </div>
               </div>
             </div>
+
+            <!-- настройки шлюзов: тир по умолчанию и каталог (admin, живой PUT /api/mcp/gw-settings) -->
+            <sc-if value="{{ mcpGwAdmin }}" hint-placeholder-val="{{ false }}">
+              <div style="display: flex; flex-direction: column; gap: 10px;">
+                <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: var(--w62);">настройки шлюзов</span>
+                <div style="display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 20px; align-items: center; padding: 14px 16px; border-radius: 14px; background: var(--w5); border: 1px solid var(--w10);">
+                  <div><div style="font-size: 13.5px; font-weight: 650;">Runtime-тир по умолчанию</div><div style="font-size: 12px; color: var(--w55); margin-top: 2px;">S — чтение (вызовы запрещены), M — вызовы живые, L — как M. Применяется к НОВЫМ шлюзам; смена контура — пересозданием шлюза.</div></div>
+                  <select value="{{ mcpGwDefTier }}" onChange="{{ setMcpGwDefTier }}" style="padding: 8px 10px; border-radius: 9px; border: 1px solid var(--w12); background: var(--s80); color: var(--ink); font-family: 'JetBrains Mono', monospace; font-size: 12px;">
+                    <option value="S">S</option><option value="M">M</option><option value="L">L</option>
+                  </select>
+                </div>
+                <div style="display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 20px; align-items: center; padding: 14px 16px; border-radius: 14px; background: var(--w5); border: 1px solid var(--w10);">
+                  <div><div style="font-size: 13.5px; font-weight: 650;">Каталог MCP</div><div style="font-size: 12px; color: var(--w55); margin-top: 2px;">Витрина преднастроенных серверов в мастере заявки. Выключенный каталог не убирает подключённое.</div></div>
+                  <button sc-camel-on-click="{{ toggleMcpGwCatalog }}" style="padding: 8px 14px; border: 1px solid {{ mcpGwCatalogBd }}; border-radius: 9px; background: {{ mcpGwCatalogBg }}; color: {{ mcpGwCatalogFg }}; font-size: 12px; font-weight: 600; cursor: pointer;">{{ mcpGwCatalogLabel }}</button>
+                </div>
+              </div>
+            </sc-if>
+
+            <!-- другие шлюзы: созданные endpoints /mcp/{id} — тонкий прокси над реестром -->
+            <div style="display: flex; flex-direction: column; gap: 10px;">
+              <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: var(--w45);">другие шлюзы</span>
+              <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px;">
+                <sc-for list="{{ mcpGwRows }}" as="g" hint-placeholder-count="1">
+                  <div style="padding: 16px 18px; border-radius: 14px; background: var(--w5); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 8px;">
+                    <div style="display: flex; align-items: center; gap: 10px;">
+                      <span style="flex: 1; font-size: 13.5px; font-weight: 700;">{{ g.name }}</span>
+                      <span style="padding: 3px 10px; border-radius: 9999px; background: var(--w8); color: var(--w62); font-family: 'JetBrains Mono', monospace; font-size: 10.5px; font-weight: 700;">тир {{ g.tier }}</span>
+                    </div>
+                    <div style="font-size: 11.5px; color: var(--w62);">отдел: {{ g.deptLabel }}</div>
+                    <div style="display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 9px; background: var(--s70); border: 1px solid var(--w14);">
+                      <span style="flex: 1; min-width: 0; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--acc-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ g.endpoint }}</span>
+                      <button onClick="{{ g.copy }}" style="padding: 5px 10px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--ink); font-size: 11px; font-weight: 600; cursor: pointer;">копировать</button>
+                    </div>
+                    <div style="font-size: 11.5px; color: var(--w55); line-height: 1.5;">{{ g.tierLine }}</div>
+                    <sc-if value="{{ g.delVisible }}" hint-placeholder-val="{{ false }}"><button onClick="{{ g.remove }}" title="DELETE /api/mcp/gateways/{id} — endpoint гаснет немедленно" style="padding: 6px 12px; align-self: flex-start; border: 1px solid rgba(239,68,68,.3); border-radius: 9px; background: transparent; color: var(--danger-ink); font-size: 11.5px; font-weight: 600; cursor: pointer;">Снять шлюз</button></sc-if>
+                  </div>
+                </sc-for>
+              </div>
+              <div style="padding: 18px 20px; border: 1px dashed var(--w14); border-radius: 16px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start;">
+                <p style="margin: 0; font-size: 12.5px; color: var(--w55); max-width: 460px;">Второй шлюз разводит права: например, шлюз тира S «только чтение» для аналитиков. Каждый шлюз — прокси над утверждёнными серверами реестра отдела, вызовы через те же гейты, что у внутренних агентов.</p>
+                <sc-if value="{{ mcpGwCanCreate }}" hint-placeholder-val="{{ false }}"><button sc-camel-on-click="{{ openMcpGwNew }}" title="POST /api/mcp/gateways — endpoint монтируется сразу, без рестарта (manager+)" style="padding: 9px 14px; border: 1px solid var(--w14); border-radius: 9px; background: var(--w5); color: var(--ink); font-size: 12.5px; font-weight: 600; cursor: pointer;">＋ Создать шлюз</button></sc-if>
+              </div>
+            </div>
+              </div>
+            </sc-if>
+
+            <!-- модалка «Что получает агент»: серверы и тулы из живого реестра -->
+            <sc-if value="{{ mcpGwGetsDlg }}" hint-placeholder-val="{{ false }}">
+              <div role="dialog" aria-modal="true" aria-label="Что получает агент" style="position: fixed; inset: 0; z-index: 87; display: flex; align-items: center; justify-content: center; padding: 24px;">
+                <div sc-camel-on-click="{{ closeMcpGwGets }}" style="position: absolute; inset: 0; background: rgba(8,12,24,.72);"></div>
+                <div style="position: relative; width: 100%; max-width: 560px; max-height: calc(100vh - 96px); overflow-y: auto; background: var(--bg); border: 1px solid rgba(129,140,248,.35); border-radius: 18px; padding: 22px; display: flex; flex-direction: column; gap: 12px;">
+                  <b style="font-size: 16px;">Что получает агент</b>
+                  <div style="font-size: 12px; color: var(--w55);">Утверждённые серверы реестра, видимые отделу — с тула́ми и ценой контекста. Точно то же видит внутренний агент конверта.</div>
+                  <sc-for list="{{ mcpGwGetsRows }}" as="r" hint-placeholder-count="1">
+                    <div style="display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 10px; background: var(--s50); border: 1px solid var(--w7);">
+                      <div style="display: flex; align-items: center; gap: 8px;"><span style="font-size: 13px; font-weight: 700;">{{ r.title }}</span><span style="margin-left: auto; font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: var(--w45);">{{ r.costLine }}</span></div>
+                      <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w62); line-height: 1.5;">{{ r.toolsLine }}</div>
+                    </div>
+                  </sc-for>
+                  <sc-if value="{{ mcpGwGetsEmpty }}" hint-placeholder-val="{{ false }}"><div style="padding: 18px; border-radius: 10px; border: 1px dashed var(--w14); text-align: center; color: var(--w60); font-size: 12.5px;">Утверждённых серверов для отдела нет — шлюз стоит пустым до первой публикации в реестре.</div></sc-if>
+                  <div style="display: flex; gap: 10px; justify-content: flex-end;"><button sc-camel-on-click="{{ closeMcpGwGets }}" style="padding: 9px 16px; border: none; border-radius: 10px; background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff; font-size: 12.5px; font-weight: 600;">Готово</button></div>
+                </div>
+              </div>
+            </sc-if>
+
+            <!-- модалка «Создать шлюз» §5.12: endpoint выдаётся сразу -->
+            <sc-if value="{{ mcpGwNewDlg }}" hint-placeholder-val="{{ false }}">
+              <div role="dialog" aria-modal="true" aria-label="Создать шлюз MCP" style="position: fixed; inset: 0; z-index: 87; display: flex; align-items: center; justify-content: center; padding: 24px;">
+                <div sc-camel-on-click="{{ closeMcpGwNew }}" style="position: absolute; inset: 0; background: rgba(8,12,24,.72);"></div>
+                <div style="position: relative; width: 100%; max-width: 480px; background: var(--bg); border: 1px solid rgba(129,140,248,.35); border-radius: 18px; padding: 22px; display: flex; flex-direction: column; gap: 12px;">
+                  <b style="font-size: 16px;">Создать шлюз MCP</b>
+                  <div style="font-size: 12px; color: var(--w55);">Единая точка входа агентов. Все MCP-серверы, утверждённые в реестре для отдела, подключаются к шлюзу автоматически.</div>
+                  <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">имя<input value="{{ mcpGwNewName }}" onInput="{{ setMcpGwNewName }}" placeholder="например: шлюз «только чтение»" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px;"></label>
+                  <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">отдел<select value="{{ mcpGwNewDept }}" onChange="{{ setMcpGwNewDept }}" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s80); color: var(--ink); font-size: 12.5px;">
+                    <sc-for list="{{ mcpGwNewDepts }}" as="d" hint-placeholder-count="1"><option value="{{ d.id }}">{{ d.label }}</option></sc-for>
+                  </select></label>
+                  <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">runtime-тир<select value="{{ mcpGwNewTier }}" onChange="{{ setMcpGwNewTier }}" title="S — чтение: вызовы тулов запрещены; M — вызовы живые; L — как M (долгие тулы отдела)" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s80); color: var(--ink); font-size: 12.5px;">
+                    <option value="S">S — чтение</option><option value="M">M — вызовы с гейтом</option><option value="L">L — долгие задачи</option>
+                  </select></label>
+                  <div style="font-size: 11.5px; color: var(--w50); line-height: 1.5;">Шлюз — тонкий прокси: своих ту́лов у него нет, вызовы идут через те же гейты, что у внутренних агентов (утверждённый сервер + видимость отдела). Endpoint /mcp/&lt;id&gt; выдаётся сразу, без рестарта.</div>
+                  <div style="display: flex; gap: 10px; justify-content: flex-end;">
+                    <button sc-camel-on-click="{{ closeMcpGwNew }}" style="padding: 9px 16px; border: 1px solid var(--w14); border-radius: 10px; background: var(--w5); color: var(--ink); font-size: 12.5px; font-weight: 600;">Отмена</button>
+                    <button sc-camel-on-click="{{ saveMcpGwNew }}" style="padding: 9px 16px; border: none; border-radius: 10px; background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff; font-size: 12.5px; font-weight: 600;">Создать</button>
+                  </div>
+                </div>
+              </div>
+            </sc-if>
+
+            <!-- модалка «OAuth-клиенты / токен платформы» §5.13: Keycloak realm abop -->
+            <sc-if value="{{ mcpClientsDlg }}" hint-placeholder-val="{{ false }}">
+              <div role="dialog" aria-modal="true" aria-label="OAuth-клиенты шлюза" style="position: fixed; inset: 0; z-index: 87; display: flex; align-items: center; justify-content: center; padding: 24px;">
+                <div sc-camel-on-click="{{ closeMcpClients }}" style="position: absolute; inset: 0; background: rgba(8,12,24,.72);"></div>
+                <div style="position: relative; width: 100%; max-width: 560px; max-height: calc(100vh - 96px); overflow-y: auto; background: var(--bg); border: 1px solid rgba(129,140,248,.35); border-radius: 18px; padding: 22px; display: flex; flex-direction: column; gap: 12px;">
+                  <b style="font-size: 16px;">OAuth-клиенты · realm abop</b>
+                  <div style="font-size: 12px; color: var(--w55);">Headless-клиенты зовут шлюз от своего имени: client_credentials-токен — тем же Bearer-путём, что человек. Клиент создаётся с ролями создателя («с правами владельца токена»).</div>
+                  <sc-if value="{{ mcpClientsErr }}" hint-placeholder-val="{{ false }}"><div style="padding: 12px; border-radius: 10px; border: 1px solid rgba(245,158,11,.3); background: rgba(245,158,11,.08); color: var(--w62); font-size: 12px;">{{ mcpClientsErr }}</div></sc-if>
+                  <sc-for list="{{ mcpClientRows }}" as="cl" hint-placeholder-count="1">
+                    <div style="display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: var(--s50); border: 1px solid var(--w7);">
+                      <span style="flex: 1; min-width: 0; font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ cl.client_id }}</span>
+                      <span style="padding: 3px 10px; border-radius: 9999px; background: {{ cl.stateBg }}; color: {{ cl.stateFg }}; font-family: 'JetBrains Mono', monospace; font-size: 10.5px; font-weight: 700;">{{ cl.stateLabel }}</span>
+                      <button onClick="{{ cl.token }}" title="POST /api/mcp/clients/{cid}/token — client_credentials, показ один раз" style="padding: 6px 12px; border: 1px solid rgba(129,140,248,.3); border-radius: 9px; background: rgba(99,102,241,.12); color: var(--acc-ink2); font-size: 11.5px; font-weight: 600; cursor: pointer;">Выдать токен</button>
+                    </div>
+                  </sc-for>
+                  <sc-if value="{{ mcpClientsEmpty }}" hint-placeholder-val="{{ false }}"><div style="padding: 16px; border-radius: 10px; border: 1px dashed var(--w14); text-align: center; color: var(--w60); font-size: 12.5px;">Клиентов пока нет — заведите первого ниже.</div></sc-if>
+                  <div style="display: flex; flex-direction: column; gap: 8px; padding-top: 4px; border-top: 1px solid var(--w10);">
+                    <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">новый клиент (headless-автоматизация)<input value="{{ mcpClientNewName }}" onInput="{{ setMcpClientNewName }}" placeholder="ci-bot" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px; font-family: 'JetBrains Mono', monospace;"></label>
+                    <div style="display: flex; gap: 10px; justify-content: flex-end;"><button sc-camel-on-click="{{ saveMcpClient }}" title="POST /api/mcp/clients — сервис-аккаунт с ролями создателя; секрет показывается один раз" style="padding: 8px 14px; border: none; border-radius: 10px; background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff; font-size: 12px; font-weight: 600; cursor: pointer;">Завести клиента</button></div>
+                  </div>
+                  <sc-if value="{{ mcpClientSecretDlg }}" hint-placeholder-val="{{ false }}">
+                    <div style="display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 10px; background: rgba(99,102,241,.08); border: 1px solid rgba(129,140,248,.35);">
+                      <b style="font-size: 12.5px;">Клиент создан · секрет показан только сейчас</b>
+                      <div style="display: flex; align-items: center; gap: 8px;"><span style="flex: 1; min-width: 0; font-family: 'JetBrains Mono', monospace; font-size: 11.5px; color: var(--acc-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ mcpClientSecretVal }}</span><button sc-camel-on-click="{{ copyMcpClientSecret }}" style="padding: 5px 10px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--ink); font-size: 11px; font-weight: 600; cursor: pointer;">копировать</button></div>
+                      <div style="font-size: 11px; color: var(--w50);">clientId: {{ mcpClientNewId }}</div>
+                    </div>
+                  </sc-if>
+                  <sc-if value="{{ mcpTokenDlg }}" hint-placeholder-val="{{ false }}">
+                    <div style="display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 10px; background: rgba(99,102,241,.08); border: 1px solid rgba(129,140,248,.35);">
+                      <b style="font-size: 12.5px;">Токен платформы · {{ mcpTokenClient }}</b>
+                      <div style="display: flex; align-items: center; gap: 8px;"><span style="flex: 1; min-width: 0; font-family: 'JetBrains Mono', monospace; font-size: 11.5px; color: var(--acc-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ mcpTokenVal }}</span><button sc-camel-on-click="{{ copyMcpToken }}" style="padding: 5px 10px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--ink); font-size: 11px; font-weight: 600; cursor: pointer;">копировать</button></div>
+                      <div style="font-size: 11px; color: var(--w50);">действует {{ mcpTokenExpires }} · перевыпуск — той же кнопкой «Выдать токен»</div>
+                    </div>
+                  </sc-if>
+                  <div style="display: flex; gap: 10px; justify-content: flex-end;"><button sc-camel-on-click="{{ closeMcpClients }}" style="padding: 9px 16px; border: 1px solid var(--w14); border-radius: 10px; background: var(--w5); color: var(--ink); font-size: 12.5px; font-weight: 600;">Закрыть</button></div>
+                </div>
+              </div>
+            </sc-if>
+
+            <!-- модалка «＋ Подключить сервер»: черновик заявки (живой POST /api/mcp/servers) -->
+            <sc-if value="{{ mcpServerNewDlg }}" hint-placeholder-val="{{ false }}">
+              <div role="dialog" aria-modal="true" aria-label="Подключение MCP-сервера" style="position: fixed; inset: 0; z-index: 87; display: flex; align-items: center; justify-content: center; padding: 24px;">
+                <div sc-camel-on-click="{{ closeMcpServerNew }}" style="position: absolute; inset: 0; background: rgba(8,12,24,.72);"></div>
+                <div style="position: relative; width: 100%; max-width: 520px; background: var(--bg); border: 1px solid rgba(129,140,248,.35); border-radius: 18px; padding: 22px; display: flex; flex-direction: column; gap: 12px;">
+                  <b style="font-size: 16px;">Подключение MCP-сервера</b>
+                  <div style="font-size: 12px; color: var(--w55);">Доступно агентам после утверждения · ничего не меняется до вашего подтверждения. Дальше: проверка (тулы сервера) и ревью — кнопками на карточке черновика.</div>
+                  <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">имя (латиница, напр. erp-tools)<input value="{{ mcpDraftId }}" onInput="{{ setMcpDraftId }}" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px; font-family: 'JetBrains Mono', monospace;"></label>
+                  <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">название<input value="{{ mcpDraftTitle }}" onInput="{{ setMcpDraftTitle }}" placeholder="ERP-инструменты" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px;"></label>
+                  <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">URL<input value="{{ mcpDraftUrl }}" onInput="{{ setMcpDraftUrl }}" placeholder="https://…/mcp" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px; font-family: 'JetBrains Mono', monospace;"></label>
+                  <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">области (через запятую; пусто — все)<input value="{{ mcpDraftScope }}" onInput="{{ setMcpDraftScope }}" placeholder="audit, finance" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px; font-family: 'JetBrains Mono', monospace;"></label>
+                  <div style="display: flex; gap: 10px; justify-content: flex-end;">
+                    <button sc-camel-on-click="{{ closeMcpServerNew }}" style="padding: 9px 16px; border: 1px solid var(--w14); border-radius: 10px; background: var(--w5); color: var(--ink); font-size: 12.5px; font-weight: 600;">Отмена</button>
+                    <button sc-camel-on-click="{{ saveMcpServerNew }}" title="POST /api/mcp/servers — черновик заявки; доступен агентам после ревью" style="padding: 9px 16px; border: none; border-radius: 10px; background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff; font-size: 12.5px; font-weight: 600;">Сохранить черновик</button>
+                  </div>
+                </div>
+              </div>
+            </sc-if>
           </div>
         </sc-if>
 
-        <!-- ══ LLM Proxy (v9, экран #10): профили + реестр провайдеров + каскад A6 — живые
-             /api/models, /api/admin/providers, /api/llm/status; тот же контент, что вкладка Настройки·Модели ══ -->
+        <!-- ══ LLM Proxy (v9, экран #10 → мокап scr-llm финальной формы): четыре вкладки —
+             «Пулы моделей» (§5.6), «Провайдеры», «Виртуальные ключи» (§5.7), «Маршрутизация».
+             Пул = упорядоченный каскад моделей: балансировка, фейловер, дневной лимит ₽,
+             выдача отделам, локальный контур. Внешние вызовы контура идут через один
+             OpenAI-совместимый эндпоинт /api/llm/v1 — атрибуция и квоты на вирт-ключе.
+             Живые ручки: /api/llm/pools (GET/POST/PUT/DELETE), /api/llm/routing,
+             /api/llm/v1/*, /api/llm/keys, /api/admin/providers. Профили прогонов остались
+             в Настройках·Модели: пул v1 задаёт маршрут внешних вызовов (DEPLOY-журнал) ═ -->
         <sc-if value="{{ isLlmScreen }}" hint-placeholder-val="{{ false }}">
           <div style="display: flex; flex-direction: column; gap: 20px; animation: ab-in .35s ease-out;">
             <div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; flex-wrap: wrap;">
               <div>
                 <h1 style="margin: 0; font-size: 27px; font-weight: 800; letter-spacing: -.7px;">LLM Proxy</h1>
-                <p style="margin: 6px 0 0; font-size: 13px; color: var(--w62); max-width: 720px;">Маршрут прогонов и чата: профили моделей, реестр провайдеров и каскад откатов. Настройки — те же, что Настройки → Модели.</p>
+                <p style="margin: 6px 0 0; font-size: 13px; color: var(--w62); max-width: 720px;">Провайдеры и ключи, пулы моделей, виртуальные ключи с лимитами, автороутинг. Все внешние запросы контура идут через один OpenAI-совместимый эндпоинт — атрибуция и квоты на виртуальном ключе.</p>
               </div>
-              <button sc-camel-on-click="{{ goModelsTab }}" style="padding: 10px 16px; border: 1px solid var(--w14); border-radius: 10px; background: var(--w5); color: var(--ink); font-size: 12.5px; font-weight: 600;">Настройки · Модели ▸</button>
+              <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                <button sc-camel-on-click="{{ setLlmTabPools }}" style="padding: 10px 16px; border: 1px solid {{ llmTabPoolsBd }}; border-radius: 10px; background: {{ llmTabPoolsBg }}; color: {{ llmTabPoolsFg }}; font-size: 12.5px; font-weight: 600;">Пулы моделей</button>
+                <button sc-camel-on-click="{{ setLlmTabProv }}" style="padding: 10px 16px; border: 1px solid {{ llmTabProvBd }}; border-radius: 10px; background: {{ llmTabProvBg }}; color: {{ llmTabProvFg }}; font-size: 12.5px; font-weight: 600;">Провайдеры</button>
+                <button sc-camel-on-click="{{ setLlmTabKeys }}" style="padding: 10px 16px; border: 1px solid {{ llmTabKeysBd }}; border-radius: 10px; background: {{ llmTabKeysBg }}; color: {{ llmTabKeysFg }}; font-size: 12.5px; font-weight: 600;">Виртуальные ключи</button>
+                <button sc-camel-on-click="{{ setLlmTabRoute }}" style="padding: 10px 16px; border: 1px solid {{ llmTabRouteBd }}; border-radius: 10px; background: {{ llmTabRouteBg }}; color: {{ llmTabRouteFg }}; font-size: 12.5px; font-weight: 600;">Маршрутизация</button>
+              </div>
             </div>
 
-            <!-- A6: каскад — не статичная стрелка; три состояния из живого /api/llm/status -->
-            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px;">
-              <div style="padding: 18px; border-radius: 16px; background: var(--w5); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 8px;">
-                <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase; color: var(--w62);">1 · порядок новых запросов</div>
-                <div style="font-family: 'JetBrains Mono', monospace; font-size: 12.5px; color: var(--ink); line-height: 1.55;">{{ llmCascadeLine }}</div>
-                <div style="font-size: 12px; color: var(--w55);">{{ llmCascadeSub }}</div>
-              </div>
-              <div style="padding: 18px; border-radius: 16px; background: var(--w5); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 8px;">
-                <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase; color: var(--w62);">2 · при ошибке — откат</div>
-                <div style="font-family: 'JetBrains Mono', monospace; font-size: 12.5px; color: var(--ink); line-height: 1.55;">{{ llmFallbackLine }}</div>
-                <div style="font-size: 12px; color: var(--w55);">отказавшая модель пропускается — запрос уходит следующей в каскаде</div>
-              </div>
-              <div style="padding: 18px; border-radius: 16px; background: var(--w5); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 8px;">
-                <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase; color: var(--w62);">3 · временно недоступны</div>
-                <div style="display: flex; align-items: center; gap: 8px;">
-                  <span style="width: 8px; height: 8px; flex: none; border-radius: 9999px; background: {{ llmLocalDot }};"></span>
-                  <span style="font-size: 12.5px; color: var(--ink);">{{ llmLocalLine }}</span>
+            <!-- ── вкладка «Пулы моделей» (§5.6): пул = упорядоченный каскад моделей, живой
+                 GET/POST/PUT/DELETE /api/llm/pools. Карточка: имя, «по умолчанию», каскад,
+                 чипы выдачи и лимита; редактор — в модалке poolEditor (мокап scr-llm) ── -->
+            <sc-if value="{{ isLlmTabPools }}" hint-placeholder-val="{{ false }}">
+              <div style="display: flex; flex-direction: column; gap: 12px;">
+                <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                  <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: var(--w62);">пулы моделей</span>
+                  <span style="font-size: 12px; color: var(--w55);">пул = несколько ключей и моделей: балансировка и фейловер внутри</span>
+                  <sc-if value="{{ llmPoolNewVisible }}" hint-placeholder-val="{{ false }}"><button sc-camel-on-click="{{ openLlmPoolNew }}" title="Живая ручка: POST /api/llm/pools — каскад, параметры, выдача отделам (manager+)" style="margin-left: auto; padding: 8px 14px; border: 1px solid var(--w14); border-radius: 9px; background: var(--w5); color: var(--ink); font-size: 12px; font-weight: 600; cursor: pointer;">＋ Пул</button></sc-if>
                 </div>
-                <div style="font-family: 'JetBrains Mono', monospace; font-size: 11.5px; color: var(--w55); line-height: 1.5;">{{ llmLocalSub }}</div>
+                <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px;">
+                  <sc-for list="{{ llmPoolRows }}" as="p" hint-placeholder-count="2">
+                    <div style="padding: 16px 18px; border-radius: 14px; background: var(--w5); border: 1px solid {{ p.cardBorder }}; display: flex; flex-direction: column; gap: 10px;">
+                      <div style="display: flex; align-items: center; gap: 10px;">
+                        <span style="font-size: 13.5px; font-weight: 700;">{{ p.name }}</span>
+                        <sc-if value="{{ p.def }}" hint-placeholder-val="{{ false }}"><span style="padding: 3px 10px; border-radius: 9999px; background: rgba(16,185,129,.14); color: var(--ok-ink); font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 700;">по умолчанию</span></sc-if>
+                        <sc-if value="{{ p.local }}" hint-placeholder-val="{{ false }}"><span style="padding: 3px 10px; border-radius: 9999px; background: rgba(148,163,184,.18); color: var(--w66); font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 700;">локальный контур</span></sc-if>
+                      </div>
+                      <div style="font-family: 'JetBrains Mono', monospace; font-size: 11.5px; color: var(--w62); line-height: 1.5;">{{ p.cascadeLine }}</div>
+                      <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                        <sc-for list="{{ p.scopeChips }}" as="sc" hint-placeholder-count="2"><span style="padding: 4px 10px; border-radius: 9999px; background: rgba(99,102,241,.12); color: var(--acc-ink2); font-family: 'JetBrains Mono', monospace; font-size: 10.5px; font-weight: 700;">{{ sc.label }}</span></sc-for>
+                        <sc-if value="{{ p.noScope }}" hint-placeholder-val="{{ false }}"><span style="padding: 4px 10px; border-radius: 9999px; background: var(--w8); color: var(--w62); font-family: 'JetBrains Mono', monospace; font-size: 10.5px; font-weight: 700;">без назначений</span></sc-if>
+                        <span style="padding: 4px 10px; border-radius: 9999px; background: var(--w8); color: var(--w62); font-family: 'JetBrains Mono', monospace; font-size: 10.5px; font-weight: 700;">{{ p.limitChip }}</span>
+                      </div>
+                      <div style="font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: var(--w45);">{{ p.spentLine }}</div>
+                      <button onClick="{{ p.open }}" title="PUT /api/llm/pools/{id} — каскад, параметры, выдача" style="align-self: flex-start; padding: 7px 12px; border: 1px solid var(--w14); border-radius: 9px; background: var(--w5); color: var(--ink); font-size: 11.5px; font-weight: 600; cursor: pointer;">настроить выдачу ▾</button>
+                    </div>
+                  </sc-for>
+                </div>
+                <sc-if value="{{ llmPoolsEmpty }}" hint-placeholder-val="{{ false }}"><div style="padding: 26px; border-radius: 12px; border: 1px dashed var(--w14); text-align: center; color: var(--w60); font-size: 13px;">{{ llmPoolsEmptyLine }}</div></sc-if>
+                <div style="font-size: 12px; color: var(--w50);">Пул задаёт маршрут внешних вызовов эндпоинта и вирт-ключей: каскад тех же моделей, что у прогонов — гейты, пулы учёток и cooldown общие. Прогоны остаются на профилях (Настройки · Модели); выдача пулом отделам — срез-2.</div>
               </div>
-            </div>
-            <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
-              <span style="padding: 6px 12px; border-radius: 9999px; background: var(--w4); border: 1px solid var(--w12); color: var(--w72); font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600;">{{ llmCostLine }}</span>
-              <sc-if value="{{ llmGpu }}" hint-placeholder-val="{{ false }}"><span style="padding: 6px 12px; border-radius: 9999px; background: var(--w4); border: 1px solid var(--w12); color: var(--w72); font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600;">{{ llmGpu }}</span></sc-if>
-            </div>
+            </sc-if>
 
-            <!-- профили: те же живые modelRows, что вкладка Модели -->
-            <div style="display: flex; flex-direction: column; gap: 10px;">
-              <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: var(--w62);">профили · куда уходят прогоны и чат</span>
-              <div style="font-size: 12.5px; line-height: 1.55; color: var(--w55);">Профиль задаёт, какая модель обслуживает класс задач. Периметровый профиль работает без выхода наружу — им закрываются данные под требованиями.</div>
-              <sc-for list="{{ modelRows }}" as="m" hint-placeholder-count="3">
-                <div style="display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 12px; background: var(--s50); border: 1px solid var(--w7); flex-wrap: wrap;">
-                  <div style="flex: 1; min-width: 170px; display: flex; flex-direction: column; gap: 3px;">
-                    <span style="font-size: 13px; font-weight: 600;">{{ m.label }}</span>
-                    <span style="font-size: 11.5px; color: var(--w45);">{{ m.note }}</span>
+            <!-- ── вкладка «Провайдеры»: живой реестр /api/admin/providers (ADR-091) + свой
+                 бокс (override без правки .env) + «Добавить провайдера» — test&create ── -->
+            <sc-if value="{{ isLlmTabProv }}" hint-placeholder-val="{{ false }}">
+              <div style="display: flex; flex-direction: column; gap: 12px;">
+                <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                  <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: var(--w62);">провайдеры и модели</span>
+                  <span style="font-size: 12px; color: var(--w55);">ключи и учётки — внутри контура; наружу выходит только вирт-ключ</span>
+                  <sc-if value="{{ llmProvNewVisible }}" hint-placeholder-val="{{ false }}"><button sc-camel-on-click="{{ openLlmProvNew }}" title="Test&create: POST /api/admin/providers/test, затем POST /api/admin/providers — провайдер попадает в реестр только если эндпоинт ответил" style="margin-left: auto; padding: 8px 14px; border: none; border-radius: 10px; background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff; font-size: 12px; font-weight: 700; cursor: pointer;">＋ Добавить провайдера</button></sc-if>
+                </div>
+
+                <!-- свой бокс · vLLM: локальный эндпоинт (override) без правки .env -->
+                <div style="padding: 14px 16px; border-radius: 14px; background: var(--w5); border: 1px solid rgba(129,140,248,.3); display: flex; flex-direction: column; gap: 8px;">
+                  <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                    <span style="font-size: 13px; font-weight: 700; color: var(--ink);">Свой бокс · vLLM</span>
+                    <span style="margin-left: auto; font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: var(--w45);">{{ llmProvSelfLine }}</span>
                   </div>
-                  <select value="{{ m.model }}" onChange="{{ m.setModel }}" style="padding: 9px 11px; border-radius: 10px; border: 1px solid var(--w14); background: var(--s80); color: var(--ink); font-family: 'JetBrains Mono', monospace; font-size: 12px;">
-                    <sc-for list="{{ m.models }}" as="o" hint-placeholder-count="3"><option value="{{ o }}">{{ o }}</option></sc-for>
-                  </select>
-                  <select value="{{ m.temp }}" onChange="{{ m.setTemp }}" title="Температура" style="padding: 9px 11px; border-radius: 10px; border: 1px solid var(--w14); background: var(--s80); color: var(--ink); font-family: 'JetBrains Mono', monospace; font-size: 12px;">
-                    <sc-for list="{{ m.temps }}" as="o" hint-placeholder-count="3"><option value="{{ o }}">{{ o }}</option></sc-for>
-                  </select>
-                  <button onClick="{{ m.makeDefault }}" style="padding: 9px 13px; border: 1px solid {{ m.defBorder }}; border-radius: 10px; background: {{ m.defBg }}; color: {{ m.defFg }}; font-size: 12px; font-weight: 600;" style-hover="border-color: #818cf8;">{{ m.defLabel }}</button>
+                  <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w60);">{{ llmProvSelfBase }}</div>
+                  <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+                    <input value="{{ llmEndpointDraft }}" onInput="{{ setLlmDraft }}" placeholder="http://IP:PORT/v1 — эндпоинт своего бокса" style="flex: 1; min-width: 200px; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--w14); background: var(--s70); color: var(--ink); font-size: 11.5px; font-family: 'JetBrains Mono', monospace;">
+                    <input value="{{ llmModelDraft }}" onInput="{{ setLlmModelDraft }}" placeholder="модель" style="width: 150px; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--w14); background: var(--s70); color: var(--ink); font-size: 11.5px; font-family: 'JetBrains Mono', monospace;">
+                    <button sc-camel-on-click="{{ applyLlm }}" title="POST /api/admin/llm — override локального LLM-эндпоинта без .env" style="padding: 8px 12px; border: 1px solid rgba(129,140,248,.35); border-radius: 9px; background: rgba(99,102,241,.12); color: var(--acc-ink2); font-size: 11.5px; font-weight: 600; cursor: pointer;">подключить</button>
+                    <button sc-camel-on-click="{{ resetLlm }}" title="POST /api/admin/llm — сброс override на каскад из .env" style="padding: 8px 12px; border: 1px solid var(--w14); border-radius: 9px; background: var(--w5); color: var(--w72); font-size: 11.5px; font-weight: 600; cursor: pointer;">сбросить</button>
+                  </div>
+                  <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                    <span style="padding: 4px 10px; border-radius: 9999px; background: var(--w8); color: var(--w62); font-family: 'JetBrains Mono', monospace; font-size: 10.5px; font-weight: 700;">модели: local/*</span>
+                    <span style="padding: 4px 10px; border-radius: 9999px; background: var(--w8); color: var(--w62); font-family: 'JetBrains Mono', monospace; font-size: 10.5px; font-weight: 700;">без выхода наружу · пул «периметр»</span>
+                  </div>
                 </div>
-              </sc-for>
-            </div>
 
-            <!-- реестр провайдеров ADR-091: карточки, тест, вкл/выкл, пул учёток -->
-            <div style="display: flex; flex-direction: column; gap: 10px;">
-              <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: var(--w62);">реестр провайдеров · ADR-091</span>
+                <!-- реестр провайдеров ADR-091: карточки, тест, вкл/выкл, пул учёток -->
+                <div style="display: flex; flex-direction: column; gap: 10px;">
               <sc-for list="{{ providerRows }}" as="pv" hint-placeholder-count="2">
                 <div style="display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 10px; background: var(--s50); border: 1px solid var(--w7); flex-wrap: wrap;">
                   <span style="width: 8px; height: 8px; flex: none; border-radius: 9999px; background: {{ pv.dot }};"></span>
@@ -3017,14 +3232,17 @@
                 </div>
               </sc-for>
               <sc-if value="{{ llmProvEmpty }}" hint-placeholder-val="{{ false }}"><div style="padding: 26px; border-radius: 12px; border: 1px dashed var(--w14); text-align: center; color: var(--w60); font-size: 13px;">Внешних провайдеров нет — прогоны идут по каскаду из .env.</div></sc-if>
-              <div style="font-size: 12px; color: var(--w50);">Подключение нового провайдера (проверка и сохранение) — на вкладке «Модели»: тест до записи, ключи в пуле ротируются при отказе.</div>
-            </div>
+                </div>
+              </div>
+            </sc-if>
 
-            <!-- §5.7 «виртуальные ключи» (мокап scr-llm): атрибуция трат и дневной бюджет
+            <!-- ── вкладка «Виртуальные ключи» (§5.7): атрибуция трат и дневной бюджет
                  прогонов. Живые ручки /api/llm/keys: список, выдача (manager+, СЕБЕ), отзыв,
                  политика «разрешать без ключа» (admin). Наружу — только вирт-ключ; строка
-                 показывается один раз, сервер хранит хэш (канон channel_tokens). -->
-            <div style="display: flex; flex-direction: column; gap: 10px;">
+                 показывается один раз, сервер хранит хэш (канон channel_tokens). НОВОЕ:
+                 чип пула на карточке и выбор пула при выдаче — POST /api/llm/keys {pool}. ── -->
+            <sc-if value="{{ isLlmTabKeys }}" hint-placeholder-val="{{ false }}">
+              <div style="display: flex; flex-direction: column; gap: 10px;">
               <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
                 <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: var(--w62);">виртуальные ключи · §5.7</span>
                 <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
@@ -3044,6 +3262,7 @@
                       <button onClick="{{ k.revoke }}" title="POST /api/llm/keys/{id}/revoke — новые запуски по ключу 404, траты остаются" style="padding: 6px 11px; border: 1px solid rgba(239,68,68,.3); border-radius: 9px; background: transparent; color: var(--danger-ink); font-size: 11px; font-weight: 600; cursor: pointer;">{{ k.revokeLabel }}</button>
                     </div>
                     <div style="font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: var(--w45);">{{ k.id }}</div>
+                    <div style="display: flex; gap: 6px; flex-wrap: wrap;"><span style="padding: 3px 9px; border-radius: 9999px; background: rgba(52,211,153,.12); color: var(--ok-ink); font-family: 'JetBrains Mono', monospace; font-size: 10.5px; font-weight: 700;">{{ k.poolChip }}</span></div>
                     <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: {{ k.limitFg }}; line-height: 1.6;">{{ k.limitLine }}</div>
                     <div style="display: flex; height: 5px; border-radius: 9999px; background: var(--w6); overflow: hidden;"><span style="height: 100%; border-radius: 9999px; background: {{ k.limitBar }}; width: {{ k.limitPct }}%;"></span></div>
                     <div style="font-size: 11.5px; color: var(--w55); line-height: 1.5;">владелец: {{ k.ownerLine }} · {{ k.statusLine }}</div>
@@ -3051,8 +3270,9 @@
                 </sc-for>
               </div>
               <sc-if value="{{ llmKeysEmpty }}" hint-placeholder-val="{{ false }}"><div style="padding: 26px; border-radius: 12px; border: 1px dashed var(--w14); text-align: center; color: var(--w60); font-size: 13px;">{{ llmKeysEmptyLine }}</div></sc-if>
-              <div style="font-size: 12px; color: var(--w50);">Ключ выбирается в окне запуска прогона («вирт-ключ» рядом с бюджетом); чат и интерактивные туры остаются на пользователе. Траты ключа пишутся в общий журнал llm_spend_log — тот же счётчик, что у лимитов скоупов, окно суток одно.</div>
-            </div>
+              <div style="font-size: 12px; color: var(--w50);">Ключ выбирается в окне запуска прогона («вирт-ключ» рядом с бюджетом); чат и интерактивные туры остаются на пользователе. Траты ключа пишутся в общий журнал llm_spend_log — тот же счётчик, что у лимитов скоупов, окно суток одно. Пул на карточке — маршрут внешних вызовов этого ключа: переводит владелец или админ.</div>
+              </div>
+            </sc-if>
 
             <!-- модалка выдачи §5.7: строка ключа показывается здесь единственный раз -->
             <sc-if value="{{ llmKeyNewDlg }}" hint-placeholder-val="{{ false }}">
@@ -3063,7 +3283,8 @@
                   <sc-if value="{{ !llmKeyNewSecret }}" hint-placeholder-val="{{ true }}">
                     <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">имя — на что тратится<input value="{{ llmKeyName }}" onInput="{{ setLlmKeyName }}" placeholder="пилот 1С · Ромашка" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px;"></label>
                     <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">дневной лимит, ₽/день (пусто — без лимита)<input value="{{ llmKeyLimit }}" onInput="{{ setLlmKeyLimit }}" placeholder="например 50" inputmode="decimal" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px; font-family: 'JetBrains Mono', monospace;"></label>
-                    <div style="font-size: 11.5px; color: var(--w50); line-height: 1.5;">Ключ выдаётся СЕБЕ: владелец очевиден, выдавать «на другого» — после внешнего эндпоинта §5.8. Лимит считается по журналу трат за окно суток; исчерпание → 402 до запуска, решение тратить дальше — за владельцем лимита.</div>
+                    <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">пул — маршрут внешних вызовов ключа<select value="{{ llmKeyPool }}" onChange="{{ setLlmKeyPool }}" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px;"><sc-for list="{{ llmKeyPoolOpts }}" as="o" hint-placeholder-count="2"><option value="{{ o.value }}">{{ o.label }}</option></sc-for></select></label>
+                    <div style="font-size: 11.5px; color: var(--w50); line-height: 1.5;">Ключ выдаётся СЕБЕ: владелец очевиден, выдавать «на другого» — следующий шаг. Внешние вызовы с этим ключом идут каскадом пула; прогоны атрибутируются ключом и дальше на профилях. Лимит считается по журналу трат за окно суток; исчерпание → 402 до запуска, решение тратить дальше — за владельцем лимита.</div>
                     <div style="display: flex; gap: 10px; justify-content: flex-end;">
                       <button sc-camel-on-click="{{ closeLlmKeyNew }}" style="padding: 9px 16px; border: 1px solid var(--w14); border-radius: 10px; background: var(--w5); color: var(--ink); font-size: 12.5px; font-weight: 600;">Отмена</button>
                       <button sc-camel-on-click="{{ saveLlmKeyNew }}" style="padding: 9px 16px; border: none; border-radius: 10px; background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff; font-size: 12.5px; font-weight: 600;">Завести</button>
@@ -3082,6 +3303,137 @@
                       <button sc-camel-on-click="{{ closeLlmKeyNew }}" style="padding: 9px 16px; border: none; border-radius: 10px; background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff; font-size: 12.5px; font-weight: 600;">Готово</button>
                     </div>
                   </sc-if>
+                </div>
+              </div>
+            </sc-if>
+
+            <!-- ── вкладка «Маршрутизация» (§5.6+§5.8): автороутинг model=«auto» на
+                 эндпоинте (лёгкое/сложное → пул; PUT /api/llm/routing, admin) + карточка
+                 OpenAI-эндпоинта с warn-боксом политики «без вирт-ключа» (живая §5.7) ── -->
+            <sc-if value="{{ isLlmTabRoute }}" hint-placeholder-val="{{ false }}">
+              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px;">
+                <div style="padding: 16px 18px; border-radius: 14px; background: var(--w5); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 10px;">
+                  <div style="display: flex; align-items: center; gap: 10px;">
+                    <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: var(--w62);">автороутинг</span>
+                    <button sc-camel-on-click="{{ toggleLlmRouting }}" title="Живая ручка: PUT /api/llm/routing {on} — автороутинг model=«auto» на эндпоинте (admin)" style="margin-left: auto; padding: 5px 11px; border: 1px solid {{ llmRoutingBd }}; border-radius: 8px; background: {{ llmRoutingBg }}; color: {{ llmRoutingFg }}; font-size: 11.5px; font-weight: 600; cursor: pointer;">{{ llmRoutingLabel }}</button>
+                  </div>
+                  <div style="display: flex; flex-direction: column; gap: 8px;">
+                    <button sc-camel-on-click="{{ llmRouteFastOpen }}" style="display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: var(--s70); border: 1px solid var(--w14); font-size: 12.5px; color: var(--w72); cursor: pointer; text-align: left;">
+                      <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w45); flex: none;">лёгкое</span><span style="color: var(--w45);">→</span><span style="flex: 1;">{{ llmRouteFastLine }}</span><span style="color: var(--w45);">▾</span>
+                    </button>
+                    <button sc-camel-on-click="{{ llmRouteComplexOpen }}" style="display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: var(--s70); border: 1px solid var(--w14); font-size: 12.5px; color: var(--w72); cursor: pointer; text-align: left;">
+                      <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w45); flex: none;">сложное</span><span style="color: var(--w45);">→</span><span style="flex: 1;">{{ llmRouteComplexLine }}</span><span style="color: var(--w45);">▾</span>
+                    </button>
+                  </div>
+                  <div style="font-size: 11.5px; color: var(--w55); line-height: 1.5;">Классификация запроса → маршрут: промпт до ~6 000 символов считается лёгким. Дневной бюджет пула — потолок; после — downgrade на локальную модель, не отказ.</div>
+                </div>
+                <div style="padding: 16px 18px; border-radius: 14px; background: var(--w5); border: 1px solid rgba(129,140,248,.3); display: flex; flex-direction: column; gap: 10px;">
+                  <div style="display: flex; align-items: center; gap: 10px;">
+                    <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: var(--w62);">эндпоинт · unified model api</span>
+                  </div>
+                  <div style="display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: var(--s70); border: 1px solid var(--w14);">
+                    <span style="flex: 1; min-width: 0; font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--acc-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ llmV1Url }}</span>
+                    <button sc-camel-on-click="{{ copyLlmV1Url }}" title="Скопировать адрес эндпоинта" style="padding: 6px 11px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--ink); font-size: 11.5px; font-weight: 600; cursor: pointer;">копировать</button>
+                  </div>
+                  <div style="font-size: 12px; color: var(--w62); line-height: 1.5;">OpenAI-совместимый: POST /v1/chat/completions, GET /v1/models. Аутентификация — виртуальным ключом (Authorization: Bearer vk-…). model = имя пула | «auto» | точная модель; локальный бокс прокинут сюда же.</div>
+                  <div style="display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: rgba(245,158,11,.08); border: 1px solid rgba(245,158,11,.28); font-size: 11.5px; color: var(--w62);">
+                    <span style="flex: 1;">Разрешать без виртуального ключа — <b style="color: var(--warn-ink);">{{ llmNokeyState }}</b>: без атрибуции лимиты и квоты не работают.</span>
+                    <sc-if value="{{ llmKeyPolicyVisible }}" hint-placeholder-val="{{ false }}"><button sc-camel-on-click="{{ toggleLlmKeyPolicy }}" title="Живая ручка: POST /api/llm/keys/policy — admin_config llmAllowNoKey" style="padding: 5px 11px; border: 1px solid {{ llmKeyPolicyBorder }}; border-radius: 8px; background: {{ llmKeyPolicyBg }}; color: {{ llmKeyPolicyFg }}; font-size: 11px; font-weight: 600; cursor: pointer; flex: none;">{{ llmKeyPolicyLabel }}</button></sc-if>
+                  </div>
+                </div>
+              </div>
+            </sc-if>
+
+            <!-- модалка-редактор пула (§5.6): каскад строками вверх/убрать/добавить,
+                 живой «итог настройки», параметры, выдача отделам. POST/PUT /api/llm/pools;
+                 кандидаты — модели включённых провайдеров + local (даёт бэк) -->
+            <sc-if value="{{ llmPoolDlg }}" hint-placeholder-val="{{ false }}">
+              <div role="dialog" aria-modal="true" aria-label="Настройка пула" style="position: fixed; inset: 0; z-index: 87; display: flex; align-items: center; justify-content: center; padding: 24px;">
+                <div sc-camel-on-click="{{ closeLlmPool }}" style="position: absolute; inset: 0; background: rgba(8,12,24,.72);"></div>
+                <div style="position: relative; width: 100%; max-width: 640px; background: var(--bg); border: 1px solid rgba(129,140,248,.35); border-radius: 18px; padding: 22px; display: flex; flex-direction: column; gap: 12px;">
+                  <b style="font-size: 16px;">{{ llmPoolDlgTitle }}</b>
+                  <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">Публичное имя пула<input value="{{ llmPoolName }}" onInput="{{ setLlmPoolName }}" placeholder="standard" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px;"></label>
+                  <div style="display: flex; flex-direction: column; gap: 6px;">
+                    <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: var(--w62);">каскад моделей</span>
+                    <sc-for list="{{ llmPoolMemberRows }}" as="m" hint-placeholder-count="2">
+                      <div style="display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 10px; background: var(--s70); border: 1px solid var(--w14);">
+                        <span style="flex: none; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w45);">{{ m.n }}</span>
+                        <span style="flex: 1; min-width: 0; font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--w72); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ m.model }}</span>
+                        <sc-if value="{{ m.canUp }}" hint-placeholder-val="{{ false }}"><button onClick="{{ m.up }}" style="padding: 4px 10px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--w62); font-size: 10.5px; font-weight: 600; cursor: pointer;">вверх</button></sc-if>
+                        <button onClick="{{ m.remove }}" style="padding: 4px 10px; border: 1px solid rgba(239,68,68,.3); border-radius: 8px; background: transparent; color: var(--danger-ink); font-size: 10.5px; font-weight: 600; cursor: pointer;">убрать</button>
+                      </div>
+                    </sc-for>
+                    <div style="display: flex; align-items: flex-end; gap: 8px;">
+                      <select value="{{ llmPoolAddSel }}" onChange="{{ setLlmPoolAddSel }}" title="Модели включённых провайдеров и свой бокс — их и можно класть в пул" style="flex: 1; min-width: 0; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--w14); background: var(--s70); color: var(--ink); font-size: 11.5px; font-family: 'JetBrains Mono', monospace;">
+                        <sc-for list="{{ llmPoolCandidateOpts }}" as="o" hint-placeholder-count="2"><option value="{{ o.value }}">{{ o.label }}</option></sc-for>
+                      </select>
+                      <button sc-camel-on-click="{{ llmPoolAdd }}" style="padding: 8px 12px; border: 1px solid rgba(129,140,248,.35); border-radius: 9px; background: rgba(99,102,241,.12); color: var(--acc-ink2); font-size: 11.5px; font-weight: 600; cursor: pointer; flex: none;">добавить</button>
+                    </div>
+                  </div>
+                  <div style="padding: 10px 12px; border-radius: 10px; background: var(--w4); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 4px;">
+                    <span style="font-family: 'JetBrains Mono', monospace; font-size: 10.5px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase; color: var(--w45);">итог настройки</span>
+                    <div style="font-size: 12px; color: var(--w62); line-height: 1.5;">{{ llmPoolOutcome }}</div>
+                  </div>
+                  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px;">
+                    <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">Контур<select value="{{ llmPoolContur }}" onChange="{{ setLlmPoolContur }}" style="padding: 8px 10px; border-radius: 9px; border: 1px solid var(--w14); background: var(--s70); color: var(--ink); font-size: 11.5px;"><sc-for list="{{ llmPoolConturOpts }}" as="o" hint-placeholder-count="2"><option value="{{ o.value }}">{{ o.label }}</option></sc-for></select></label>
+                    <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">Балансировка<select value="{{ llmPoolStrategy }}" onChange="{{ setLlmPoolStrategy }}" style="padding: 8px 10px; border-radius: 9px; border: 1px solid var(--w14); background: var(--s70); color: var(--ink); font-size: 11.5px;"><sc-for list="{{ llmPoolStrategyOpts }}" as="o" hint-placeholder-count="2"><option value="{{ o.value }}">{{ o.label }}</option></sc-for></select></label>
+                    <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">При недоступности<select value="{{ llmPoolFailover }}" onChange="{{ setLlmPoolFailover }}" style="padding: 8px 10px; border-radius: 9px; border: 1px solid var(--w14); background: var(--s70); color: var(--ink); font-size: 11.5px;"><sc-for list="{{ llmPoolFailoverOpts }}" as="o" hint-placeholder-count="2"><option value="{{ o.value }}">{{ o.label }}</option></sc-for></select></label>
+                    <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">Дневной лимит, ₽<input value="{{ llmPoolLimit }}" onInput="{{ setLlmPoolLimit }}" placeholder="5000" inputmode="decimal" style="padding: 8px 10px; border-radius: 9px; border: 1px solid var(--w14); background: var(--s70); color: var(--ink); font-size: 11.5px; font-family: 'JetBrains Mono', monospace;"></label>
+                  </div>
+                  <div style="display: flex; flex-direction: column; gap: 6px;">
+                    <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: var(--w62);">выдача отделам</span>
+                    <div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center;">
+                      <sc-for list="{{ llmPoolScopeChips }}" as="c" hint-placeholder-count="4">
+                        <button onClick="{{ c.toggle }}" title="Выдача пула отделу: унаследовавшие пускают внешние вызовы через его каскад" style="padding: 4px 10px; border: 0; border-radius: 9999px; cursor: pointer; font-family: 'JetBrains Mono', monospace; font-size: 10.5px; font-weight: 700; background: {{ c.bg }}; color: {{ c.fg }};">{{ c.label }}</button>
+                      </sc-for>
+                      <button sc-camel-on-click="{{ toggleLlmPoolDefault }}" title="Дефолтный пул ровно один: назначение переносится" style="padding: 4px 10px; border: 0; border-radius: 9999px; cursor: pointer; font-family: 'JetBrains Mono', monospace; font-size: 10.5px; font-weight: 700; background: {{ llmPoolDefBg }}; color: {{ llmPoolDefFg }};">{{ llmPoolDefLabel }}</button>
+                    </div>
+                  </div>
+                  <div style="display: flex; gap: 10px; justify-content: flex-end; align-items: center;">
+                    <sc-if value="{{ llmPoolHasId }}" hint-placeholder-val="{{ false }}"><button sc-camel-on-click="{{ removeLlmPool }}" title="DELETE /api/llm/pools/{id} — дефолтный пул не снимается" style="padding: 9px 14px; border: 1px solid rgba(239,68,68,.3); border-radius: 10px; background: transparent; color: var(--danger-ink); font-size: 12px; font-weight: 600; cursor: pointer;">Снять пул</button></sc-if>
+                    <button sc-camel-on-click="{{ closeLlmPool }}" style="padding: 9px 16px; border: 1px solid var(--w14); border-radius: 10px; background: var(--w5); color: var(--ink); font-size: 12.5px; font-weight: 600;">Отмена</button>
+                    <button sc-camel-on-click="{{ saveLlmPool }}" style="padding: 9px 16px; border: none; border-radius: 10px; background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff; font-size: 12.5px; font-weight: 600;">Сохранить пул</button>
+                  </div>
+                </div>
+              </div>
+            </sc-if>
+
+            <!-- модалка маршрута (§5.6): лёгкое/сложное → пул; каскад выбранного показан сразу -->
+            <sc-if value="{{ llmRouteDlg }}" hint-placeholder-val="{{ false }}">
+              <div role="dialog" aria-modal="true" aria-label="Маршрут запросов" style="position: fixed; inset: 0; z-index: 87; display: flex; align-items: center; justify-content: center; padding: 24px;">
+                <div sc-camel-on-click="{{ closeLlmRoute }}" style="position: absolute; inset: 0; background: rgba(8,12,24,.72);"></div>
+                <div style="position: relative; width: 100%; max-width: 480px; background: var(--bg); border: 1px solid rgba(129,140,248,.35); border-radius: 18px; padding: 22px; display: flex; flex-direction: column; gap: 12px;">
+                  <b style="font-size: 16px;">{{ llmRouteDlgTitle }}</b>
+                  <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">Пул<select value="{{ llmRoutePool }}" onChange="{{ setLlmRoutePool }}" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px;"><sc-for list="{{ llmRoutePoolOpts }}" as="o" hint-placeholder-count="2"><option value="{{ o.value }}">{{ o.label }}</option></sc-for></select></label>
+                  <div style="display: flex; flex-direction: column; gap: 4px;">
+                    <span style="font-family: 'JetBrains Mono', monospace; font-size: 10.5px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase; color: var(--w45);">каскад пула</span>
+                    <div style="font-family: 'JetBrains Mono', monospace; font-size: 11.5px; color: var(--w62); line-height: 1.5;">{{ llmRouteCascade }}</div>
+                  </div>
+                  <div style="display: flex; gap: 10px; justify-content: flex-end;">
+                    <button sc-camel-on-click="{{ closeLlmRoute }}" style="padding: 9px 16px; border: 1px solid var(--w14); border-radius: 10px; background: var(--w5); color: var(--ink); font-size: 12.5px; font-weight: 600;">Отмена</button>
+                    <button sc-camel-on-click="{{ saveLlmRoute }}" style="padding: 9px 16px; border: none; border-radius: 10px; background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff; font-size: 12.5px; font-weight: 600;">Сохранить маршрут</button>
+                  </div>
+                </div>
+              </div>
+            </sc-if>
+
+            <!-- модалка добавления провайдера: test&create — провайдер попадает в реестр
+                 только если эндпоинт ответил (ADR-091); поля — те же черновики, что в Настройках·Модели -->
+            <sc-if value="{{ llmProvNewDlg }}" hint-placeholder-val="{{ false }}">
+              <div role="dialog" aria-modal="true" aria-label="Добавить провайдера" style="position: fixed; inset: 0; z-index: 87; display: flex; align-items: center; justify-content: center; padding: 24px;">
+                <div sc-camel-on-click="{{ closeLlmProvNew }}" style="position: absolute; inset: 0; background: rgba(8,12,24,.72);"></div>
+                <div style="position: relative; width: 100%; max-width: 540px; background: var(--bg); border: 1px solid rgba(129,140,248,.35); border-radius: 18px; padding: 22px; display: flex; flex-direction: column; gap: 12px;">
+                  <b style="font-size: 16px;">Добавить провайдера</b>
+                  <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">id (латиницей, без пробелов)<input value="{{ provIdDraft }}" onInput="{{ setProvId }}" placeholder="deepseek" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px; font-family: 'JetBrains Mono', monospace;"></label>
+                  <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">base_url<input value="{{ provUrlDraft }}" onInput="{{ setProvUrl }}" placeholder="https://api.deepseek.com/v1" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px; font-family: 'JetBrains Mono', monospace;"></label>
+                  <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">ключ провайдера (хранится в контуре)<input value="{{ provKeyDraft }}" onInput="{{ setProvKey }}" placeholder="sk-…" type="password" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px; font-family: 'JetBrains Mono', monospace;"></label>
+                  <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">модели: id:вход ₽/1M:выход ₽/1M, через запятую<input value="{{ provModelsDraft }}" onInput="{{ setProvModels }}" placeholder="deepseek-v4-pro:2:8, deepseek-v4-flash:.4:1.6" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px; font-family: 'JetBrains Mono', monospace;"></label>
+                  <div style="font-size: 11.5px; color: var(--w50); line-height: 1.5;">Test&create: провайдер попадает в реестр только если эндпоинт ответил — битый URL или ключ не оседает в списке. Пул учёток ротации добавляется по карточке после подключения.</div>
+                  <div style="display: flex; gap: 10px; justify-content: flex-end;">
+                    <button sc-camel-on-click="{{ closeLlmProvNew }}" style="padding: 9px 16px; border: 1px solid var(--w14); border-radius: 10px; background: var(--w5); color: var(--ink); font-size: 12.5px; font-weight: 600;">Отмена</button>
+                    <button sc-camel-on-click="{{ testProviderDraft }}" title="POST /api/admin/providers/test — проверка до записи" style="padding: 9px 16px; border: 1px solid var(--w14); border-radius: 10px; background: var(--w5); color: var(--ink); font-size: 12.5px; font-weight: 600;">Тест</button>
+                    <button sc-camel-on-click="{{ addProvider }}" title="POST /api/admin/providers — сохранить после проверки" style="padding: 9px 16px; border: none; border-radius: 10px; background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff; font-size: 12.5px; font-weight: 600;">Подключить</button>
+                  </div>
                 </div>
               </div>
             </sc-if>
@@ -3825,31 +4177,11 @@ const ADAPTERS = [
   { id: 'computed', label: 'computed', srcLabel: 'декларация вычисления', value: 'derive: margin = revenue - cogs', note: 'Только декларатив, исполняемый код в рецепте запрещён.', noteColor: 'var(--w45)' }
 ];
 
+// Только имена живых вкладок «ЕЩЁ»: карточки-обзоры из этой константы никогда
+// не рендерились (settingsRows пуст) — выдуманные строки выпилены 11.12 вместе
+// с вкладкой «Арендаторы» (мультиарендности в ABOP нет, tenantMode никто не читал).
 const SETTINGS = {
-  'Модели': [
-    { label: 'Профиль research', value: 'deepseek-v3 · температура 0.2', badge: 'по умолчанию', ok: true },
-    { label: 'Профиль code', value: 'gpt-oss-120b', badge: 'активен', ok: true },
-    { label: 'Периметр', value: 'local-qwen-32b · без egress', badge: 'ФСТЭК', ok: true }
-  ],
-  'Подключения': [
-    { label: 'FastMCP-шлюз', value: 'ape-gateway:8443 · session_id + JWT', badge: 'online', ok: true },
-    { label: 'sLAVA egress-прокси', value: 'slava-proxy:9000 · PII-маска', badge: 'online', ok: true },
-    { label: 'LUDA контракты', value: '3 контракта · синхронизированы 2 ч назад', badge: 'v2', ok: true }
-  ],
-  'Авторизация': [
-    { label: 'Keycloak SSO', value: 'realm abop-prod · OIDC', badge: 'подключён', ok: true },
-    { label: 'Роли', value: 'разработчик · оператор · заказчик · admin', badge: '4 роли', ok: true },
-    { label: 'Ваша роль', value: '@sokolenko — разработчик решения', badge: 'активна', ok: true }
-  ],
-  'Арендаторы': [
-    { label: 'Общие креды', value: 'используются 2 арендаторами', badge: 'shared', ok: false },
-    { label: 'BYO-креды', value: 'arendator-b · собственный ERP', badge: 'BYO', ok: true }
-  ],
-  'Вертикали': [], 'Память': [], 'Подбор': [], 'Прогон': [], 'Шина': [], 'Биллинг': [
-    { label: 'Недельная квота', value: '1 240 ₽ из 4 000 ₽', badge: '31%', ok: true },
-    { label: 'Дороже всех', value: 'dcf-valuation · 0.14 ₽ за вызов', badge: 'per-node', ok: false },
-    { label: 'Аудит-след', value: '100% перешагов с провенансом', badge: 'полный', ok: true }
-  ]
+  'Модели': [], 'Подключения': [], 'Авторизация': [], 'Вертикали': [], 'Память': [], 'Подбор': [], 'Прогон': [], 'Шина': [], 'Биллинг': []
 };
 
 const KINDS = {
@@ -3999,7 +4331,7 @@ class Component extends DCLogic {
   dragging = null;
   dragKind = null;
   state = {
-    screen: this.props.startScreen ?? 'overview', me: null, userMenu: false, tenantView: (function(){ try{ return localStorage.getItem('abop.tenant')||''; }catch(e){ return ''; } })(), loginEmail: '', loginPass: '', loginJwt: '', toasts: [], hitlQueue: [], hitlPreview: null, pendingDelete: null, planWavesReal: null, dataView: null, adminTab: 'users', adminUsers: [], adminStaff: [], adminLoading: false, adminErr: '', mcpServers: [], mcpDraft: { id: '', title: '', url: '', scope: '' }, parallel: null, parallelDraft: '', schedTz: null, schedTzDraft: '', paletteCollapsed: {}, scenPickerOpen: true, runsList: [], runsLoading: false, opsWide: false, settingsTab: 'Модели', dataTab: 'recipes', verticalsList: [], verticalsLoading: false, vtBusy: false, vtErr: '', vtReport: [], vtReportFor: '', rulesList: [], rulesLoading: false, rulePredicates: [], ruleSel: null, ruleDraft: null, ruleCard: null, ruleDry: null, ruleDirty: false, ruleBusy: false, ruleErr: '', ruleFocus: null, ruleQuery: '', ruleGroup: null, agentsList: [], limboList: [], showLimbo: false, agentDetail: null, agentDrawerName: '', familiesList: [], recipeHeaders: {}, recipeEntity: 'transaction', recipeRoot: '', srcColumns: [], skillSrcDraft: [], lineage: null,
+    screen: this.props.startScreen ?? 'overview', me: null, userMenu: false, tenantView: (function(){ try{ return localStorage.getItem('abop.tenant')||''; }catch(e){ return ''; } })(), loginEmail: '', loginPass: '', loginJwt: '', toasts: [], hitlQueue: [], hitlPreview: null, pendingDelete: null, planWavesReal: null, dataView: null, adminTab: 'users', adminUsers: [], adminStaff: [], adminLoading: false, adminErr: '', mcpServers: [], mcpDraft: { id: '', title: '', url: '', scope: '' }, mcpTab: 'registry', mcpGateways: [], mcpGwSettings: null, mcpGwNewName: '', mcpGwNewDept: '', mcpGwNewTier: '', mcpClients: [], mcpClientsErr: '', mcpClientNewName: '', mcpClientSecret: null, mcpToken: null, parallel: null, parallelDraft: '', schedTz: null, schedTzDraft: '', paletteCollapsed: {}, scenPickerOpen: true, runsList: [], runsLoading: false, opsWide: false, settingsTab: 'Модели', dataTab: 'recipes', verticalsList: [], verticalsLoading: false, vtBusy: false, vtErr: '', vtReport: [], vtReportFor: '', rulesList: [], rulesLoading: false, rulePredicates: [], ruleSel: null, ruleDraft: null, ruleCard: null, ruleDry: null, ruleDirty: false, ruleBusy: false, ruleErr: '', ruleFocus: null, ruleQuery: '', ruleGroup: null, agentsList: [], limboList: [], showLimbo: false, agentDetail: null, agentDrawerName: '', familiesList: [], recipeHeaders: {}, recipeEntity: 'transaction', recipeRoot: '', srcColumns: [], skillSrcDraft: [], lineage: null,
     playing: true, pct: 0, hitlResolved: false, stopped: false,
     modal: null, skillId: null, popNodeId: null,
     modeFilter: 'Все', familyFilter: 'Все', cmdkQuery: '',
@@ -4016,9 +4348,8 @@ class Component extends DCLogic {
     edges: SCENARIOS.audit1c.edges.map(e => Object.assign({}, e)),
     linkFrom: null, dropHover: false, issues: {}, inspectorOpen: true,
     linkKind: 'seq', skillEdits: {}, role: 'admin', secTab: 'RBAC', secFilter: 'все',
-    escThresholds: { cost: '0.50 ₽', egress: 'всегда', autonomy: 'L3', data: '1000 записей' },
     modelCfg: { standard: { model: 'local/qwen3-30b-a3b', temp: '0.2' }, research: { model: 'deepseek-v3', temp: '0.2' }, code: { model: 'gpt-oss-120b', temp: '0.0' }, perimeter: { model: 'local-qwen-32b', temp: '0.2' } },
-    defaultProfile: 'research', connState: {}, tenantMode: { a: 'shared', b: 'byo' }, settingsSub: 'over', accDlg: null, massSel: {}, inviteDraft: null,
+    defaultProfile: 'research', settingsSub: 'over', accDlg: null, massSel: {}, inviteDraft: null,
     quotaLimit: '4 000 ₽', quotaPolicy: 'ask', rightsAudit: '', billing: null,
     // «Расходы» (v9, экран #6): период/разрез — состояние экрана, возврат с ЛК их не сбрасывает.
     // spendLimits — лимиты скоупов (manager+), spendLimitDlg — A8: soft ≠ hard, окно, сброс.
@@ -4360,7 +4691,7 @@ class Component extends DCLogic {
     var self = this;
     fetch('/api/admin/config').then(function(r){ return r.ok ? r.json() : {config:{}}; }).then(function(d){
       var cfg = (d && d.config) || {}; var patch = {};
-      ['modelCfg','defaultProfile','tenantMode','quotaLimit','quotaPolicy','escThresholds'].forEach(function(k){
+      ['modelCfg','defaultProfile','quotaLimit','quotaPolicy'].forEach(function(k){
         if (cfg[k] !== undefined && cfg[k] !== null) patch[k] = cfg[k];
       });
       if (Object.keys(patch).length) self.setState(patch, function(){ try { self.sanitize(); } catch(e){} });
@@ -4957,7 +5288,32 @@ class Component extends DCLogic {
       self.showToast('Сервер отвечает: '+n+' тулов · ~'+tk+' токенов контекста'); self.loadMcp();
     })
     .catch(function(){ self.showToast('Сохранено; проверка не прошла — нажмите «Проверить сервер»'); });
-}).catch(function(){ self.showToast('ABOP недоступен'); }); } mcpDelete(id) { var self=this; if(!window.confirm('Удалить карточку '+id+'? Утверждённый сервер только отзывается.')) return; fetch('/api/mcp/servers/'+encodeURIComponent(id), { method:'DELETE' }).then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ return {ok:r.ok, j:j||{}}; }); }).then(function(x){ if(!x.ok){ self.showToast('Не удалено: '+((x.j&&x.j.detail)||'ошибка')); return; } self.showToast('Удалено'); self.loadMcp(); }).catch(function(){ self.showToast('ABOP недоступен'); }); } loadRuns() { var self=this; self.setState({ runsLoading:true }); self.loadHitl(); fetch('/api/runs').then(function(r){ return r.ok ? r.json() : {runs:[]}; }).then(function(d){ var runs = d.runs||[]; self.setState({ runsList: runs, runsLoading:false }); }).catch(function(){ self.setState({ runsList:[], runsLoading:false }); }); } loadMe() { var self=this; fetch('/api/me').then(function(r){return r.ok ? r.json() : {user:null};}).then(function(d){ var u=(d&&d.user)||null; self.setState({ me:u, role:(u&&u.level==='admin'?'admin':'analyst') }); }).catch(function(){}); } demoAccounts() { return [ {username:'admin.abop',label:'Администратор',deptId:'*',deptLabel:'везде',tone:'#8b5cf6'}, {username:'buh.analyst',label:'Аналитик · Бухгалтерия',deptId:'finance',deptLabel:'finance',tone:'#34d399'}, {username:'pm.manager',label:'Менеджер · Управление',deptId:'management',deptLabel:'management',tone:'#f59e0b'} ]; } doLogin(username, password) { var self=this; self.setState({ userMenu:false }); fetch('/api/auth/login', { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify({ username:username, password:(password||'') }) }).then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ return {ok:r.ok,status:r.status,j:j||{}}; }); }).then(function(res){ if(!res.ok || !res.j.access_token){ var d=(res.j&&(res.j.detail||res.j.error))||''; self.showToast(res.status===401||/логин или пароль/i.test(d) ? 'Неверный логин или пароль' : (/Keycloak/i.test(d) ? ('Сервер входа недоступен: '+String(d).slice(0,120)) : ('Не удалось войти'+(d?': '+String(d).slice(0,120):'')))); return; } try{ localStorage.setItem('abop.token', res.j.access_token); if(res.j.refresh_token) localStorage.setItem('abop.refresh', res.j.refresh_token); localStorage.setItem('abop.token_exp', String(Date.now()+Math.max(30,(res.j.expires_in||300))*1000)); }catch(e){} var u=res.j.user||null; self.setState({ me:u, role:(u&&u.level==='admin'?'admin':'analyst') }); self.showToast('Вход выполнен'); self.loadBackend(); }).catch(function(){ self.showToast('Сеть недоступна'); }); } applyJwt(tok) { tok=(tok||'').trim(); if(!tok){ this.showToast('Вставьте токен'); return; } try{ localStorage.setItem('abop.token', tok); }catch(e){} this.setState({ userMenu:false, loginJwt:'' }); this.loadMe(); this.loadBackend(); this.showToast('Токен применён'); } logout() { try{ localStorage.removeItem('abop.token'); localStorage.removeItem('abop.refresh'); localStorage.removeItem('abop.token_exp'); }catch(e){} this.setState({ me:null, userMenu:false, role:'analyst' }); this.showToast('Вы вышли'); this.loadBackend(); } componentDidMount() {
+}).catch(function(){ self.showToast('ABOP недоступен'); }); } mcpDelete(id) { var self=this; if(!window.confirm('Удалить карточку '+id+'? Утверждённый сервер только отзывается.')) return; fetch('/api/mcp/servers/'+encodeURIComponent(id), { method:'DELETE' }).then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ return {ok:r.ok, j:j||{}}; }); }).then(function(x){ if(!x.ok){ self.showToast('Не удалено: '+((x.j&&x.j.detail)||'ошибка')); return; } self.showToast('Удалено'); self.loadMcp(); }).catch(function(){ self.showToast('ABOP недоступен'); }); }
+  // ── §5.12 Шлюзы: живой список /api/mcp/gateways, создание/снятие без рестарта ──
+  loadMcpGateways() { var self=this; fetch('/api/mcp/gateways').then(function(r){ return r.ok ? r.json() : { gateways: [], settings: null }; }).then(function(d){ self.setState({ mcpGateways: d.gateways||[], mcpGwSettings: d.settings||null }); }).catch(function(){ self.setState({ mcpGateways: [], mcpGwSettings: null }); }); }
+  setMcpTabRegistry() { this.setState({ mcpTab: 'registry' }); } setMcpTabGw() { this.setState({ mcpTab: 'gw' }); }
+  openMcpGwGets() { this.setState({ modal: 'mcpgwgets' }); } closeMcpGwGets() { this.setState({ modal: null }); }
+  openMcpGwNew() { this.setState({ modal: 'mcpgwnew', mcpGwNewName: '', mcpGwNewDept: (this.state.me && this.state.me.department) || '', mcpGwNewTier: ((this.state.mcpGwSettings||{}).default_tier) || 'M' }); }
+  closeMcpGwNew() { this.setState({ modal: null }); }
+  setMcpGwNewName(e) { this.setState({ mcpGwNewName: e.target.value }); } setMcpGwNewDept(e) { this.setState({ mcpGwNewDept: e.target.value }); } setMcpGwNewTier(e) { this.setState({ mcpGwNewTier: e.target.value }); }
+  saveMcpGwNew() { var self=this; var b={ name:String(this.state.mcpGwNewName||'').trim(), department:this.state.mcpGwNewDept, tier:this.state.mcpGwNewTier }; if(!b.name){ self.showToast('Нужно имя шлюза'); return; } fetch('/api/mcp/gateways', { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify(b) }).then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ return { ok:r.ok, j:j||{} }; }); }).then(function(x){ if(!x.ok){ self.showToast('Не создано: '+((x.j&&x.j.detail)||'ошибка')); return; } var g=(x.j.gateway||{}); self.setState({ modal:null }); self.showToast('Шлюз создан · endpoint /mcp/'+(g.id||'?')+' выдан'); self.loadMcpGateways(); }).catch(function(){ self.showToast('ABOP недоступен'); }); }
+  removeMcpGw(id) { var self=this; if(!window.confirm('Снять шлюз? Endpoint /mcp/'+id+' гаснет немедленно.')) return; fetch('/api/mcp/gateways/'+encodeURIComponent(id), { method:'DELETE' }).then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ return { ok:r.ok, j:j||{} }; }); }).then(function(x){ if(!x.ok){ self.showToast('Не снят: '+((x.j&&x.j.detail)||'ошибка')); return; } self.showToast('Шлюз снят'); self.loadMcpGateways(); }).catch(function(){ self.showToast('ABOP недоступен'); }); }
+  copyGwUrl(u) { try { var pr = navigator.clipboard.writeText(u); if (pr && pr.catch) pr.catch(function () {}); } catch (e) {} this.showToast('Endpoint скопирован'); }
+  setMcpGwDefTier(e) { var self=this; var t=e.target.value; this.setState({ mcpGwSettings: Object.assign({}, this.state.mcpGwSettings||{}, { default_tier: t }) }); fetch('/api/mcp/gw-settings', { method:'PUT', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify({ default_tier: t }) }).then(function(r){ return r.json().catch(function(){ return {}; }); }).then(function(){ self.showToast('Тир по умолчанию: '+t+' (новые шлюзы)'); }).catch(function(){ self.showToast('ABOP недоступен'); }); }
+  toggleMcpGwCatalog() { var self=this; var nv=((this.state.mcpGwSettings||{}).catalog!==false); nv=!nv; this.setState({ mcpGwSettings: Object.assign({}, this.state.mcpGwSettings||{}, { catalog: nv }) }); fetch('/api/mcp/gw-settings', { method:'PUT', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify({ catalog: nv }) }).then(function(r){ return r.json().catch(function(){ return {}; }); }).then(function(){ self.showToast(nv?'Каталог MCP включён':'Каталог MCP выключен'); }).catch(function(){ self.showToast('ABOP недоступен'); }); }
+  // ── §5.13 OAuth-клиенты: Keycloak realm abop, секрет/токен — показ один раз ──
+  openMcpClients() { var self=this; this.setState({ modal:'mcpclients', mcpClientsErr:'', mcpClientSecret:null, mcpToken:null, mcpClientNewName:'' }); fetch('/api/mcp/clients').then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ return { ok:r.ok, j:j||{} }; }); }).then(function(x){ if(!x.ok){ self.setState({ mcpClients:[], mcpClientsErr:((x.j&&x.j.detail)||'нет доступа') }); return; } self.setState({ mcpClients: x.j.clients||[], mcpClientsErr:'' }); }).catch(function(){ self.setState({ mcpClients:[], mcpClientsErr:'ABOP недоступен' }); }); }
+  closeMcpClients() { this.setState({ modal:null, mcpClientSecret:null, mcpToken:null }); }
+  loadMcpClients() { var self=this; fetch('/api/mcp/clients').then(function(r){ return r.ok ? r.json() : { clients: [] }; }).then(function(d){ self.setState({ mcpClients: d.clients||[] }); }).catch(function(){ self.setState({ mcpClients: [] }); }); }
+  setMcpClientNewName(e) { this.setState({ mcpClientNewName: e.target.value }); }
+  saveMcpClient() { var self=this; var n=String(this.state.mcpClientNewName||'').trim(); if(!n){ self.showToast('Нужно имя клиента'); return; } fetch('/api/mcp/clients', { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify({ name:n }) }).then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ return { ok:r.ok, j:j||{} }; }); }).then(function(x){ if(!x.ok){ self.showToast('Не создан: '+((x.j&&x.j.detail)||'ошибка')); return; } self.setState({ mcpClientSecret: x.j, mcpClientNewName:'' }); self.loadMcpClients(); }).catch(function(){ self.showToast('ABOP недоступен'); }); }
+  mcpClientToken(cid) { var self=this; fetch('/api/mcp/clients/'+encodeURIComponent(cid)+'/token', { method:'POST' }).then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ return { ok:r.ok, j:j||{} }; }); }).then(function(x){ if(!x.ok){ self.showToast('Токен не выдан: '+((x.j&&x.j.detail)||'ошибка')); return; } self.setState({ mcpToken: Object.assign({ client: cid }, x.j) }); }).catch(function(){ self.showToast('ABOP недоступен'); }); }
+  copyMcpSecret(v) { try { var pr = navigator.clipboard.writeText(v); if (pr && pr.catch) pr.catch(function () {}); } catch (e) {} this.showToast('Секрет скопирован — повторного показа не будет'); }
+  copyMcpTok(v) { try { var pr = navigator.clipboard.writeText(v); if (pr && pr.catch) pr.catch(function () {}); } catch (e) {} this.showToast('Токен скопирован'); }
+  // ── реестр: черновик заявки с экрана MCP (поля — те же mcpDraft*, что в админ-вкладке) ──
+  openMcpServerNew() { this.setState({ modal:'mcpsrvnew' }); } closeMcpServerNew() { this.setState({ modal: null }); }
+  saveMcpServerNew() { var d=this.state.mcpDraft||{}; if(!String(d.id||'').trim() || !String(d.url||'').trim()){ this.showToast('Нужны имя и URL сервера'); return; } this.mcpSave(); this.setState({ modal: null }); }
+  loadRuns() { var self=this; self.setState({ runsLoading:true }); self.loadHitl(); fetch('/api/runs').then(function(r){ return r.ok ? r.json() : {runs:[]}; }).then(function(d){ var runs = d.runs||[]; self.setState({ runsList: runs, runsLoading:false }); }).catch(function(){ self.setState({ runsList:[], runsLoading:false }); }); } loadMe() { var self=this; fetch('/api/me').then(function(r){return r.ok ? r.json() : {user:null};}).then(function(d){ var u=(d&&d.user)||null; self.setState({ me:u, role:(u&&u.level==='admin'?'admin':'analyst') }); }).catch(function(){}); } demoAccounts() { return [ {username:'admin.abop',label:'Администратор',deptId:'*',deptLabel:'везде',tone:'#8b5cf6'}, {username:'buh.analyst',label:'Аналитик · Бухгалтерия',deptId:'finance',deptLabel:'finance',tone:'#34d399'}, {username:'pm.manager',label:'Менеджер · Управление',deptId:'management',deptLabel:'management',tone:'#f59e0b'} ]; } doLogin(username, password) { var self=this; self.setState({ userMenu:false }); fetch('/api/auth/login', { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify({ username:username, password:(password||'') }) }).then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ return {ok:r.ok,status:r.status,j:j||{}}; }); }).then(function(res){ if(!res.ok || !res.j.access_token){ var d=(res.j&&(res.j.detail||res.j.error))||''; self.showToast(res.status===401||/логин или пароль/i.test(d) ? 'Неверный логин или пароль' : (/Keycloak/i.test(d) ? ('Сервер входа недоступен: '+String(d).slice(0,120)) : ('Не удалось войти'+(d?': '+String(d).slice(0,120):'')))); return; } try{ localStorage.setItem('abop.token', res.j.access_token); if(res.j.refresh_token) localStorage.setItem('abop.refresh', res.j.refresh_token); localStorage.setItem('abop.token_exp', String(Date.now()+Math.max(30,(res.j.expires_in||300))*1000)); }catch(e){} var u=res.j.user||null; self.setState({ me:u, role:(u&&u.level==='admin'?'admin':'analyst') }); self.showToast('Вход выполнен'); self.loadBackend(); }).catch(function(){ self.showToast('Сеть недоступна'); }); } applyJwt(tok) { tok=(tok||'').trim(); if(!tok){ this.showToast('Вставьте токен'); return; } try{ localStorage.setItem('abop.token', tok); }catch(e){} this.setState({ userMenu:false, loginJwt:'' }); this.loadMe(); this.loadBackend(); this.showToast('Токен применён'); } logout() { try{ localStorage.removeItem('abop.token'); localStorage.removeItem('abop.refresh'); localStorage.removeItem('abop.token_exp'); }catch(e){} this.setState({ me:null, userMenu:false, role:'analyst' }); this.showToast('Вы вышли'); this.loadBackend(); } componentDidMount() {
     try {
       const raw = localStorage.getItem('abop.proto.v1');
       if (raw) {
@@ -4982,7 +5338,7 @@ class Component extends DCLogic {
     if (screens.indexOf(fromHash) >= 0) this.setState({ screen: fromHash });
     if (fromHash === 'clients') this.route('clients');   // экран живёт данными /api/clients
     if (fromHash === 'spend') this.route('spend');       // прямая ссылка #spend: биллинг грузится по приходу
-    if (fromHash === 'mcpgw') { this.loadMe(); this.loadMcp(); }  // v9 #9: прямая ссылка #mcpgw
+    if (fromHash === 'mcpgw') { this.loadMe(); this.loadMcp(); this.loadMcpGateways(); }  // v9 #9: прямая ссылка #mcpgw
     if (fromHash === 'llm') { this.loadModels(); }  // v9 #10: прямая ссылка #llm — профили/провайдеры/каскад
     if (fromHash === 'tools') { this.loadTools(); }  // v9 #11: прямая ссылка #tools — каталог тулов
     if (fromHash === 'kb') { this.loadKb(); }  // v9 #12: прямая ссылка #kb — корпуса sLAVA + личное
@@ -4992,7 +5348,7 @@ class Component extends DCLogic {
       if (screens.indexOf(h) >= 0 && h !== this.state.screen) this.setState({ screen: h });
       if (h === 'clients') this.route('clients');   // данные реестра при прямой ссылке #clients
       if (h === 'spend') this.route('spend');
-      if (h === 'mcpgw') { this.loadMe(); this.loadMcp(); }  // v9 #9: шлюзу нужны отдел и реестр серверов
+      if (h === 'mcpgw') { this.loadMe(); this.loadMcp(); this.loadMcpGateways(); }  // v9 #9: шлюзу нужны отдел, реестр и шлюзы
       if (h === 'llm') { this.loadModels(); }  // v9 #10: экрану LLM нужны модели, провайдеры и статус
       if (h === 'tools') { this.loadTools(); }  // v9 #11: каталог тулов отдела при прямой ссылке #tools
       if (h === 'kb') { this.loadKb(); }  // v9 #12: корпуса sLAVA и личное при прямой ссылке #kb
@@ -5051,6 +5407,9 @@ class Component extends DCLogic {
       if (['AS-IS', 'TO-BE'].indexOf(this.state.mapLayer) < 0) this.setState({ mapLayer: 'AS-IS' });
       if (['build', 'run', 'ops', 'envelope'].indexOf(this.state.lens) < 0) this.setState({ lens: 'build' });
       if (!this.allScenarios()[this.state.scenario]) this.setState({ scenario: 'fin' });
+      // Вкладка настроек удалена из реестра (11.12 — «Арендаторы»): сбрасываем
+      // сохранённое имя из localStorage, иначе заголовок повиснет без тела.
+      if (this.state.settingsTab && !SETTINGS[this.state.settingsTab]) this.setState({ settingsTab: 'Модели' });
     } catch (e) { this.setState({ path: ['org'], selOp: null }); }
   }
 
@@ -8968,6 +9327,7 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
         var исчерпан = !!lim && spent >= lim;
         return {
           id: k.id, name: k.name || k.id, mine: !!k.mine,
+          poolChip: (function () { if (!k.pool) return 'без пула · профиль'; var p = (s.llmPools || []).find(function (x) { return x.id === k.pool; }); return p ? ('пул ' + p.name) : ('пул ' + k.pool); })(),
           dot: k.active ? 'var(--ok-ink)' : 'var(--w20)',
           limitLine: (lim ? 'лимит ' + lim + ' ₽/день · сегодня ' + spent + ' ₽ (' + pct + '%)'
                           : 'без дневного лимита · сегодня ' + spent + ' ₽'),
@@ -9004,6 +9364,114 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
       llmKeyNewSecret: !!(s.llmKeySecret || '').length,
       llmKeyNewSecretVal: s.llmKeySecret || '',
       copyLlmKeySecret: () => this.copyLlmKeySecret(),
+      // §5.6: пул у ключа — выбор при выдаче (POST /api/llm/keys {pool}); список — живые пулы
+      llmKeyPool: (s.llmKeyDraft || {}).pool || '',
+      setLlmKeyPool: (e) => this.setState({ llmKeyDraft: Object.assign({}, s.llmKeyDraft, { pool: e.target.value }) }),
+      llmKeyPoolOpts: [{ value: '', label: '— без пула (профиль / дефолтный)' }].concat((s.llmPools || []).map(function (p) { return { value: p.id, label: p.name }; })),
+      // ── §5.6+§5.8 «LLM Proxy» мокапа scr-llm: 4 вкладки (канон MCP — стиль решает renderVals) ──
+      setLlmTabPools: () => this.setState({ llmTab: 'pools' }),
+      setLlmTabProv: () => this.setState({ llmTab: 'prov' }),
+      setLlmTabKeys: () => this.setState({ llmTab: 'keys' }),
+      setLlmTabRoute: () => this.setState({ llmTab: 'route' }),
+      isLlmTabPools: (s.llmTab || 'pools') === 'pools',
+      isLlmTabProv: (s.llmTab || 'pools') === 'prov',
+      isLlmTabKeys: (s.llmTab || 'pools') === 'keys',
+      isLlmTabRoute: (s.llmTab || 'pools') === 'route',
+      llmTabPoolsBg: (s.llmTab || 'pools') === 'pools' ? 'linear-gradient(135deg,#6366f1,#8b5cf6)' : 'var(--w5)',
+      llmTabPoolsBd: (s.llmTab || 'pools') === 'pools' ? 'transparent' : 'var(--w12)',
+      llmTabPoolsFg: (s.llmTab || 'pools') === 'pools' ? '#fff' : 'var(--w62)',
+      llmTabProvBg: (s.llmTab || 'pools') === 'prov' ? 'linear-gradient(135deg,#6366f1,#8b5cf6)' : 'var(--w5)',
+      llmTabProvBd: (s.llmTab || 'pools') === 'prov' ? 'transparent' : 'var(--w12)',
+      llmTabProvFg: (s.llmTab || 'pools') === 'prov' ? '#fff' : 'var(--w62)',
+      llmTabKeysBg: (s.llmTab || 'pools') === 'keys' ? 'linear-gradient(135deg,#6366f1,#8b5cf6)' : 'var(--w5)',
+      llmTabKeysBd: (s.llmTab || 'pools') === 'keys' ? 'transparent' : 'var(--w12)',
+      llmTabKeysFg: (s.llmTab || 'pools') === 'keys' ? '#fff' : 'var(--w62)',
+      llmTabRouteBg: (s.llmTab || 'pools') === 'route' ? 'linear-gradient(135deg,#6366f1,#8b5cf6)' : 'var(--w5)',
+      llmTabRouteBd: (s.llmTab || 'pools') === 'route' ? 'transparent' : 'var(--w12)',
+      llmTabRouteFg: (s.llmTab || 'pools') === 'route' ? '#fff' : 'var(--w62)',
+      llmPoolNewVisible: !!s.me && ['manager', 'support', 'admin'].indexOf(s.me.level) > -1,
+      llmProvNewVisible: !!s.me && ['manager', 'support', 'admin'].indexOf(s.me.level) > -1,
+      llmProvNewDlg: s.modal === 'llmprovnew',
+      openLlmProvNew: () => this.setState({ modal: 'llmprovnew' }),
+      closeLlmProvNew: () => this.setState({ modal: null }),
+      llmProvSelfLine: (function () { var L = s.llmStatus; if (!L) return 'состояние: …'; var h = (L.local || {}).health || {}; return h.configured ? (h.ok ? 'включён' : 'НЕ отвечает') : 'не задан'; })(),
+      llmProvSelfBase: (function () { var l = ((s.modelsInfo || {}).local) || {}; return (l.base_url || 'эндпоинт не задан') + ' · ' + (l.model || '—') + (l.override ? ' · override (UI)' : ' · из .env'); })(),
+      llmPoolRows: ((s.llmPools || []).map((p) => {
+        var члены = p.members || [];
+        var spent = Number(p['потрачено_за_день']) || 0, lim = Number(p.limit_rub_day) || 0;
+        return {
+          id: p.id, name: p.name, def: !!p.default, local: !!p.local,
+          cardBorder: p.default ? 'rgba(129,140,248,.3)' : 'var(--w10)',
+          cascadeLine: (члены.join(' → ') || 'каскад пуст') + (p.local ? ' · без выхода наружу' : ''),
+          scopeChips: (p.scope || []).map(function (d) { return { label: 'отдел ' + d }; }),
+          noScope: !(p.scope || []).length,
+          limitChip: lim ? ('лимит ' + lim + ' ₽/день') : 'лимита нет',
+          spentLine: lim ? ('сегодня ' + spent + ' из ' + lim + ' ₽' + (spent >= lim ? ' · исчерпан — вызовы уходят в downgrade' : ''))
+                         : ('сегодня ' + spent + ' ₽'),
+          open: () => this.openLlmPoolEdit(p.id),
+        };
+      })),
+      llmPoolsEmpty: !(s.llmPools || []).length,
+      llmPoolsEmptyLine: s.llmPoolsLoaded ? 'Пулов ещё нет: «＋ Пул» задаст первый каскад — без явного пула внешние вызовы идут на модели реестра напрямую.' : 'Загружаю пулы…',
+      // §5.6: редактор пула — черновик llmPoolDraft, «итог настройки» живой
+      llmPoolDlg: s.modal === 'llmpool',
+      llmPoolDlgTitle: (s.llmPoolDraft || {}).id ? 'Настройка пула' : 'Новый пул',
+      llmPoolHasId: !!(s.llmPoolDraft || {}).id,
+      llmPoolName: (s.llmPoolDraft || {}).name || '',
+      setLlmPoolName: (e) => this.setState({ llmPoolDraft: Object.assign({}, s.llmPoolDraft, { name: e.target.value }) }),
+      llmPoolMemberRows: (((s.llmPoolDraft || {}).members) || []).map((m, i) => ({
+        n: i + 1, model: m, canUp: i > 0,
+        up: () => this.llmPoolMove(i, -1), remove: () => this.llmPoolRemove(i),
+      })),
+      llmPoolCandidateOpts: (function () { var d = s.llmPoolDraft || {}; var ms = d.members || []; return (s.llmCandidates || []).filter(function (m) { return ms.indexOf(m) < 0 && (!d.local || String(m).indexOf('local/') === 0); }).map(function (m) { return { value: m, label: m }; }); })(),
+      llmPoolAddSel: s.llmPoolAddSel || '',
+      setLlmPoolAddSel: (e) => this.setState({ llmPoolAddSel: e.target.value }),
+      llmPoolAdd: () => this.llmPoolAdd(),
+      llmPoolOutcome: (function () { var d = s.llmPoolDraft || {}; var ms = d.members || []; if (!ms.length) return 'Добавьте хотя бы одну модель — без неё пул не работает.'; var t = 'Первый запрос → ' + ms[0] + '.'; if (ms.length < 2) t += ' Дублёра нет' + (d.failover === false ? ' — при отказе запрос останавливается' : '') + '.'; else t += ' При отказе → ' + ms.slice(1).join(' → ') + '; после последнего — ' + (d.strategy === 'round' ? 'снова первый' : 'стоп') + '.'; if (d.local) t += ' Только локальный контур — провайдеры не используются.'; return t; })(),
+      llmPoolContur: (s.llmPoolDraft || {}).local ? 'local' : 'ext',
+      setLlmPoolContur: (e) => this.setLlmPoolContur(e.target.value),
+      llmPoolConturOpts: [{ value: 'ext', label: 'С провайдерами' }, { value: 'local', label: 'Только локальные' }],
+      llmPoolStrategy: (s.llmPoolDraft || {}).strategy || 'priority',
+      setLlmPoolStrategy: (e) => this.setState({ llmPoolDraft: Object.assign({}, s.llmPoolDraft, { strategy: e.target.value }) }),
+      llmPoolStrategyOpts: [{ value: 'priority', label: 'По приоритету' }, { value: 'round', label: 'По кругу' }],
+      llmPoolFailover: (s.llmPoolDraft || {}).failover === false ? 'stop' : 'next',
+      setLlmPoolFailover: (e) => this.setState({ llmPoolDraft: Object.assign({}, s.llmPoolDraft, { failover: e.target.value !== 'stop' }) }),
+      llmPoolFailoverOpts: [{ value: 'next', label: 'Следующая в пуле' }, { value: 'stop', label: 'Остановить запрос' }],
+      llmPoolLimit: (s.llmPoolDraft || {}).limit || '',
+      setLlmPoolLimit: (e) => this.setState({ llmPoolDraft: Object.assign({}, s.llmPoolDraft, { limit: e.target.value }) }),
+      llmPoolScopeChips: (s.familiesList || []).map((f) => {
+        var выбр = ((s.llmPoolDraft || {}).scope || []).indexOf(f.id) >= 0;
+        return { label: f.title || f.id, bg: выбр ? 'rgba(99,102,241,.12)' : 'var(--w8)', fg: выбр ? 'var(--acc-ink2)' : 'var(--w62)', toggle: () => this.llmPoolToggleScope(f.id) };
+      }),
+      llmPoolDefLabel: (s.llmPoolDraft || {}).default ? 'по умолчанию ✓' : 'назначить по умолчанию',
+      llmPoolDefBg: (s.llmPoolDraft || {}).default ? 'rgba(16,185,129,.14)' : 'var(--w8)',
+      llmPoolDefFg: (s.llmPoolDraft || {}).default ? 'var(--ok-ink)' : 'var(--w62)',
+      toggleLlmPoolDefault: () => this.setState({ llmPoolDraft: Object.assign({}, s.llmPoolDraft, { default: !(s.llmPoolDraft || {}).default }) }),
+      openLlmPoolNew: () => this.openLlmPoolNew(),
+      closeLlmPool: () => this.setState({ modal: null, llmPoolDraft: null }),
+      saveLlmPool: () => this.saveLlmPool(),
+      removeLlmPool: () => this.removeLlmPool(),
+      // §5.6+§5.8 «Маршрутизация»: автороутинг + карточка эндпоинта + политика «без ключа»
+      llmRoutingLabel: (s.llmRouting || {}).on ? 'включён' : 'выключен',
+      llmRoutingBg: (s.llmRouting || {}).on ? 'rgba(16,185,129,.10)' : 'var(--w8)',
+      llmRoutingBd: (s.llmRouting || {}).on ? 'rgba(16,185,129,.3)' : 'var(--w12)',
+      llmRoutingFg: (s.llmRouting || {}).on ? 'var(--ok-ink)' : 'var(--w62)',
+      toggleLlmRouting: () => this.toggleLlmRouting(),
+      llmRouteFastLine: (function () { var r = s.llmRouting || {}; var p = (s.llmPools || []).find(function (x) { return x.id === r.fast; }); return p ? (p.name + ' · ' + ((p.members || [])[0] || '—')) : 'пул не назначен'; })(),
+      llmRouteComplexLine: (function () { var r = s.llmRouting || {}; var p = (s.llmPools || []).find(function (x) { return x.id === r.complex; }); return p ? (p.name + ' · ' + ((p.members || [])[0] || '—')) : 'пул не назначен'; })(),
+      llmRouteFastOpen: () => this.openLlmRoute('fast'),
+      llmRouteComplexOpen: () => this.openLlmRoute('complex'),
+      llmRouteDlg: s.modal === 'llmroute',
+      llmRouteDlgTitle: 'Маршрут · ' + (s.llmRouteKind === 'fast' ? 'лёгкие' : 'сложные') + ' запросы',
+      llmRoutePool: s.llmRouteDraft || '',
+      setLlmRoutePool: (e) => this.setState({ llmRouteDraft: e.target.value }),
+      llmRoutePoolOpts: (s.llmPools || []).map(function (p) { return { value: p.id, label: p.name }; }),
+      llmRouteCascade: (function () { var p = (s.llmPools || []).find(function (x) { return x.id === (s.llmRouteDraft || ''); }); return p ? ((p.members || []).join(' → ') || '—') : '—'; })(),
+      closeLlmRoute: () => this.setState({ modal: null, llmRouteDraft: null }),
+      saveLlmRoute: () => this.saveLlmRoute(),
+      llmV1Url: (typeof window !== 'undefined' && window.location ? window.location.origin : '') + '/api/llm/v1',
+      copyLlmV1Url: () => this.copyLlmV1Url(),
+      llmNokeyState: s.llmAllowNoKey === false ? 'выключено' : 'включено',
       isConnTab: s.settingsTab === 'Подключения',
       isNluTab: s.settingsTab === 'Подбор',
       isLimitsTab: s.settingsTab === 'Прогон',
@@ -9147,7 +9615,6 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
       vtHasReport: !!(s.vtReport || []).length,
       vtErr: s.vtErr || '',
       vtHasErr: !!s.vtErr,
-      isTenantTab: s.settingsTab === 'Арендаторы',
       isBillTab: s.settingsTab === 'Биллинг',
       modelRows: [
         // standard — профиль ПРОГОНОВ агентов и чата (runner.py, routes/chat.py); без него
@@ -9181,38 +9648,11 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
           defBorder: s.defaultProfile === m.key ? 'rgba(16,185,129,.32)' : 'var(--w14)'
         };
       }),
-      connRows: (s.systemsList || []).map(function(x){ return { key: x.id, label: x.id, value: (x.base_url || x.kind || '') + (x.egress ? ' · ' + x.egress : '') + ((x.scope && x.scope.length) ? ' · ' + x.scope.join('/') : ' · публичная') + (x.allowed === false ? ' · нет доступа' : '') }; }).map(c => {
-        const on = s.connState[c.key] !== false;
-        return {
-          label: c.label, value: c.value,
-          status: on ? 'online' : 'отключён',
-          dot: on ? SEM.ok.dot : SEM.idle.dot,
-          fg: on ? SEM.ok.fg : SEM.idle.fg,
-          check: () => this.showToast(c.label + ': ответ 42 мс, сертификат валиден · запись в аудит'),
-          toggle: () => { this.setState({ connState: Object.assign({}, s.connState, { [c.key]: !on }) }); this.showToast(on ? (c.label + ' отключён — агенты потеряют доступ') : (c.label + ' подключён')); },
-          tLabel: on ? 'Отключить' : 'Подключить',
-          tBg: on ? 'rgba(239,68,68,.1)' : 'rgba(16,185,129,.13)',
-          tFg: on ? 'var(--err-ink)' : 'var(--ok-ink)',
-          tBorder: on ? 'rgba(239,68,68,.28)' : 'rgba(16,185,129,.3)'
-        };
-      }),
-      tenantRows: [
-        { key: 'a', label: 'Арендатор А · производство', note: 'доступ к 1С и почте' },
-        { key: 'b', label: 'Арендатор Б · ритейл', note: 'собственный ERP и склад' }
-      ].map(t => {
-        const mode = s.tenantMode[t.key] || 'shared';
-        return {
-          label: t.label,
-          note: mode === 'byo' ? 'свои креды: доступ и аудит изолированы' : 'общие креды: дешевле, но ответственность смешана',
-          border: mode === 'byo' ? 'rgba(16,185,129,.28)' : 'rgba(245,158,11,.28)',
-          modes: [['shared', 'общие'], ['byo', 'свои (BYO)']].map(([k, label]) => ({
-            label,
-            pick: () => { const nt = Object.assign({}, s.tenantMode, { [t.key]: k }); this.setState({ tenantMode: nt }); this.saveConfig('tenantMode', nt); this.showToast(t.label + ' → ' + (k === 'byo' ? 'свои креды, изоляция включена' : 'общие креды')); },
-            bg: mode === k ? 'linear-gradient(135deg,#6366f1,#8b5cf6)' : 'transparent',
-            fg: mode === k ? 'var(--ink)' : 'var(--w60)'
-          }))
-        };
-      }),
+      // Реестр систем (ADR-079) — витрина: id, адрес, охват, доступ. Фейк-кнопки
+      // «Проверить» (тост «ответ 42 мс» без запроса) и «Отключить» (только фронт,
+      // агенты продолжали ходить) выпилены 11.12: соединения живут в реестре
+      // и MCP-шлюзе, а не в локальном состоянии вкладки.
+      connRows: (s.systemsList || []).map(function(x){ return { key: x.id, label: x.id, value: (x.base_url || x.kind || '') + (x.egress ? ' · ' + x.egress : '') + ((x.scope && x.scope.length) ? ' · ' + x.scope.join('/') : ' · публичная') + (x.allowed === false ? ' · нет доступа' : '') }; }),
       quotaLimit: s.quotaLimit,
       quotaOptions: ['2 000 ₽', '4 000 ₽', '8 000 ₽', '20 000 ₽'],
       setQuota: (e) => { const v = e.target.value; this.setState({ quotaLimit: v }); this.saveConfig('quotaLimit', v); this.showToast('Недельный лимит → ' + v); },
@@ -9253,26 +9693,106 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
       mcpGwEndpoint: (typeof window !== 'undefined' && window.location ? window.location.origin : '') + '/mcp',
       copyMcpGwUrl: () => { var u = (typeof window !== 'undefined' && window.location ? window.location.origin : '') + '/mcp'; try { var pr = navigator.clipboard.writeText(u); if (pr && pr.catch) pr.catch(function () {}); } catch (e) {} this.showToast('URL шлюза скопирован'); },
       goMcpAdmin: () => { this.setState({ adminTab: 'mcp' }); this.go('security'); this.loadMcp(); },
-      setMcpFilterMine: () => this.setState({ mcpFilter: 'mine' }),
-      setMcpFilterAll: () => this.setState({ mcpFilter: 'all' }),
-      mcpFilterMineBg: (s.mcpFilter || 'mine') === 'mine' ? 'rgba(99,102,241,.14)' : 'var(--w4)',
-      mcpFilterMineBd: (s.mcpFilter || 'mine') === 'mine' ? 'rgba(129,140,248,.4)' : 'var(--w12)',
-      mcpFilterMineFg: (s.mcpFilter || 'mine') === 'mine' ? 'var(--acc-ink2)' : 'var(--w62)',
-      mcpFilterAllBg: (s.mcpFilter || 'mine') === 'all' ? 'rgba(99,102,241,.14)' : 'var(--w4)',
-      mcpFilterAllBd: (s.mcpFilter || 'mine') === 'all' ? 'rgba(129,140,248,.4)' : 'var(--w12)',
-      mcpFilterAllFg: (s.mcpFilter || 'mine') === 'all' ? 'var(--acc-ink2)' : 'var(--w62)',
+      // v9 #9: вкладки как в мокапе — «Реестр серверов» / «Шлюзы» (блок = 11.12, DEPLOY-журнал)
+      setMcpTabRegistry: () => this.setState({ mcpTab: 'registry' }),
+      setMcpTabGw: () => this.setState({ mcpTab: 'gw' }),
+      isMcpTabRegistry: (s.mcpTab || 'registry') === 'registry',
+      isMcpTabGw: (s.mcpTab || 'registry') === 'gw',
+      mcpTabRegBg: (s.mcpTab || 'registry') === 'registry' ? 'linear-gradient(135deg,#6366f1,#8b5cf6)' : 'var(--w5)',
+      mcpTabRegBd: (s.mcpTab || 'registry') === 'registry' ? 'transparent' : 'var(--w12)',
+      mcpTabRegFg: (s.mcpTab || 'registry') === 'registry' ? '#fff' : 'var(--w62)',
+      mcpTabGwBg: (s.mcpTab || 'registry') === 'gw' ? 'linear-gradient(135deg,#6366f1,#8b5cf6)' : 'var(--w5)',
+      mcpTabGwBd: (s.mcpTab || 'registry') === 'gw' ? 'transparent' : 'var(--w12)',
+      mcpTabGwFg: (s.mcpTab || 'registry') === 'gw' ? '#fff' : 'var(--w62)',
       mcpGwServersLine: (function () {
         var list = (s.mcpServers || []).filter(function (c) { return c.status === 'approved'; });
-        var dept = s.me ? s.me.department : '';
-        if ((s.mcpFilter || 'mine') === 'mine' && dept && dept !== '*') {
-          list = list.filter(function (c) { var sc = c.scope || []; return !sc.length || sc.indexOf(dept) > -1; });
-        }
         if (!list.length) return 'утверждённых серверов пока нет — заявки проходят ревью в реестре';
         return list.map(function (c) {
           var n = (c.tools || []).length;
           return c.id + (n ? ' (' + n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'тул' : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'тула' : 'тулов')) + ')' : ' (тулы не проверены)');
         }).join(' · ');
       })(),
+      // реестр на экране MCP: ВСЕ статусы (утверждённые сверху), форма карточек — как mcpRows
+      mcpRegRows: (s.mcpServers || []).slice().sort(function (a, b) { return (a.status === 'approved' ? -1 : 0) - (b.status === 'approved' ? -1 : 0); }).map(c => {
+        var st = c.status; var pill = { draft: ['rgba(148,163,184,.18)', 'var(--w66)'], review: ['rgba(245,158,11,.16)', 'var(--warn-ink)'], approved: ['rgba(16,185,129,.16)', 'var(--ok-ink)'], rejected: ['rgba(239,68,68,.16)', 'var(--err-ink)'], revoked: ['rgba(148,163,184,.18)', 'var(--w66)'] }[st] || ['var(--w5)', 'var(--w66)'];
+        var n = (c.tools || []).length; var tk = ((c.ctx || {}).ctx_tokens) || 0;
+        return { title: c.title || c.id, url: c.url || '', statusLabel: ({ draft: 'черновик', review: 'на ревью', approved: 'утверждён', rejected: 'отклонён', revoked: 'отозван' }[st] || st), statusBg: pill[0], statusFg: pill[1],
+          toolsLine: n ? (n + ' ' + this.plural(n, 'тул', 'тула', 'тулов') + ' · ~' + tk + ' ток.: ' + ((c.tools || []).map(function (t) { return t.name; }).slice(0, 6).join(', ') || '—')) : 'тулы не проверены — «Проверить»',
+          scopeLine: (c.scope || []).join(', ') || 'все', isDraft: st === 'draft',
+          actsVisible: this._canMutate(), discover: () => this.mcpAction(c.id, 'discover'), submit: () => this.mcpAction(c.id, 'submit') };
+      }),
+      mcpRegEmpty: !(s.mcpServers || []).length,
+      mcpRegCanAdd: this._canMutate(),
+      mcpGwAdmin: !!s.me && s.me.level === 'admin',
+      mcpGwCanCreate: this._canMutate(),
+      mcpGwDefTier: ((s.mcpGwSettings || {}).default_tier) || 'M',
+      mcpGwCatalogLabel: (s.mcpGwSettings || {}).catalog !== false ? 'включён' : 'выключен',
+      mcpGwCatalogBg: (s.mcpGwSettings || {}).catalog !== false ? 'rgba(16,185,129,.13)' : 'var(--w4)',
+      mcpGwCatalogBd: (s.mcpGwSettings || {}).catalog !== false ? 'rgba(16,185,129,.3)' : 'var(--w14)',
+      mcpGwCatalogFg: (s.mcpGwSettings || {}).catalog !== false ? 'var(--ok-ink)' : 'var(--w62)',
+      mcpGwRows: (function (self) {
+        var org = (typeof window !== 'undefined' && window.location ? window.location.origin : '');
+        var адм = !!s.me && s.me.level === 'admin'; var м = self._canMutate(); var мо = (s.me || {}).department || '';
+        return (s.mcpGateways || []).map(function (g) {
+          var т = { S: 'тир S — чтение: вызовы тулов запрещены', M: 'тир M — вызовы живые, гейт видимости отдела', L: 'тир L — как M, для долгих тулов' }[g.tier] || ('тир ' + g.tier);
+          return { name: g.name, tier: g.tier || 'M', tierLine: т,
+            deptLabel: (!g.department || g.department === '*') ? 'все' : g.department,
+            endpoint: org + '/mcp/' + (g.id || ''),
+            copy: () => self.copyGwUrl(org + '/mcp/' + (g.id || '')),
+            delVisible: м && (адм || !g.department || g.department === '*' || g.department === мо),
+            remove: () => self.removeMcpGw(g.id) };
+        });
+      })(this),
+      mcpGwNewDlg: s.modal === 'mcpgwnew',
+      closeMcpGwNew: () => this.setState({ modal: null }),
+      mcpGwNewDepts: (function () {
+        if (!!s.me && s.me.level === 'admin') {
+          var fs = [{ id: '*', label: 'все отделы' }].concat((s.familiesList || []).map(function (f) { return { id: f.id, label: f.title || f.id }; }));
+          if ((s.me || {}).department && s.me.department !== '*') fs.push({ id: s.me.department, label: s.me.department });
+          return fs;
+        }
+        var d = (s.me || {}).department || ''; return d ? [{ id: d, label: d }] : [];
+      })(),
+      mcpGwGetsDlg: s.modal === 'mcpgwgets',
+      closeMcpGwGets: () => this.setState({ modal: null }),
+      mcpGwGetsRows: (s.mcpServers || []).filter(function (c) { return c.status === 'approved'; }).map(c => {
+        var n = (c.tools || []).length; var tk = ((c.ctx || {}).ctx_tokens) || 0;
+        return { title: c.title || c.id, costLine: n + ' ' + this.plural(n, 'тул', 'тула', 'тулов') + ' · ~' + tk + ' ток.',
+          toolsLine: (c.tools || []).map(function (t) { return t.name; }).join(', ') || 'имена появятся после проверки' };
+      }),
+      mcpGwGetsEmpty: !(s.mcpServers || []).some(function (c) { return c.status === 'approved'; }),
+      mcpClientsDlg: s.modal === 'mcpclients',
+      closeMcpClients: () => this.closeMcpClients(),
+      mcpClientsErr: s.mcpClientsErr || '',
+      mcpClientRows: (s.mcpClients || []).map(cl => ({
+        client_id: cl.client_id, stateLabel: cl.enabled ? 'активен' : 'выключен',
+        stateBg: cl.enabled ? 'rgba(16,185,129,.16)' : 'var(--w8)', stateFg: cl.enabled ? 'var(--ok-ink)' : 'var(--w62)',
+        token: () => this.mcpClientToken(cl.client_id) })),
+      mcpClientsEmpty: !(s.mcpClients || []).length && !s.mcpClientsErr,
+      mcpClientSecretDlg: !!(s.mcpClientSecret || {}).secret,
+      mcpClientSecretVal: (s.mcpClientSecret || {}).secret || '',
+      mcpClientNewId: (s.mcpClientSecret || {}).client_id || '',
+      copyMcpClientSecret: () => this.copyMcpSecret((s.mcpClientSecret || {}).secret || ''),
+      mcpTokenDlg: !!(s.mcpToken || {}).access_token,
+      mcpTokenVal: (s.mcpToken || {}).access_token || '',
+      mcpTokenClient: (s.mcpToken || {}).client || '',
+      mcpTokenExpires: (function () { var e = (s.mcpToken || {}).expires_in; return e ? Math.max(1, Math.round(e / 60)) + ' мин' : '—'; })(),
+      copyMcpToken: () => this.copyMcpTok((s.mcpToken || {}).access_token || ''),
+      mcpServerNewDlg: s.modal === 'mcpsrvnew',
+      closeMcpServerNew: () => this.setState({ modal: null }),
+      saveMcpServerNew: () => this.saveMcpServerNew(),
+      openMcpServerNew: () => this.openMcpServerNew(),
+      openMcpGwGets: () => this.openMcpGwGets(),
+      openMcpClients: () => this.openMcpClients(),
+      openMcpGwNew: () => this.openMcpGwNew(),
+      setMcpGwNewName: (e) => this.setState({ mcpGwNewName: e.target.value }),
+      setMcpGwNewDept: (e) => this.setState({ mcpGwNewDept: e.target.value }),
+      setMcpGwNewTier: (e) => this.setState({ mcpGwNewTier: e.target.value }),
+      saveMcpGwNew: () => this.saveMcpGwNew(),
+      setMcpGwDefTier: (e) => this.setMcpGwDefTier(e),
+      toggleMcpGwCatalog: () => this.toggleMcpGwCatalog(),
+      setMcpClientNewName: (e) => this.setState({ mcpClientNewName: e.target.value }),
+      saveMcpClient: () => this.saveMcpClient(),
       mcpGwUsedRel: (function () {
         var last = null;
         for (var i = 0; i < (s.mcpServers || []).length; i++) { var t = s.mcpServers[i].checked_at; if (t && (!last || t > last)) last = t; }
@@ -9747,20 +10267,10 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
         return [{ text: 'права не загружены: нужен доступ уровня «поддержка»', mark: '—',
                   fg: 'var(--w45)' }];
       })(),
-      escRows: [
-        { key: 'cost', label: 'Стоимость шага выше порога', note: 'дороже — спросить человека', options: ['0.20 ₽', '0.50 ₽', '1.00 ₽', '5.00 ₽'] },
-        { key: 'egress', label: 'Действие наружу', note: 'когда требовать подтверждение', options: ['всегда', 'вне периметра', 'никогда'] },
-        { key: 'autonomy', label: 'Потолок автономии', note: 'выше уровня — блок и эскалация', options: ['L1', 'L2', 'L3'] },
-        { key: 'data', label: 'Объём изменяемых данных', note: 'массовая правка — через человека', options: ['100 записей', '1000 записей', 'без ограничения'] }
-      ].map(e => ({
-        label: e.label, note: e.note, options: e.options, value: s.escThresholds[e.key],
-        set: (ev) => {
-          const v = ev.target.value;
-          const ne = Object.assign({}, s.escThresholds, { [e.key]: v });
-          this.setState({ escThresholds: ne }); this.saveConfig('escThresholds', ne);
-          this.showToast('Порог «' + e.label + '» → ' + v + ' · запись в аудит');
-        }
-      })),
+      // Пороги эскалации (escThresholds) выпилены 11.12: сохранялись в конфиг,
+      // но движок их не читал — показывать нереализованные guardrails было
+      // опаснее, чем не показывать. Эскалация реально живёт в лимитах LLM
+      // (экран «Админ», политика «на пределе») и HITL-узлах процесса.
       settingsTabs: Object.keys(SETTINGS).map(t => ({
         label: t, pick: () => { this.setState({ settingsTab: t }); if (t === 'Шина') this.loadBus(); if (t === 'Подбор') this.loadNlu(); if (t === 'Прогон') { this.loadRunLimits(); this.loadParallelism(); this.loadSchedTz(); } },
         bg: s.settingsTab === t ? 'linear-gradient(135deg,#6366f1,#8b5cf6)' : 'transparent',
@@ -9789,7 +10299,6 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
         setCls: (e) => { const v = e.target.value; this.setState({ memory: s.memory.map(x => x.id === m.id ? Object.assign({}, x, { cls: v, ttl: v === 'crit' ? 'без TTL' : v === 'reg' ? '365д' : v === 'imp' ? '90д' : '30д' }) : x) }, () => this.saveMemory()); },
         forget: () => { this.setState({ memory: s.memory.filter(x => x.id !== m.id) }, () => this.saveMemory()); this.showToast('Запись забыта досрочно'); }
       })),
-      saveSettings: () => this.showToast('Настройки сохранены')
     };
   }
 
@@ -11183,6 +11692,7 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
     fetch('/api/models').then(function(r){ return r.ok ? r.json() : null; }).then(function(d){ if (d && d.profiles) self.setState({ modelsInfo: d }); }).catch(function(){});
     self.loadLlmStatus();
     self.loadKeys();   // §5.7: экрану LLM и модалке запуска нужен свежий реестр вирт-ключей
+    self.loadLlmPools();  // §5.6: пулы+роутинг+кандидаты для вкладок «Пулы моделей»/«Маршрутизация»
   }
   // 1-клик: переключить self-host LLM-эндпоинт (бокс) без правки .env/рестарта.
   loadProviders() {
@@ -11249,8 +11759,89 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
       if (d) self.setState({ llmKeys: d.keys || [], llmAllowNoKey: d.allow_no_key, llmKeysLoaded: true });
     }).catch(function(){});
   }
+  // ── §5.6 «Пулы моделей»: живой стор /api/llm/pools — пулы+роутинг+кандидаты одним
+  // ответом, экран рисует витрину и редактор из одних данных. Отказ — тихо: вкладка
+  // покажет пусто-стейт, экран не ломается.
+  loadLlmPools() {
+    var self = this;
+    fetch('/api/llm/pools').then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+      if (d) self.setState({ llmPools: d.pools || [], llmRouting: d.routing || null, llmCandidates: d.candidates || [], llmPoolsLoaded: true });
+    }).catch(function () {});
+  }
+  openLlmPoolNew() { this.setState({ modal: 'llmpool', llmPoolAddSel: '', llmPoolDraft: { id: '', name: '', members: [], strategy: 'priority', failover: true, local: false, limit: '', scope: [], default: false } }); }
+  openLlmPoolEdit(id) {
+    var p = (this.state.llmPools || []).find(function (x) { return x.id === id; });
+    if (!p) return;
+    this.setState({ modal: 'llmpool', llmPoolAddSel: '', llmPoolDraft: { id: p.id, name: p.name, members: (p.members || []).slice(), strategy: p.strategy || 'priority', failover: p.failover !== false, local: !!p.local, limit: (p.limit_rub_day != null ? String(p.limit_rub_day) : ''), scope: (p.scope || []).slice(), default: !!p.default } });
+  }
+  llmPoolRemove(i) { var d = Object.assign({}, this.state.llmPoolDraft); d.members = (d.members || []).slice(); d.members.splice(i, 1); this.setState({ llmPoolDraft: d }); }
+  llmPoolMove(i, dir) { var d = Object.assign({}, this.state.llmPoolDraft); d.members = (d.members || []).slice(); var j = i + dir; var t = d.members[j]; d.members[j] = d.members[i]; d.members[i] = t; this.setState({ llmPoolDraft: d }); }
+  setLlmPoolContur(v) { var d = Object.assign({}, this.state.llmPoolDraft, { local: v === 'local' }); if (d.local) d.members = (d.members || []).filter(function (m) { return String(m).indexOf('local/') === 0; }); this.setState({ llmPoolDraft: d }); }
+  llmPoolAdd() { var sel = this.state.llmPoolAddSel; if (!sel) { this.showToast('Выберите модель для добавления'); return; } var d = Object.assign({}, this.state.llmPoolDraft); d.members = (d.members || []).concat([sel]); this.setState({ llmPoolDraft: d, llmPoolAddSel: '' }); }
+  llmPoolToggleScope(dep) { var d = Object.assign({}, this.state.llmPoolDraft); var sc = (d.scope || []).slice(); var i = sc.indexOf(dep); if (i >= 0) sc.splice(i, 1); else sc.push(dep); d.scope = sc; this.setState({ llmPoolDraft: d }); }
+  saveLlmPool() {
+    var self = this, d = this.state.llmPoolDraft || {};
+    var name = String(d.name || '').trim();
+    if (!name) { this.showToast('Укажите имя пула'); return; }
+    if (!(d.members || []).length) { this.showToast('Пул без моделей не работает: добавьте хотя бы одну'); return; }
+    var lim = parseFloat(String(d.limit || '').replace(',', '.'));
+    var body = { name: name, members: d.members, strategy: d.strategy || 'priority', failover: d.failover !== false, local: !!d.local, scope: d.scope || [], default: !!d.default };
+    if (isFinite(lim) && lim > 0) body.limit_rub_day = lim;
+    fetch(d.id ? ('/api/llm/pools/' + encodeURIComponent(d.id)) : '/api/llm/pools', { method: d.id ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (x) {
+        if (!x.ok) throw new Error((x.j && x.j.detail) || 'сервер отказал');
+        self.setState({ modal: null, llmPoolDraft: null });
+        self.showToast('Пул «' + name + '» сохранён');
+        self.loadLlmPools();
+      })
+      .catch(function (e) { self.showToast('Пул не сохранён: ' + ((e && e.message) || e)); });
+  }
+  removeLlmPool() {
+    var self = this, d = this.state.llmPoolDraft || {};
+    if (!d.id) return;
+    if (!window.confirm('Снять пул «' + (d.name || '') + '»? Внешние вызовы без явного пула уйдут на дефолтный.')) return;
+    fetch('/api/llm/pools/' + encodeURIComponent(d.id), { method: 'DELETE' })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (x) {
+        if (!x.ok) throw new Error((x.j && x.j.detail) || 'сервер отказал');
+        self.setState({ modal: null, llmPoolDraft: null });
+        self.showToast('Пул снят');
+        self.loadLlmPools();
+      })
+      .catch(function (e) { self.showToast('Пул не снят: ' + ((e && e.message) || e)); });
+  }
+  // §5.6: автороутинг (admin) — PUT /api/llm/routing {on}; строки маршрутов ниже
+  toggleLlmRouting() {
+    var self = this, on = !!(this.state.llmRouting || {}).on;
+    fetch('/api/llm/routing', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on: !on }) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (x) {
+        if (!x.ok) throw new Error((x.j && x.j.detail) || 'сервер отказал');
+        self.setState({ llmRouting: x.j });
+        self.showToast(x.j.on ? 'Автороутинг включён: «auto» делит запросы по объёму' : 'Автороутинг выключен — «auto» идёт в дефолтный пул');
+      })
+      .catch(function (e) { self.showToast('Автороутинг не сменён: ' + ((e && e.message) || e)); });
+  }
+  openLlmRoute(kind) { var r = this.state.llmRouting || {}; this.setState({ modal: 'llmroute', llmRouteKind: kind, llmRouteDraft: r[kind] || '' }); }
+  saveLlmRoute() {
+    var self = this, kind = this.state.llmRouteKind || 'fast', pool = this.state.llmRouteDraft || '';
+    if (!pool) { this.showToast('Выберите пул маршрута'); return; }
+    var r = this.state.llmRouting || {};
+    var body = { on: r.on !== false }; body[kind] = pool;
+    fetch('/api/llm/routing', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .then(function (r2) { return r2.json().catch(function () { return {}; }).then(function (j) { return { ok: r2.ok, j: j }; }); })
+      .then(function (x) {
+        if (!x.ok) throw new Error((x.j && x.j.detail) || 'сервер отказал');
+        self.setState({ modal: null, llmRouteDraft: null, llmRouting: x.j });
+        self.showToast('Маршрут сохранён');
+      })
+      .catch(function (e) { self.showToast('Маршрут не сохранён: ' + ((e && e.message) || e)); });
+  }
+  copyLlmV1Url() { var u = (typeof window !== 'undefined' && window.location ? window.location.origin : '') + '/api/llm/v1'; try { var pr = navigator.clipboard.writeText(u); if (pr && pr.catch) pr.catch(function () {}); } catch (e) {} this.showToast('Эндпоинт скопирован: OpenAI-совместимый, вход по вирт-ключу'); }
   // §5.7: выдать ключ СЕБЕ (manager+). Строка приходит ОДИН раз: до закрытия модалки живёт
-  // в llmKeySecret, в реестр не попадает никогда — там хэш, не строка.
+  // в llmKeySecret, в реестр не попадает никогда — там хэш, не строка. Пул — из §5.6:
+  // он задаёт маршрут внешних вызовов ключа.
   createLlmKey() {
     var self = this, d = this.state.llmKeyDraft || {};
     var name = String(d.name || '').trim();
@@ -11258,6 +11849,7 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
     var lim = parseFloat(String(d.limit || '').replace(',', '.'));
     var body = { name: name };
     if (isFinite(lim) && lim > 0) body.limit_rub_day = lim;
+    if (d.pool) body.pool = String(d.pool);
     fetch('/api/llm/keys', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
       .then(function (x) {

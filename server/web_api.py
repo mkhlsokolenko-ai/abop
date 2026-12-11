@@ -294,6 +294,12 @@ from .routes import mcp_registry as _routes_mcp  # noqa: E402
 
 app.include_router(_routes_mcp.router)
 
+# Шлюзы и OAuth-клиенты MCP (§5.12–5.13, мокап scr-mcpgw «Шлюзы»): endpoint /mcp/{id}
+# поверх утверждённых серверов реестра + Keycloak-клиенты для headless-автоматизаций.
+from .routes import mcp_gateways as _routes_mcp_gw  # noqa: E402
+
+app.include_router(_routes_mcp_gw.router)
+
 # Рабочие копии репозиториев подзадач (P1-8): git-worktree на подзадачу, слияние —
 # только через HITL-заявку (approve в routes/hitl.py, kind="worktree").
 from .routes import worktrees as _routes_worktrees  # noqa: E402
@@ -455,6 +461,12 @@ app.include_router(_routes_tools.router)
 from .routes import llm_keys as _routes_llm_keys  # noqa: E402
 
 app.include_router(_routes_llm_keys.router)
+
+# §5.6+§5.8: пулы моделей (каскады с балансировкой/лимитом) и внешний OpenAI-совместимый
+# эндпоинт /api/llm/v1 — своя авторизация Bearer vk-…, НЕ Depends(user).
+from .routes import llm_pools as _routes_llm_pools  # noqa: E402
+
+app.include_router(_routes_llm_pools.router)
 
 # P2-5: миграционный онбординг клиента — инвентарь хелпером, redaction, суждения моделью.
 from .routes import onboarding as _routes_onboarding  # noqa: E402
@@ -736,6 +748,14 @@ async def _startup() -> None:
     cachebus.register("rules", rules_store.refresh)   # правка набора на другой реплике → перечитать снимок
     cachebus.register("process", lambda: process_store.poke())   # правка карты с другой реплики → толкнуть своих SSE-подписчиков
     _asyncio.create_task(cachebus.listen_loop())
+    # Шлюзы отдела (§5.12): endpoint /mcp/{id} каждого сохранённого шлюза. До admin_store.init
+    # монтировать нельзя — поднимаем здесь, в хвосте старта; созданные позже монтируются живьём.
+    try:
+        _gw = await _routes_mcp_gw.поднять_все(app)
+        if _gw:
+            obs.log_event("info", "mcp.gateways_started", count=_gw)
+    except Exception as _ex:  # noqa: BLE001 — шлюзы не должны ронять старт остального
+        obs.log_event("warning", "mcp.gateways_start_failed", error=str(_ex)[:200])
 
 
 @app.on_event("shutdown")

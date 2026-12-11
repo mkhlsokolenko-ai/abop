@@ -61,11 +61,22 @@ async def выдать(body: dict, u: dict = Depends(user)) -> dict:
         raise HTTPException(422, "limit_rub_day: дневной лимит в рублях (число)")
     if лимит < 0:
         raise HTTPException(422, "limit_rub_day: не бывает отрицательного дневного лимита")
-    rec = await llm_keys.выдать(u, name, лимит or None)
+    pool = str((body or {}).get("pool") or "").strip()
+    rec = await llm_keys.выдать(u, name, лимит or None, pool)
     await audit_store.record(u.get("name") or u.get("sub") or "dev", "llm.key.create",
-                             rec["id"], {"имя": name, "лимит_день": лимит or None})
+                             rec["id"], {"имя": name, "лимит_день": лимит or None, "пул": pool})
     obs.log_event("info", "llm.key.create", id=rec["id"], who=u.get("name") or u.get("sub"))
     return rec
+
+
+@router.post("/api/llm/keys/{id}/pool")
+async def сменить_пул(id: str, body: dict, u: dict = Depends(user)) -> dict:
+    """Перевести ключ на другой пул (владелец или админ): маршрут его внешних вызовов."""
+    pool = str((body or {}).get("pool") or "").strip()
+    if not await llm_keys.перевести_на_пул(id, pool, u):
+        raise HTTPException(404, "ключ не найден, отозван — или переводит владелец (админ — любой)")
+    await audit_store.record(u.get("name") or u.get("sub") or "dev", "llm.key.pool", id, {"пул": pool})
+    return {"ok": True, "pool": pool}
 
 
 @router.post("/api/llm/keys/{id}/revoke")

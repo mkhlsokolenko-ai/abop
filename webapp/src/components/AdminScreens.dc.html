@@ -23,7 +23,7 @@
             <sc-if value="{{ !adm.hideTabs }}" hint-placeholder-val="{{ true }}">
             <div style="display: flex; flex-direction: column; gap: 7px;">
               <h1 style="margin: 0; font-size: 32px; font-weight: 800; letter-spacing: -.8px;">Настройки</h1>
-              <p style="margin: 0; font-size: 13.5px; color: var(--w50);">Подключения, модели, авторизация, арендаторы, биллинг.</p>
+              <p style="margin: 0; font-size: 13.5px; color: var(--w50);">Подключения, модели, авторизация, биллинг.</p>
             </div>
             <div style="display: flex; gap: 6px; padding: 4px; border-radius: 12px; background: var(--w5); border: 1px solid var(--w10); align-self: flex-start; flex-wrap: wrap;">
               <sc-for list="{{ adm.settingsTabs }}" as="t" hint-placeholder-count="5">
@@ -143,19 +143,19 @@
                 </div>
               </sc-if>
 
+              <!-- Подключения: реестр систем (ADR-079) — витрина. Кнопки «Проверить» (фейк-тост
+                   «ответ 42 мс» без запроса) и «Отключить» (только фронт, агенты продолжали
+                   ходить) выпилены 11.12: доступ и охват систем задаёт реестр, соединение
+                   проверяет MCP-шлюз, а не эта вкладка. -->
               <sc-if value="{{ adm.isConnTab }}" hint-placeholder-val="{{ false }}">
                 <div style="display: flex; flex-direction: column; gap: 12px;">
-                  <div style="font-size: 12.5px; line-height: 1.55; color: var(--w55);">Шлюзы, через которые агенты видят внешний мир. Проверка соединения — обычная операция: она пишется в аудит и не меняет конверт.</div>
+                  <div style="font-size: 12.5px; line-height: 1.55; color: var(--w55);">Реестр систем — через какие шлюзы агенты видят внешний мир. Охват и доступ задаёт реестр, соединение с серверами MCP проверяет шлюз.</div>
                   <sc-for list="{{ adm.connRows }}" as="c" hint-placeholder-count="3">
                     <div style="display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 12px; background: var(--s50); border: 1px solid var(--w7); flex-wrap: wrap;">
-                      <span style="width: 8px; height: 8px; flex: none; border-radius: 9999px; background: {{ c.dot }};"></span>
                       <div style="flex: 1; min-width: 180px; display: flex; flex-direction: column; gap: 3px;">
                         <span style="font-size: 13px; font-weight: 600;">{{ c.label }}</span>
                         <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w45);">{{ c.value }}</span>
                       </div>
-                      <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: {{ c.fg }};">{{ c.status }}</span>
-                      <button onClick="{{ c.check }}" style="padding: 9px 13px; border: 1px solid var(--w14); border-radius: 10px; background: var(--w5); color: var(--ink); font-size: 12px; font-weight: 600;" style-hover="background: var(--w10);">Проверить</button>
-                      <button onClick="{{ c.toggle }}" style="padding: 9px 13px; border: 1px solid {{ c.tBorder }}; border-radius: 10px; background: {{ c.tBg }}; color: {{ c.tFg }}; font-size: 12px; font-weight: 600;">{{ c.tLabel }}</button>
                     </div>
                   </sc-for>
                 </div>
@@ -201,24 +201,9 @@
                 </div>
               </sc-if>
 
-              <sc-if value="{{ adm.isTenantTab }}" hint-placeholder-val="{{ false }}">
-                <div style="display: flex; flex-direction: column; gap: 12px;">
-                  <div style="font-size: 12.5px; line-height: 1.55; color: var(--w55);">Общие креды дешевле, но смешивают ответственность между арендаторами. Свои креды (BYO) изолируют доступ и аудит.</div>
-                  <sc-for list="{{ adm.tenantRows }}" as="t" hint-placeholder-count="2">
-                    <div style="display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 12px; background: var(--s50); border: 1px solid {{ t.border }}; flex-wrap: wrap;">
-                      <div style="flex: 1; min-width: 180px; display: flex; flex-direction: column; gap: 3px;">
-                        <span style="font-size: 13px; font-weight: 600;">{{ t.label }}</span>
-                        <span style="font-size: 11.5px; line-height: 1.4; color: var(--w50);">{{ t.note }}</span>
-                      </div>
-                      <div style="display: flex; gap: 3px; padding: 3px; border-radius: 10px; background: var(--w5); border: 1px solid var(--w10);">
-                        <sc-for list="{{ t.modes }}" as="md" hint-placeholder-count="2">
-                          <button onClick="{{ md.pick }}" style="padding: 8px 13px; border: none; border-radius: 8px; background: {{ md.bg }}; color: {{ md.fg }}; font-size: 12px; font-weight: 600;">{{ md.label }}</button>
-                        </sc-for>
-                      </div>
-                    </div>
-                  </sc-for>
-                </div>
-              </sc-if>
+              <!-- Вкладка «Арендаторы» удалена 11.12: два «арендатора А/Б» были выдумкой
+                   (хардкод во фронте), переключатель shared/BYO писал tenantMode в конфиг,
+                   который бэк никогда не читал. Мультиарендности в ABOP нет. -->
 
               <sc-if value="{{ adm.isLimitsTab }}" hint-placeholder-val="{{ false }}">
                 <div style="display: flex; flex-direction: column; gap: 14px;">
@@ -479,27 +464,13 @@
                       </span>
                     </sc-for>
                   </div>
-
-                  <div style="display: flex; flex-direction: column; gap: 10px;">
-                    <span style="font-family: 'JetBrains Mono', monospace; font-size: 9.5px; letter-spacing: .8px; text-transform: uppercase; color: var(--w35);">пороги эскалации к человеку</span>
-                    <sc-for list="{{ adm.escRows }}" as="e" hint-placeholder-count="4">
-                      <div style="display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: 12px; background: var(--s50); border: 1px solid var(--w7);">
-                        <div style="flex: 1; display: flex; flex-direction: column; gap: 3px;">
-                          <span style="font-size: 13px; font-weight: 600;">{{ e.label }}</span>
-                          <span style="font-size: 11.5px; color: var(--w45);">{{ e.note }}</span>
-                        </div>
-                        <select value="{{ e.value }}" onChange="{{ e.set }}" style="padding: 9px 11px; border-radius: 10px; border: 1px solid var(--w14); background: var(--s80); color: var(--ink); font-family: 'JetBrains Mono', monospace; font-size: 12px;">
-                          <sc-for list="{{ e.options }}" as="o" hint-placeholder-count="3">
-                            <option value="{{ o }}">{{ o }}</option>
-                          </sc-for>
-                        </select>
-                      </div>
-                    </sc-for>
-                  </div>
                 </div>
               </sc-if>
-
-              <button onClick="{{ adm.saveSettings }}" style="align-self: flex-start; padding: 11px 20px; border: none; border-radius: 11px; background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff; font-size: 13px; font-weight: 600;" style-hover="transform: scale(1.02);">Сохранить</button>
+              <!-- Пороги эскалации (escThresholds) и кнопка «Сохранить» (фейк-тост) удалены
+                   11.12: пороги сохранялись в конфиг, но движок их не читал; реальные
+                   границы — лимиты LLM (экран «Админ») и HITL-узлы процесса. Настройки
+                   вкладок пишутся точечно (select/«Применить»), глобального «Сохранить»
+                   больше нет. -->
             </div>
           </div>
         </sc-if>

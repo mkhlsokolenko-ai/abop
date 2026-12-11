@@ -49,6 +49,8 @@ async def init() -> None:
     from .db import _conn
     async with _conn() as conn:
         await conn.execute(SCHEMA)
+        # §5.6: пул у ключа появился позже таблицы — на проде колонку добавляем на месте.
+        await conn.execute("ALTER TABLE llm_keys ADD COLUMN IF NOT EXISTS pool TEXT NOT NULL DEFAULT ''")
 
 
 def _хэш(строка: str) -> str:
@@ -68,7 +70,7 @@ def _день_лимита(запись: dict) -> float:
 
 # ── выдача и поиск ─────────────────────────────────────────────────────────────────────────────
 
-async def выдать(u: dict, name: str, limit_rub_day: float | None) -> dict:
+async def выдать(u: dict, name: str, limit_rub_day: float | None, pool: str = "") -> dict:
     """Завести ключ. Строка возвращается ОДИН раз — дальше её знает только владелец."""
     строка = _строка_ключа()
     rec = {"id": "vk-" + secrets.token_hex(4),
@@ -76,15 +78,16 @@ async def выдать(u: dict, name: str, limit_rub_day: float | None) -> dict:
            "sub": str(u.get("sub") or ""), "owner_name": str(u.get("name") or u.get("sub") or ""),
            "department": str(u.get("department") or ""),
            "limit_rub_day": float(limit_rub_day) if limit_rub_day else None,
+           "pool": str(pool or "")[:80],
            "active": True, "created_at": "", "last_used_at": ""}
     if _has_pg():
         from .db import _conn
         async with _conn() as conn:
             await conn.execute(
-                "INSERT INTO llm_keys(id,name,key_hash,sub,owner_name,department,limit_rub_day,active) "
-                "VALUES(%s,%s,%s,%s,%s,%s,%s,%s)",
+                "INSERT INTO llm_keys(id,name,key_hash,sub,owner_name,department,limit_rub_day,pool,active) "
+                "VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s)",
                 (rec["id"], rec["name"], rec["key_hash"], rec["sub"], rec["owner_name"],
-                 rec["department"], rec["limit_rub_day"], True))
+                 rec["department"], rec["limit_rub_day"], rec["pool"], True))
     else:
         _MEM[rec["id"]] = dict(rec)
     out = dict(rec)
@@ -99,16 +102,57 @@ async def найти(id_: str) -> dict | None:
         from .db import _conn
         async with _conn() as conn:
             cur = await conn.execute(
-                "SELECT id,name,sub,owner_name,department,limit_rub_day,active,created_at,last_used_at "
+                "SELECT id,name,sub,owner_name,department,limit_rub_day,active,created_at,last_used_at,pool "
                 "FROM llm_keys WHERE id=%s", (str(id_),))
             r = await cur.fetchone()
         if not r:
             return None
         return {"id": r[0], "name": r[1], "sub": r[2], "owner_name": r[3], "department": r[4],
                 "limit_rub_day": float(r[5]) if r[5] is not None else None, "active": bool(r[6]),
-                "created_at": str(r[7] or ""), "last_used_at": str(r[8] or "")}
+                "created_at": str(r[7] or ""), "last_used_at": str(r[8] or ""), "pool": str(r[9] or "")}
     rec = _MEM.get(str(id_))
     return dict(rec) if rec else None
+
+
+async def найти_по_хэшу(хэш: str) -> dict | None:
+    """Ключ по хэшу строки — вход внешнего эндпоинта §5.8 (Bearer vk-…): строку не
+    храним, находим запись хэшем. Не активен — не найден: отозванный ключ отвергается."""
+    хэш = str(хэш or "").strip()
+    if not хэш:
+        return None
+    if _has_pg():
+        from .db import _conn
+        async with _conn() as conn:
+            cur = await conn.execute(
+                "SELECT id,name,sub,owner_name,department,limit_rub_day,active,pool "
+                "FROM llm_keys WHERE key_hash=%s AND active", (хэш,))
+            r = await cur.fetchone()
+        if not r:
+            return None
+        return {"id": r[0], "name": r[1], "sub": r[2], "owner_name": r[3], "department": r[4],
+                "limit_rub_day": float(r[5]) if r[5] is not None else None, "active": True,
+                "pool": str(r[7] or "")}
+    for rec in _MEM.values():
+        if rec.get("key_hash") == хэш and rec.get("active"):
+            return dict(rec)
+    return None
+
+
+async def перевести_на_пул(id_: str, pool: str, u: dict) -> bool:
+    """Смена пула ключа (владелец или админ): маршрут внешних вызовов этого ключа."""
+    rec = await найти(id_)
+    if not rec or not rec.get("active"):
+        return False
+    if str(u.get("sub") or "") != rec["sub"] and str(u.get("level") or "") != "admin":
+        return False
+    pool = str(pool or "")[:80]
+    if _has_pg():
+        from .db import _conn
+        async with _conn() as conn:
+            await conn.execute("UPDATE llm_keys SET pool=%s WHERE id=%s", (pool, id_))
+    else:
+        _MEM[id_]["pool"] = pool
+    return True
 
 
 async def видимые(u: dict) -> list[dict]:
@@ -137,12 +181,13 @@ async def _все() -> list[dict]:
         from .db import _conn
         async with _conn() as conn:
             cur = await conn.execute(
-                "SELECT id,name,sub,owner_name,department,limit_rub_day,active,created_at,last_used_at "
+                "SELECT id,name,sub,owner_name,department,limit_rub_day,active,created_at,last_used_at,pool "
                 "FROM llm_keys ORDER BY created_at DESC LIMIT 300")
             rs = await cur.fetchall()
         return [{"id": r[0], "name": r[1], "sub": r[2], "owner_name": r[3], "department": r[4],
                  "limit_rub_day": float(r[5]) if r[5] is not None else None, "active": bool(r[6]),
-                 "created_at": str(r[7] or ""), "last_used_at": str(r[8] or "")} for r in rs]
+                 "created_at": str(r[7] or ""), "last_used_at": str(r[8] or ""),
+                 "pool": str(r[9] or "")} for r in rs]
     return [dict(v) for v in _MEM.values()]
 
 

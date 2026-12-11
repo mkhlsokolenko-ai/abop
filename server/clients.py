@@ -176,6 +176,7 @@ async def chat(
     *,
     profile: str = "standard",
     model: str | None = None,
+    cascade: list[str] | None = None,
     temperature: float = 0.2,
     max_tokens: int = 4096,
     response_format: dict | None = None,
@@ -184,19 +185,23 @@ async def chat(
 
     Возвращает {text, model, input_tokens, output_tokens}. Пробегает каскад
     (code->Qwen, research->DeepSeek, ...) — первая ответившая модель выигрывает.
+    Пул (§5.6) — готовый каскад: его порядок и есть маршрут, env-добивка не нужна.
     """
     if _PROFILE_TS == 0.0:
         await _обновить_профиль_модели()
-    # Явно заданная model — сверху всего (разовый вызов с точной моделью).
-    # Иначе каскад профиля: выбор человека из Настроек первым, env-каскад за ним.
-    cascade = [model] if model else каскад_профиля(profile)
+    # Пул — готовый каскад; явно заданная model — разовый вызов с точной моделью;
+    # иначе каскад профиля: выбор человека из Настроек первым, env-каскад за ним.
+    if cascade:
+        цепь: list[str] = [str(m) for m in cascade if str(m or "").strip()]
+    else:
+        цепь = [model] if model else каскад_профиля(profile)
     # FR-12 (ADR-097): пул = каскад без остывающих участников (cooldown по типу ошибки
     # FR-7). Участник посреди ответа не переключается — по умолчанию; это точнее гарантии.
     from . import model_pools as _mp
-    cascade = _mp.каскад_без_cooldown(list(cascade))
+    цепь = _mp.каскад_без_cooldown(list(цепь))
     last_err: Exception | None = None
 
-    for m in cascade:
+    for m in цепь:
         # P2-7: пул учёток провайдера — отказ ключа/квоты НЕ рвёт запрос: та же модель
         # пробует следующую учётку, агент этого не замечает. Пул есть только у модели
         # из реестра; local/RouteAI живут прежним маршрутом _route.
@@ -318,7 +323,7 @@ async def chat(
                     pass
                 break  # пул вымер или ошибка не про учётку — к следующей модели каскада
 
-    raise RuntimeError(f"Все модели каскада {cascade} недоступны: {last_err}")
+    raise RuntimeError(f"Все модели каскада {цепь} недоступны: {last_err}")
 
 
 async def chat_stream(

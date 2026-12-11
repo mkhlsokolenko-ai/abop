@@ -111,10 +111,134 @@ def _ответ(данные) -> str:
                        "text": целиком[:ПРЕДЕЛ_ОТВЕТА - 200]}, ensure_ascii=False)
 
 
+def _кто() -> dict:
+    """Пользователь из Bearer — тем же кодом, что у HTTP-API, без своей копии разбора.
+
+    Зовём СИНХРОННЫЙ разбор и сами ставим арендатора: инструмент MCP исполняется вне
+    HTTP-зависимостей, и без этой постановки он читал бы данные арендатора по умолчанию.
+    Импорты внутри: без ABOP_MCP=1 fastmcp не нужен.
+    """
+    from fastmcp.server.dependencies import get_http_request
+    from . import web_api, tenancy as _ар
+    u = web_api.личность(get_http_request())
+    _ар.установить(u.get("tenant_active") or u.get("tenant"))
+    return u
+
+
+# ── шлюзы отдела (§5.12): тонкий прокси над реестром, своей поверхности данных нет ─────────
+_ПОДПРИЛ: dict[str, object] = {}    # gid → смонтированное под-приложение FastMCP
+_СТЕКИ: dict[str, _contextlib.AsyncExitStack] = {}
+
+
+def _ворота_шлюза(шлюз: dict, u: dict) -> str:
+    """Кто может пользоваться шлюзом: пустая строка = можно. Уровень доступа проверяют
+    ручки создания (routes/mcp_gateways.py); здесь — только принадлежность отделу.
+    admin ('*') проходит везде: это тот же человек, что видит все шлюзы в настройках."""
+    отдел = str((шлюз or {}).get("department") or "")
+    if отдел not in ("", "*") and u.get("department") not in (отдел, "*"):
+        return f"шлюз отдела «{отдел}»: ваш отдел — {u.get('department') or '—'}"
+    return ""
+
+
+def собрать_шлюз(шлюз: dict):
+    """FastMCP одного шлюза (§5.12). Тонкий прокси над утверждёнными серверами реестра:
+    mcp_servers показывает серверы отдела с ценой контекста, mcp_tool зовёт через
+    mcp_client — те же гейты, что у внутренних агентов (approved + видимость отдела).
+    Тир S — «только посмотреть»: вызов запрещается здесь, честным текстом, без
+    молчаливого понижения. Выбор тулов по составу — срез-2 (см. DEPLOY-журнал 11.12)."""
+    from fastmcp import FastMCP
+
+    from . import mcp_registry
+
+    имя = str((шлюз or {}).get("name") or (шлюз or {}).get("id") or "шлюз")
+    тир = str((шлюз or {}).get("tier") or "M").upper()
+    mcp = FastMCP(имя)
+
+    @mcp.tool(name="mcp_servers",
+              description="утверждённые MCP-серверы вашего шлюза: имя, ту́лы и цена контекста — "
+                          "вызов тулa через mcp_tool")
+    async def mcp_servers(args: dict | None = None) -> str:
+        u = _кто()
+        отказ = _ворота_шлюза(шлюз, u)
+        if отказ:
+            return _ответ({"error": отказ})
+        отдел = str(шлюз.get("department") or "")
+        карточки = [{"id": с["id"], "title": с.get("title") or с["id"],
+                     "tools": [str(t.get("name") or "") for t in (с.get("tools") or [])],
+                     "ctx": с.get("ctx") or mcp_registry.цена_сервера(с)}
+                    for с in mcp_registry.утверждённые_для(отдел)]
+        _лог("mcp.gateway.servers", gateway=шлюз.get("id"),
+             actor=u.get("name") or u.get("sub"), department=отдел, найдено=len(карточки))
+        return _ответ(карточки)
+
+    @mcp.tool(name="mcp_tool",
+              description='вызвать тул утверждённого сервера шлюза — args: {"сервер":"erp-tools",'
+                          '"тул":"search","вход":{...}}. Тир S запрещает вызовы: это шлюз чтения')
+    async def mcp_tool(args: dict | None = None) -> str:
+        u = _кто()
+        отказ = _ворота_шлюза(шлюз, u)
+        if отказ:
+            return _ответ({"error": отказ})
+        if тир == "S":
+            return _ответ({"error": f"шлюз «{имя}» — тир S (чтение): вызовы тулов запрещены; "
+                                    "заведите шлюз тира M или L"})
+        a = dict(args or {})
+        сервер = str(a.get("сервер") or a.get("server") or "").strip()
+        тул = str(a.get("тул") or a.get("tool") or "").strip()
+        if not сервер or not тул:
+            return _ответ({"error": 'args: {"сервер": id из mcp_servers, "тул": имя тула, "вход": {...}}'})
+        from . import mcp_client
+        _лог("mcp.gateway.call", gateway=шлюз.get("id"), server=сервер, tool=тул,
+             actor=u.get("name") or u.get("sub"))
+        # Семья — отдел ЗВОНЯЩЕГО (гейт шлюза уже сверил его со своим): чужих прав не выдаём.
+        return await mcp_client.вызвать_по_имени(
+            f"mcp:{сервер}:{тул}",
+            dict(a.get("вход") if isinstance(a.get("вход"), dict) else {}),
+            family=str(u.get("department") or ""),
+            actor=str(u.get("name") or u.get("sub") or "mcp"))
+    return mcp
+
+
+async def смонтировать_шлюз(app, шлюз: dict) -> bool:
+    """Поднять endpoint /mcp/{id} для одного шлюза. Живой монтаж после старта: шлюз,
+    созданный из UI, не должен требовать рестарта. False — выключен или не собрался."""
+    if not включён():
+        return False
+    gid = str((шлюз or {}).get("id") or "")
+    if not gid:
+        return False
+    try:
+        # path="/" — как у базового монтирования, иначе fastmcp вешает /mcp/{gid}/mcp.
+        под = собрать_шлюз(шлюз).http_app(path="/")
+        app.mount(f"/mcp/{gid}", под)
+        # Lifespan под-приложения (менеджер сессий) стартуем сразу: у родителя startup
+        # уже отработал, событий не будет — тот же приём, что у базового подключения.
+        стек = _contextlib.AsyncExitStack()
+        await стек.enter_async_context(под.lifespan(под))
+        _ПОДПРИЛ[gid] = под
+        _СТЕКИ[gid] = стек
+        _лог("mcp.gateway.mounted", gateway=gid, path=f"/mcp/{gid}")
+        return True
+    except Exception as ex:  # noqa: BLE001 — один шлюз не должен ронять ручку создания
+        _лог("mcp.gateway.mount_fail", gateway=gid, error=f"{type(ex).__name__}: {ex}")
+        return False
+
+
+async def размонтировать_шлюз(app, gid: str) -> None:
+    """Снять endpoint шлюза: маршрут вынимается из таблицы, lifespan закрывается."""
+    gid = str(gid or "")
+    app.router.routes = [r for r in app.router.routes
+                         if getattr(r, "path", "") != f"/mcp/{gid}"]
+    стек = _СТЕКИ.pop(gid, None)
+    if стек:
+        await стек.aclose()
+    _ПОДПРИЛ.pop(gid, None)
+    _лог("mcp.gateway.unmounted", gateway=gid)
+
+
 def собрать():
     """Собрать FastMCP со всеми инструментами. Импорты внутри: без ABOP_MCP=1 они не нужны."""
     from fastmcp import FastMCP
-    from fastmcp.server.dependencies import get_http_request
 
     from cli import ape
 
@@ -127,17 +251,6 @@ def собрать():
     from .routes import process as _процесс
 
     mcp = FastMCP("ABOP")
-
-    def _кто() -> dict:
-        """Пользователь из Bearer — тем же кодом, что у HTTP-API, без своей копии разбора.
-
-        Зовём СИНХРОННЫЙ разбор и сами ставим арендатора: инструмент MCP исполняется вне
-        HTTP-зависимостей, и без этой постановки он читал бы данные арендатора по умолчанию.
-        """
-        from . import tenancy as _ар
-        u = web_api.личность(get_http_request())
-        _ар.установить(u.get("tenant_active") or u.get("tenant"))
-        return u
 
     # ── инструменты чтения, общие с внутренними агентами ────────────────────────────────────
     def _обёртка(tool_name: str):
