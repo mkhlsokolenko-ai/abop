@@ -455,6 +455,8 @@ SSE-события (по мере исполнения):
 | `GET /api/mcp/gateways` | любой вход | шлюзы с видимостью: свой отдел + «*»; manager+ — все (это экран настройки); заодно настройки витрины |
 | `POST /api/mcp/gateways` | manager+ | создать шлюз (`name`, `department`, `tier`); endpoint монтируется сразу; manager — только свой отдел, `*`/чужой — admin; дубль имени `409`, имя 2–120 `422` |
 | `DELETE /api/mcp/gateways/{gid}` | manager+ | снять шлюз: endpoint гаснет немедленно; чужой отдел — admin |
+| `PUT /api/mcp/gateways/{gid}/tools` | manager+ | привязки тулов (нарезка витрины до тула): `{tools:[{server,tool}]}`; пустой список/нет — весь отдел (дефолт). Валидация: сервер approved + scope отдела шлюза (`422`), тул из discover (`422`); endpoint перемонтируется живьём; чужой шлюз — admin (`403`); аудит `mcp.bind`/`mcp.unbind` |
+| `GET /api/mcp/gateways/{gid}/journal` | свой отдел / manager+ | журнал вызовов шлюза (кольцевой буфер процесса, 200): `{ts, actor, server, tool, ok, note}` — разрешено/отказ; полный след — observability |
 | `PUT /api/mcp/gw-settings` | admin | витрина: `default_tier` для новых шлюзов (без тира) и `catalog` — опция каталога в мастере заявки |
 
 OAuth-клиенты (§5.13) — Keycloak realm `abop` через `kc_admin` (единственный выход в
