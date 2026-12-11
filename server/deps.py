@@ -204,6 +204,9 @@ async def user(request: Request) -> dict:
     проде, а не тестом, — поэтому порядок сторожит `tests/test_tenancy.py`.
     """
     u = личность(request)
+    # §5.10: персональная надбавка уровня со сроком («лично до 31.12») — поверх роли из IdP.
+    from . import access_grants
+    u = await access_grants.применить(u)
     tenancy.установить(u.get("tenant_active") or u.get("tenant"))
     await _записать_переход(u)
     return u

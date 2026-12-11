@@ -91,6 +91,8 @@ web_api НЕ дублирует логику — только выставляе
 | `GET /api/families` | `AGENT_FAMILIES` | `{families:[{id,title,profile,mission,kind,members:[{key,title,skills[]}]}]}` | §4/§6 палитра |
 | `GET /api/skills` | `SKILLS`+`skill_safety` | `{count, skills:[{id,title,short,safety:{mode,egress,cite},scope,families[]}]}` | §4 каталог |
 | `GET /api/skills/{id}` | `load_skill_body` | `{id,title,short,safety,scope,body}` (полное тело SKILL.md) | §4 drawer |
+| `GET /api/skills/{id}/export` | тело/правки → сборка | файл `text/markdown` (`Content-Disposition: attachment`): frontmatter `name`/`description` + тело; ABAC как у чтения (чужая семья = 403) | §5.15 кнопка «.md» |
+| `POST /api/skills/import` `{url?,md?,polish?,sid?}` | httpx/LLM→`skill_store` | `{карточка, imported_from, polished}`; manager+ (analyst 403); `polish` — LLM профиля standard собирает карточку (поля русским); **422** пусто/кривой url/приватный хост, **409** id занят каталогом или чужой правкой, **502** LLM молчит/не-JSON (fail-closed: «как есть» не заводится) | §5.15 «⇩ импорт .md» |
 | `GET /api/data/adapters` | `SOURCE_ADAPTERS` | `{adapters:[csv,json,http,sqlite,computed]}` | §5 коннекторы |
 | `GET /api/data/schema/{entity}` | `data_schema` | `{entity,known,required[],hint}` | §5 редактор |
 | `GET /api/data/query/{entity}?limit` | `data_query` | `{entity, records[]}` (свежие, freshness-гейт) | §5 предпросмотр |
@@ -703,6 +705,9 @@ CORS открыт для dev; в проде сузить до домена ср�
 | `PUT /api/admin/access/2fa` `{enforced}` | admin | «обязать всех»: defaultAction required-action CONFIGURE_TOTP — при следующем входе realm спросит настройку OTP. PUT обязан нести полный объект (alias/name/providerId/priority), иначе KC стирает поля |
 | `PUT /api/admin/access/token-life` `{hours: 1\|168\|720}` | admin | SSO Idle (`ssoSessionIdleTimeout`): как долго живёт вход без обращения. Access-токен всегда короткий — это не про него. Только из селекта (`422`) — политика среды, не менеджера отдела |
 | `POST /api/admin/users/{uid}/logout` | admin | карточка «Пользователи»: погасить сессии юзера, учётку не трогая |
+| `GET /api/admin/grants` | support+ | §5.10 персональные надбавки прав: `{grants[{sub,login,level,until,by,at,expired}]}` (и протухшие — показать, что было) |
+| `POST /api/admin/grants` `{sub,login?,level,until}` | admin | выдать/продлить надбавку («лично до 31.12»): уровень выше роли, **только со сроком** (≤366 дней), не `admin` (админа назначает IdP) и не задним числом — **422**; запись на sub одна; ABAC-области не расширяет; применяется сразу через `deps.user` (кэш 30с); аудит `grant.grant` |
+| `POST /api/admin/grants/revoke` `{sub}` | admin | снять надбавку; **404**, если её не было; аудит `grant.revoke` |
 
 Код: `server/routes/access.py` (сводка/пароль/2FA/срок), logout юзера — в
 `server/routes/admin.py`. Сторожи — `tests/test_access.py` (фейк `kc_admin.call` канона

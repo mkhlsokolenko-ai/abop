@@ -146,6 +146,173 @@ async def skills(u: dict = Depends(user), all: bool = False) -> dict:
     return {"skills": cards, "count": len(cards), "total": total}
 
 
+# ── §5.15-ио: обмен навыками с внешним миром (SKILL.md) ────────────────────────────────────
+# Формат — тот же, что у внешних скиллов (frontmatter name/description + markdown-тело):
+# скачанный из интернета скилл импортируется, свой — выгружается. Доработка — LLM профиля
+# standard: внешний английский скилл перекладывается в структуру навыка ABOP без ручной возни.
+
+import re as _re_io
+
+from fastapi.responses import PlainTextResponse
+
+
+def _parse_frontmatter(md: str) -> tuple[dict, str]:
+    """--- name: x / description: y --- + тело → ({name, description…}, тело).
+    Простые однострочные ключи — YAML-парсер ради двух полей не тащим."""
+    if md.startswith("---"):
+        end = md.find("\n---", 3)
+        if end != -1:
+            head, rest = md[3:end], md[end + 4:].lstrip("\n")
+            fields: dict = {}
+            for ln in head.splitlines():
+                m = _re_io.match(r"([A-Za-z0-9_-]+):\s*(.*)", ln)
+                if m:
+                    fields[m.group(1).lower()] = m.group(2).strip().strip("'\"")
+            return fields, rest
+    return {}, md
+
+
+def _sanitize_sid(name: str) -> str:
+    """Имя из внешнего скилла → id навыка ABOP: kebab-case, [a-z0-9_-]{2,64}."""
+    s = _re_io.sub(r"[^a-z0-9_-]+", "-", str(name or "").strip().lower()).strip("-")
+    return s[:64]
+
+
+@router.get("/api/skills/{sid}/export")
+async def skill_export(sid: str, u: dict = Depends(user)) -> PlainTextResponse:
+    """Выгрузить навык как SKILL.md (attachment). Каталог — файл как есть; пользовательский —
+    сборка из правок PG. Формат совместим с внешними скиллами: выгруженный можно доработать
+    снаружи (или другой моделью) и вернуть импортом. ABAC — как у GET /api/skills/{sid}."""
+    if sid in ape.SKILLS:
+        fam = _skill_families()
+        card = _overlay_skill(_skill_base_card(sid, fam), await skill_store.get(sid))
+        if not _skill_visible(u, card):
+            raise HTTPException(403, "навык чужой семьи — выгрузка как чтение")
+        md = ape.load_skill_body(sid)
+    else:
+        ov = await skill_store.get(sid)
+        if not ov or not (ov.get("patch") or {}).get("custom"):
+            raise HTTPException(404, "нет навыка")
+        card = _custom_card(sid, ov)
+        if not _skill_visible(u, card):
+            raise HTTPException(403, "навык чужой семьи — выгрузка как чтение")
+        p = card
+        секции = [(h, p[k]) for h, k in
+                  (("Когда применять", "when"), ("Метод", "method"),
+                   ("Definition of Done", "dod"), ("Анти-паттерны", "anti"))
+                  if p.get(k)]
+        md = "---\nname: %s\ndescription: %s\n---\n\n# %s\n%s" % (
+            sid, (p.get("short") or p.get("title") or "")[:300].replace("\n", " "),
+            p.get("title") or sid,
+            "".join("\n\n## %s\n\n%s" % (h, t) for h, t in секции))
+    return PlainTextResponse(
+        md, media_type="text/markdown; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="%s.md"' % sid})
+
+
+_ПРИВАТНЫЕ_ХОСТЫ = ("localhost", "127.", "0.0.", "10.", "192.168.", "169.254.", "::1", "172.16.", "172.17.", "172.18.")
+
+
+@router.post("/api/skills/import")
+async def skill_import(body: dict, u: dict = Depends(user)) -> dict:
+    """Завести внешний скилл (SKILL.md) как пользовательский навык: {url} | {md}, опции
+    {polish: доработать LLM профиля standard, sid: задать id}. Имя — из frontmatter `name`
+    (или параметр sid). Конфликт с каталогом — 409: каталог ведёт методолог в репозитории.
+    Доработка LLM — транзитная: без ответа модели импорт НЕ заводится (502), а не
+    «заведём как есть, вдруг сойдёт» — просили доработанный."""
+    require_level(u, "manager")           # analyst — только чтение, как у правки навыка
+    url = str((body or {}).get("url") or "").strip()
+    md = str((body or {}).get("md") or "").strip()
+    polish = bool((body or {}).get("polish"))
+    want_sid = str((body or {}).get("sid") or "").strip()
+    if not url and not md:
+        raise HTTPException(422, "дайте url скилла или вставьте текст SKILL.md")
+    if url:
+        low = url.lower()
+        if not low.startswith(("http://", "https://")):
+            raise HTTPException(422, "url должен начинаться с http(s)://")
+        if any(h in low for h in _ПРИВАТНЫЕ_ХОСТЫ):
+            raise HTTPException(422, "внутренние адреса не импортируются — только внешние скиллы")
+        import httpx
+        try:
+            async with httpx.AsyncClient(timeout=30, follow_redirects=True) as c:
+                r = await c.get(url)
+        except Exception as ex:  # noqa: BLE001 — сеть/таймаут словами, а не трейсбеком
+            raise HTTPException(502, "скилл не скачался: %s: %s" % (type(ex).__name__, str(ex)[:120]))
+        if r.status_code != 200:
+            raise HTTPException(502, "скилл не скачался: HTTP %d" % r.status_code)
+        if len(r.content) > 2_000_000:
+            raise HTTPException(422, "скилл больше 2 МБ — это не SKILL.md")
+        md = r.text.strip()
+    if len(md) > 500_000:
+        raise HTTPException(422, "текст больше 500 000 знаков — это не SKILL.md")
+
+    fm, body_md = _parse_frontmatter(md)
+    sid = _sanitize_sid(want_sid or fm.get("name") or "")
+    if not sid:
+        raise HTTPException(422, "id навыка не получился: задайте sid или name во frontmatter")
+    if sid in ape.SKILLS:
+        raise HTTPException(409, "id «%s» занят навыком каталога — задайте свой sid" % sid)
+    существующий = await skill_store.get(sid)
+    if существующий and not (существующий.get("patch") or {}).get("custom"):
+        raise HTTPException(409, "id «%s» занят — задайте свой sid" % sid)
+
+    поля: dict = {}
+    if polish:
+        из_llm = await _доработать_llм(fm, body_md)
+        поля = из_llm
+    else:
+        поля = {"title": str(fm.get("name") or sid)[:120],
+                "short": str(fm.get("description") or "")[:600],
+                "method": body_md.strip()}
+    if not str(поля.get("title") or "").strip():
+        raise HTTPException(422, "навыку нужно название — LLM не дала title или frontmatter пуст")
+
+    editor = u.get("name") or u.get("sub") or "dev"
+    patch = {k: v for k, v in поля.items() if v}
+    patch["custom"] = True
+    ov = await skill_store.save_patch(sid, patch, editor=editor)
+    await cachebus.notify("skills")
+    await audit_store.record(editor, "skill.import", sid,
+                             {"источник": url or "вставка", "llm": polish,
+                              "version": ov.get("version")})
+    card = _custom_card(sid, ov)
+    card["imported_from"] = url or "вставка"
+    card["polished"] = polish
+    return card
+
+
+async def _доработать_llм(fm: dict, body_md: str) -> dict:
+    """LLM профиля standard перекладывает внешний скилл в структуру навыка ABOP.
+    Возвращает {title, short, when, method, dod, anti}; ответ не JSON — 502 словами."""
+    from .. import clients
+    текст = "---\n%s\n---\n\n%s" % (
+        "\n".join("%s: %s" % (k, v) for k, v in fm.items()), body_md)[:30000]
+    промпт = (
+        "Ты редактор навыков агентов. Ниже — внешний скилл (SKILL.md). Переработай его "
+        "в навык ABOP на русском, сохранив суть, порядок шагов и упомянутые инструменты. "
+        "Ответь СТРОГО одним JSON-объектом без markdown-обёртки, поля: "
+        '"title" (короткое имя, до 60 знаков), "short" (что делает и КОГДА применять, '
+        "1–2 предложения), \"when\" (когда применять, списком через перевод строки), "
+        "\"method\" (метод: пошагово, нумерованный список), \"dod\" (критерии готовности), "
+        "\"anti\" (анти-паттерны: чего навык делать не должен). Если во внешнем скилле "
+        "какого-то раздела нет — выведи его сам по смыслу.\n\n" + текст)
+    try:
+        out = await clients.chat([{"role": "user", "content": промпт}],
+                                 profile="standard", temperature=0.2, max_tokens=3000)
+    except Exception as ex:  # noqa: BLE001 — каскад/сеть недоступны: честный отказ, импорт не заводим
+        raise HTTPException(502, "LLM не доработала скилл: %s" % str(ex)[:160])
+    t = str(out.get("text") or "")
+    a, b = t.find("{"), t.rfind("}")
+    if a < 0 or b <= a:
+        raise HTTPException(502, "LLM ответила не JSON — повторите импорт или уберите доработку")
+    import json as _json
+    try:
+        j = _json.loads(t[a:b + 1])
+    except ValueError:
+        raise HTTPException(502, "LLM ответила битым JSON — повторите импорт или уберите доработку")
+    return {k: str(j.get(k) or "")[:20000] for k in ("title", "short", "when", "method", "dod", "anti")}
+
 @router.get("/api/skills/{sid}")
 async def skill(sid: str, u: dict = Depends(user)) -> dict:
     """Полное тело навыка (progressive disclosure = use_skill) + PG-правки. §4 drawer."""
@@ -237,6 +404,8 @@ async def skill_delete(sid: str, u: dict = Depends(user)) -> dict:
     editor = u.get("name") or u.get("sub") or "dev"
     await audit_store.record(editor, "skill.delete", sid, {"version": ov.get("version")})
     return {"deleted": sid}
+
+
 
 
 @router.post("/api/skills/{sid}/datasources")

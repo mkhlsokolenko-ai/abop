@@ -1466,6 +1466,7 @@
                 <p style="margin: 0; font-size: 13.5px; color: var(--w50);">Безопасность: mode × egress × cite. Готовность к сборке: схема, вход, выход, данные, предмет, доставка. Показаны {{ skillShown }} из {{ skillTotal }}. {{ coverageLine }}</p>
               </div>
               <div style="margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+                <button sc-camel-on-click="{{ openSkillImport }}" title="Скачать скилл из интернета (SKILL.md) или вставить текст — с доработкой через LLM" style="padding: 8px 14px; border: 1px solid rgba(129,140,248,.45); border-radius: 9999px; background: rgba(99,102,241,.14); color: var(--acc-ink2); font-size: 12.5px; font-weight: 600;" style-hover="background: rgba(99,102,241,.24);">⇩ импорт .md</button>
                 <sc-for list="{{ modeFilters }}" as="f" hint-placeholder-count="5">
                   <button sc-camel-on-click="{{ f.pick }}" style="padding: 8px 14px; border: 1px solid {{ f.border }}; border-radius: 9999px; background: {{ f.bg }}; color: {{ f.fg }}; font-size: 12.5px; font-weight: 600;" style-hover="border-color: var(--w55);">{{ f.label }}</button>
                 </sc-for>
@@ -1508,6 +1509,7 @@
                   <span style="display: flex; align-items: center; gap: 10px; margin-top: auto;">
                     <span style="flex: 1; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w60);">семьи: {{ s.familyLine }}<br><span title="Происхождение навыка: каталог платформы или правка из UI; телеметрия — по графам действующих агентов" style="color: var(--w45); border-bottom: 1px dashed var(--w22); cursor: help;">{{ s.srcLine }} · {{ s.usedLine }}</span></span>
                     <span title="{{ s.usedLine }}" style="padding: 3px 9px; border-radius: 9999px; background: var(--w5); color: {{ s.usedFg }}; font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 700;">{{ s.usedBy }}</span>
+                    <button sc-camel-on-click="{{ s.export }}" title="Выгрузить навык как SKILL.md — обмен с внешним миром" style="padding: 6px 11px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--w66); font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600;" style-hover="background: var(--w9);">.md</button>
                     <button sc-camel-on-click="{{ s.remove }}" title="Удалить навык" style="padding: 6px 11px; border: 1px solid rgba(239,68,68,.3); border-radius: 8px; background: rgba(239,68,68,.1); color: var(--err-ink); font-size: 11.5px; font-weight: 600;" style-hover="background: rgba(239,68,68,.22);">Удалить</button>
                   </span>
                 </div>
@@ -2318,6 +2320,88 @@
             </div>
           </div>
         </sc-if>
+
+        <!-- §5.15-ио: импорт внешнего SKILL.md (url/вставка) с LLM-доработкой → навык ABOP -->
+        <sc-if value="{{ impDlg }}" hint-placeholder-val="{{ false }}">
+          <div role="dialog" aria-modal="true" aria-label="Импорт навыка" style="position: fixed; inset: 0; z-index: 87; display: flex; align-items: center; justify-content: center; padding: 24px;">
+            <div sc-camel-on-click="{{ closeImpDlg }}" style="position: absolute; inset: 0; background: rgba(8,12,24,.72);"></div>
+            <div style="position: relative; width: 100%; max-width: 520px; background: var(--bg); border: 1px solid rgba(129,140,248,.35); border-radius: 18px; padding: 22px; display: flex; flex-direction: column; gap: 12px; max-height: calc(100vh - 96px); overflow-y: auto;">
+              <div style="display: flex; align-items: center; gap: 10px;">
+                <b style="font-size: 16px;">Импорт навыка из .md</b>
+                <button sc-camel-on-click="{{ closeImpDlg }}" aria-label="Закрыть" style="margin-left: auto; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--w14); background: var(--w5); color: var(--ink); font-size: 12px;">✕</button>
+              </div>
+              <div style="font-size: 12.5px; color: var(--w62); line-height: 1.5;">Внешний SKILL.md (GitHub, awesome-скиллы) станет навыком ABOP: id возьмётся из frontmatter name, карточку соберёт LLM. Экспорт — кнопка «.md» на карточке навыка.</div>
+              <input value="{{ impUrl }}" onInput="{{ setImpUrl }}" placeholder="https://…/SKILL.md — скачать из интернета" aria-label="URL скилла" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px; font-family: 'JetBrains Mono', monospace;">
+              <textarea value="{{ impMd }}" onChange="{{ setImpMd }}" placeholder="…или вставьте содержимое SKILL.md целиком" aria-label="Текст скилла" style="min-height: 120px; padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12px; font-family: 'JetBrains Mono', monospace; resize: vertical;"></textarea>
+              <label style="display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: var(--w62); cursor: pointer;">
+                <input type="checkbox" checked="{{ impPolish }}" onChange="{{ toggleImpPolish }}" style="width: 15px; height: 15px;" />
+                доработать через LLM — русский язык, когда/метод/DoD/анти-паттерны по структуре ABOP
+              </label>
+              <div style="display: flex; gap: 10px; justify-content: flex-end;">
+                <button sc-camel-on-click="{{ closeImpDlg }}" style="padding: 9px 16px; border: 1px solid var(--w14); border-radius: 10px; background: var(--w5); color: var(--ink); font-size: 12.5px; font-weight: 600;">Отмена</button>
+                <button sc-camel-on-click="{{ doSkillImport }}" style="padding: 9px 16px; border: none; border-radius: 10px; background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff; font-size: 12.5px; font-weight: 600;">{{ impBtnLabel }}</button>
+              </div>
+            </div>
+          </div>
+        </sc-if>
+
+        <!-- §5.10: персональная выдача права со сроком (grantEditor мокапа) -->
+        <sc-if value="{{ grantDlg }}" hint-placeholder-val="{{ false }}">
+          <div role="dialog" aria-modal="true" aria-label="Персональная выдача права" style="position: fixed; inset: 0; z-index: 87; display: flex; align-items: center; justify-content: center; padding: 24px;">
+            <div sc-camel-on-click="{{ closeGrantDlg }}" style="position: absolute; inset: 0; background: rgba(8,12,24,.72);"></div>
+            <div style="position: relative; width: 100%; max-width: 460px; background: var(--bg); border: 1px solid rgba(129,140,248,.35); border-radius: 18px; padding: 22px; display: flex; flex-direction: column; gap: 12px;">
+              <div style="display: flex; align-items: center; gap: 10px;">
+                <b style="font-size: 16px;">Персональная выдача права</b>
+                <button sc-camel-on-click="{{ closeGrantDlg }}" aria-label="Закрыть" style="margin-left: auto; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--w14); background: var(--w5); color: var(--ink); font-size: 12px;">✕</button>
+              </div>
+              <div style="font-size: 12.5px; color: var(--w62); line-height: 1.5;">Поверх роли из Keycloak, со сроком. Уровень применяется сразу (гейты кода его видят), ABAC-области остаются от роли. Выдача и отзыв пишутся в журнал ИБ.</div>
+              <select value="{{ grantSub }}" onChange="{{ grantSetUser }}" aria-label="Человек" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px;">
+                <option value="">— выберите человека —</option>
+                <sc-for list="{{ grantUsers }}" as="gu" hint-placeholder-count="3"><option value="{{ gu.sub }}">{{ gu.label }}</option></sc-for>
+              </select>
+              <select value="{{ grantLevel }}" onChange="{{ grantSetLevel }}" aria-label="Уровень надбавки" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px;">
+                <option value="manager">manager — менеджерские ручки</option>
+                <option value="analyst">analyst — только чтение</option>
+                <option value="support">support — сквозной доступ</option>
+              </select>
+              <input type="date" value="{{ grantUntil }}" onChange="{{ grantSetUntil }}" aria-label="Срок (дата)" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px; font-family: 'JetBrains Mono', monospace;">
+              <sc-if value="{{ grantErr }}" hint-placeholder-val="{{ false }}"><div style="font-size: 12.5px; color: var(--err-ink);">{{ grantErr }}</div></sc-if>
+              <div style="display: flex; gap: 10px; justify-content: flex-end;">
+                <button sc-camel-on-click="{{ closeGrantDlg }}" style="padding: 9px 16px; border: 1px solid var(--w14); border-radius: 10px; background: var(--w5); color: var(--ink); font-size: 12.5px; font-weight: 600;">Отмена</button>
+                <button sc-camel-on-click="{{ doGrantGive }}" style="padding: 9px 16px; border: none; border-radius: 10px; background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff; font-size: 12.5px; font-weight: 600;">{{ grantBtnLabel }}</button>
+              </div>
+            </div>
+          </div>
+        </sc-if>
+
+        <!-- §5.10: активные персональные надбавки (grantsList мокапа) -->
+        <sc-if value="{{ grantsDlg }}" hint-placeholder-val="{{ false }}">
+          <div role="dialog" aria-modal="true" aria-label="Активные надбавки" style="position: fixed; inset: 0; z-index: 87; display: flex; align-items: center; justify-content: center; padding: 24px;">
+            <div sc-camel-on-click="{{ closeGrantsDlg }}" style="position: absolute; inset: 0; background: rgba(8,12,24,.72);"></div>
+            <div style="position: relative; width: 100%; max-width: 560px; background: var(--bg); border: 1px solid rgba(129,140,248,.35); border-radius: 18px; padding: 22px; display: flex; flex-direction: column; gap: 12px; max-height: calc(100vh - 96px); overflow-y: auto;">
+              <div style="display: flex; align-items: center; gap: 10px;">
+                <b style="font-size: 16px;">Активные надбавки · {{ grantsActiveCount }}</b>
+                <button sc-camel-on-click="{{ closeGrantsDlg }}" aria-label="Закрыть" style="margin-left: auto; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--w14); background: var(--w5); color: var(--ink); font-size: 12px;">✕</button>
+              </div>
+              <div style="display: flex; flex-direction: column; gap: 8px;">
+                <sc-for list="{{ grantsRows }}" as="gr" hint-placeholder-count="2">
+                  <div style="display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--w10); border-radius: 11px; background: var(--w5);">
+                    <span style="font-size: 13px; font-weight: 600; color: var(--ink);">{{ gr.login }}</span>
+                    <span style="padding: 3px 10px; border-radius: 9999px; background: rgba(129,140,248,.16); color: var(--acc-ink2); font-size: 12px; font-weight: 700;">{{ gr.level }}</span>
+                    <span style="flex: 1;"></span>
+                    <span title="{{ gr.untilTitle }}" style="padding: 3px 10px; border-radius: 9999px; background: {{ gr.untilBg }}; color: var(--warn-ink); font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 700;">{{ gr.until }}</span>
+                    <button sc-camel-on-click="{{ gr.revoke }}" title="{{ gr.revokeTitle }}" style="padding: 6px 10px; border: 1px solid rgba(239,68,68,.3); border-radius: 8px; background: transparent; color: var(--err-ink); font-size: 11.5px; font-weight: 600;">отозвать</button>
+                  </div>
+                </sc-for>
+                <sc-if value="{{ grantsEmpty }}" hint-placeholder-val="{{ false }}"><div style="padding: 16px; border: 1px dashed var(--w14); border-radius: 12px; color: var(--w55); font-size: 13px;">Активных надбавок нет — протухшие чистятся при следующей выдаче.</div></sc-if>
+              </div>
+              <div style="font-size: 12px; color: var(--w55);">Каждая выдача истекает сроком и пишется в журнал ИБ. Надбавка не расширяет ABAC-области: полномочия без доступа к чужим данным.</div>
+              <div style="display: flex; justify-content: flex-end;">
+                <button sc-camel-on-click="{{ closeGrantsDlg }}" style="padding: 9px 16px; border: 1px solid var(--w14); border-radius: 10px; background: var(--w5); color: var(--ink); font-size: 12.5px; font-weight: 600;">Закрыть</button>
+              </div>
+            </div>
+          </div>
+        </sc-if>
   <sc-if value="{{ hasToasts }}" hint-placeholder-val="{{ false }}">
     <div aria-live="polite" style="position: fixed; top: 76px; right: 24px; z-index: 80; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; pointer-events: none;">
       <sc-for list="{{ toasts }}" as="t" hint-placeholder-count="0">
@@ -2389,7 +2473,7 @@
             <sc-if value="{{ isAdmV9 }}" hint-placeholder-val="{{ false }}">
               <div style="padding: 14px 16px; border-radius: 14px; background: var(--w4); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 6px;">
                 <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase; color: var(--w62);">матрица прав · гейты кода</span>
-                <div style="font-size: 12.5px; color: var(--w62);">Матрица отражает гейты кода сервера: правится только то, что не зашито в код. Роли задаются в Keycloak, гейты — в исходнике; персональные надбавки (§5.10) за флагом.</div>
+                <div style="font-size: 12.5px; color: var(--w62);">Матрица отражает гейты кода сервера: правится только то, что не зашито в код. Роли задаются в Keycloak, гейты — в исходнике.</div>
                 <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--acc-ink2);">{{ enfLine }}</div>
               </div>
             </sc-if>
@@ -2404,6 +2488,17 @@
                 <div title="{{ r.enforcedSample }}" style="margin-top: 6px; font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: var(--acc-ink2);">{{ r.enforcedText }}</div>
               </div>
             </sc-for>
+            <!-- §5.10: персональные надбавки прав со сроком («лично до 31.12») -->
+            <div style="padding: 14px 16px; border-radius: 14px; background: var(--w4); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 10px;">
+              <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase; color: var(--w62);">персональные надбавки</span>
+              <div style="font-size: 12.5px; color: var(--w62);">Право можно выдать человеку поверх роли из Keycloak: уровень выше, со сроком — «b.buhgalter: manager — выдано до 31.12». Пишется в журнал ИБ, истекает сроком; ABAC-области не расширяет.</div>
+              <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
+                <button sc-camel-on-click="{{ openGrantDlg }}" style="padding: 8px 13px; border: 1px solid var(--w14); border-radius: 9px; background: var(--w5); color: var(--ink); font-size: 12px; font-weight: 600;">выдать персонально</button>
+                <button sc-camel-on-click="{{ openGrantsList }}" style="padding: 8px 13px; border: 1px solid var(--w14); border-radius: 9px; background: var(--w5); color: var(--ink); font-size: 12px; font-weight: 600;">активные · {{ grantsActiveCount }}</button>
+                <span style="flex: 1;"></span>
+                <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w45);">{{ grantsNote }}</span>
+              </div>
+            </div>
           </div>
           </sc-if>
           <sc-if value="{{ isAS }}" hint-placeholder-val="{{ false }}">
@@ -4402,7 +4497,7 @@ class Component extends DCLogic {
   state = {
     screen: this.props.startScreen ?? 'overview', me: null, userMenu: false, tenantView: (function(){ try{ return localStorage.getItem('abop.tenant')||''; }catch(e){ return ''; } })(), loginEmail: '', loginPass: '', loginJwt: '', toasts: [], hitlQueue: [], hitlPreview: null, pendingDelete: null, planWavesReal: null, dataView: null, adminTab: 'users', adminUsers: [], adminStaff: [], adminLoading: false, adminErr: '', mcpServers: [], mcpDraft: { id: '', title: '', url: '', scope: '' }, mcpTab: 'registry', mcpGateways: [], mcpGwSettings: null, mcpGwNewName: '', mcpGwNewDept: '', mcpGwNewTier: '', mcpClients: [], mcpClientsErr: '', mcpClientNewName: '', mcpClientSecret: null, mcpToken: null, parallel: null, parallelDraft: '', schedTz: null, schedTzDraft: '', paletteCollapsed: {}, scenPickerOpen: true, runsList: [], runsLoading: false, opsWide: false, settingsTab: 'Модели', dataTab: 'recipes', accessInfo: null, pwCur: '', pwNext: '', verticalsList: [], verticalsLoading: false, vtBusy: false, vtErr: '', vtReport: [], vtReportFor: '', rulesList: [], rulesLoading: false, rulePredicates: [], ruleSel: null, ruleDraft: null, ruleCard: null, ruleDry: null, ruleDirty: false, ruleBusy: false, ruleErr: '', ruleFocus: null, ruleQuery: '', ruleGroup: null, agentsList: [], limboList: [], showLimbo: false, agentDetail: null, agentDrawerName: '', familiesList: [], recipeHeaders: {}, recipeEntity: 'transaction', recipeRoot: '', srcColumns: [], skillSrcDraft: [], lineage: null,
     playing: true, pct: 0, hitlResolved: false, stopped: false,
-    modal: null, skillId: null, popNodeId: null,
+    modal: null, skillId: null, popNodeId: null, impUrl: '', impMd: '', impPolish: true, impBusy: false, grantsList: [], grantSub: '', grantLevel: 'manager', grantUntil: '', grantErr: '', grantBusy: false,
     modeFilter: 'Все', familyFilter: 'Все', cmdkQuery: '',
     adapter: 'csv', sourceValue: ADAPTERS[0].value, previewState: 'idle',
     mapRows: [
@@ -5344,7 +5439,7 @@ class Component extends DCLogic {
     if (window.__abopLive === this) window.__abopLive = null;
   }
 
-  _canMutate() { var m=this.state.me; return !!m && ['manager','support','admin'].indexOf(m.level)>-1; } loadAdmin() { var self=this; self.setState({ adminLoading:true, adminErr:'' }); fetch('/api/admin/users').then(function(r){ if(!r.ok) throw new Error(r.status); return r.json(); }).then(function(d){ self.setState({ adminUsers: d.users||[], adminLoading:false }); }).catch(function(e){ self.setState({ adminUsers:[], adminLoading:false, adminErr:'нет доступа или ошибка ('+e.message+')' }); }); fetch('/api/admin/staff').then(function(r){ return r.ok ? r.json() : {staff:[]}; }).then(function(d){ self.setState({ adminStaff: d.staff||[] }); }).catch(function(){ self.setState({ adminStaff:[] }); }); fetch('/api/admin/audit').then(function(r){ return r.ok ? r.json() : {events:[]}; }).then(function(d){ self.setState({ adminAudit: d.events||[] }); }).catch(function(){ self.setState({ adminAudit:[] }); }); fetch('/api/admin/rbac').then(function(r){ return r.ok ? r.json() : {rows:[]}; }).then(function(d){ self.setState({ adminRbac: d.rows||[], adminRbacEnf: d.enforcement||null }); }).catch(function(){ self.setState({ adminRbac:[], adminRbacEnf:null }); });
+  _canMutate() { var m=this.state.me; return !!m && ['manager','support','admin'].indexOf(m.level)>-1; } loadAdmin() { var self=this; self.setState({ adminLoading:true, adminErr:'' }); fetch('/api/admin/users').then(function(r){ if(!r.ok) throw new Error(r.status); return r.json(); }).then(function(d){ self.setState({ adminUsers: d.users||[], adminLoading:false }); }).catch(function(e){ self.setState({ adminUsers:[], adminLoading:false, adminErr:'нет доступа или ошибка ('+e.message+')' }); }); fetch('/api/admin/staff').then(function(r){ return r.ok ? r.json() : {staff:[]}; }).then(function(d){ self.setState({ adminStaff: d.staff||[] }); }).catch(function(){ self.setState({ adminStaff:[] }); }); fetch('/api/admin/audit').then(function(r){ return r.ok ? r.json() : {events:[]}; }).then(function(d){ self.setState({ adminAudit: d.events||[] }); }).catch(function(){ self.setState({ adminAudit:[] }); }); fetch('/api/admin/rbac').then(function(r){ return r.ok ? r.json() : {rows:[]}; }).then(function(d){ self.setState({ adminRbac: d.rows||[], adminRbacEnf: d.enforcement||null }); }).catch(function(){ self.setState({ adminRbac:[], adminRbacEnf:null }); }); fetch('/api/admin/grants').then(function(r){ return r.ok ? r.json() : {grants:[]}; }).then(function(d){ self.setState({ grantsList: d.grants||[] }); }).catch(function(){ self.setState({ grantsList:[] }); });
     // #8 v9: рублёвые лимиты LLM (скоупы user/dept/agent/global) — карточки вкладки «Лимиты»
     fetch('/api/admin/llm-limits').then(function(r){ return r.ok ? r.json() : {'лимиты': []}; }).then(function(d){ self.setState({ adminLimits: (d && d['лимиты']) || [] }); }).catch(function(){ self.setState({ adminLimits: [] }); }); fetch('/scim/v2/ServiceProviderConfig').then(function(r){ self.setState({ scimOn: (r.status === 200 || r.status === 401) }); }).catch(function(){ self.setState({ scimOn: false }); }); } loadMcp() { var self=this; fetch('/api/mcp/servers').then(function(r){ return r.ok ? r.json() : {servers:[]}; }).then(function(d){ self.setState({ mcpServers: d.servers||[] }); }).catch(function(){ self.setState({ mcpServers:[] }); }); } mcpAction(id, act) { var self=this; var body='{}'; if(act==='reject'||act==='revoke'){ var n=window.prompt(act==='reject'?'Причина отклонения (обязательна):':'Причина отзыва (по желанию):'); if(act==='reject' && !n) return; body=JSON.stringify({ note:n||'' }); } fetch('/api/mcp/servers/'+encodeURIComponent(id)+'/'+act, { method:'POST', headers:{ 'Content-Type':'application/json' }, body:body }).then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ return {ok:r.ok, j:j||{}}; }); }).then(function(x){ if(!x.ok){ self.showToast('Не выполнено: '+((x.j&&x.j.detail)||'ошибка')); return; } var msg={discover:'Сервер проверен — тулы записаны', submit:'Отправлено на ревью', approve:'Опубликован', reject:'Отклонён', revoke:'Отозван'}[act]||'Готово'; self.showToast(msg); self.loadMcp(); }).catch(function(){ self.showToast('ABOP недоступен'); }); } mcpSave() { var self=this; var d=this.state.mcpDraft||{}; var body={ id:String(d.id||'').trim(), title:String(d.title||'').trim(), url:String(d.url||'').trim(), scope:String(d.scope||'').split(',').map(function(x){ return x.trim(); }).filter(Boolean) }; if(!body.id || !body.url){ self.showToast('Нужны имя и URL сервера'); return; } fetch('/api/mcp/servers', { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify(body) }).then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ return {ok:r.ok, j:j||{}}; }); }).then(function(x){ if(!x.ok){ self.showToast('Не сохранено: '+((x.j&&x.j.detail)||'ошибка')); return; } self.setState({ mcpDraft:{ id:'', title:'', url:'', scope:'' } }); self.loadMcp();
   // Archestra-приём «test & create»: проверка сервера в том же действии, что сохранение, —
@@ -5547,6 +5642,8 @@ class Component extends DCLogic {
     if (screen === 'settings') {
       if (!(this.state.adminUsers || []).length) this.loadAdmin();
       if (!(this.state.systemsList || []).length) this.loadSystems();
+      // §5.11-сшивка: чеклисту «Обзор» нужен статус своего входа (2FA/сессии) из «Доступа»
+      if (!(this.state.accessInfo || null) && this.state.me) this.loadAccess();
     }
     this.persist();
   }
@@ -6215,6 +6312,7 @@ class Component extends DCLogic {
       usedFg: (k.usedBy > 0) ? 'var(--ok-ink)' : 'var(--w40)',
       border: k.mode === 'action' ? 'rgba(245,158,11,.28)' : 'var(--w10)',
       open: () => this.openSkill(k.id),
+      export: (e) => { if (e && e.stopPropagation) e.stopPropagation(); this.exportSkill(k.id); },
       remove: (e) => { if (e && e.stopPropagation) e.stopPropagation(); this.removeSkill(k.id); }
     }));
 
@@ -8107,6 +8205,43 @@ class Component extends DCLogic {
       modeFilters, familyFilters,
       resetFilters: () => this.setState({ modeFilter: 'Все', familyFilter: 'Все' }),
       createSkill: () => this.createSkill(),
+      // хендлеры импорта/экспорта .md: dc-резолв только из renderVals (грабля №9)
+      openSkillImport: () => this.openSkillImport(),
+      closeImpDlg: () => this.closeImpDlg(),
+      setImpUrl: (e) => this.setImpUrl(e.target.value),
+      setImpMd: (e) => this.setImpMd(e.target.value),
+      toggleImpPolish: (e) => this.toggleImpPolish(e.target.checked),
+      doSkillImport: () => this.doSkillImport(),
+      impDlg: s.modal === 'skillimport',
+      impUrl: s.impUrl || '', impMd: s.impMd || '', impPolish: !!s.impPolish,
+      impBtnLabel: s.impBusy ? 'Заводим… (LLM)' : 'Завести',
+      // §5.10: персональные надбавки — dc-резолв хендлеров только из renderVals (грабля №9)
+      openGrantDlg: () => this.openGrantDlg(),
+      closeGrantDlg: () => this.closeGrantDlg(),
+      openGrantsList: () => this.openGrantsList(),
+      closeGrantsDlg: () => this.closeGrantsDlg(),
+      doGrantGive: () => this.doGrantGive(),
+      grantSetUser: (e) => this.setState({ grantSub: e.target.value }),
+      grantSetLevel: (e) => this.setState({ grantLevel: e.target.value }),
+      grantSetUntil: (e) => this.setState({ grantUntil: e.target.value }),
+      grantDlg: s.modal === 'grantgive',
+      grantsDlg: s.modal === 'grantslist',
+      grantSub: s.grantSub || '', grantLevel: s.grantLevel || 'manager',
+      grantUntil: s.grantUntil || '', grantErr: s.grantErr || '',
+      grantBtnLabel: s.grantBusy ? 'Выдаём…' : 'Выдать',
+      grantUsers: (s.adminUsers || []).map(u => ({
+        sub: u.id, label: (u.username || u.id) + ' · ' + (u.level || '—') + ' · ' + (u.department || '—') })),
+      grantsRows: (s.grantsList || []).map(g => ({
+        login: g.login || g.sub, level: g.level,
+        until: g.expired ? 'истекла' : 'до ' + String(g.until || '').split('-').reverse().join('.'),
+        untilBg: g.expired ? 'var(--w8)' : 'rgba(245,158,11,.14)',
+        untilTitle: g.expired ? 'выдано до ' + g.until + ' — протухло' : 'выдано до ' + g.until + ' · ' + (g.by || ''),
+        revoke: () => this.doGrantRevoke(g.sub),
+        revokeTitle: 'Снять надбавку у ' + (g.login || g.sub)
+      })),
+      grantsActiveCount: (s.grantsList || []).filter(g => !g.expired).length,
+      grantsEmpty: !(s.grantsList || []).length,
+      grantsNote: (s.grantsList || []).filter(g => !g.expired).length ? 'журнал ИБ: grant.grant / grant.revoke' : 'выдач нет',
       skillDrawer: s.modal === 'drawer',
       drawer: { title: sk.title, id: 'id: ' + sk.id }, drawerSafety,
       drawerBody: (function(){var b=(sk.sections&&sk.sections.length)?sk.sections.slice():[{head:'Когда применять',text:sk.when},{head:'Метод',text:sk.method},{head:'Definition of Done',text:sk.dod},{head:'Анти-паттерны',text:sk.anti}];if(sk.datasources&&sk.datasources.length){b=b.concat([{head:'Источники данных (Data Plane)',text:sk.datasources.map(function(d){return d.entity+' ['+d.kind+'] — '+d.note;}).join(' · ')}]);}return b;})(),
@@ -10305,6 +10440,14 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
         rows.push(bad.length
           ? { name: 'Реестр систем · ABAC', note: bad.map(x => x.id).join(', ') + ' — нет доступа: вычитка молчит', state: 'err', badge: 'исправить', go: () => this.setWsub('conn') }
           : { name: 'Реестр систем · ABAC', note: ((s.systemsList || []).length) + ' систем · чтение по отделам, запись через заявки', state: 'ok', badge: 'настроено' });
+        // §5.11-сшивка: пункт жив, только когда /api/me/access ответил (нет ответа — нет строки)
+        const twofa = ((s.accessInfo || {}).twofa || {});
+        if (s.accessInfo) {
+          const life = (s.accessInfo.session_life) || '';
+          if (twofa.enforced) rows.push({ name: 'Вход и доступ · 2FA', note: 'realm обязывает 2FA при входе' + (life ? ' · сессия ' + life : '') + (twofa.on ? ' · у вас включена' : ' · у вас ещё не настроена'), state: 'warn', badge: 'проверьте у себя', go: () => this.setWsub('access') });
+          else if (twofa.on) rows.push({ name: 'Вход и доступ · 2FA', note: 'ваша 2FA включена' + (life ? ' · сессия ' + life : '') + ' · realm не обязывает', state: 'ok', badge: 'настроено' });
+          else rows.push({ name: 'Вход и доступ · 2FA', note: '2FA не включена ни у вас, ни в realm — вход только паролем', state: 'warn', badge: 'включить у себя', go: () => this.setWsub('access') });
+        }
         return rows.map(r => ({
           name: r.name, note: r.note, badge: r.badge, open: r.go || null,
           dot: r.state === 'ok' ? '#34d399' : (r.state === 'warn' ? '#fbbf24' : '#f87171'),
@@ -10316,7 +10459,9 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
       checkWarnN: (() => {
         const provs = (s.providers || []).filter(p => p.enabled).length;
         const bad = (s.systemsList || []).filter(x => x.allowed === false).length;
-        return (provs ? 0 : 1) + (s.me ? 0 : 1) + (s.scimOn ? 0 : 1) + (bad ? 1 : 0);
+        const twofa = ((s.accessInfo || {}).twofa || {});
+        const sec = s.accessInfo && !(twofa.enforced || twofa.on) ? 1 : 0;
+        return (provs ? 0 : 1) + (s.me ? 0 : 1) + (s.scimOn ? 0 : 1) + (bad ? 1 : 0) + sec;
       })(),
       // Пользователи (мокап wsub-people): живой Keycloak-список + B1/B2
       canEditUsers: !!s.me && s.me.level === 'admin',
@@ -10598,6 +10743,111 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
     };
     this.setState({ skillList: this.state.skillList.concat([skill]), skillId: id, modal: 'drawer', modeFilter: 'Все', familyFilter: 'Все' });
     this.showToast('Навык создан — заполните карточку справа');
+  }
+
+  // §5.15-ио: экспорт навыка как SKILL.md (blob-скачивание) и импорт внешнего
+  // скилла (url/вставка) с LLM-доработкой → пользовательский навык ABOP.
+  exportSkill(id) {
+    var self = this;
+    fetch('/api/skills/' + encodeURIComponent(id) + '/export').then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.blob();
+    }).then(function (b) {
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(b);
+      a.download = id + '.md';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+      self.showToast('Навык выгружен: ' + id + '.md');
+    }).catch(function (e) { self.showToast('Не выгрузилось: ' + ((e && e.message) || e)); });
+  }
+  openSkillImport() {
+    this.setState({ modal: 'skillimport', impUrl: '', impMd: '', impPolish: true, impBusy: false });
+  }
+  closeImpDlg() {
+    if (this.state.impBusy) { this.showToast('Импорт идёт — ждём ответ LLM'); return; }
+    this.setState({ modal: null });
+  }
+  setImpUrl(v) { this.setState({ impUrl: v }); }
+  setImpMd(v) { this.setState({ impMd: v }); }
+  toggleImpPolish(v) { this.setState({ impPolish: v }); }
+  doSkillImport() {
+    var self = this;
+    if (this.state.impBusy) return;
+    var url = (this.state.impUrl || '').trim(), md = (this.state.impMd || '').trim();
+    if (!url && !md) { this.showToast('Дайте url скилла или вставьте текст SKILL.md'); return; }
+    this.setState({ impBusy: true });
+    fetch('/api/skills/import', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: url, md: md, polish: !!this.state.impPolish })
+    }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (x) {
+        self.setState({ impBusy: false });
+        if (!x.ok) { self.showToast('Импорт не удался: ' + ((x.j && x.j.detail) || 'сервер отказал')); return; }
+        self.setState({ modal: null });
+        self.showToast('Навык заведён: ' + (x.j.title || x.j.id) + (x.j.polished ? ' — LLM доработала' : '') + (x.j.imported_from === 'вставка' ? '' : ' · из ' + x.j.imported_from));
+        self.loadBackend();
+      })
+      .catch(function (e) {
+        self.setState({ impBusy: false });
+        self.showToast('Импорт не удался: ' + ((e && e.message) || e));
+      });
+  }
+
+  // ── §5.10: персональные надбавки прав со сроком («лично до 31.12») ──
+  loadGrants() {
+    var self = this;
+    fetch('/api/admin/grants').then(function (r) { return r.ok ? r.json() : { grants: [] }; })
+      .then(function (d) { self.setState({ grantsList: d.grants || [] }); })
+      .catch(function () { self.setState({ grantsList: [] }); });
+  }
+  openGrantDlg() {
+    this.setState({ modal: 'grantgive', grantSub: '', grantLevel: 'manager', grantUntil: '', grantErr: '' });
+  }
+  closeGrantDlg() {
+    if (this.state.grantBusy) return;
+    this.setState({ modal: null });
+  }
+  doGrantGive() {
+    var self = this;
+    if (this.state.grantBusy) return;
+    var sub = this.state.grantSub, до = (this.state.grantUntil || '').trim();
+    if (!sub) { this.setState({ grantErr: 'Выберите человека — надбавка адресная.' }); return; }
+    if (!до) { this.setState({ grantErr: 'Укажите срок — персональная выдача всегда со сроком.' }); return; }
+    var чел = (this.state.adminUsers || []).filter(function (u) { return u.id === sub; })[0];
+    this.setState({ grantBusy: true, grantErr: '' });
+    fetch('/api/admin/grants', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sub: sub, login: (чел && чел.username) || '', level: this.state.grantLevel, until: до })
+    }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (x) {
+        self.setState({ grantBusy: false });
+        if (!x.ok) { self.setState({ grantErr: ((x.j && x.j.detail) || 'сервер отказал') }); return; }
+        self.setState({ modal: null });
+        self.showToast('Право выдано до ' + (x.j.grant && x.j.grant.until || до) + ' — журнал ИБ');
+        self.loadGrants();
+      })
+      .catch(function (e) {
+        self.setState({ grantBusy: false, grantErr: ((e && e.message) || e) });
+      });
+  }
+  openGrantsList() {
+    this.setState({ modal: 'grantslist' });
+    this.loadGrants();
+  }
+  closeGrantsDlg() { this.setState({ modal: null }); }
+  doGrantRevoke(sub) {
+    var self = this;
+    fetch('/api/admin/grants/revoke', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sub: sub })
+    }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (x) {
+        if (!x.ok) { self.showToast('Отзыв не удался: ' + ((x.j && x.j.detail) || 'сервер отказал')); return; }
+        self.showToast('Персональное право отозвано — журнал ИБ');
+        self.loadGrants();
+      })
+      .catch(function (e) { self.showToast('Отзыв не удался: ' + ((e && e.message) || e)); });
   }
 
   duplicateSkill(sk) {

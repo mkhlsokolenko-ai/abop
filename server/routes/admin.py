@@ -913,3 +913,48 @@ async def acp_status(u: dict = Depends(user)) -> dict:
         "таймаут_разрешений": int(engine_acp.таймаут_разрешения()),
         "таймаут_модели": int(_os.getenv("ABOP_ACP_LLM_TIMEOUT") or 120),
     }
+
+
+# ═══════════════════ §5.10: персональные надбавки прав со сроком ═══════════════════
+# Право-надбавка = уровень выше роли (require_level видит её сразу через deps.user),
+# ABAC-области не трогает: полномочия без расширения доступа к данным. Всегда со сроком,
+# каждая выдача/отзыв — в журнал ИБ. Механика — server/access_grants.py.
+
+@router.get("/api/admin/grants")
+async def admin_grants(u: dict = Depends(user)) -> dict:
+    """Активные (и недавние истёкшие) персональные надбавки — вкладка «Права»."""
+    require_level(u, "support")
+    from .. import access_grants
+    записи = await access_grants._прочитать()
+    return {"grants": [dict(з, expired=access_grants._истекла(з)) for з in записи]}
+
+
+@router.post("/api/admin/grants")
+async def admin_grants_give(body: dict, u: dict = Depends(user)) -> dict:
+    """Выдать/продлить надбавку {sub, login?, level, until}. Только admin."""
+    require_level(u, "admin")
+    from .. import access_grants
+    try:
+        з = await access_grants.выдать(body, кем=str(u.get("name") or u.get("sub") or "dev"))
+    except ValueError as ош:
+        raise HTTPException(422, str(ош))
+    await audit_store.record(u.get("name") or "dev", "grant.grant",
+                             f"{з['level']} до {з['until']}",
+                             {"кому": з["sub"], "login": з.get("login"),
+                              "уровень": з["level"], "до": з["until"]})
+    return {"grant": з}
+
+
+@router.post("/api/admin/grants/revoke")
+async def admin_grants_revoke(body: dict, u: dict = Depends(user)) -> dict:
+    """Снять надбавку {sub}. Отзыв пустоты — 404, а не «ок». Только admin."""
+    require_level(u, "admin")
+    from .. import access_grants
+    снятая = await access_grants.отозвать(str(body.get("sub") or ""), кем=str(u.get("name") or "dev"))
+    if снятая is None:
+        raise HTTPException(404, "надбавки на этого человека нет")
+    await audit_store.record(u.get("name") or "dev", "grant.revoke",
+                             f"{снятая.get('level')} снято",
+                             {"кому": снятая.get("sub"), "login": снятая.get("login"),
+                              "было_до": снятая.get("until")})
+    return {"отозвано": True, "grant": снятая}
