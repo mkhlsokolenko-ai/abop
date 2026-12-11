@@ -133,6 +133,10 @@
   ],
   [
     "GET",
+    "/api/admin/grants"
+  ],
+  [
+    "GET",
     "/api/admin/llm"
   ],
   [
@@ -458,6 +462,10 @@
   [
     "GET",
     "/api/mcp/gateways"
+  ],
+  [
+    "GET",
+    "/api/mcp/gateways/{gid}/journal"
   ],
   [
     "GET",
@@ -882,6 +890,14 @@
   [
     "POST",
     "/api/admin/config"
+  ],
+  [
+    "POST",
+    "/api/admin/grants"
+  ],
+  [
+    "POST",
+    "/api/admin/grants/revoke"
   ],
   [
     "POST",
@@ -1549,22 +1565,14 @@
   ],
   [
     "PUT",
+    "/api/mcp/gateways/{gid}/tools"
+  ],
+  [
+    "PUT",
     "/api/mcp/gw-settings"
   ],
   [
     "PUT",
     "/scim/v2/Users/{uid}"
-  ],
-  [
-    "GET",
-    "/api/admin/grants"
-  ],
-  [
-    "POST",
-    "/api/admin/grants"
-  ],
-  [
-    "POST",
-    "/api/admin/grants/revoke"
   ]
 ]

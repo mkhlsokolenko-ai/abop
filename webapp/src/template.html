@@ -3158,6 +3158,7 @@
                   <div style="padding: 16px 18px; border-radius: 14px; background: var(--w5); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 8px;">
                     <div style="display: flex; align-items: center; gap: 10px;">
                       <span style="flex: 1; font-size: 13.5px; font-weight: 700;">{{ g.name }}</span>
+                      <span style="padding: 3px 10px; border-radius: 9999px; background: {{ g.toolsBg }}; color: {{ g.toolsFg }}; font-family: 'JetBrains Mono', monospace; font-size: 10.5px; font-weight: 700;">{{ g.toolsChip }}</span>
                       <span style="padding: 3px 10px; border-radius: 9999px; background: var(--w8); color: var(--w62); font-family: 'JetBrains Mono', monospace; font-size: 10.5px; font-weight: 700;">тир {{ g.tier }}</span>
                     </div>
                     <div style="font-size: 11.5px; color: var(--w62);">отдел: {{ g.deptLabel }}</div>
@@ -3166,6 +3167,11 @@
                       <button onClick="{{ g.copy }}" style="padding: 5px 10px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--ink); font-size: 11px; font-weight: 600; cursor: pointer;">копировать</button>
                     </div>
                     <div style="font-size: 11.5px; color: var(--w55); line-height: 1.5;">{{ g.tierLine }}</div>
+                    <div style="font-size: 11.5px; color: var(--w62); line-height: 1.5;" title="{{ g.toolsFull }}">{{ g.toolsLine }}</div>
+                    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                      <sc-if value="{{ g.bindVisible }}" hint-placeholder-val="{{ false }}"><button onClick="{{ g.bind }}" title="PUT /api/mcp/gateways/{id}/tools — нарезка витрины до тула; пустой список = весь отдел" style="padding: 6px 12px; border: 1px solid rgba(129,140,248,.3); border-radius: 9px; background: rgba(99,102,241,.12); color: var(--acc-ink2); font-size: 11.5px; font-weight: 600; cursor: pointer;">Инструменты ▸</button></sc-if>
+                      <button onClick="{{ g.journal }}" title="GET /api/mcp/gateways/{id}/journal — кто и какие тулы звал, разрешено/отказ" style="padding: 6px 12px; border: 1px solid var(--w14); border-radius: 9px; background: var(--w5); color: var(--ink); font-size: 11.5px; font-weight: 600; cursor: pointer;">Журнал вызовов ▸</button>
+                    </div>
                     <sc-if value="{{ g.delVisible }}" hint-placeholder-val="{{ false }}"><button onClick="{{ g.remove }}" title="DELETE /api/mcp/gateways/{id} — endpoint гаснет немедленно" style="padding: 6px 12px; align-self: flex-start; border: 1px solid rgba(239,68,68,.3); border-radius: 9px; background: transparent; color: var(--danger-ink); font-size: 11.5px; font-weight: 600; cursor: pointer;">Снять шлюз</button></sc-if>
                   </div>
                 </sc-for>
@@ -3216,6 +3222,66 @@
                     <button sc-camel-on-click="{{ closeMcpGwNew }}" style="padding: 9px 16px; border: 1px solid var(--w14); border-radius: 10px; background: var(--w5); color: var(--ink); font-size: 12.5px; font-weight: 600;">Отмена</button>
                     <button sc-camel-on-click="{{ saveMcpGwNew }}" style="padding: 9px 16px; border: none; border-radius: 10px; background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff; font-size: 12.5px; font-weight: 600;">Создать</button>
                   </div>
+                </div>
+              </div>
+            </sc-if>
+
+            <!-- модалка «Инструменты шлюза»: нарезка витрины до тула (решение 11.12) -->
+            <sc-if value="{{ gwBindDlg }}" hint-placeholder-val="{{ false }}">
+              <div role="dialog" aria-modal="true" aria-label="Инструменты шлюза" style="position: fixed; inset: 0; z-index: 87; display: flex; align-items: center; justify-content: center; padding: 24px;">
+                <div sc-camel-on-click="{{ closeGwBind }}" style="position: absolute; inset: 0; background: rgba(8,12,24,.72);"></div>
+                <div style="position: relative; width: 100%; max-width: 560px; max-height: calc(100vh - 96px); overflow-y: auto; background: var(--bg); border: 1px solid rgba(129,140,248,.35); border-radius: 18px; padding: 22px; display: flex; flex-direction: column; gap: 12px;">
+                  <div style="display: flex; align-items: center; gap: 10px;">
+                    <b style="font-size: 16px;">Инструменты шлюза · {{ gwBindTitle }}</b>
+                    <button sc-camel-on-click="{{ closeGwBind }}" aria-label="Закрыть" style="margin-left: auto; width: 28px; height: 28px; border: 1px solid var(--w14); border-radius: 9px; background: var(--w5); color: var(--w62); font-size: 13px; cursor: pointer;">✕</button>
+                  </div>
+                  <div style="font-size: 12px; color: var(--w55);">По умолчанию шлюз наследует все тулы отдела. Нарезка — осознанный шаг: агентам этого шлюза будет видно только привязанное, остальное для них не существует.</div>
+                  <label style="display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: var(--s50); border: 1px solid var(--w7); cursor: pointer;">
+                    <input type="checkbox" checked="{{ gwBindAll }}" onChange="{{ toggleGwBindAll }}" style="width: 15px; height: 15px;" />
+                    <span style="flex: 1; font-size: 12.5px; font-weight: 600;">Весь отдел (по умолчанию)</span>
+                    <span style="font-size: 11px; color: var(--w50);">снимите и отметьте нужные тулы</span>
+                  </label>
+                  <sc-for list="{{ gwBindServers }}" as="c" hint-placeholder-count="1">
+                    <div style="display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 10px; background: var(--s50); border: 1px solid var(--w7);">
+                      <div style="font-size: 12.5px; font-weight: 700;">{{ c.title }}</div>
+                      <sc-for list="{{ c.tools }}" as="t" hint-placeholder-count="1">
+                        <label style="display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: 7px; cursor: pointer;">
+                          <input type="checkbox" checked="{{ t.checked }}" onChange="{{ t.toggle }}" style="width: 14px; height: 14px;" />
+                          <span style="font-family: 'JetBrains Mono', monospace; font-size: 11.5px; color: var(--w62);">{{ t.name }}</span>
+                        </label>
+                      </sc-for>
+                    </div>
+                  </sc-for>
+                  <sc-if value="{{ gwBindEmpty }}" hint-placeholder-val="{{ false }}"><div style="padding: 16px; border-radius: 10px; border: 1px dashed var(--w14); text-align: center; color: var(--w60); font-size: 12.5px;">Утверждённых серверов для отдела шлюза нет — привязывать нечего.</div></sc-if>
+                  <div style="display: flex; gap: 10px; justify-content: flex-end;">
+                    <button sc-camel-on-click="{{ closeGwBind }}" style="padding: 9px 16px; border: 1px solid var(--w14); border-radius: 10px; background: var(--w5); color: var(--ink); font-size: 12.5px; font-weight: 600;">Отмена</button>
+                    <button sc-camel-on-click="{{ saveGwBind }}" title="PUT /api/mcp/gateways/{id}/tools — endpoint перемонтируется сразу, без рестарта" style="padding: 9px 16px; border: none; border-radius: 10px; background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff; font-size: 12.5px; font-weight: 600;">Сохранить</button>
+                  </div>
+                </div>
+              </div>
+            </sc-if>
+
+            <!-- модалка «Журнал вызовов шлюза»: кто, какой тул, разрешено/отказ -->
+            <sc-if value="{{ gwJournalDlg }}" hint-placeholder-val="{{ false }}">
+              <div role="dialog" aria-modal="true" aria-label="Журнал вызовов шлюза" style="position: fixed; inset: 0; z-index: 87; display: flex; align-items: center; justify-content: center; padding: 24px;">
+                <div sc-camel-on-click="{{ closeGwJournal }}" style="position: absolute; inset: 0; background: rgba(8,12,24,.72);"></div>
+                <div style="position: relative; width: 100%; max-width: 640px; max-height: calc(100vh - 96px); overflow-y: auto; background: var(--bg); border: 1px solid rgba(129,140,248,.35); border-radius: 18px; padding: 22px; display: flex; flex-direction: column; gap: 12px;">
+                  <div style="display: flex; align-items: center; gap: 10px;">
+                    <b style="font-size: 16px;">Журнал вызовов · {{ gwJournalTitle }}</b>
+                    <button sc-camel-on-click="{{ closeGwJournal }}" aria-label="Закрыть" style="margin-left: auto; width: 28px; height: 28px; border: 1px solid var(--w14); border-radius: 9px; background: var(--w5); color: var(--w62); font-size: 13px; cursor: pointer;">✕</button>
+                  </div>
+                  <div style="font-size: 12px; color: var(--w55);">Последние вызовы шлюза: кто, какой тул, разрешено или отказ. Буфер живёт в процессе — после рестарта сервиса начинается заново; полный след — в журнале наблюдаемости.</div>
+                  <sc-for list="{{ gwJournalRows }}" as="r" hint-placeholder-count="2">
+                    <div style="display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 10px; background: var(--s50); border: 1px solid var(--w7);">
+                      <span style="font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: var(--w45);">{{ r.ts }}</span>
+                      <span style="font-size: 12px; font-weight: 600; color: var(--ink);">{{ r.actor }}</span>
+                      <span style="flex: 1; min-width: 0; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--acc-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ r.target }}</span>
+                      <span style="padding: 3px 10px; border-radius: 9999px; background: {{ r.okBg }}; color: {{ r.okFg }}; font-family: 'JetBrains Mono', monospace; font-size: 10.5px; font-weight: 700;">{{ r.okLabel }}</span>
+                    </div>
+                    <sc-if value="{{ r.note }}" hint-placeholder-val="{{ false }}"><div style="font-size: 11px; color: var(--w50); margin: -6px 0 0 12px;">{{ r.note }}</div></sc-if>
+                  </sc-for>
+                  <sc-if value="{{ gwJournalEmpty }}" hint-placeholder-val="{{ false }}"><div style="padding: 16px; border-radius: 10px; border: 1px dashed var(--w14); text-align: center; color: var(--w60); font-size: 12.5px;">Вызовов ещё не было — тихий шлюз.</div></sc-if>
+                  <div style="display: flex; gap: 10px; justify-content: flex-end;"><button sc-camel-on-click="{{ closeGwJournal }}" style="padding: 9px 16px; border: 1px solid var(--w14); border-radius: 10px; background: var(--w5); color: var(--ink); font-size: 12.5px; font-weight: 600;">Закрыть</button></div>
                 </div>
               </div>
             </sc-if>
@@ -4498,7 +4564,7 @@ class Component extends DCLogic {
   dragging = null;
   dragKind = null;
   state = {
-    screen: this.props.startScreen ?? 'overview', me: null, userMenu: false, tenantView: (function(){ try{ return localStorage.getItem('abop.tenant')||''; }catch(e){ return ''; } })(), loginEmail: '', loginPass: '', loginJwt: '', toasts: [], hitlQueue: [], hitlPreview: null, pendingDelete: null, planWavesReal: null, dataView: null, adminTab: 'users', adminUsers: [], adminStaff: [], adminLoading: false, adminErr: '', mcpServers: [], mcpDraft: { id: '', title: '', url: '', scope: '' }, mcpTab: 'registry', mcpGateways: [], mcpGwSettings: null, mcpGwNewName: '', mcpGwNewDept: '', mcpGwNewTier: '', mcpClients: [], mcpClientsErr: '', mcpClientNewName: '', mcpClientSecret: null, mcpToken: null, parallel: null, parallelDraft: '', schedTz: null, schedTzDraft: '', paletteCollapsed: {}, scenPickerOpen: true, runsList: [], runsLoading: false, opsWide: false, settingsTab: 'Модели', dataTab: 'recipes', accessInfo: null, pwCur: '', pwNext: '', verticalsList: [], verticalsLoading: false, vtBusy: false, vtErr: '', vtReport: [], vtReportFor: '', rulesList: [], rulesLoading: false, rulePredicates: [], ruleSel: null, ruleDraft: null, ruleCard: null, ruleDry: null, ruleDirty: false, ruleBusy: false, ruleErr: '', ruleFocus: null, ruleQuery: '', ruleGroup: null, agentsList: [], limboList: [], showLimbo: false, agentDetail: null, agentDrawerName: '', familiesList: [], recipeHeaders: {}, recipeEntity: 'transaction', recipeRoot: '', srcColumns: [], skillSrcDraft: [], lineage: null,
+    screen: this.props.startScreen ?? 'overview', me: null, userMenu: false, tenantView: (function(){ try{ return localStorage.getItem('abop.tenant')||''; }catch(e){ return ''; } })(), loginEmail: '', loginPass: '', loginJwt: '', toasts: [], hitlQueue: [], hitlPreview: null, pendingDelete: null, planWavesReal: null, dataView: null, adminTab: 'users', adminUsers: [], adminStaff: [], adminLoading: false, adminErr: '', mcpServers: [], mcpDraft: { id: '', title: '', url: '', scope: '' }, mcpTab: 'registry', mcpGateways: [], mcpGwSettings: null, mcpGwNewName: '', mcpGwNewDept: '', mcpGwNewTier: '', gwBindGid: '', gwBindName: '', gwBindSel: {}, gwBindAll: true, gwJournalName: '', gwJournalRows: [], mcpClients: [], mcpClientsErr: '', mcpClientNewName: '', mcpClientSecret: null, mcpToken: null, parallel: null, parallelDraft: '', schedTz: null, schedTzDraft: '', paletteCollapsed: {}, scenPickerOpen: true, runsList: [], runsLoading: false, opsWide: false, settingsTab: 'Модели', dataTab: 'recipes', accessInfo: null, pwCur: '', pwNext: '', verticalsList: [], verticalsLoading: false, vtBusy: false, vtErr: '', vtReport: [], vtReportFor: '', rulesList: [], rulesLoading: false, rulePredicates: [], ruleSel: null, ruleDraft: null, ruleCard: null, ruleDry: null, ruleDirty: false, ruleBusy: false, ruleErr: '', ruleFocus: null, ruleQuery: '', ruleGroup: null, agentsList: [], limboList: [], showLimbo: false, agentDetail: null, agentDrawerName: '', familiesList: [], recipeHeaders: {}, recipeEntity: 'transaction', recipeRoot: '', srcColumns: [], skillSrcDraft: [], lineage: null,
     playing: true, pct: 0, hitlResolved: false, stopped: false,
     modal: null, skillId: null, popNodeId: null, impUrl: '', impMd: '', impPolish: true, impBusy: false, grantsList: [], grantSub: '', grantLevel: 'manager', grantUntil: '', grantErr: '', grantBusy: false,
     modeFilter: 'Все', familyFilter: 'Все', cmdkQuery: '',
@@ -5465,6 +5531,14 @@ class Component extends DCLogic {
   setMcpGwNewName(e) { this.setState({ mcpGwNewName: e.target.value }); } setMcpGwNewDept(e) { this.setState({ mcpGwNewDept: e.target.value }); } setMcpGwNewTier(e) { this.setState({ mcpGwNewTier: e.target.value }); }
   saveMcpGwNew() { var self=this; var b={ name:String(this.state.mcpGwNewName||'').trim(), department:this.state.mcpGwNewDept, tier:this.state.mcpGwNewTier }; if(!b.name){ self.showToast('Нужно имя шлюза'); return; } fetch('/api/mcp/gateways', { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify(b) }).then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ return { ok:r.ok, j:j||{} }; }); }).then(function(x){ if(!x.ok){ self.showToast('Не создано: '+((x.j&&x.j.detail)||'ошибка')); return; } var g=(x.j.gateway||{}); self.setState({ modal:null }); self.showToast('Шлюз создан · endpoint /mcp/'+(g.id||'?')+' выдан'); self.loadMcpGateways(); }).catch(function(){ self.showToast('ABOP недоступен'); }); }
   removeMcpGw(id) { var self=this; if(!window.confirm('Снять шлюз? Endpoint /mcp/'+id+' гаснет немедленно.')) return; fetch('/api/mcp/gateways/'+encodeURIComponent(id), { method:'DELETE' }).then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ return { ok:r.ok, j:j||{} }; }); }).then(function(x){ if(!x.ok){ self.showToast('Не снят: '+((x.j&&x.j.detail)||'ошибка')); return; } self.showToast('Шлюз снят'); self.loadMcpGateways(); }).catch(function(){ self.showToast('ABOP недоступен'); }); }
+  // ── нарезка тулов шлюза (11.12): дефолт — весь отдел, привязки — точны до тула ──
+  openGwBind(g) { var сам=this; var sel={}; (((g||{}).tools)||[]).forEach(function(t){ sel[t.server+':'+t.tool]=true; }); сам.setState({ modal:'gwbind', gwBindGid:g.id, gwBindName:g.name, gwBindSel:sel, gwBindAll:!(((g||{}).tools)||[]).length }); }
+  closeGwBind() { this.setState({ modal:null }); }
+  toggleGwTool(k, v) { var s=Object.assign({}, this.state.gwBindSel||{}); if(v) s[k]=true; else delete s[k]; this.setState({ gwBindSel:s, gwBindAll:false }); }
+  toggleGwBindAll(v) { this.setState({ gwBindAll:!!v }); }
+  saveGwBind() { var сам=this; var tools=[]; if(!сам.state.gwBindAll){ Object.keys(сам.state.gwBindSel||{}).forEach(function(k){ var i=k.indexOf(':'); if(i>0) tools.push({ server:k.slice(0,i), tool:k.slice(i+1) }); }); } fetch('/api/mcp/gateways/'+encodeURIComponent(сам.state.gwBindGid)+'/tools', { method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ tools:tools }) }).then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ return { ok:r.ok, j:j||{} }; }); }).then(function(x){ if(!x.ok){ сам.showToast('Не сохранено: '+((x.j&&x.j.detail)||'ошибка')); return; } сам.setState({ modal:null }); сам.showToast(сам.state.gwBindAll||!tools.length ? 'Сброшено: шлюз наследует весь отдел' : 'Привязано тулов: '+tools.length+' — витрина точна до тула'); сам.loadMcpGateways(); }).catch(function(){ сам.showToast('ABOP недоступен'); }); }
+  openGwJournal(g) { var сам=this; сам.setState({ modal:'gwjournal', gwJournalName:(g||{}).name||'', gwJournalRows:[] }); fetch('/api/mcp/gateways/'+encodeURIComponent((g||{}).id)+'/journal').then(function(r){ return r.json().catch(function(){ return {}; }); }).then(function(d){ сам.setState({ gwJournalRows:(d&&d.journal)||[] }); }).catch(function(){ сам.setState({ gwJournalRows:[] }); }); }
+  closeGwJournal() { this.setState({ modal:null }); }
   copyGwUrl(u) { try { var pr = navigator.clipboard.writeText(u); if (pr && pr.catch) pr.catch(function () {}); } catch (e) {} this.showToast('Endpoint скопирован'); }
   setMcpGwDefTier(e) { var self=this; var t=e.target.value; this.setState({ mcpGwSettings: Object.assign({}, this.state.mcpGwSettings||{}, { default_tier: t }) }); fetch('/api/mcp/gw-settings', { method:'PUT', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify({ default_tier: t }) }).then(function(r){ return r.json().catch(function(){ return {}; }); }).then(function(){ self.showToast('Тир по умолчанию: '+t+' (новые шлюзы)'); }).catch(function(){ self.showToast('ABOP недоступен'); }); }
   toggleMcpGwCatalog() { var self=this; var nv=((this.state.mcpGwSettings||{}).catalog!==false); nv=!nv; this.setState({ mcpGwSettings: Object.assign({}, this.state.mcpGwSettings||{}, { catalog: nv }) }); fetch('/api/mcp/gw-settings', { method:'PUT', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify({ catalog: nv }) }).then(function(r){ return r.json().catch(function(){ return {}; }); }).then(function(){ self.showToast(nv?'Каталог MCP включён':'Каталог MCP выключен'); }).catch(function(){ self.showToast('ABOP недоступен'); }); }
@@ -10010,11 +10084,24 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
         var адм = !!s.me && s.me.level === 'admin'; var м = self._canMutate(); var мо = (s.me || {}).department || '';
         return (s.mcpGateways || []).map(function (g) {
           var т = { S: 'тир S — чтение: вызовы тулов запрещены', M: 'тир M — вызовы живые, гейт видимости отдела', L: 'тир L — как M, для долгих тулов' }[g.tier] || ('тир ' + g.tier);
+          var пр = (g.tools || []);
+          var привязки = пр.map(function (t) { return (t.server || '') + ':' + (t.tool || ''); });
+          var свой = адм || !g.department || g.department === '*' || g.department === мо;
           return { name: g.name, tier: g.tier || 'M', tierLine: т,
             deptLabel: (!g.department || g.department === '*') ? 'все' : g.department,
             endpoint: org + '/mcp/' + (g.id || ''),
             copy: () => self.copyGwUrl(org + '/mcp/' + (g.id || '')),
-            delVisible: м && (адм || !g.department || g.department === '*' || g.department === мо),
+            toolsChip: привязки.length ? привязки.length + ' ' + self.plural(привязки.length, 'привязка', 'привязки', 'привязок') : 'весь отдел',
+            toolsBg: привязки.length ? 'rgba(99,102,241,.14)' : 'var(--w8)',
+            toolsFg: привязки.length ? 'var(--acc-ink2)' : 'var(--w62)',
+            toolsLine: привязки.length
+              ? 'инструменты: ' + привязки.slice(0, 3).join(', ') + (привязки.length > 3 ? ' +' + (привязки.length - 3) : '') + ' — остальное для шлюза не существует'
+              : 'инструменты: все тулы отдела (по умолчанию)',
+            toolsFull: привязки.length ? ('привязано: ' + привязки.join(', ')) : 'нарезки нет — шлюз наследует весь конверт отдела',
+            bindVisible: м && свой,
+            bind: () => self.openGwBind(g),
+            journal: () => self.openGwJournal(g),
+            delVisible: м && свой,
             remove: () => self.removeMcpGw(g.id) };
         });
       })(this),
@@ -10036,6 +10123,43 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
           toolsLine: (c.tools || []).map(function (t) { return t.name; }).join(', ') || 'имена появятся после проверки' };
       }),
       mcpGwGetsEmpty: !(s.mcpServers || []).some(function (c) { return c.status === 'approved'; }),
+      // ── нарезка тулов шлюза (11.12): серверы отдела шлюза, тулы — чекбоксами из discover ──
+      gwBindDlg: s.modal === 'gwbind',
+      closeGwBind: () => this.closeGwBind(),
+      gwBindTitle: s.gwBindName || '',
+      gwBindAll: !!s.gwBindAll,
+      toggleGwBindAll: (e) => this.toggleGwBindAll(e.target.checked),
+      gwBindServers: (function () {
+        var отдел = '';
+        for (var i = 0; i < (s.mcpGateways || []).length; i++) {
+          if ((s.mcpGateways[i] || {}).id === s.gwBindGid) { отдел = s.mcpGateways[i].department || ''; break; }
+        }
+        var ряды = (s.mcpServers || []).filter(function (c) {
+          if (c.status !== 'approved') return false;
+          var sc = c.scope || [];
+          return !sc.length || отдел === '*' || (отдел && sc.indexOf(отдел) >= 0);
+        });
+        return ряды.map(function (c) {
+          return { title: c.title || c.id, tools: (c.tools || []).map(function (t) {
+            var ключ = c.id + ':' + (t.name || '');
+            var сам = this;
+            return { name: t.name || '', checked: !!((s.gwBindSel || {})[ключ]),
+                     toggle: (e) => сам.toggleGwTool(ключ, e.target.checked) };
+          }, this) };
+        }, this);
+      }).call(this),
+      gwBindEmpty: !(s.mcpServers || []).some(function (c) { return c.status === 'approved'; }),
+      saveGwBind: () => this.saveGwBind(),
+      // ── журнал вызовов шлюза: кто, какой тул, разрешено/отказ ──
+      gwJournalDlg: s.modal === 'gwjournal',
+      closeGwJournal: () => this.closeGwJournal(),
+      gwJournalTitle: s.gwJournalName || '',
+      gwJournalRows: (s.gwJournalRows || []).map(function (r) {
+        return { ts: r.ts || '', actor: r.actor || '', target: (r.server || '') + ':' + (r.tool || ''),
+                 okLabel: r.ok ? 'разрешено' : 'отказ', okBg: r.ok ? 'rgba(16,185,129,.16)' : 'rgba(239,68,68,.14)',
+                 okFg: r.ok ? 'var(--ok-ink)' : 'var(--danger-ink)', note: r.note || '' };
+      }),
+      gwJournalEmpty: !(s.gwJournalRows || []).length,
       mcpClientsDlg: s.modal === 'mcpclients',
       closeMcpClients: () => this.closeMcpClients(),
       mcpClientsErr: s.mcpClientsErr || '',

@@ -121,6 +121,74 @@ async def gateway_delete(gid: str, u: dict = Depends(user), request: Request = N
     return {"ok": True}
 
 
+@router.put("/api/mcp/gateways/{gid}/tools")
+async def gateway_tools(gid: str, body: dict, u: dict = Depends(user), request: Request = None) -> dict:
+    """Привязки тулов к шлюзу (решение владельца 11.12). Пусто — шлюз наследует ВСЕ тулы
+    отдела (дефолт: конверт отдела не сужается сам); задано — витрина точна до тула.
+    Привязать можно только тул утверждённого сервера, открытого отделу шлюза: чужой и
+    неутверждённый для шлюза не существует. Смена — живой перемонт endpoint без рестарта."""
+    require_level(u, "manager")
+    все = await _шлюзы()
+    шлюз = next((ш for ш in все if str(ш.get("id")) == gid), None)
+    if not шлюз:
+        raise HTTPException(404, "нет такого шлюза")
+    отдел = str(шлюз.get("department") or "")
+    if отдел not in ("", "*", str(u.get("department") or "")) and not уровень_не_ниже(u, "admin"):
+        raise HTTPException(403, "инструменты чужого шлюза настраивает admin")
+    сырые = (body or {}).get("tools")
+    if сырые is not None and not isinstance(сырые, list):
+        raise HTTPException(422, "tools: список {server, tool}; пустой список = весь отдел")
+    пары: list[dict] = []
+    if сырые:
+        from .. import mcp_registry
+        реестр = {str(с.get("id") or ""): с for с in await mcp_registry.all()
+                  if str(с.get("status") or "") == "approved"}
+        for п in сырые:
+            if not isinstance(п, dict):
+                raise HTTPException(422, "каждая привязка: {server, tool}")
+            с = str(п.get("server") or "").strip()
+            т = str(п.get("tool") or "").strip()
+            if not с or not т:
+                raise HTTPException(422, "привязка без сервера или тула")
+            карточка = реестр.get(с)
+            # тот же гейт, что на вызове: неутверждённый/чужой неотличим от несуществующего
+            if not карточка or not mcp_registry._ключ_видимости(карточка, отдел):
+                raise HTTPException(422, "сервер " + с + " недоступен для отдела " + (отдел or "все") + " (не утверждён или закрыт scope)")
+            тулы = {str(t.get("name") or "") for t in (карточка.get("tools") or [])}
+            if т not in тулы:
+                raise HTTPException(422, f"тула «{т}» нет на сервере «{с}» (список — после discover)")
+            пары.append({"server": с, "tool": т})
+    шлюз = dict(шлюз)
+    if пары:
+        шлюз["tools"] = пары
+    else:
+        шлюз.pop("tools", None)   # сброс к наследованию всего отдела
+    await admin_store.save("mcpGateways", [ш if str(ш.get("id")) != gid else шлюз for ш in все],
+                           editor=_кто(u))
+    if request and mcp_server.включён():
+        await mcp_server.размонтировать_шлюз(request.app, gid)
+        await mcp_server.смонтировать_шлюз(request.app, шлюз)
+    await audit_store.record(_кто(u), "mcp.bind" if пары else "mcp.unbind", gid,
+                             {"tools": пары, "department": отдел}, severity="warn")
+    return {"gateway": шлюз, "наследует_отдел": not пары,
+            "note": "пустой список — весь отдел (по умолчанию)" if not пары else ""}
+
+
+@router.get("/api/mcp/gateways/{gid}/journal")
+async def gateway_journal(gid: str, u: dict = Depends(user)) -> dict:
+    """Журнал вызовов шлюза (кольцевой буфер процесса): кто, какой тул, разрешено/отказ.
+    Витрина для экрана настройки; полный след — observability (mcp.gateway.*)."""
+    все = await _шлюзы()
+    шлюз = next((ш for ш in все if str(ш.get("id")) == gid), None)
+    if not шлюз:
+        raise HTTPException(404, "нет такого шлюза")
+    отдел = str(шлюз.get("department") or "")
+    if (отдел not in ("", "*", str(u.get("department") or ""))
+            and not уровень_не_ниже(u, "manager")):
+        raise HTTPException(403, "журнал чужого шлюза — manager+")
+    return {"gateway": gid, "journal": mcp_server.журнал_шлюза(gid)}
+
+
 @router.put("/api/mcp/gw-settings")
 async def gw_settings(body: dict, u: dict = Depends(user)) -> dict:
     """Настройки витрины шлюзов: тир по умолчанию для новых шлюзов и «Каталог MCP»

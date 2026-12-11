@@ -267,3 +267,158 @@ def test_без_kc_admin_честный_отказ(monkeypatch):
     with pytest.raises(HTTPException) as ex:
         asyncio.run(routes.clients(АДМ))
     assert ex.value.status_code == 501
+
+
+# ── привязки тулов к шлюзу (решение владельца 11.12): дефолт — весь отдел, нарезка до тула ──
+
+from server import mcp_registry  # noqa: E402
+
+СЕРВЕРЫ = [
+    {"id": "erp-tools", "status": "approved", "scope": ["audit"], "title": "ERP",
+     "tools": [{"name": "search"}, {"name": "проводка"}]},
+    {"id": "docs", "status": "approved", "scope": [], "title": "Документы",
+     "tools": [{"name": "get"}]},
+]
+
+
+@pytest.fixture(autouse=True)
+def _реестр(monkeypatch):
+    mcp_registry._MEM.clear()
+    mcp_registry._CACHE.clear()
+    mcp_server._ЖУРНАЛ.clear()
+    for с in СЕРВЕРЫ:
+        mcp_registry._MEM[с["id"]] = dict(с)
+    asyncio.run(mcp_registry.обновить_кэш())
+    yield
+    mcp_registry._MEM.clear()
+    mcp_registry._CACHE.clear()
+    mcp_server._ЖУРНАЛ.clear()
+
+
+def test_дефолт_без_привязок_весь_отдел(monkeypatch):
+    """Нет поля tools — шлюз наследует все тулы отдела: конверт отдела не сужается сам."""
+    _фейковый_кто(МГР, monkeypatch)
+    ответ = asyncio.run(_тул({"id": "gw-9", "name": "раб", "department": "audit", "tier": "M"},
+                             "mcp_servers", None))
+    assert '"erp-tools"' in ответ and '"проводка"' in ответ and '"docs"' in ответ
+
+
+def test_нарезка_точна_до_тула(monkeypatch):
+    """tools задан — витрина только привязанное; непривязанный тул НЕ существует, даже
+    если сервер утверждён для отдела. Отказ честным текстом + запись в журнал."""
+    зовомо: list[tuple] = []
+
+    async def _фейк(полное, args, *, family="", actor=""):
+        зовомо.append((полное, family, actor))
+        return '{"ok": true}'
+
+    monkeypatch.setattr("server.mcp_client.вызвать_по_имени", _фейк)
+    _фейковый_кто(МГР, monkeypatch)
+    шлюз = {"id": "gw-10", "name": "узкий", "department": "audit", "tier": "M",
+            "tools": [{"server": "erp-tools", "tool": "search"}]}
+    витрина = asyncio.run(_тул(шлюз, "mcp_servers", None))
+    assert '"search"' in витрина and '"проводка"' not in витрина and '"docs"' not in витрина
+    ок = asyncio.run(_тул(шлюз, "mcp_tool", {"сервер": "erp-tools", "тул": "search"}))
+    assert зовомо and зовомо[-1][0] == "mcp:erp-tools:search"
+    отказ = asyncio.run(_тул(шлюз, "mcp_tool", {"сервер": "erp-tools", "тул": "проводка"}))
+    assert "не привязан" in отказ and "erp-tools:search" in отказ
+    журнал = mcp_server.журнал_шлюза("gw-10")
+    assert журнал[0]["ok"] is False and "нет привязки" in журнал[0]["note"]
+    assert журнал[1]["ok"] is True and журнал[1]["tool"] == "search"
+
+
+def test_put_привязки_валидируется_реестром():
+    """Только тулы утверждённого сервера, открытого отделу шлюза: неутверждённый/чужой
+    для шлюза не существует — как на вызове. Тул без discover — 422."""
+    from fastapi import HTTPException
+    ш = _создать(имя="привязки", отдел="audit", тир="M")
+    gid = ш["gateway"]["id"]
+    # нормальная привязка
+    out = asyncio.run(routes.gateway_tools(gid, {"tools": [{"server": "erp-tools", "tool": "search"}]},
+                                            МГР, None))
+    assert out["наследует_отдел"] is False and out["gateway"]["tools"][0]["tool"] == "search"
+    # тул не из discover
+    with pytest.raises(HTTPException) as ex1:
+        asyncio.run(routes.gateway_tools(gid, {"tools": [{"server": "erp-tools", "tool": "нет-такого"}]},
+                                         МГР, None))
+    assert ex1.value.status_code == 422 and "нет на сервере" in ex1.value.detail
+    # сервер вне scope отдела шлюза (docs без scope виден всем — берём закрытый):
+    mcp_registry._MEM["закрытый"] = {"id": "закрытый", "status": "approved", "scope": ["finance"],
+                                     "tools": [{"name": "x"}]}
+    with pytest.raises(HTTPException) as ex2:
+        asyncio.run(routes.gateway_tools(gid, {"tools": [{"server": "закрытый", "tool": "x"}]},
+                                         МГР, None))
+    assert ex2.value.status_code == 422 and "недоступен для отдела" in ex2.value.detail
+    # manager чужого отдела — 403
+    ш2 = _создать(имя="чужой", отдел="finance", тир="M", u=АДМ)
+    with pytest.raises(HTTPException) as ex3:
+        asyncio.run(routes.gateway_tools(ш2["gateway"]["id"], {"tools": []}, МГР, None))
+    assert ex3.value.status_code == 403
+
+
+def test_сброс_к_наследованию_и_аудит(monkeypatch):
+    """Пустой список = весь отдел: поле уходит из записи, аудит mcp.unbind."""
+    записано: list[tuple] = []
+
+    async def _аудит(кто, что, объект, детали=None, **kw):
+        записано.append((что, объект))
+
+    monkeypatch.setattr("server.audit_store.record", _аудит)
+    ш = _создать(имя="сброс", отдел="audit", тир="M")
+    gid = ш["gateway"]["id"]
+    asyncio.run(routes.gateway_tools(gid, {"tools": [{"server": "docs", "tool": "get"}]}, МГР, None))
+    assert "mcp.bind" in [з[0] for з in записано]
+    out = asyncio.run(routes.gateway_tools(gid, {"tools": []}, МГР, None))
+    assert out["наследует_отдел"] is True and "tools" not in out["gateway"]
+    assert "mcp.unbind" in [з[0] for з in записано]
+    в_сторе = asyncio.run(routes.gateways(МГР))["gateways"]
+    assert "tools" not in в_сторе[0]
+
+
+def test_журнал_шлюза_ручка_и_гейт(monkeypatch):
+    _фейковый_кто(МГР, monkeypatch)
+    шлюз = {"id": "gw-11", "name": "ж", "department": "audit", "tier": "M",
+            "tools": [{"server": "erp-tools", "tool": "search"}]}
+
+    async def _фейк(полное, args, *, family="", actor=""):
+        return '{"ok": true}'
+
+    monkeypatch.setattr("server.mcp_client.вызвать_по_имени", _фейк)
+    asyncio.run(_тул(шлюз, "mcp_tool", {"сервер": "erp-tools", "тул": "search"}))
+    asyncio.run(_тул(шлюз, "mcp_tool", {"сервер": "erp-tools", "тул": "проводка"}))
+    ш = _создать(имя="журнал", отдел="audit", тир="M")
+    gid = ш["gateway"]["id"]
+    mcp_server._ЖУРНАЛ[gid] = mcp_server._ЖУРНАЛ["gw-11"]
+    j = asyncio.run(routes.gateway_journal(gid, МГР))
+    assert len(j["journal"]) == 2 and j["journal"][0]["ok"] is False
+    j_аналитик = asyncio.run(routes.gateway_journal(gid, АНЛ))   # свой отдел — виден
+    assert len(j_аналитик["journal"]) == 2
+    from fastapi import HTTPException
+    # чужой шлюз аналитику — 403
+    ш2 = _создать(имя="чужой журнал", отдел="finance", тир="M", u=АДМ)
+    with pytest.raises(HTTPException) as ex2:
+        asyncio.run(routes.gateway_journal(ш2["gateway"]["id"], АНЛ))
+    assert ex2.value.status_code == 403
+    with pytest.raises(HTTPException) as ex3:
+        asyncio.run(routes.gateway_journal("gw-нет", МГР))
+    assert ex3.value.status_code == 404
+
+
+def test_перемонт_привязки_живьём():
+    os.environ["ABOP_MCP"] = "1"
+    from starlette.applications import Starlette
+    app = Starlette()
+
+    class _R:   # request-двойник: ручке нужен .app для живого перемонта
+        pass
+    _R.app = app
+    ш = _создать(имя="перемонт", отдел="audit", тир="M", u=МГР)
+    gid = ш["gateway"]["id"]
+    asyncio.run(mcp_server.смонтировать_шлюз(app, ш["gateway"]))
+    assert gid in mcp_server._ПОДПРИЛ
+    out = asyncio.run(routes.gateway_tools(
+        gid, {"tools": [{"server": "erp-tools", "tool": "search"}]}, МГР, _R()))
+    assert out["gateway"]["tools"][0]["tool"] == "search"
+    assert gid in mcp_server._ПОДПРИЛ      # перемонтировался, endpoint жив
+    пути = [getattr(r, "path", "") for r in app.router.routes]
+    assert f"/mcp/{gid}" in пути

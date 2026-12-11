@@ -35,6 +35,7 @@ from __future__ import annotations
 import contextlib as _contextlib
 import json
 import os
+from datetime import datetime
 
 # Инструменты чтения берём из набора, который УЖЕ есть у внутренних агентов. Список здесь — это
 # выбор «что отдаём наружу», а не второе определение инструментов: тела и описания общие.
@@ -129,6 +130,46 @@ def _кто() -> dict:
 _ПОДПРИЛ: dict[str, object] = {}    # gid → смонтированное под-приложение FastMCP
 _СТЕКИ: dict[str, _contextlib.AsyncExitStack] = {}
 
+# Журнал вызовов шлюзов (кольцевой буфер в памяти): «кто, какой тул, разрешено/отказ» —
+# виден в карточке шлюза. Рестарт процесса чистит: полный след вызова живёт в observability
+# (mcp.gateway.call / call_refused в docker logs) — здесь витрина для экрана настройки.
+_ЖУРНАЛ: dict[str, list[dict]] = {}
+_ЖУРНАЛ_ПРЕДЕЛ = 200
+
+
+def _запись_журнала(gid: str, actor: str, server: str, tool: str, ok: bool, note: str = "") -> None:
+    """Кольцевой буфер последних вызовов шлюза: новые сверху, старше предела — долой."""
+    из = datetime.now().isoformat(timespec="seconds")
+    ряд = {"ts": из, "actor": actor, "server": server, "tool": tool,
+           "ok": ok, "note": note[:200]}
+    lst = _ЖУРНАЛ.setdefault(str(gid or ""), [])
+    lst.append(ряд)
+    if len(lst) > _ЖУРНАЛ_ПРЕДЕЛ:
+        del lst[:len(lst) - _ЖУРНАЛ_ПРЕДЕЛ]
+
+
+def журнал_шлюза(gid: str) -> list[dict]:
+    """Витрина журнала для ручки роутов: свежие записи первыми."""
+    return list(reversed(_ЖУРНАЛ.get(str(gid or ""), [])))
+
+
+def _привязки(шлюз: dict) -> set[tuple[str, str]] | None:
+    """Набор пар (сервер, тул), привязанных к шлюзу. None = привязок нет — шлюз наследует
+    ВСЕ тулы отдела (дефолт по решению владельца 11.12: конверт отдела не сужается сам).
+    Нарезка — осознанное действие владельца шлюза: витрина становится точной до тула."""
+    сырые = (шлюз or {}).get("tools")
+    if not сырые or not isinstance(сырые, list):
+        return None
+    пары: set[tuple[str, str]] = set()
+    for п in сырые:
+        if not isinstance(п, dict):
+            continue
+        с = str(п.get("server") or "").strip()
+        т = str(п.get("tool") or "").strip()
+        if с and т:
+            пары.add((с, т))
+    return пары or None
+
 
 def _ворота_шлюза(шлюз: dict, u: dict) -> str:
     """Кто может пользоваться шлюзом: пустая строка = можно. Уровень доступа проверяют
@@ -145,13 +186,16 @@ def собрать_шлюз(шлюз: dict):
     mcp_servers показывает серверы отдела с ценой контекста, mcp_tool зовёт через
     mcp_client — те же гейты, что у внутренних агентов (approved + видимость отдела).
     Тир S — «только посмотреть»: вызов запрещается здесь, честным текстом, без
-    молчаливого понижения. Выбор тулов по составу — срез-2 (см. DEPLOY-журнал 11.12)."""
+    молчаливого понижения. Привязки `tools` (11.12): пусто — весь отдел (дефолт),
+    задано — витрина точна до тула, непривязанный тул не существует для шлюза."""
     from fastmcp import FastMCP
 
     from . import mcp_registry
 
     имя = str((шлюз or {}).get("name") or (шлюз or {}).get("id") or "шлюз")
     тир = str((шлюз or {}).get("tier") or "M").upper()
+    привязки = _привязки(шлюз)
+    gid = str(шлюз.get("id") or "")
     mcp = FastMCP(имя)
 
     @mcp.tool(name="mcp_servers",
@@ -163,10 +207,17 @@ def собрать_шлюз(шлюз: dict):
         if отказ:
             return _ответ({"error": отказ})
         отдел = str(шлюз.get("department") or "")
-        карточки = [{"id": с["id"], "title": с.get("title") or с["id"],
-                     "tools": [str(t.get("name") or "") for t in (с.get("tools") or [])],
-                     "ctx": с.get("ctx") or mcp_registry.цена_сервера(с)}
-                    for с in mcp_registry.утверждённые_для(отдел)]
+        карточки = []
+        for с in mcp_registry.утверждённые_для(отдел):
+            тулы = [str(t.get("name") or "") for t in (с.get("tools") or [])]
+            if привязки is not None:
+                # нарезанный шлюз: тулы, не привязанные к нему, для агента не существуют
+                тулы = [т for т in тулы if (str(с["id"]), т) in привязки]
+                if not тулы:
+                    continue
+            карточки.append({"id": с["id"], "title": с.get("title") or с["id"],
+                             "tools": тулы,
+                             "ctx": с.get("ctx") or mcp_registry.цена_сервера(с)})
         _лог("mcp.gateway.servers", gateway=шлюз.get("id"),
              actor=u.get("name") or u.get("sub"), department=отдел, найдено=len(карточки))
         return _ответ(карточки)
@@ -187,15 +238,23 @@ def собрать_шлюз(шлюз: dict):
         тул = str(a.get("тул") or a.get("tool") or "").strip()
         if not сервер or not тул:
             return _ответ({"error": 'args: {"сервер": id из mcp_servers, "тул": имя тула, "вход": {...}}'})
+        actor = str(u.get("name") or u.get("sub") or "mcp")
+        if привязки is not None and (сервер, тул) not in привязки:
+            _запись_журнала(gid, actor, сервер, тул, False, "нет привязки к шлюзу")
+            _лог("mcp.gateway.call_refused", gateway=gid, server=сервер, tool=тул, actor=actor)
+            видно = ", ".join(sorted(f"{с}:{т}" for с, т in привязки)) or "—"
+            return _ответ({"error": f"тул «{сервер}:{тул}» не привязан к шлюзу «{имя}» — "
+                                    f"агентам этого шлюза видно только: {видно[:400]}"})
         from . import mcp_client
         _лог("mcp.gateway.call", gateway=шлюз.get("id"), server=сервер, tool=тул,
              actor=u.get("name") or u.get("sub"))
+        _запись_журнала(gid, actor, сервер, тул, True)
         # Семья — отдел ЗВОНЯЩЕГО (гейт шлюза уже сверил его со своим): чужих прав не выдаём.
         return await mcp_client.вызвать_по_имени(
             f"mcp:{сервер}:{тул}",
             dict(a.get("вход") if isinstance(a.get("вход"), dict) else {}),
             family=str(u.get("department") or ""),
-            actor=str(u.get("name") or u.get("sub") or "mcp"))
+            actor=actor)
     return mcp
 
 
