@@ -59,3 +59,13 @@ node_modules/
 tests/_tmp_desktop_scope/
 
 claude-sessions/
+
+# Граф доков — одноразовый кеш сессии, не проектный контент (политика CLAUDE.md)
+.claude/
+
+# Хендофф-пакет дизайнеру (архивы + распакованная копия) — локальные артефакты, не для гита
+designer-package/
+designer-package*.zip
+
+# Прихоронен по слову владельца 06.12 — не трогать и не коммитить
+docs/settings.json

@@ -93,6 +93,6 @@
 1. Текущий UI LUDA (React/vanilla?) — переиспользовать компоненты или новый shell под ABOP DS.
 2. Текст-intake: LLM строит карту процесса из описания — насколько доказуемо vs из документа (гардрейл: гипотеза+правка).
 3. Портфель «Мои процессы» — новая сущность Process над аудитами, или аудит = процесс.
-4. Приём RunMetrics в LUDA — новый эндпоинт + валидация схемы `abop.run_metrics/1.0`.
+4. ~~Приём RunMetrics в LUDA~~ — ✅ сделано 11.12: `POST /api/run-metrics/ingest` + `GET /api/audits/{id}/results` + экран «Результат» (валидатор `luda/contracts/run_metrics.py`, таблица `run_metrics`). Открытый остаток: автопуш из ABOP по окну (pull-ручка ABOP `GET /api/contracts/{id}/run-metrics` сделана 11.12).
 
 Связь: `ABOP_LUDA_ROLE_SPLIT.md`, `ABOP_SDD.md §4/§4-bis`, `ABOP_ADR.md` ADR-031, «Product & UX Brief v0.1».
