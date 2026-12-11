@@ -3758,38 +3758,131 @@
           </div>
         </sc-if>
 
-        <!-- v9 #12 «База знаний» (гейт kb): живые корпуса sLAVA + личное пространство;
-             коннекторы источников и синк по расписанию — §5.14 Этап 5, ручек нет -->
+        <!-- v9 «База знаний» (мокап scr-kb): коннекторы документов + базы данных + корпуса.
+             Живое: Outline (фаза 2 §5.14 — синк в корпуса sLAVA), каталог корпусов, личное, сид.
+             Карточки-обещания без живых ручек (Jira/Confluence/свой источник/БД-обмен) честно
+             говорят «фаза 3 §5.14» — фейковых чисел мокапа не заводим. -->
         <sc-if value="{{ isKbScreen }}" hint-placeholder-val="{{ false }}">
           <div style="display: flex; flex-direction: column; gap: 20px; animation: ab-in .35s ease-out;">
             <div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; flex-wrap: wrap;">
               <div>
                 <h1 style="margin: 0; font-size: 27px; font-weight: 800; letter-spacing: -.7px;">База знаний</h1>
-                <p style="margin: 6px 0 0; font-size: 13px; color: var(--w62); max-width: 720px;">Корпуса sLAVA: знание семей, общие корпуса и личное пространство — агенты ищут по ним по смыслу. Коннекторы внешних источников (jira/confluence/outline) и синк по расписанию — Этап 5 (§5.14), ещё не построены.</p>
+                <p style="margin: 6px 0 0; font-size: 13px; color: var(--w62); max-width: 720px;">Коннекторы синхронизируют документы и данные из внешних источников в базы знаний по расписанию — агенты ищут и отвечают по ним. Живой источник — Outline (фаза 2 §5.14): документы льются в корпуса sLAVA, чекпоинты по версии, без дублей; Jira, Confluence и обмен с базами — следующие фазы.</p>
               </div>
-              <span style="padding: 6px 12px; border-radius: 9999px; background: var(--w4); border: 1px solid var(--w12); color: var(--w72); font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600;">{{ kbTotalsLine }}</span>
+              <button sc-camel-on-click="{{ kbSoon }}" title="Свои коннекторы (HTTP / MCP) — фаза 3 §5.14: кнопка станет живой вместе с ручками создания" style="padding: 10px 16px; border: none; border-radius: 10px; background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff; font-size: 12.5px; font-weight: 700; cursor: pointer;">＋ Создать коннектор</button>
             </div>
 
-            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px;">
-              <div style="padding: 18px; border-radius: 16px; background: var(--w5); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 8px;">
-                <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase; color: var(--w62);">1 · хранение</div>
-                <div style="font-family: 'JetBrains Mono', monospace; font-size: 12.5px; color: var(--ink); line-height: 1.55;">sLAVA + Qdrant, коллекции-семьи</div>
-                <div style="font-size: 12px; color: var(--w55);">RAG-платформа на сервере-2; знание каждой семьи — свой корпус slava_fam_&lt;семья&gt;, изоляция корпусов</div>
+            <!-- чипы доступа: живой фильтр витрины (Мои = подключённые вами; Общие со мной = все типы) -->
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+              <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w45);">доступ:</span>
+              <button sc-camel-on-click="{{ kbSetMine }}" title="Только подключённые источники" style="padding: 5px 12px; border-radius: 9999px; border: 1px solid {{ kbChipOnBd }}; background: {{ kbChipOnBg }}; color: {{ kbChipOnFg }}; font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 700; cursor: pointer;">Мои</button>
+              <button sc-camel-on-click="{{ kbSetAll }}" title="Все типы источников, доступные установке" style="padding: 5px 12px; border-radius: 9999px; border: 1px solid {{ kbChipOffBd }}; background: {{ kbChipOffBg }}; color: {{ kbChipOffFg }}; font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 700; cursor: pointer;">Общие со мной</button>
+            </div>
+
+            <!-- документы: карточки источников (мокап scr-kb «документы») -->
+            <div style="display: flex; flex-direction: column; gap: 10px;">
+              <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: var(--w62);">документы</span>
+              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px;">
+                <div style="padding: 16px 18px; border-radius: 14px; background: var(--w5); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 10px;">
+                  <div style="display: flex; align-items: center; gap: 10px;">
+                    <span style="width: 34px; height: 34px; border-radius: 9px; background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff; display: flex; align-items: center; justify-content: center; font-family: 'JetBrains Mono', monospace; font-size: 13px; font-weight: 700; flex: none;">O</span>
+                    <div style="min-width: 0;">
+                      <div style="font-size: 13px; font-weight: 700; color: var(--ink);">Outline</div>
+                      <div style="font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: var(--w45); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ kbSrcUrl }}</div>
+                    </div>
+                    <span style="flex: 1;"></span>
+                    <span style="padding: 3px 10px; border-radius: 9999px; background: {{ kbSrcChipBg }}; border: 1px solid {{ kbSrcChipBd }}; color: {{ kbSrcChipFg }}; font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 700;">{{ kbSrcChip }}</span>
+                  </div>
+                  <div style="font-size: 12px; color: var(--w55); line-height: 1.5;">Документы, регламенты и нормы методологов — источник для CANON (§5.14): ключи НСИ, ревизии норм, черновики с диффом.</div>
+                  <div style="font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: var(--w45);">{{ kbSrcLine }}</div>
+                  <div style="font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: {{ kbSyncFg }};">{{ kbSyncLine }}</div>
+                  <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: auto;">
+                    <select value="{{ kbSyncTarget }}" onChange="{{ setKbSyncTarget }}" aria-label="Куда заливать документы" title="Куда заливать документы: корпус своей семьи (manager) или общий корпус outline (admin)" style="padding: 6px 9px; border: 1px solid var(--w12); border-radius: 9px; background: var(--s80); color: var(--w70); font-size: 11.5px;">
+                      <option value="fam">в корпус моей семьи</option>
+                      <option value="outline">в общий корпус (admin)</option>
+                    </select>
+                    <span style="flex: 1;"></span>
+                    <button sc-camel-on-click="{{ runKbSync }}" title="Живая ручка: POST /api/knowledge/sync — документы Outline → корпуса sLAVA (чекпоинты, без дублей)" style="padding: 7px 13px; border: 1px dashed var(--w14); border-radius: 9px; background: transparent; color: var(--ink); font-size: 12px; font-weight: 600; cursor: pointer;">↻ синхронизировать</button>
+                  </div>
+                </div>
+                <sc-if value="{{ kbShowAll }}" hint-placeholder-val="{{ false }}"><div style="padding: 16px 18px; border-radius: 14px; background: var(--w5); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 10px;">
+                  <div style="display: flex; align-items: center; gap: 10px;">
+                    <span style="width: 34px; height: 34px; border-radius: 9px; background: linear-gradient(135deg, #3b82f6, #1d4ed8); color: #fff; display: flex; align-items: center; justify-content: center; font-family: 'JetBrains Mono', monospace; font-size: 13px; font-weight: 700; flex: none;">J</span>
+                    <div style="min-width: 0;">
+                      <div style="font-size: 13px; font-weight: 700; color: var(--ink);">Jira</div>
+                      <div style="font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: var(--w45);">трекер задач и комментариев</div>
+                    </div>
+                    <span style="flex: 1;"></span>
+                    <span style="padding: 3px 10px; border-radius: 9999px; background: var(--w4); border: 1px solid var(--w12); color: var(--w62); font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 700;">доступен</span>
+                  </div>
+                  <div style="font-size: 12px; color: var(--w55); line-height: 1.5;">Задачи и комментарии команд разработки — вход для CANON-опечаток и регламентов потока.</div>
+                  <div style="font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: var(--w45);">не подключён · коннектор — фаза 3 §5.14</div>
+                  <div style="margin-top: auto;"><button sc-camel-on-click="{{ kbSoon }}" style="padding: 7px 13px; border: 1px solid var(--w12); border-radius: 9px; background: var(--w4); color: var(--ink); font-size: 12px; font-weight: 600; cursor: pointer;">Настроить</button></div>
+                </div></sc-if>
+                <sc-if value="{{ kbShowAll }}" hint-placeholder-val="{{ false }}"><div style="padding: 16px 18px; border-radius: 14px; background: var(--w5); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 10px;">
+                  <div style="display: flex; align-items: center; gap: 10px;">
+                    <span style="width: 34px; height: 34px; border-radius: 9px; background: linear-gradient(135deg, #06b6d4, #0891b2); color: #fff; display: flex; align-items: center; justify-content: center; font-family: 'JetBrains Mono', monospace; font-size: 13px; font-weight: 700; flex: none;">C</span>
+                    <div style="min-width: 0;">
+                      <div style="font-size: 13px; font-weight: 700; color: var(--ink);">Confluence</div>
+                      <div style="font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: var(--w45);">вики процессов и стандартов</div>
+                    </div>
+                    <span style="flex: 1;"></span>
+                    <span style="padding: 3px 10px; border-radius: 9999px; background: var(--w4); border: 1px solid var(--w12); color: var(--w62); font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 700;">доступен</span>
+                  </div>
+                  <div style="font-size: 12px; color: var(--w55); line-height: 1.5;">Страницы регламентов смежных команд — общий контур для всех агентов.</div>
+                  <div style="font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: var(--w45);">не подключён · коннектор — фаза 3 §5.14</div>
+                  <div style="margin-top: auto;"><button sc-camel-on-click="{{ kbSoon }}" style="padding: 7px 13px; border: 1px solid var(--w12); border-radius: 9px; background: var(--w4); color: var(--ink); font-size: 12px; font-weight: 600; cursor: pointer;">Настроить</button></div>
+                </div></sc-if>
+                <sc-if value="{{ kbShowAll }}" hint-placeholder-val="{{ false }}"><button sc-camel-on-click="{{ kbSoon }}" title="Свои источники (HTTP / MCP) — фаза 3 §5.14" style="padding: 16px 18px; border-radius: 14px; border: 1px dashed var(--w14); background: transparent; color: var(--w60); font-size: 12.5px; font-weight: 600; cursor: pointer; text-align: left;">＋ свой источник (HTTP / MCP)</button></sc-if>
               </div>
-              <div style="padding: 18px; border-radius: 16px; background: var(--w5); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 8px;">
-                <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase; color: var(--w62);">2 · поиск</div>
-                <div style="font-family: 'JetBrains Mono', monospace; font-size: 12.5px; color: var(--ink); line-height: 1.55;">векторный + ререйк</div>
-                <div style="font-size: 12px; color: var(--w55);">агент спрашивает смыслом — sLAVA отдаёт топ-K кусков; гейт на MCP-шлюзе тем же access-слоем (ABAC)</div>
-              </div>
-              <div style="padding: 18px; border-radius: 16px; background: var(--w5); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 8px;">
-                <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase; color: var(--w62);">3 · наполнение</div>
-                <div style="font-family: 'JetBrains Mono', monospace; font-size: 12.5px; color: var(--ink); line-height: 1.55;">сид из каталога навыков</div>
-                <div style="font-size: 12px; color: var(--w55);">тела методик — в корпус семьи (кнопка ниже, admin); личное кладётся из чата десктопа</div>
+            </div>
+
+            <!-- базы данных · обмен по коллекциям (мокап scr-kb; живая — SLAVA) -->
+            <div style="display: flex; flex-direction: column; gap: 10px;">
+              <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: var(--w62);">базы данных · обмен по коллекциям</span>
+              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px;">
+                <div style="padding: 16px 18px; border-radius: 14px; background: var(--w5); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 10px;">
+                  <div style="display: flex; align-items: center; gap: 10px;">
+                    <span style="width: 34px; height: 34px; border-radius: 9px; background: linear-gradient(135deg, #0891b2, #0e7490); color: #fff; display: flex; align-items: center; justify-content: center; font-family: 'JetBrains Mono', monospace; font-size: 13px; font-weight: 700; flex: none;">PG</span>
+                    <div style="min-width: 0;">
+                      <div style="font-size: 13px; font-weight: 700; color: var(--ink);">PostgreSQL</div>
+                      <div style="font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: var(--w45);">контур ABOP</div>
+                    </div>
+                  </div>
+                  <div style="font-size: 12px; color: var(--w55); line-height: 1.5;">Таблицы установки: правила, чекпоинты синка, прогоны, аудит. Обмен по коллекциям (↔ читать-писать · ← читать · → писать) — фаза 3 §5.14.</div>
+                  <div style="font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: var(--w45);">обмен по коллекциям не настроен</div>
+                </div>
+                <div style="padding: 16px 18px; border-radius: 14px; background: var(--w5); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 10px;">
+                  <div style="display: flex; align-items: center; gap: 10px;">
+                    <span style="width: 34px; height: 34px; border-radius: 9px; background: linear-gradient(135deg, #dc2626, #b91c1c); color: #fff; display: flex; align-items: center; justify-content: center; font-family: 'JetBrains Mono', monospace; font-size: 13px; font-weight: 700; flex: none;">Qd</span>
+                    <div style="min-width: 0;">
+                      <div style="font-size: 13px; font-weight: 700; color: var(--ink);">Qdrant</div>
+                      <div style="font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: var(--w45);">векторы корпусов</div>
+                    </div>
+                  </div>
+                  <div style="font-size: 12px; color: var(--w55); line-height: 1.5;">Хранит корпуса sLAVA: семейные, общий и личные. Доступ — только через sLAVA и гейт MCP-шлюза (ABAC).</div>
+                  <div style="font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: var(--w45);">обмен по коллекциям не настроен</div>
+                </div>
+                <div style="padding: 16px 18px; border-radius: 14px; background: rgba(99,102,241,.07); border: 1px solid rgba(139,92,246,.4); display: flex; flex-direction: column; gap: 10px;">
+                  <div style="display: flex; align-items: center; gap: 10px;">
+                    <span style="width: 34px; height: 34px; border-radius: 9px; background: linear-gradient(135deg, #6366f1, #a855f7); color: #fff; display: flex; align-items: center; justify-content: center; font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 700; flex: none;">SL</span>
+                    <div style="min-width: 0;">
+                      <div style="font-size: 13px; font-weight: 700; color: var(--ink);">SLAVA</div>
+                      <div style="font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: var(--w45);">РАГ-база организации</div>
+                    </div>
+                    <span style="flex: 1;"></span>
+                    <span style="padding: 3px 10px; border-radius: 9999px; background: rgba(99,102,241,.14); border: 1px solid rgba(129,140,248,.4); color: var(--acc-ink2); font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 700;">{{ kbColsChip }}</span>
+                  </div>
+                  <div style="font-size: 12px; color: var(--w55); line-height: 1.5;">Корпуса семей, общий контур и личные пространства — поиск по смыслу для агентов и CANON.</div>
+                  <div style="font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: var(--w45);">корпуса — ниже на экране</div>
+                  <div style="margin-top: auto;"><button sc-camel-on-click="{{ kbOpenSlava }}" title="Прокрутить к живому каталогу корпусов sLAVA" style="padding: 7px 13px; border: 1px solid rgba(139,92,246,.5); border-radius: 9px; background: transparent; color: var(--acc-ink2); font-size: 12px; font-weight: 600; cursor: pointer;">Открыть коллекции SLAVA ▸</button></div>
+                </div>
+                <sc-if value="{{ kbShowAll }}" hint-placeholder-val="{{ false }}"><button sc-camel-on-click="{{ kbSoon }}" title="Своя база данных — фаза 3 §5.14" style="padding: 16px 18px; border-radius: 14px; border: 1px dashed var(--w14); background: transparent; color: var(--w60); font-size: 12.5px; font-weight: 600; cursor: pointer; text-align: left;">＋ своя база данных</button></sc-if>
               </div>
             </div>
 
             <!-- каталог корпусов: живой список коллекций sLAVA (points = векторы) -->
-            <div style="display: flex; flex-direction: column; gap: 10px;">
+            <div id="kb-catalog" style="display: flex; flex-direction: column; gap: 10px;">
               <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: var(--w62);">корпуса · что установке есть</span>
               <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px;">
                 <sc-for list="{{ kbRows }}" as="c" hint-placeholder-count="24">
@@ -3837,9 +3930,10 @@
               </div>
             </sc-if>
 
+            <!-- футер мокапа: кому видны коннекторы -->
             <div style="padding: 18px 20px; border-radius: 16px; background: var(--w4); border: 1px solid var(--w10);">
-              <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase; color: var(--w62);">чего на экране нет</span>
-              <div style="margin-top: 8px; font-size: 12.5px; color: var(--w62);">Создание коннекторов знаний (jira/confluence/outline/http/mcp), синк по расписанию и обмен с базами данных (↔/←/→) — §5.14 Этап 5: knowledge_store и синк-воркер не построены, кнопок мокапа нет. Рабочие системы (Redmine/1С/почта) остаются в реестре «Данные → Коннекторы».</div>
+              <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase; color: var(--w62);">кому видны коннекторы</span>
+              <div style="margin-top: 8px; font-size: 12.5px; color: var(--w62);">Коннекторы видны по ABAC: агентам вашего отдела — целиком, смежным командам — только общий контур. Креды не хранятся в ABOP — они в файл-секрете на сервере. Здесь — источники знаний; рабочие системы (Redmine, 1С, почта) остаются в реестре «Данные → Коннекторы».</div>
             </div>
           </div>
         </sc-if>
@@ -10304,26 +10398,12 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
       // v9 #12 «База знаний»: экран за гейтом kb; живое — корпуса sLAVA
       // (/api/family/collections: fam-корпуса + общие, points = векторы) и личное
       // пространство (/api/me/kb). Коннекторы источников и синк по расписанию
-      // (jira/confluence/outline, БД-обмен ↔/←/→) — §5.14 Этап 5, ручек нет.
+      // Jira/Confluence и БД-обмен — следующие фазы §5.14; Outline уже живой.
       isKbScreen: s.screen === 'kb',
       kbGwOn: true,
       kbEmpty: !(s.kbCols || []).length,
       kbDocsEmpty: !(s.kbDocs || []).length,
       goKbScreen: () => this.go('kb'),
-      kbTotalsLine: (function () {
-        // считается из сырого kbCols, а не из вычисляемого kbRows: тот отстаёт на рендер,
-        // и чип в шапке показал бы «корпусов нет» при уже отрисованных карточках
-        var dep = (s.me || {}).department;
-        var rows = (s.kbCols || []).filter(function (c) {
-          var n = c.name || '';
-          if (n.indexOf('ape_stu_') === 0 || n.indexOf('slava_user_') === 0) return false;
-          return (c.points || 0) > 0 || (n.indexOf('slava_fam_') === 0 && n.slice(10) === dep);
-        });
-        if (!rows.length) return 'корпусов нет';
-        var pts = 0; rows.forEach(function (r) { pts += (r.points || 0); });
-        var w = pts % 10 === 1 && pts % 100 !== 11 ? 'вектор' : (pts % 10 >= 2 && pts % 10 <= 4 && (pts % 100 < 12 || pts % 100 > 14) ? 'вектора' : 'векторов');
-        return rows.length + ' корпусов · ' + pts.toLocaleString('ru-RU') + ' ' + w;
-      })(),
       kbRows: (function () {
         var dep = (s.me || {}).department;
         return (s.kbCols || []).filter(function (c) {
@@ -10361,6 +10441,56 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
       kbSeedLine: (s.kbSeed || {}).line || 'тела методик каталога навыков → slava_fam_<семья> (методолог, admin)',
       kbSeedFg: (s.kbSeed || {}).ok === true ? 'var(--ok-ink)' : ((s.kbSeed || {}).ok === false ? 'var(--err-ink)' : 'var(--w45)'),
       runKbSeed: () => this.runKbSeed(),
+      // §5.14 фаза 2: источник Outline (GET /api/knowledge/sources) + синк (POST /api/knowledge/sync)
+      kbSyncTarget: s.kbSyncTarget || 'fam',
+      setKbSyncTarget: (e) => this.setKbSyncTarget(e.target.value),
+      kbSrcChip: (function () {
+        var src = ((s.kbSources || [])[0]) || {};
+        return src['подключён'] === true ? 'настроен' : 'нет ключа API';
+      })(),
+      kbSrcChipBg: (function () {
+        var src = ((s.kbSources || [])[0]) || {};
+        return src['подключён'] === true ? 'rgba(52,211,153,.12)' : 'rgba(245,158,11,.12)';
+      })(),
+      kbSrcChipBd: (function () {
+        var src = ((s.kbSources || [])[0]) || {};
+        return src['подключён'] === true ? 'rgba(52,211,153,.4)' : 'rgba(245,158,11,.4)';
+      })(),
+      kbSrcChipFg: (function () {
+        var src = ((s.kbSources || [])[0]) || {};
+        return src['подключён'] === true ? 'var(--ok-ink)' : 'var(--warn-ink)';
+      })(),
+      kbSrcLine: (function () {
+        var src = ((s.kbSources || [])[0]) || {};
+        var n = src['документов'] || 0;
+        var w = n % 10 === 1 && n % 100 !== 11 ? 'документ' : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'документа' : 'документов');
+        return 'в корпусах: ' + n + ' ' + w + ' · последний синк: ' + (src['последний_синк'] || '—');
+      })(),
+      kbSyncLine: (s.kbSync || {}).line || 'документы, изменившиеся с прошлого синка, заливаются заново (replace по doc_id)',
+      kbSyncFg: (s.kbSync || {}).ok === true ? 'var(--ok-ink)' : ((s.kbSync || {}).ok === false ? 'var(--err-ink)' : 'var(--w45)'),
+      runKbSync: () => this.runKbSync(),
+      // v9 scr-kb: чипы доступа (Мои/Общие со мной), кнопки-обещания и чип SLAVA
+      kbSrcUrl: (((s.kbSources || [])[0]) || {}).url || '—',
+      kbMine: s.kbMine !== false,
+      kbShowAll: s.kbMine === false,
+      kbSetMine: () => this.setKbMine(true),
+      kbSetAll: () => this.setKbMine(false),
+      kbChipOnBg: s.kbMine !== false ? 'rgba(99,102,241,.14)' : 'var(--w4)',
+      kbChipOnBd: s.kbMine !== false ? 'rgba(129,140,248,.4)' : 'var(--w12)',
+      kbChipOnFg: s.kbMine !== false ? 'var(--acc-ink2)' : 'var(--w62)',
+      kbChipOffBg: s.kbMine === false ? 'rgba(99,102,241,.14)' : 'var(--w4)',
+      kbChipOffBd: s.kbMine === false ? 'rgba(129,140,248,.4)' : 'var(--w12)',
+      kbChipOffFg: s.kbMine === false ? 'var(--acc-ink2)' : 'var(--w62)',
+      kbColsChip: (function () {
+        var n = (s.kbCols || []).filter(function (c) {
+          var nm = c.name || '';
+          return nm.indexOf('ape_stu_') !== 0 && nm.indexOf('slava_user_') !== 0;
+        }).length;
+        var w = n % 10 === 1 && n % 100 !== 11 ? 'коллекция' : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'коллекции' : 'коллекций');
+        return n + ' ' + w;
+      })(),
+      kbSoon: () => this.kbSoon(),
+      kbOpenSlava: () => this.kbOpenSlava(),
       spendDays: s.spendDays || 30,
       setSpendDays: (e) => { this.setState({ spendDays: parseInt(e.target.value, 10) || 30 }); this.loadSpend(); },
       spendChips: [['агент', 'агент'], ['пользователь', 'пользователи'], ['отдел', 'отдел'], ['модель', 'модель']].map(p => ({
@@ -12464,6 +12594,9 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
     fetch('/api/family/collections').then(function(r){ return r.ok ? r.json() : null; }).then(function(d){
       if (d) self.setState({ kbCols: ((d.collections || {}).collections) || [] });
     }).catch(function(){});
+    fetch('/api/knowledge/sources').then(function(r){ return r.ok ? r.json() : null; }).then(function(d){
+      if (d) self.setState({ kbSources: d['источники'] || [] });
+    }).catch(function(){});
     fetch('/api/me/kb').then(function(r){ return r.ok ? r.json() : null; }).then(function(d){
       if (d) self.setState({ kbDocs: d['документы'] || [], kbCollection: d['коллекция'] || '—', kbRule: d['правило'] || '' });
     }).catch(function(){});
@@ -12485,6 +12618,45 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
         }
       })
       .catch(function(e){ self.setState({ kbSeed: { ok: false, line: '✕ сеть: ' + e } }); });
+  }
+  // §5.14 фаза 2: запуск синка Outline → корпуса sLAVA; статус опрашиваем, итог — строкой.
+  setKbSyncTarget(v) { this.setState({ kbSyncTarget: v || 'fam' }); }
+  runKbSync() {
+    var self = this;
+    var цель = (this.state.kbSyncTarget === 'outline') ? 'outline' : ('fam:' + ((this.state.me || {}).department || ''));
+    if (цель.indexOf('fam:') === 0 && цель.length < 5) { this.showToast('у аккаунта нет отдела — синк некуда'); return; }
+    this.setState({ kbSync: { ok: null, line: 'синк запущен…' } });
+    fetch('/api/knowledge/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ source: 'outline', collection: цель }) })
+      .then(function(r){ return r.ok ? r.json() : { detail: 'HTTP ' + r.status }; })
+      .then(function(d){
+        if (d && d.started) { self.showToast('Синк Outline запущен: ' + d.collection); self._pollKbSync(0); }
+        else { self.setState({ kbSync: { ok: false, line: '✕ ' + ((d && (d.detail || d['ошибка'])) || 'синк не пошёл') } }); }
+      })
+      .catch(function(e){ self.setState({ kbSync: { ok: false, line: '✕ сеть: ' + e } }); });
+  }
+  _pollKbSync(n) {
+    var self = this;
+    if (n > 15) { self.setState({ kbSync: { ok: false, line: 'статус не дождался — итог смотр в журнале аудита' } }); return; }
+    setTimeout(function(){
+      fetch('/api/knowledge/sync/status').then(function(r){ return r.ok ? r.json() : null; }).then(function(d){
+        var st = (d || {})['статус'] || {};
+        if (st.running) { self.setState({ kbSync: { ok: null, line: 'синк идёт… (' + (st.collection || '') + ')' } }); self._pollKbSync(n + 1); }
+        else if (st.error) { self.setState({ kbSync: { ok: false, line: '✕ ' + st.error } }); self.loadKb(); }
+        else if (st.итог) {
+          var и = st.итог;
+          self.setState({ kbSync: { ok: (и.ошибок || 0) === 0, line: '✓ документов ' + (и.документов || 0) + ' · залито ' + (и.залито || 0) + ' · пропущено ' + (и.пропущено || 0) + ' · ошибок ' + (и.ошибок || 0) } });
+          self.loadKb();
+        }
+      }).catch(function(){});
+    }, 2500);
+  }
+  // v9 scr-kb: переключение витрины (Мои = подключённые; Общие со мной = все типы),
+  // кнопки-обещания без живых ручек — честный тост, скролл к живому каталогу корпусов.
+  setKbMine(v) { this.setState({ kbMine: !!v }); }
+  kbSoon() { this.showToast('Свои коннекторы (HTTP / MCP), Jira, Confluence и БД-обмен — фаза 3 §5.14'); }
+  kbOpenSlava() {
+    var el = document.getElementById('kb-catalog');
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
   saveProvider(pv) {
     var self = this;

@@ -437,6 +437,14 @@
   ],
   [
     "GET",
+    "/api/knowledge/sources"
+  ],
+  [
+    "GET",
+    "/api/knowledge/sync/status"
+  ],
+  [
+    "GET",
     "/api/llm/keys"
   ],
   [
@@ -1186,6 +1194,10 @@
   [
     "POST",
     "/api/instruction/edits/{eid}/deny"
+  ],
+  [
+    "POST",
+    "/api/knowledge/sync"
   ],
   [
     "POST",

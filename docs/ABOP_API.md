@@ -87,6 +87,9 @@ web_api НЕ дублирует логику — только выставляе
 | `GET /api/me/kb` | `personal_docs` + sLAVA | `{документы:[{id,name,kind,chars,source,created_at}], коллекция, правило}` | моё личное пространство |
 | `POST /api/me/kb` `{name,text,kind?,source?}` | sLAVA ingest + реестр | `{документ}`; **422** на пустой или слишком большой документ, **502** если хранилище знаний не приняло | положить свой материал |
 | `POST /api/me/kb/search` `{q,top_k?}` | личная коллекция | `{куски:[{текст,документ}], сколько}` | поиск по своему (имя документа едет с куском) |
+| `GET /api/knowledge/sources` | `knowledge_sync` + env | `{источники:[{id,url,подключён,документов,последний_синк}]}` | витрина источников БЗ (фаза 2 §5.14) |
+| `POST /api/knowledge/sync` `{source?,collection?}` | фоновый синк Outline → sLAVA | `{started,collection}`; **503** без OUTLINE_API_KEY, **403** чужой корпус/менее manager, **409** если уже идёт | залить изменившиеся документы (replace по doc_id, чекпоинты) |
+| `GET /api/knowledge/sync/status` | память процесса | `{статус:{running,итог{документов,залито,пропущено,ошибок},error}}` | ход/итог последнего синка (полный след — аудит knowledge.sync) |
 | `DELETE /api/me/kb/{doc_id}` | реестр личных документов | `{id, удалён}`; **404**, если документ не ваш | убрать свой документ |
 | `GET /api/families` | `AGENT_FAMILIES` | `{families:[{id,title,profile,mission,kind,members:[{key,title,skills[]}]}]}` | §4/§6 палитра |
 | `GET /api/skills` | `SKILLS`+`skill_safety` | `{count, skills:[{id,title,short,safety:{mode,egress,cite},scope,families[]}]}` | §4 каталог |

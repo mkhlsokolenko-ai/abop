@@ -31,7 +31,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "cli"))
 import ape  # noqa: E402
 
 from . import budget_store
-from . import access, admin_store, agent_store, arbiter, assembly, audit_store, backlog_store, blackboard, dept_tasks, planner, cachebus, channel_tokens, charts, clients, compute, contract_store, cost_estimate, dataplane_store, decisions, delivery as delivery_mod, dlq_store, families_store, lexicon, matrix_store, ncr_store, nlu, finding_store, findings, hitl_store, identity_store, ingress, langfuse_trace, layout_store, observability as obs, bpmn_import, dataplane_records, mcp_server, personal_kb, pipeline_store, process_deploy, process_store, rbac_map, reglament_store, chat_store, orchestrator, report_compose, report_store, choice_store, doclink, rules_store, run_cache_store, run_parts_store, run_store, runner, safety, pipeline_graph, schema_store, skill_contract, skill_store, skill_templates, skill_tools, slava, systems_store, trigger_store, triggers, run_bus, run_queue, supervisor, userdata_store  # noqa: E402
+from . import access, admin_store, agent_store, arbiter, assembly, audit_store, backlog_store, blackboard, dept_tasks, planner, cachebus, channel_tokens, charts, clients, compute, contract_store, cost_estimate, dataplane_store, decisions, delivery as delivery_mod, dlq_store, families_store, lexicon, matrix_store, ncr_store, nlu, finding_store, findings, hitl_store, identity_store, ingress, knowledge_store, langfuse_trace, layout_store, observability as obs, bpmn_import, dataplane_records, mcp_server, personal_kb, pipeline_store, process_deploy, process_store, rbac_map, reglament_store, chat_store, orchestrator, report_compose, report_store, choice_store, doclink, rules_store, run_cache_store, run_parts_store, run_store, runner, safety, pipeline_graph, schema_store, skill_contract, skill_store, skill_templates, skill_tools, slava, systems_store, trigger_store, triggers, run_bus, run_queue, supervisor, userdata_store  # noqa: E402
 from .config import settings  # noqa: E402
 from .vectors import cosine as _cosine  # noqa: E402
 from .nlu import nlu_config  # noqa: E402  (пороги подбора переехали к разбору фразы)
@@ -325,6 +325,7 @@ run_limits_get = _routes_admin.run_limits_get
 from .routes import families as _routes_families  # noqa: E402
 from .routes import finops as _routes_finops  # noqa: E402
 from .routes import identity as _routes_identity  # noqa: E402
+from .routes import knowledge as _routes_knowledge  # noqa: E402
 from .routes import reglament as _routes_reglament  # noqa: E402
 from .routes import registry as _routes_registry  # noqa: E402
 
@@ -334,7 +335,7 @@ from .routes import agents as _routes_agents  # noqa: E402
 from .routes import runs as _routes_runs  # noqa: E402
 
 for _r in (_routes_identity, _routes_registry, _routes_reglament, _routes_families,
-           _routes_finops, _routes_templates, _routes_agents, _routes_runs):
+           _routes_finops, _routes_knowledge, _routes_templates, _routes_agents, _routes_runs):
     app.include_router(_r.router)
 
 # Проверка доступа нужна и прогонам (решить, можно ли агенту в систему), и подтверждениям.
@@ -645,6 +646,7 @@ async def _startup() -> None:
     await _idempotency.init()            # P2-3: реплей ответа по X-Request-ID (opt-in)
     await reglament_store.init()
     await rules_store.init()             # check_rules: правка набора правил поверх пакета вертикали
+    await knowledge_store.init()         # knowledge_sync: чекпоинты источников БЗ (фаза 2 §5.14)
     await channel_tokens.init()          # привязки внешних каналов (бот в мессенджере) и их коды
     # Прогон должен считать по ТОЙ же версии набора, что видна в интерфейсе. Поэтому снимок правок
     # поднимаем на старте и инжектим в ядро — иначе после рестарта правила снова стали бы файловыми.
