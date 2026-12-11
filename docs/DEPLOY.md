@@ -863,6 +863,11 @@ echo "VAST_API_KEY=$(cat /root/.vast_api_key)" >> /opt/abop/.env && docker resta
 
 ## Журнал решений
 
+- 2026-12-11 — **деплой 33774d6 на прод (~23:20)**: 16 коммитов 8a2e889→33774d6 (двухуровневый
+  ledger правил, ручка `GET /api/contracts/{id}/run-metrics`, chore `.gitignore`); бандл md5
+  `64d393f6` побайтово = HEAD, health-ok, контейнер старт 20:20Z, env/секреты не менялись.
+  Следующий блок (слово владельца): **Г5+Д9 — замкнуть петлю LUDA↔ABOP** (baseline в dry-run
+  + автопуш RunMetrics + кнопка «Отправить в ABOP»); П3/П4 остаются на решении владельца.
 - 2026-12-11 — **обратная петля §4-bis, срез ABOP (поздно вечером)**: ручка
   `GET /api/contracts/{audit_id}/run-metrics` (окно `window_from/to`, 409 без baseline,
   egress-инвариант — агрегаты+run_ids) + эмиттер `server/run_metrics_emit.py`; LUDA тянет
