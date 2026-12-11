@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ABOP — бэклог по факту кода (11.12.2026)</title>
+<style>
+  :root{
+    --ink:#1a2332; --mut:#64748b; --line:#e2e8f0; --bg:#f6f8fb;
+    --ok:#15803d; --okbg:#ecfdf3; --part:#b45309; --partbg:#fff7e8;
+    --todo:#b91c1c; --todobg:#fef2f2; --hold:#475569; --holdbg:#f1f5f9; --cut:#7e22ce; --cutbg:#faf5ff;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;padding:0 16px 60px;font:15px/1.55 -apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:var(--ink);background:#fff}
+  .wrap{max-width:1180px;margin:0 auto}
+  header{padding:28px 0 10px;border-bottom:2px solid var(--ink)}
+  header h1{margin:0;font-size:26px;letter-spacing:-.02em}
+  header .sub{color:var(--mut);margin-top:6px;font-size:13.5px}
+  h2{font-size:19px;margin:38px 0 4px;letter-spacing:-.01em}
+  h2 .n{color:var(--mut);font-weight:400;font-size:14px}
+  .lead{color:#334155;margin:6px 0 0;max-width:920px}
+  .cards{display:flex;gap:10px;flex-wrap:wrap;margin:22px 0 6px}
+  .card{flex:1 1 150px;border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:var(--bg)}
+  .card b{display:block;font-size:24px;line-height:1.1}
+  .card span{color:var(--mut);font-size:12.5px}
+  .card.ok b{color:var(--ok)} .card.part b{color:var(--part)} .card.todo b{color:var(--todo)} .card.hold b{color:var(--hold)}
+  table{border-collapse:collapse;width:100%;margin:14px 0 8px;font-size:13.5px}
+  th{text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut);border-bottom:2px solid var(--line);padding:7px 8px;vertical-align:bottom}
+  td{border-bottom:1px solid var(--line);padding:9px 8px;vertical-align:top}
+  tr:hover td{background:var(--bg)}
+  .id{white-space:nowrap;font-weight:600}
+  .fname{font-weight:600}
+  .cluster{color:var(--mut);font-size:12px}
+  .reg{color:var(--mut)}
+  .tag{display:inline-block;border-radius:6px;padding:1px 8px 2px;font-size:11.5px;font-weight:600;white-space:nowrap}
+  .t-ok{background:var(--okbg);color:var(--ok)} .t-part{background:var(--partbg);color:var(--part)}
+  .t-todo{background:var(--todobg);color:var(--todo)} .t-hold{background:var(--holdbg);color:var(--hold)}
+  .t-cut{background:var(--cutbg);color:var(--cut)}
+  .hzn{display:inline-block;font-size:11px;border:1px solid var(--line);border-radius:5px;padding:0 6px;color:var(--mut);white-space:nowrap;margin-top:3px}
+  .hz-now{border-color:#c7a008;color:#8a6d00;background:#fffbec}
+  .code{color:var(--mut);font-size:11.5px;font-family:ui-monospace,Consolas,monospace}
+  .left li{margin:3px 0}
+  .left{margin:4px 0 0;padding-left:18px}
+  .gate{border-left:3px solid var(--part);padding:2px 10px;background:var(--partbg);border-radius:0 6px 6px 0;margin-top:6px;font-size:12.5px}
+  .note{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:14px 18px;margin:16px 0}
+  .note b{display:block;margin-bottom:4px}
+  .two{display:flex;gap:14px;flex-wrap:wrap}
+  .two>div{flex:1 1 340px;border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+  .tier{border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:10px 0}
+  .tier h4{margin:0 0 6px;font-size:14px}
+  ol.wave{margin:8px 0;padding-left:22px}
+  ol.wave li{margin:7px 0}
+  footer{margin-top:44px;padding-top:14px;border-top:1px solid var(--line);color:var(--mut);font-size:12.5px}
+  @media print{ body{padding:0} .cards{display:flex} tr:hover td{background:none} }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>ABOP — бэклог по факту живого кода</h1>
+  <div class="sub">Сверка реестра 45 фич (HTML/XLSX от 11.12) с фактическим состоянием кода и UI &middot; проверено по репо <b>main 63c6f13</b> и прод-бандлу 67f074d &middot; 11.12.2026</div>
+</header>
+
+<p class="lead">Ключевой вывод: колонка «Текущий ABOP» в реестре <b>систематически занижена</b> — реестр писался «по вводным», код не смотрелся. По факту: 3 фичи уже реализованы, ещё 17 имеют живую кодовую базу (доработка — дни/недели, не «с нуля»). Горизонт «Сейчас» (16 фич) на деле: 1 готова, 14 с живой базой, 1 не начата (F17 — ждёт доступов банков).</p>
+
+<div class="cards">
+  <div class="card ok"><b>3</b><span>реализовано — живой код + UI</span></div>
+  <div class="card part"><b>17</b><span>частично — база жива, доработка мала</span></div>
+  <div class="card todo"><b>14</b><span>не начато (вкл. «на проверке»)</span></div>
+  <div class="card hold"><b>10</b><span>отложено</span></div>
+  <div class="card hold"><b>1</b><span>исключено (1099)</span></div>
+</div>
+
+<div class="note"><b>Легенда статусов</b>
+<span class="tag t-ok">Реализовано</span> код и UI работают на проде, осталась приёмка/подтверждение &nbsp;
+<span class="tag t-part">Частично</span> ядро механики уже живёт, доработка описана в колонке «что осталось» &nbsp;
+<span class="tag t-todo">Не начато</span> проектной работы не было; серым указан живой фундамент, на котором строится фича &nbsp;
+<span class="tag t-hold">Отложено / Исключено</span> решения реестра не менялись.
+<br>Горизонт из реестра: <span class="hzn hz-now">Сейчас</span> <span class="hzn">Далее</span> <span class="hzn">Позже</span> <span class="hzn">—/Отложить</span>
+</div>
+
+<h2>1. Реализовано по факту кода <span class="n">— партнёру: это уже работает</span></h2>
+<table>
+<tr><th style="width:64px">ID</th><th style="width:190px">Фича</th><th style="width:150px">Было в реестре</th><th>Живой код и UI (факт)</th><th style="width:30%">Осталось (приёмка)</th></tr>
+<tr>
+  <td class="id">F39</td>
+  <td><span class="fname">Изоляция, права, аудит и согласование</span><div class="cluster">RCA и контроль</div><span class="hzn hz-now">Сейчас</span></td>
+  <td class="reg">«Требует подтверждения»</td>
+  <td><span class="tag t-ok">Реализовано</span> ABAC (семьи = отделы), тенант-изоляция клиентов, журнал действий (audit_store), Keycloak-сессии, пароль/2FA/срок, SCIM; экран «Доступ» §5.11 выкачен на прод (коммит 63c6f13, приёмка 29/29).<div class="code">server: routes/clients.py, §5.11-экраны v9</div></td>
+  <td>Негативные тесты межклиентского доступа в CI + витрина матрицы прав. Это и есть «подтверждение» — сам механизм уже в проде.</td>
+</tr>
+<tr>
+  <td class="id">F41</td>
+  <td><span class="fname">Существующий поиск причины в 1С</span><div class="cluster">RCA и контроль</div></td>
+  <td class="reg">«Есть по вводным»</td>
+  <td><span class="tag t-ok">Реализовано, вводные подтверждены</span> RCA-контур audit1c: находки с цепочками, расследования, карточки с нормами и последствиями; живой пилот «Советник» считает живую 1С двух клиентов.<div class="code">server/findings.py, skills/audit1c</div></td>
+  <td>Снять фактический критерий качества; расширение — это F09–F12 (в работе).</td>
+</tr>
+<tr>
+  <td class="id">F42</td>
+  <td><span class="fname">Существующая сверка первички</span><div class="cluster">Первичка</div></td>
+  <td class="reg">«Есть по вводным»</td>
+  <td><span class="tag t-ok">Реализовано, вводные подтверждены</span> Конвейер первички: тип документа → поля с уверенностью → порог правилом → очередь человеку; правки бухгалтера становятся эталоном; приём вложений из чата (до 25 МБ, дедуп по хешу); ступени ЭДО-XML / текстовый слой / OCR.<div class="code">server/routes/pervichka.py, ADR-074/076/093</div></td>
+  <td>Снять базовый показатель на фактических типах (= расширение F01).</td>
+</tr>
+</table>
+
+<h2>2. Частично готово <span class="n">— живая база, доработка мала (17 фич)</span></h2>
+<table>
+<tr><th style="width:64px">ID</th><th style="width:190px">Фича</th><th style="width:130px">Было в реестре</th><th>Живой код и UI (факт)</th><th style="width:32%">Что осталось (доработка)</th></tr>
+<tr>
+  <td class="id">F08</td>
+  <td><span class="fname">ОДДС с расшифровкой до проводки</span><div class="cluster">Банк и ДДС</div><span class="hzn hz-now">Сейчас</span></td>
+  <td class="reg">«Частично / доработка»</td>
+  <td><span class="tag t-part">Частично, ближе всех к готовности</span> Агент «Подготовка ОДДС» жив (семья finance); код считает ОДДС по ФСБУ 4/2023 + ПБУ 23/2011 (исключения п.6, свёртка НДС п.16–17), строит реестр «дозаполнить статью»; отчётные формы живы.<div class="code">demo/oddc/agent_body.json, skills/oddc-build, oddc_rollup</div></td>
+  <td>Переименовать агента в «Агент банковских выписок»; связать строки раскладки с проводками (uuid, Дт/Кт, документ-источник).<div class="gate">Гейт: эталон Яны за один период + справочник статей ДДС.</div></td>
+</tr>
+<tr>
+  <td class="id">F09</td>
+  <td><span class="fname">Карточка доказательств и нескольких дефектов</span><div class="cluster">RCA и контроль</div><span class="hzn hz-now">Сейчас</span></td>
+  <td class="reg">«Частично / доработка»</td>
+  <td><span class="tag t-part">Частично</span> Карточка находки жива и в бэкенде, и в UI: правило/факты/цепочка проверки/норма/риски/что делать, разметка бухгалтера (подтверждено/отклонено), метрики пилота (precision ≥ 80%). 10 проверок с нормами уже в реестре.<div class="code">server/findings.py (CHECK_META), карточка в webapp</div></td>
+  <td>Несколько дефектов в одной карточке (по симптому), альтернативные гипотезы, статус «недостаточно данных», черновик исправления. UI-файл сейчас занят параллельной задачей — делать сразу после её коммита.</td>
+</tr>
+<tr>
+  <td class="id">F05</td>
+  <td><span class="fname">Управляемый импорт выписок</span><div class="cluster">Банк и ДДС</div><span class="hzn hz-now">Сейчас</span></td>
+  <td class="reg">«Частично / доработка»</td>
+  <td><span class="tag t-part">Частично</span> Приём вложений из чата уже жив: файл попадает в папку приёма конвейера (дедуп по хешу, аудит, лимит 25 МБ). Реестр клиентов жив: карточка с организацией из базы, периодом, файлом-секретом.<div class="code">server/routes/pervichka.py (intake), server/routes/clients.py</div></td>
+  <td>Привязка вложения к карточке клиента (организация выбирается из базы, не руками) + запись в реестр документов с провенансом «чат»; перечень автоматических источников (банк-API, почта, папка) — через реестр систем.</td>
+</tr>
+<tr>
+  <td class="id">F06</td>
+  <td><span class="fname">Контроль остатков, оборотов и дублей банка</span><div class="cluster">Банк и ДДС</div><span class="hzn hz-now">Сейчас</span></td>
+  <td class="reg">«Не подтверждено»</td>
+  <td><span class="tag t-part">Частично — реестр ошибался</span> Движок зеркальной сверки жив и уже умеет «наша 1С × наша же банковская выписка»: остатки, обороты и строки раздельно (та же форма, что сверка двух актов). Дедуп-механика конвейера есть.<div class="code">cli/checks.py:718–726</div></td>
+  <td>Сущность «банковская выписка» (данные) + набор правил «банк»: сходимость остатков, дубль движения, разрыв = блок приёмки. Вывод — в существующую карточку находки.</td>
+</tr>
+<tr>
+  <td class="id">F21</td>
+  <td><span class="fname">Сверка взаиморасчётов</span><div class="cluster">RCA и контроль</div><span class="hzn hz-now">Сейчас</span></td>
+  <td class="reg">«Не подтверждено»</td>
+  <td><span class="tag t-part">Частично — реестр ошибался</span> Два живых скилла: сверка двух актов из чата («ни одного числа мимо файлов») и сверка-диагностика 1С клиента по выгрузке (пилот «Советник», 2 клиента на живой 1С). Зеркальная сверка в движке.<div class="code">skills/sverka-acts, skills/sverka-report</div></td>
+  <td>Попарная сверка юрлиц (документы × платежи × сальдо по 60/62/76); классификация расхождений — суммовые / датные / технические — отдельным правилом.</td>
+</tr>
+<tr>
+  <td class="id">F44</td>
+  <td><span class="fname">Внутригрупповая сверка</span><div class="cluster">RCA и контроль</div><span class="hzn hz-now">Сейчас</span></td>
+  <td class="reg">«Не подтверждено»</td>
+  <td><span class="tag t-part">Частично — реестр ошибался</span> Проверка «Внутригрупповой оборот без элиминации» уже есть в реестре проверок с нормой; зеркальный движок умеет пары.<div class="code">server/findings.py (CHECK_META: ВГО)</div></td>
+  <td>Пары юрлиц группы + валюта + допустимые дельты (правило TC17) поверх механизма F21. Пилот VVP: период + валюта, непарные операции отдельно.</td>
+</tr>
+<tr>
+  <td class="id">F12</td>
+  <td><span class="fname">Очередь и маршрутизация исключений</span><div class="cluster">RCA и контроль</div><span class="hzn hz-now">Сейчас</span></td>
+  <td class="reg">«Частично / покрытие уточнить»</td>
+  <td><span class="tag t-part">Частично</span> Единый HITL-контур с очередью жив; изоляция клиентов по тенантам есть; задачи-дверь в бэклог трекера через HITL.<div class="code">hitl-очередь, backlog-маршрутизация</div></td>
+  <td>На заявку: владелец, срок, сумма/риск, основание, история повторных прогонов; фильтр по клиенту с изоляцией.</td>
+</tr>
+<tr>
+  <td class="id">F10</td>
+  <td><span class="fname">Недостаточно данных и конкретный запрос</span><div class="cluster">RCA и контроль</div><span class="hzn hz-now">Сейчас</span></td>
+  <td class="reg">«Частично / покрытие уточнить»</td>
+  <td><span class="tag t-part">Частично</span> «Что стоит и почему» по каждому прогону живо; статус-борда «Нужен человек» жива.<div class="code">run_explain, ADR-092</div></td>
+  <td>CANNOT_VERIFY как честный исход: правило объявляет, какой документ/политика нужны → HITL-заявка «запрос материала». Метрика — доля корректных отказов.</td>
+</tr>
+<tr>
+  <td class="id">F07</td>
+  <td><span class="fname">Разнесение и проект документа</span><div class="cluster">Банк и ДДС</div><span class="hzn hz-now">Сейчас</span></td>
+  <td class="reg">«Не подтверждено»</td>
+  <td><span class="tag t-part">Частично — реестр ошибался</span> Правила назначения платежа (payment_purpose_rule) уже работают в контуре ОДДС; проведение документа в 1С через подтверждение человека — живое проверенное исключение.<div class="code">demo/oddc (src_purposes), ADR-072</div></td>
+  <td>«Проект документа» = черновик проводки в карточке с кнопкой «Провести» (механика жива); шаблоны разнесения версионировать как данные; метрика точности по полям.</td>
+</tr>
+<tr>
+  <td class="id">F11</td>
+  <td><span class="fname">Адресное устаревание результата</span><div class="cluster">RCA и контроль</div><span class="hzn hz-now">Сейчас</span></td>
+  <td class="reg">«Не подтверждено»</td>
+  <td><span class="tag t-part">Частично</span> Версионность Data Plane, провенанс с временем загрузки, различение версий при дозапросе, контроль свежести источников.<div class="code">dataplane (версии, freshness)</div></td>
+  <td>Отпечаток входов в результат прогона; при смене версии данных/правила — адресная инвалидация подтверждённых выводов (не всего прогона); правка описания без влияния сохраняет вывод.</td>
+</tr>
+<tr>
+  <td class="id">F20</td>
+  <td><span class="fname">Эксперимент LLM поверх правил</span><div class="cluster">RCA и контроль</div><span class="hzn hz-now">Сейчас</span></td>
+  <td class="reg">«Не подтверждено»</td>
+  <td><span class="tag t-part">Частично</span> Вся обвязка эксперимента жива: eval-харнесс, LLM-пул с биллингом в рублях и виртуальными ключами (контур DeepSeek заведён на проде 11.12).<div class="code">eval-харнесс ADR-098, LLM Proxy §5.8</div></td>
+  <td>30 исторических кейсов НДС двумя вариантами (правило vs LLM) + парное слепое ревью: минуты, принятие, ложная уверенность, стоимость.<div class="gate">Гейт: эталон по 30 кейсам НДС.</div></td>
+</tr>
+<tr>
+  <td class="id">F01</td>
+  <td><span class="fname">Расширить сверку первички по типам</span><div class="cluster">Первичка</div><span class="hzn hz-now">Сейчас</span></td>
+  <td class="reg">«Частично / покрытие уточнить»</td>
+  <td><span class="tag t-part">Частично</span> Конвейер типов жив; типы документов — правила в данных, не код. Механика эталонов и очереди полей — вся на месте.<div class="code">pervichka: типы→поля→эталоны</div></td>
+  <td>Набор правил типов УПД/УКД/счёт/акт + эталон бухгалтера по каждому типу. Это данные + методология, не разработка с нуля.</td>
+</tr>
+<tr>
+  <td class="id">F02</td>
+  <td><span class="fname">PDF со сканами и текстом</span><div class="cluster">Первичка</div><span class="hzn hz-now">Сейчас</span></td>
+  <td class="reg">«Не подтверждено»</td>
+  <td><span class="tag t-part">Частично</span> Ступени «текстовый слой vs OCR» уже разделены в конвейере; OCR-хвост попадает в очередь человеку.<div class="code">ADR-074 (ступени распознавания)</div></td>
+  <td>Эксперимент: локальный OCR-движок (Baidu Unlimited-OCR-2) как ещё одна ступень; сравнение «native-only vs текущий vs новый» на одном корпусе, замер минут проверки и доли приёмки.</td>
+</tr>
+<tr>
+  <td class="id">F03</td>
+  <td><span class="fname">Покрытие ЭДО → 1С</span><div class="cluster">Первичка</div><span class="hzn hz-now">Сейчас</span></td>
+  <td class="reg">«Не подтверждено»</td>
+  <td><span class="tag t-part">Частично</span> Стратегия уже принята (02.12): свой ящик Diadoc/SBIS + коннектор-поллер, XML мимо OCR, фиды 1С контуром T+1. ЭДО-симуляция сидируется; авторизация SBIS проверена живым кодом.<div class="code">scripts/seed_edo_simulation.py, стратегия 02.12</div></td>
+  <td>Реализовать поллер по принятой стратегии (второй контур не проектировать); статусы: поздняя загрузка, аннулирование, дубль, пропуск — правилами поверх реестра первички.<div class="gate">Гейт: ЭДО-ящик и доступы.</div></td>
+</tr>
+<tr>
+  <td class="id">F29</td>
+  <td><span class="fname">Свежесть источников и остановка</span><div class="cluster">RCA и контроль</div><span class="hzn">Далее</span></td>
+  <td class="reg">«Не подтверждено»</td>
+  <td><span class="tag t-part">Частично</span> Контроль свежести данных и триггеры-расписания (cron, часовой пояс, история запусков) живы.<div class="code">freshness Data Plane, триггеры</div></td>
+  <td>При пропуске загрузки — блокировка зависимых выводов и контролируемое возобновление (инцидент + покрытие).</td>
+</tr>
+<tr>
+  <td class="id">F14</td>
+  <td><span class="fname">Чек-лист, зависимости и готовность периода</span><div class="cluster">Закрытие</div><span class="hzn">Далее</span></td>
+  <td class="reg">«Не подтверждено»</td>
+  <td><span class="tag t-part">Частично</span> Адаптер «готовность к закрытию» уже жив в реестре источников (computed).<div class="code">SOURCE_ADAPTERS (готовность к закрытию)</div></td>
+  <td>Чек-лист с зависимостями и статусами «подтверждено/готово к этапу»; разметка 20 задач трёх пилотов.</td>
+</tr>
+<tr>
+  <td class="id">F15</td>
+  <td><span class="fname">Запись утверждённого документа в 1С</span><div class="cluster">Закрытие</div><span class="hzn">Позже</span></td>
+  <td class="reg">«Не подтверждено»</td>
+  <td><span class="tag t-part">Частично</span> Проведение документа в 1С после подтверждения человеком уже живо — единственное записательное исключение (решение владельца 19.11, проверено на живой 1С пилота).<div class="code">ADR-072, post-document через HITL</div></td>
+  <td>Оформить как фичу: «шаг допуска» отдельно от подготовки, постпроверка, повтор без дубля, отмена/компенсация. Один тип документа на стенде 1С.</td>
+</tr>
+</table>
+
+<h2>3. Не начато <span class="n">— 14 фич (включая «на проверке»)</span></h2>
+<table>
+<tr><th style="width:64px">ID</th><th style="width:210px">Фича</th><th style="width:90px">Горизонт</th><th>Живой фундамент, на котором строится</th><th style="width:34%">Что требуется</th></tr>
+<tr>
+  <td class="id">F17</td>
+  <td><span class="fname">Ежедневные загрузки по API банков</span><div class="cluster">Источники</div></td>
+  <td><span class="hzn hz-now">Сейчас</span></td>
+  <td>Весь фундамент жив: универсальный pull-адаптер REST API (с защитой от SSRF), хранение секретов в Vault, триггеры-расписания с историей, контроль свежести. Не хватает только рецептов конкретных банков.</td>
+  <td>Рецепт «выписка банка X» + нормализация формата в сущность «банковская выписка»; ежедневный триггер; покрытие счетов/пропуски/повтор.<div class="gate">Гейт: доступы к API 2–3 банков пилота VVP.</div></td>
+</tr>
+<tr>
+  <td class="id">F13</td>
+  <td><span class="fname">Теневой контроль сверки банка</span><div class="cluster">Закрытие</div></td>
+  <td><span class="hzn">Далее</span></td>
+  <td>Строится на F06 + F11 + F12 — все три частично живы.</td>
+  <td>Пакет контроля периода и статус приёмки; время человека/машины/календаря отдельно. Первый кандидат на платный контроль.</td>
+</tr>
+<tr>
+  <td class="id">F04</td>
+  <td><span class="fname">Трёхсторонняя сверка закупки</span><div class="cluster">Первичка</div></td>
+  <td><span class="hzn">Далее</span></td>
+  <td>Конвейер первички + движок правил.</td>
+  <td>Доступ к заказам и приёмке пилота; построчные отклонения, частичная поставка, аванс, UOM.</td>
+</tr>
+<tr>
+  <td class="id">F24</td>
+  <td><span class="fname">Пакет расчёта и корректировки</span><div class="cluster">Закрытие</div></td>
+  <td><span class="hzn">Далее</span></td>
+  <td>Карточки, эталоны, проведение через HITL.</td>
+  <td>Один регламент из реального чек-листа; редактируемый расчёт с источником каждой строки.</td>
+</tr>
+<tr>
+  <td class="id">F25</td>
+  <td><span class="fname">Объяснение аномалий периода</span><div class="cluster">RCA и контроль</div> <span class="tag t-hold">на проверке</span></td>
+  <td><span class="hzn">Далее</span></td>
+  <td>RCA-контур F41/F09.</td>
+  <td>Сначала базовые RCA и контроль банка (решение реестра сохраняется).</td>
+</tr>
+<tr>
+  <td class="id">F30</td>
+  <td><span class="fname">Независимая проверка процедуры</span><div class="cluster">RCA и контроль</div></td>
+  <td><span class="hzn">Далее</span></td>
+  <td>Журнал действий, доказательный слой.</td>
+  <td>СОП как версия + независимый подписант; отдельная роль после пилота.</td>
+</tr>
+<tr>
+  <td class="id">F31</td>
+  <td><span class="fname">Запрос клиенту из карточки</span><div class="cluster">Клиентский контур</div></td>
+  <td><span class="hzn">Далее</span></td>
+  <td>Реестр клиентов и HITL живы.</td>
+  <td>Минимальный контур без портала: адресный вопрос, напоминание, ответ с вложением к исходной операции.</td>
+</tr>
+<tr>
+  <td class="id">F45</td>
+  <td><span class="fname">Разнесение входящей оплаты по счетам</span><div class="cluster">RCA и контроль</div> <span class="tag t-hold">на проверке</span></td>
+  <td><span class="hzn">Далее</span></td>
+  <td>Банковский контур (F05/F06) + AR.</td>
+  <td>Требуется клиент с регулярными частичными/пакетными платежами.</td>
+</tr>
+<tr>
+  <td class="id">F19</td>
+  <td><span class="fname">Ежедневные загрузки расходных систем</span><div class="cluster">Источники</div> <span class="tag t-hold">на проверке</span></td>
+  <td><span class="hzn">Далее</span></td>
+  <td>Те же адаптеры-источники, что для банков.</td>
+  <td>Привязать к пилоту после банка (решение реестра).</td>
+</tr>
+<tr>
+  <td class="id">F16</td>
+  <td><span class="fname">Регламентный исполнитель 1С</span><div class="cluster">Закрытие</div></td>
+  <td><span class="hzn">Позже</span></td>
+  <td>Проведение через HITL (F15).</td>
+  <td>Полная автоматизация закрытия — по отдельным процедурам, высокий риск.</td>
+</tr>
+<tr>
+  <td class="id">F22</td>
+  <td><span class="fname">Проверки запасов, ОС и РБП</span><div class="cluster">RCA и контроль</div> <span class="tag t-hold">на проверке</span></td>
+  <td><span class="hzn">Позже</span></td>
+  <td>Движок правил + TC14/TC15/TC16 как кандидаты.</td>
+  <td>Эталонная база; сначала подтвердить доступ и один тип.</td>
+</tr>
+<tr>
+  <td class="id">F23</td>
+  <td><span class="fname">НДС, налог на прибыль, валюта, контрагенты</span><div class="cluster">RCA и контроль</div> <span class="tag t-hold">на проверке</span></td>
+  <td><span class="hzn">Позже</span></td>
+  <td>Движок правил; каталог Tabium TC21–TC30 — кандидаты.</td>
+  <td>Методолог подтверждает конфигурацию по каждому контролю.</td>
+</tr>
+<tr>
+  <td class="id">F18</td>
+  <td><span class="fname">Ежедневные загрузки зарплатных систем</span><div class="cluster">Источники</div> <span class="tag t-hold">на проверке</span></td>
+  <td><span class="hzn">Позже</span></td>
+  <td>Адаптеры-источники.</td>
+  <td>Источник и доступ не подтверждены.</td>
+</tr>
+<tr>
+  <td class="id">F33</td>
+  <td><span class="fname">Контроль трудозатрат на клиента</span><div class="cluster">Смежные</div> <span class="tag t-hold">на проверке</span></td>
+  <td><span class="hzn">—</span></td>
+  <td>Поток разработки (Redmine) уже считается движком.</td>
+  <td>Интервью и недельная выгрузка одного бюро.</td>
+</tr>
+</table>
+
+<h2>4. Отложено и исключено <span class="n">— решения реестра не менялись (11)</span></h2>
+<table>
+<tr><th style="width:64px">ID</th><th>Фича</th><th style="width:110px">Статус</th><th>Комментарий реестра</th></tr>
+<tr><td class="id">F36</td><td>Денежная позиция по группе intraday</td><td><span class="tag t-hold">Отложить</span></td><td>Проверить потребность VVP отдельно от ОДДС.</td></tr>
+<tr><td class="id">F37</td><td>Диалог по проверенным данным</td><td><span class="tag t-hold">Отложить</span></td><td>После доказательства экономии структурированного ревью.</td></tr>
+<tr><td class="id">F38</td><td>Управленческие отчёты и пакеты</td><td><span class="tag t-hold">Отложить</span></td><td>ОДДС выделен в самостоятельный пилот (F08).</td></tr>
+<tr><td class="id">F26</td><td>Прогноз денег на 13 недель</td><td><span class="tag t-hold">Отложить</span></td><td>До стабильного ОДДС и запроса на прогноз.</td></tr>
+<tr><td class="id">F27</td><td>Возврат утечек и договорных льгот</td><td><span class="tag t-hold">Отложить</span></td><td>До клиента с измеримой потерей.</td></tr>
+<tr><td class="id">F28</td><td>Выявление невыставленной выручки</td><td><span class="tag t-hold">Отложить</span></td><td>До подтверждённого спроса.</td></tr>
+<tr><td class="id">F35</td><td>Конструктор СОП и браузерные действия</td><td><span class="tag t-hold">Отложить</span></td><td>До повторяемых ручных сценариев; граничит с анти-бэклогом «скрейпинг экрана» — брать только с ревью.</td></tr>
+<tr><td class="id">F32</td><td>Брендируемый портал и CRM</td><td><span class="tag t-hold">Отложить</span></td><td>До измеримого эффекта адресных запросов (F31).</td></tr>
+<tr><td class="id">F40</td><td>Агенты партнёров и маркетплейс</td><td><span class="tag t-hold">Отложить</span></td><td>Маркетплейс без ревью — в анти-бэклоге ABOP; только с обязательным ревью.</td></tr>
+<tr><td class="id">F43</td><td>Налоговый кабинет и e-sign</td><td><span class="tag t-hold">Отложить</span></td><td>Локальные сценарии после F31.</td></tr>
+<tr><td class="id">F34</td><td>Американский workflow 1099</td><td><span class="tag t-cut">Исключить</span></td><td>Вне периметра 1С.</td></tr>
+</table>
+
+<h2>5. Порядок работ — три волны вместо «одного спринта Сейчас»</h2>
+<p class="lead">Горизонт «Сейчас» (16 фич) при одном исполнителе — квартал, а не спринт. С учётом фактической готовности кода порядок такой:</p>
+<ol class="wave">
+  <li><b>Волна 0 — дни</b> (код готов на ~80%): F08 (переименование агента + расшифровка до проводки), F09 (расширение живой карточки), F05-минимум (вложение чата → реестр клиента), F39 (негативные тесты изоляции + витрина). <i>Условие запуска F08 — эталон Яны и справочник статей ДДС.</i></li>
+  <li><b>Волна 1 — недели</b> (база жива, достраиваем): F06 (сущность выписки + набор правил «банк» + TC13), F12 (владелец/срок/сумма на заявках), F10 (запрос материала), F21 (попарная сверка юрлиц + TC05–TC09).</li>
+  <li><b>Волна 2 — по доступам</b> (внешние гейты): F17 (банк-API, после доступов VVP), F44 (ВГО + TC17 поверх F21), F02 (OCR-эксперимент на корпусе), F03 (ЭДО-поллер по уже принятой стратегии 02.12).</li>
+  <li><b>Параллельно</b>: F20 — LLM-эксперимент на живом eval-харнессе, ничего не блокирует.</li>
+</ol>
+<p class="lead">Внутри пилота VVP порядок механики: <b>F21 → F44 → F17</b> — правила сверки не зависят от источника выписок, а F17 стоит в очереди на доступы банков.</p>
+
+<h2>6. Что нужно от владельца — четыре гейта</h2>
+<div class="two">
+  <div><b>1. Доступы к API 2–3 банков пилота VVP</b><br><span class="cluster">Без них F17 не стартует (внешняя зависимость, как СБИС в ЭДО). До получения — делаем F21/F44.</span></div>
+  <div><b>2. Эталон Яны + справочник статей ДДС</b><br><span class="cluster">Условие приёмки F08. Без эталона «ОДДС для Яны» не принимается — расшифровка до проводки проверяется по нему.</span></div>
+  <div><b>3. Эталон 30 кейсов НДС</b><br><span class="cluster">Условие эксперимента F20 (LLM поверх правил) — парное слепое ревью без эталона невозможно.</span></div>
+  <div><b>4. ЭДО-ящик (Diadoc/SBIS)</b><br><span class="cluster">Гейт F03. Стратегия уже принята 02.12, поллер проектировать заново не нужно.</span></div>
+</div>
+
+<h2>7. Правила Tabium (TC01–TC30): что уже покрыто и что брать первыми</h2>
+<p class="lead">Tabium заявляет 60+ правил. У ABOP 10 проверок уже живут с нормами и карточками — это двойники части TC. Правило берём, если: данные уже в Data Plane, предикат детерминированный, у методолога есть норма, известна цена ложного срабатывания. Число правил — не цель: Tabium продаёт «библиотеку», ABOP — доказанную причину.</p>
+
+<div class="tier"><h4>Уже покрыто живыми проверками (не писать заново — сверить охват)</h4>
+<span class="cluster">TC04 ≈ «Переходящая операция (cut-off)» &middot; TC17 ≈ «ВГО без элиминации» &middot; TC12 ≈ «Дубль контрагента по ИНН» &middot; TC19 ≈ «Оплата без документа-основания» &middot; TC07/TC08 ≈ «Реализация/Поступление не оплачены» &middot; TC03 ≈ «Внутримесячный минус по счёту»</span></div>
+
+<div class="tier"><h4>Tier 1 — брать первыми (данные есть + пилот VVP + предикат тривиальный)</h4>
+<span class="cluster">TC13 сходимость банка с выпиской (ядро F06/F17) &middot; TC17 внутригрупповые операции (F44) &middot; TC05/TC06 незачтённые авансы выданные/полученные (F21) &middot; TC07/TC08 просрочка ДЗ/КЗ &middot; TC09 сальдо 60/62/76 против детализации &middot; TC02 дубли учётных документов (механика дедупа конвейера уже есть)</span></div>
+
+<div class="tier"><h4>Tier 2 — далее (нужна история или регистры)</h4>
+<span class="cluster">TC10–TC12 нетипичная корреспонденция / обороты от базы / новый контрагент &middot; TC16 график списания РБП &middot; TC14/TC15 ОС и запасы по объектам (согласовано с F22 «Позже»)</span></div>
+
+<div class="tier"><h4>Tier 3 — после ЭДО и налогового контура</h4>
+<span class="cluster">TC18–TC20 проверки ЭДО (ждут ящика/поллера F03) &middot; TC21–TC30 НДС/прибыль/контрагенты/валюта (F23 «Позже»; TC27 ЕГРЮЛ — внешний гос-источник, обязателен контроль egress)</span></div>
+
+<h2>8. Агентная модель — без новых механизмов</h2>
+<p class="lead">Реестр предлагает 6 агентов (Валидатор первички, Агент КЗ, Агент банковских выписок, RCA, Assurance, Close) и «передачу между агентами» (ID находки, период, версии входов, сделанное, открытый вопрос, владелец). В ABOP всё это уже есть как механизмы: семьи/отделы, конверт агентов, HITL-контур, провенанс. Мапинг — один к одному, отдельный «Inbox агентов» строить не нужно.</p>
+
+<footer>
+  Метод: сверка по живому коду (репо main 63c6f13, прод 67f074d, проверка файл:line), не по вводным. Полный аудит с ссылками на файлы — <b>BACKLOG_AUDIT_2026-12-11.md</b> (в папке аудита). Внутри репозитория ничего не менялось. 11.12.2026.
+</footer>
+
+</div>
+</body>
+</html>
