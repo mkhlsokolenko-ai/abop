@@ -861,6 +861,13 @@ echo "VAST_API_KEY=$(cat /root/.vast_api_key)" >> /opt/abop/.env && docker resta
 
 ## Журнал решений
 
+- 2026-12-11 — **§5.14 фаза 3 ВЫКАЧЕНА (слово «коммит и деплой», ~22:10)**: коммит `58d80e9`
+  (10 файлов, +671/−123; бандл `832a375e`), `git archive` → `/opt/abop` →
+  `ops/deploy-webapi.sh` → **health-ok**; контейнер пересоздан (StartedAt 19:08Z, проверен
+  docker inspect — урок фазы 2), бандл md5 побайтово = `/opt/abop` = контейнеру. Живой
+  smoke PG: `check_rules.family_id` есть, PK `check_rules_fam_pkey`, 2 прежние правки в
+  общем слое; `GET /api/data/rules` → 401 без токена (ручки за auth), с `?family=audit`
+  тоже 401. Урок: DSN в env контейнера называется `POSTGRES_DSN` (не ABOP_PG_DSN).
 - 2026-12-11 — **§5.14 фаза 3 (семейный разрез правил) готова в рабочей копии (~22:00)**:
   каскад «пакет ← общая ← семья» (contextvar-срез в rules_store, воркер ставит agent.family),
   права разреза (чужой отдел — 403 и на чтение; `*` = общий контур), семейная правка
