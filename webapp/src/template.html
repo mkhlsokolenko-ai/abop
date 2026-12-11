@@ -1827,7 +1827,8 @@
                     <div style="display: grid; grid-template-columns: 84px 1fr auto; padding: 9px 14px; background: var(--w5); font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 1px; color: var(--w42); font-weight: 600;">
                       <span>КОД</span><span>ПРАВИЛО</span><span>СОСТОЯНИЕ</span>
                     </div>
-                    <sc-for list="{{ ruleLedgerRows }}" as="r" hint-placeholder-count="4">
+                    <sc-if value="{{ ruleFamily }}" hint-placeholder-val="{{ false }}"><div style="padding: 8px 14px; border-top: 1px solid var(--w6); background: var(--w4); font-family: 'JetBrains Mono', monospace; font-size: 10.5px; letter-spacing: 1px; text-transform: uppercase; color: var(--w45); font-weight: 700;" title="Пакет вертикали и общая правка — каскад подложит их под правила семьи">общий слой · действует всем</div></sc-if>
+                    <sc-for list="{{ ruleBaseRows }}" as="r" hint-placeholder-count="4">
                       <div sc-camel-on-click="{{ r.pick }}" style="display: grid; grid-template-columns: 84px 1fr auto; padding: 11px 14px; border-top: 1px solid var(--w6); align-items: center; background: {{ r.rowBg }}; cursor: pointer;">
                         <span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--acc-ink);">{{ r.code }}</span>
                         <span title="{{ r.name }}" style="min-width: 0; display: flex; flex-direction: column; gap: 3px; overflow: hidden;">
@@ -1837,6 +1838,16 @@
                         <span><span style="padding: 3px 9px; border-radius: 9999px; background: {{ r.stateBg }}; color: {{ r.stateFg }}; font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 700;">{{ r.state }}</span></span>
                       </div>
                     </sc-for>
+                    <sc-if value="{{ ruleFamLayerCount }}" hint-placeholder-val="{{ false }}"><div style="padding: 8px 14px; border-top: 1px solid var(--w6); background: var(--w4); font-family: 'JetBrains Mono', monospace; font-size: 10.5px; letter-spacing: 1px; text-transform: uppercase; color: var(--w45); font-weight: 700;" title="Семейная правка отдела поверх общего слоя — действует только в этом разрезе">правки семьи · только этот разрез</div><sc-for list="{{ ruleFamRows }}" as="r" hint-placeholder-count="4">
+                      <div sc-camel-on-click="{{ r.pick }}" style="display: grid; grid-template-columns: 84px 1fr auto; padding: 11px 14px; border-top: 1px solid var(--w6); align-items: center; background: {{ r.rowBg }}; cursor: pointer;">
+                        <span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--acc-ink);">{{ r.code }}</span>
+                        <span title="{{ r.name }}" style="min-width: 0; display: flex; flex-direction: column; gap: 3px; overflow: hidden;">
+                          <span style="font-size: 12.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ r.name }}</span>
+                          <span style="font-size: 11px; color: var(--w55); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ r.sub }}</span>
+                        </span>
+                        <span><span style="padding: 3px 9px; border-radius: 9999px; background: {{ r.stateBg }}; color: {{ r.stateFg }}; font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 700;">{{ r.state }}</span></span>
+                      </div>
+                    </sc-for></sc-if>
                     <sc-if value="{{ ruleLedgerEmpty }}" hint-placeholder-val="{{ false }}"><div style="padding: 30px; text-align: center; color: var(--w60); font-size: 13px;">Правил по фильтру нет. «＋ правило» заводит первое — предикат из библиотеки с параметрами.</div></sc-if>
                   </div>
                   <div style="font-size: 12px; color: var(--w55);">Движок один — код проверяет, модель объясняет. Правило живёт данными: правка без сухого прогона не публикуется.</div>
@@ -8895,10 +8906,13 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
       ruleGroupOpts: (s.rulesList || []).map(function (н) {
         return { id: н.id, label: н.id + (н.название && н.название !== н.id ? ' · ' + н.название : '') };
       }),
-      ruleLedgerRows: (function (self) {
+      // Двухуровневый ledger (11.12, слово владельца «показывать два уровня»): в разрезе
+      // семьи — «общий слой» (пакет+общая правка, что подложится под отдел) и «правки
+      // семьи» (семейный слой поверх). В общем разрезе — плоский список, как раньше.
+      ruleBaseRows: (function (self) {
         var q = String(s.ruleQuery || '').toLowerCase().trim();
         var строки = [];
-        var добавить = function (наборИд, п, idx, валиден, правка, версия, открыто, hits) {
+        var добавить = function (наборИд, п, idx, валиден, правка, версия, открыто, hits, pick) {
           if (q && String(п.код || '').toLowerCase().indexOf(q) < 0
               && String(п.имя || '').toLowerCase().indexOf(q) < 0) return;
           var state, bg, fg;
@@ -8911,9 +8925,77 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
           } else if (правка === 'семейная') {
             state = 'семейная v' + (версия || '') + ' не прогнана'; bg = 'rgba(245,158,11,.12)'; fg = 'var(--warn-ink)';
           } else if (правка) {
-            state = 'правка v' + (версия || '') + ' не прогнана'; bg = 'rgba(245,158,11,.12)'; fg = 'var(--warn-ink)';
+            state = (s.ruleFamily ? 'общая ' : 'правка ') + 'v' + (версия || '') + ' не прогнана';
+            bg = 'rgba(245,158,11,.12)'; fg = 'var(--warn-ink)';
           } else {
             state = 'пакет'; bg = 'var(--w8)'; fg = 'var(--w62)';
+          }
+          строки.push({
+            code: String(п.код || ''), name: String(п.имя || '—'),
+            sub: String(п.предикат || '')
+              + (п.параметров ? (' · параметров ' + п.параметров) : '') + ' · ' + наборИд,
+            state: state, stateBg: bg, stateFg: fg,
+            rowBg: открыто ? 'rgba(99,102,241,.1)' : 'transparent',
+            pick: pick || (() => self.openRuleFocus(наборИд, idx))
+          });
+        };
+        // новый набор (черновик): в разрезе семьи он станет семейной правкой — рисуем там
+        if (s.ruleSel === '__new__' && (s.ruleDraft || {}).правила && !s.ruleFamily) {
+          s.ruleDraft.правила.forEach(function (п, i) {
+            добавить('__new__', { код: п.код, имя: п.название || п.причина, предикат: п.предикат,
+                                  параметров: Object.keys(п.параметры || {}).length },
+                     i, true, 'черновик', '', s.ruleFocus === i, undefined);
+          });
+        }
+        (s.rulesList || []).forEach(function (н) {
+          if (s.ruleGroup && s.ruleGroup !== н.id) return;
+          var открыто = s.ruleSel === н.id;
+          if (s.ruleFamily) {
+            // база каскада: правила общего слоя; клик открывает то же правило в действующем
+            // (семейном) слое — если отдел его ещё не снял; иначе просто открываем набор
+            var действующие = (открыто && ((s.ruleDraft || {}).правила || []).length)
+              ? (s.ruleDraft || {}).правила : (н.правила || []);
+            var база = (н.база || {});
+            (база.правила || []).forEach(function (п, i) {
+              var тот_же = -1;
+              (действующие || []).some(function (д, j) { if (String(д.код || '') === String(п.код || '')) { тот_же = j; return true; } });
+              var pick = тот_же >= 0 ? () => self.openRuleFocus(н.id, тот_же) : () => self.openRuleSet(н.id);
+              добавить(н.id, п, i, н.валиден, база.правка ? 'общая' : '', база.версия,
+                       открыто && тот_же === s.ruleFocus, null, pick);
+            });
+            return;
+          }
+          // общий разрез: плоский список действующего слоя
+          var правила = (открыто && ((s.ruleDraft || {}).правила || []).length)
+            ? (s.ruleDraft || {}).правила.map(function (п) {
+                return { код: п.код, имя: п.название || п.причина, предикат: п.предикат,
+                         параметров: Object.keys(п.параметры || {}).length };
+              })
+            : (н.правила || []);
+          правила.forEach(function (п, i) {
+            var hits = (открыто && ((s.ruleDry || {}).по_правилу || {})[String(п.код || '')]) || null;
+            добавить(н.id, п, i, н.валиден, н.правка ? 'общая' : '', н.версия_правки,
+                     открыто && s.ruleFocus === i, hits);
+          });
+        });
+        return строки;
+      })(this),
+      ruleFamRows: (function (self) {
+        if (!s.ruleFamily) return [];
+        var q = String(s.ruleQuery || '').toLowerCase().trim();
+        var строки = [];
+        var добавить = function (наборИд, п, idx, валиден, версия, открыто, hits) {
+          if (q && String(п.код || '').toLowerCase().indexOf(q) < 0
+              && String(п.имя || '').toLowerCase().indexOf(q) < 0) return;
+          var state, bg, fg;
+          if (hits !== undefined && hits !== null) {
+            state = 'прогон ✓' + (hits ? (' · ' + hits) : ''); bg = 'rgba(16,185,129,.12)'; fg = 'var(--ok-ink)';
+          } else if (!валиден) {
+            state = 'набор сломан'; bg = 'rgba(239,68,68,.12)'; fg = 'var(--err-ink)';
+          } else if (наборИд === '__new__') {
+            state = 'черновик'; bg = 'var(--w8)'; fg = 'var(--w62)';
+          } else {
+            state = 'семейная v' + (версия || '') + ' не прогнана'; bg = 'rgba(245,158,11,.12)'; fg = 'var(--warn-ink)';
           }
           строки.push({
             code: String(п.код || ''), name: String(п.имя || '—'),
@@ -8928,14 +9010,14 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
           s.ruleDraft.правила.forEach(function (п, i) {
             добавить('__new__', { код: п.код, имя: п.название || п.причина, предикат: п.предикат,
                                   параметров: Object.keys(п.параметры || {}).length },
-                     i, true, 'черновик', '', s.ruleFocus === i, undefined);
+                     i, true, '', s.ruleFocus === i, undefined);
           });
         }
         (s.rulesList || []).forEach(function (н) {
           if (s.ruleGroup && s.ruleGroup !== н.id) return;
+          if (!н.семейная_правка) return;
           var открыто = s.ruleSel === н.id;
-          // Открытый набор ledger рисует из ЧЕРНОВИКА (ruleDraft): правка названия или новое
-          // правило видны в журнале сразу, а не после «Сохранить правку» + перечитывания списка.
+          // открытый набор — из черновика: правки видны сразу, до «Сохранить»
           var правила = (открыто && ((s.ruleDraft || {}).правила || []).length)
             ? (s.ruleDraft || {}).правила.map(function (п) {
                 return { код: п.код, имя: п.название || п.причина, предикат: п.предикат,
@@ -8944,25 +9026,36 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
             : (н.правила || []);
           правила.forEach(function (п, i) {
             var hits = (открыто && ((s.ruleDry || {}).по_правилу || {})[String(п.код || '')]) || null;
-            // в семейном разрезе правка = семейный слой: строка честно помечает, чья версия
-            var слой = н.семейная_правка && s.ruleFamily ? 'семейная' : (н.правка ? 'общая' : '');
-            добавить(н.id, п, i, н.валиден, слой, н.версия_правки, открыто && s.ruleFocus === i, hits);
+            добавить(н.id, п, i, н.валиден, н.версия_правки, открыто && s.ruleFocus === i, hits);
           });
         });
         return строки;
       })(this),
-      ruleLedgerEmpty: !(function () {
-        var q = String(s.ruleQuery || '').toLowerCase().trim();
-        var есть = !!(s.ruleSel === '__new__' && (s.ruleDraft || {}).правила && s.ruleDraft.правила.length);
+      ruleFamLayerCount: (function () {
+        if (!s.ruleFamily) return 0;
+        var есть = 0;
         (s.rulesList || []).forEach(function (н) {
-          if (s.ruleGroup && s.ruleGroup !== н.id) return;
-          (н.правила || []).forEach(function (п) {
-            if (!q || String(п.код || '').toLowerCase().indexOf(q) >= 0
-                || String(п.имя || '').toLowerCase().indexOf(q) >= 0) есть = true;
-          });
+          if ((!s.ruleGroup || s.ruleGroup === н.id) && н.семейная_правка) есть++;
         });
+        if (s.ruleSel === '__new__' && (s.ruleDraft || {}).правила) есть++;
         return есть;
       })(),
+      ruleLedgerEmpty: !(function (self) {
+        var q = String(s.ruleQuery || '').toLowerCase().trim();
+        var есть = false;
+        (s.rulesList || []).forEach(function (н) {
+          if (s.ruleGroup && s.ruleGroup !== н.id) return;
+          var списки = s.ruleFamily ? [(н.база || {}).правила, н.правила] : [н.правила];
+          списки.forEach(function (правила) {
+            (правила || []).forEach(function (п) {
+              if (!q || String(п.код || '').toLowerCase().indexOf(q) >= 0
+                  || String(п.имя || '').toLowerCase().indexOf(q) >= 0) есть = true;
+            });
+          });
+        });
+        if (s.ruleSel === '__new__' && (s.ruleDraft || {}).правила && (s.ruleDraft || {}).правила.length) есть = true;
+        return есть;
+      })(this),
       ruleLedgerCount: (s.rulesList || []).reduce(function (n, н) { return n + (н.правил || 0); }, 0),
       // карточка выбранного правила (правая колонка) — те же правки, что в редакторе набора
       ...(function (self) {
@@ -9014,11 +9107,20 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
       ruleSubject: ((s.ruleDraft || {}).предмет) || '—',
       ruleSource: ((s.ruleDraft || {}).источник) || '',
       ruleEdited: !!(s.ruleCard || {}).правка,
-      ruleEditedLine: (s.ruleCard || {}).правка
-        ? (((s.ruleCard || {}).семейная_правка ? 'семейная' : 'общая') + ' правка v' + (s.ruleCard || {}).версия_правки
-           + ' · ' + (((s.ruleCard || {}).кто) || '—')
-           + ' · ' + String(((s.ruleCard || {}).когда) || '').slice(0, 16).replace('T', ' '))
-        : 'поставочный набор из пакета вертикали',
+      ruleEditedLine: (function () {
+        var к = s.ruleCard || {};
+        var line = к.правка
+          ? ((к.семейная_правка ? 'семейная' : 'общая') + ' правка v' + к.версия_правки
+             + ' · ' + (к.кто || '—')
+             + ' · ' + String(к.когда || '').slice(0, 16).replace('T', ' '))
+          : 'поставочный набор из пакета вертикали';
+        // общий контур: видно, что семьи уже отпочковались от этого набора (11.12 «два уровня»)
+        var слои = (к.семейные_слои || []);
+        if (!s.ruleFamily && слои.length) {
+          line += ' · семейные правки: ' + слои.length + ' (' + слои.join(', ') + ')';
+        }
+        return line;
+      })(),
       // Куда возвращает revert: семейная правка снимается к общему слою, общая — к версии пакета
       ruleRevertLabel: (s.ruleCard || {}).семейная_правка ? 'Вернуть к общему' : 'Вернуть версию пакета',
       ruleDirty: !!s.ruleDirty,
