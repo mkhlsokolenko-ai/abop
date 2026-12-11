@@ -451,6 +451,11 @@ app.include_router(_routes_clients.router)
 app.include_router(_routes_departments.router)
 app.include_router(_routes_tools.router)
 
+# §5.7: виртуальные ключи LLM — атрибуция и дневной бюджет прогонов.
+from .routes import llm_keys as _routes_llm_keys  # noqa: E402
+
+app.include_router(_routes_llm_keys.router)
+
 # P2-5: миграционный онбординг клиента — инвентарь хелпером, redaction, суждения моделью.
 from .routes import onboarding as _routes_onboarding  # noqa: E402
 
@@ -587,6 +592,9 @@ async def _startup() -> None:
     # FR-12 (ADR-97): пулы моделей и лимиты по скоупам.
     from . import model_pools
     await model_pools.init()
+    # §5.7: реестр виртуальных ключей — траты по ним лягут в тот же llm_spend_log.
+    from . import llm_keys as _llm_keys_store
+    await _llm_keys_store.init()
     # P2-5: миграционный онбординг клиента — инвентарь, суждения (воспроизводимая миграция).
     from . import onboarding_store
     await onboarding_store.init()
@@ -963,6 +971,7 @@ async def _handle_job(job: dict) -> dict:
                                   data_snapshot=p.get("data_snapshot") or None,
                                   parent_trace_id=p.get("parent_trace_id") or "",
                                   trigger=p.get("trigger"), job_id=job["id"],
+                                  llm_key=str(p.get("llm_key") or ""),
                                   # Из какого канала пришёл запуск. Без этого отправка наружу из
                                   # мессенджера пошла бы по обычному правилу автономии — то есть
                                   # могла уйти без подтверждения, а в канале это запрещено.

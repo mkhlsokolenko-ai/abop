@@ -1,0 +1,92 @@
+# -*- coding: utf-8 -*-
+"""Виртуальные ключи LLM (§5.7, мокап scr-llm «виртуальные ключи»).
+
+Четыре ручки вокруг одного вопроса: «чьи деньги тратит этот прогон».
+
+* `GET /api/llm/keys` — видимые ключи + политика «разрешать без ключа» одним ответом:
+  экран рисует реестр и переключатель вместе, политика без реестра не показывается;
+* `POST /api/llm/keys` — выдать ключ СЕБЕ (manager+). Строка ключа в ответе ЕДИНСТВЕННЫЙ
+  РАЗ: сервер хранит хэш, повторного показа не существует — «вспомнить ключ» = отозвать
+  и выдать новый;
+* `POST /api/llm/keys/{id}/revoke` — отзыв: новые запуски по ключу 404, траты остаются;
+* `POST /api/llm/keys/policy` — «разрешать без вирт-ключа» (admin). При запрете запуск
+  без ключа = 422 до очереди.
+
+Имена параметров пути — латиницей: Starlette не признаёт кириллический параметр
+маршрутом (см. шапку `routes/channels.py`). Списание — в `run_exec`/`engine_acp` после
+`run_store.save`: атрибуция там, где известна итоговая цена. Чат и интерактивные туры
+остаются на пользователе (граница v1). Выдача «на другого» — после внешнего эндпоинта
+§5.8: сейчас владелец ключа очевиден, это тот, кто его выдал.
+"""
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, HTTPException
+
+from .. import admin_store, audit_store, llm_keys
+from .. import observability as obs
+from ..deps import require_level, user
+
+router = APIRouter()
+
+
+async def разрешён_запуск_без_ключа() -> bool:
+    """Дефолт — да: иначе существующие запуски сломались бы в момент выката фичи.
+    Запрет — осознанное решение инсталляции (admin_config `llmAllowNoKey`)."""
+    return (await admin_store.all()).get("llmAllowNoKey") is not False
+
+
+@router.get("/api/llm/keys")
+async def список(u: dict = Depends(user)) -> dict:
+    """Ключи, видимые по ABAC (свои — всем; отдел — manager/support; всё — admin),
+    с тратами за текущие сутки и политикой запуска без ключа. `mine` ставит сервер:
+    фронт не знает свой sub и не должен."""
+    from ..deps import _sub
+    sub = _sub(u)
+    rows = await llm_keys.видимые(u)
+    for r in rows:
+        r["mine"] = (r.get("sub") == sub)
+    return {"keys": rows, "allow_no_key": await разрешён_запуск_без_ключа()}
+
+
+@router.post("/api/llm/keys")
+async def выдать(body: dict, u: dict = Depends(user)) -> dict:
+    """Завести ключ. Строка ключа в ответе — один раз, дальше только хэш."""
+    require_level(u, "manager")
+    name = str((body or {}).get("name") or "").strip()
+    if not name:
+        raise HTTPException(422, "задайте имя ключа: по нему узнают, на что тратится")
+    try:
+        лимит = float((body or {}).get("limit_rub_day") or 0)
+    except (TypeError, ValueError):
+        raise HTTPException(422, "limit_rub_day: дневной лимит в рублях (число)")
+    if лимит < 0:
+        raise HTTPException(422, "limit_rub_day: не бывает отрицательного дневного лимита")
+    rec = await llm_keys.выдать(u, name, лимит or None)
+    await audit_store.record(u.get("name") or u.get("sub") or "dev", "llm.key.create",
+                             rec["id"], {"имя": name, "лимит_день": лимит or None})
+    obs.log_event("info", "llm.key.create", id=rec["id"], who=u.get("name") or u.get("sub"))
+    return rec
+
+
+@router.post("/api/llm/keys/{id}/revoke")
+async def отозвать(id: str, u: dict = Depends(user)) -> dict:
+    """Отзыв: запуски по ключу больше не проходят (404 на старте), журнал трат не трогаем."""
+    ok = await llm_keys.отозвать(id, u)
+    if not ok:
+        raise HTTPException(404, "ключ не найден, уже отозван — или отзывать может владелец "
+                                 "(админ — любой)")
+    await audit_store.record(u.get("name") or u.get("sub") or "dev", "llm.key.revoke", id, {})
+    obs.log_event("info", "llm.key.revoke", id=id, who=u.get("name") or u.get("sub"))
+    return {"ok": True}
+
+
+@router.post("/api/llm/keys/policy")
+async def политика(body: dict, u: dict = Depends(user)) -> dict:
+    """«Разрешать без виртуального ключа» — политика инсталляции, правит админ."""
+    require_level(u, "admin")
+    разрешать = bool((body or {}).get("allow_no_key"))
+    editor = u.get("name") or u.get("sub") or "dev"
+    await admin_store.save("llmAllowNoKey", разрешать, editor=editor)
+    await audit_store.record(editor, "llm.key.policy", "llmAllowNoKey",
+                             {"allow_no_key": разрешать})
+    return {"ok": True, "allow_no_key": разрешать}

@@ -31,8 +31,8 @@ from cli import ape
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse
 
-from .. import agent_store, arbiter, assembly, audit_store, blackboard, channel_tokens, contract_store, finding_store
-from .. import findings, hitl_store, identity_store, levels
+from .. import admin_store, agent_store, arbiter, assembly, audit_store, blackboard, channel_tokens, contract_store, finding_store
+from .. import findings, hitl_store, identity_store, levels, llm_keys
 from .. import observability as obs
 from .. import pipeline_graph, report_store, resume_store, run_bus, run_explain, run_queue, run_store, runner, schema_store
 from .. import skill_contract
@@ -391,6 +391,21 @@ async def run_start(body: dict, u: dict = Depends(user),
     # поломке там, где человек сделал осознанный выбор.
     if _data_scope:
         _data_scope = {k: v for k, v in _data_scope.items() if v != ВСЕ_ДАННЫЕ} or None
+    # Вирт-ключ §5.7: атрибуция и дневной бюджет прогона. Проверяем ДО очереди — 402/404
+    # человек видит сразу, в ответе запуска, а не в статусе задания: решение тратить больше
+    # принимает владелец лимита, а не воркер.
+    _key = str((body or {}).get("key") or "").strip()
+    if _key:
+        _krec = await llm_keys.доступен(_key, u)
+        if not _krec:
+            raise HTTPException(404, "вирт-ключ не найден, отозван или недоступен")
+        if await llm_keys.исчерпан(_krec):
+            raise HTTPException(402, f"дневной лимит вирт-ключа «{_krec.get('name')}» исчерпан: "
+                                     f"{_krec.get('limit_rub_day') or 0} ₽/день — поднимите лимит "
+                                     f"или ждите сброса окна")
+    elif (await admin_store.all()).get("llmAllowNoKey") is False:
+        raise HTTPException(422, "запуск без виртуального ключа запрещён политикой инсталляции — "
+                                 "выберите ключ в окне запуска")
     _dv = (body or {}).get("deliver")
     deliver_filter = "" if isinstance(_dv, bool) else str(_dv or "").strip()
     use_cache = not bool((body or {}).get("no_cache"))  # {no_cache:true} → форс свежий прогон
@@ -416,6 +431,9 @@ async def run_start(body: dict, u: dict = Depends(user),
                                                "deliver_filter": deliver_filter, "data_scope": _data_scope,
                                                "budget": _budget or None,
                                                "limits": _run_limits or None,
+                                               # §5.7: вирт-ключ прогона — атрибуция трат
+                                               # (llm_spend_log scope 'key') и дневной лимит.
+                                               "llm_key": _key or None,
                                                # Владелец личной доски едет с заданием: имя может
                                                # смениться, а доска переживает переименования.
                                                "actor_sub": _sub(u),
@@ -444,6 +462,7 @@ async def run_start(body: dict, u: dict = Depends(user),
                                       use_cache=use_cache, data_scope=_data_scope,
                                       budget=_budget or None, limits=_run_limits or None,
                                       user_context=user_context, deliver_filter=deliver_filter,
+                                      llm_key=_key or None,
                                       из_канала=str(u.get("channel") or ""))
     return JSONResponse({"run_id": out["saved"]["id"], **out["result"]}, status_code=201)
 

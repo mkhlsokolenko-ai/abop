@@ -69,6 +69,16 @@
             <button sc-camel-on-click="{{ ov.budgetPresetFull }}" style="padding: 4px 10px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--w70); font-size: 11px;">полный</button>
             <button sc-camel-on-click="{{ ov.budgetPresetNone }}" style="padding: 4px 10px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--w70); font-size: 11px;">снять</button>
           </div>
+          <!-- §5.7: вирт-ключ — ЧЬИ деньги тратит прогон. Траты пишутся в llm_spend_log
+               (scope 'key'), дневной лимит проверяется до очереди: 402 = владелец лимита
+               решает, тратить ли дальше, 422 = политика «без ключа нельзя». -->
+          <label style="display: flex; flex-direction: column; gap: 4px;">
+            <span style="font-size: 11px; color: var(--w55);">вирт-ключ · атрибуция и дневной бюджет</span>
+            <select value="{{ ov.runKey }}" onChange="{{ ov.setRunKey }}" aria-label="Виртуальный ключ прогона" style="padding: 8px 10px; border-radius: 9px; border: 1px solid var(--w14); background: var(--s70); color: var(--ink); font-size: 12px;">
+              <sc-for list="{{ ov.runKeyOptions }}" as="ko" hint-placeholder-count="2"><option value="{{ ko.v }}">{{ ko.label }}</option></sc-for>
+            </select>
+            <span style="font-size: 10.5px; color: var(--w45); line-height: 1.45;">Ключи заводятся на экране LLM (§5.7). Отозванный ключ запуск не пройдёт — 404 до очереди.</span>
+          </label>
           <div style="display: flex; gap: 9px; flex-wrap: wrap;">
             <label style="display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 120px;">
               <span style="font-size: 11px; color: var(--w55);">токенов не больше</span>

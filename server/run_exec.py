@@ -2373,7 +2373,7 @@ async def execute_agent_run(agent: dict, contract: dict, started_by: str, *, sta
                             budget: dict | None = None, board_scope: str = "",
                             data_snapshot: dict | None = None, parent_trace_id: str = "",
                             limits: dict | None = None, input_from: dict | None = None,
-                            из_канала: str = "") -> dict:
+                            llm_key: str = "", из_канала: str = "") -> dict:
     """Спан хода (P1-7): прогон целиком с итоговой стоимостью в рублях. Исполнение —
     `_execute_agent_run`; обёртка не меняет ни решения, ни результат."""
     from . import otel as _otel
@@ -2389,7 +2389,8 @@ async def execute_agent_run(agent: dict, contract: dict, started_by: str, *, sta
             from . import engine_acp as _acp
             if _acp.выбран(agent):   # P1-1: сменный рантайм — прогон внешним движком (ACP-мост)
                 _r = await _acp.execute(agent, contract, started_by, started_by_sub=started_by_sub,
-                                        trigger=trigger, user_context=user_context, job_id=job_id)
+                                        trigger=trigger, user_context=user_context, job_id=job_id,
+                                        llm_key=llm_key)
             else:
                 _r = await _execute_agent_run(
                 agent, contract, started_by, started_by_sub=started_by_sub, trigger=trigger,
@@ -2397,7 +2398,7 @@ async def execute_agent_run(agent: dict, contract: dict, started_by: str, *, sta
                 job_id=job_id, parts_key=parts_key, data_scope=data_scope, budget=budget,
                 board_scope=board_scope, data_snapshot=data_snapshot,
                 parent_trace_id=parent_trace_id, limits=limits, input_from=input_from,
-                из_канала=из_канала)
+                llm_key=llm_key, из_канала=из_канала)
         except BaseException as ex:
             _sp.set_error(ex)
             raise
@@ -2415,6 +2416,7 @@ async def execute_agent_run(agent: dict, contract: dict, started_by: str, *, sta
 async def _execute_agent_run(agent: dict, contract: dict, started_by: str, *, started_by_sub: str = "",
                              trigger: dict | None = None,
                              use_cache: bool = True, user_context: str = "", deliver_filter: str = "",
+                             llm_key: str = "",
                              job_id: str | None = None, parts_key: str | None = None,
                              data_scope: dict | None = None,
                              budget: dict | None = None, board_scope: str = "",
@@ -2969,6 +2971,18 @@ async def _execute_agent_run(agent: dict, contract: dict, started_by: str, *, st
     _entries = result.pop("board_entries", None) or []
     result["op_ids"] = _ops_прогона
     saved = await run_store.save(result)
+    # §5.7: траты вирт-ключа пишем ПОСЛЕ сохранения прогона и только на свежем прогоне —
+    # кэш-хит выше сохраняет копию со СТАРОЙ ценой, второй раз списывать её нельзя (двойной
+    # учёт). Журнал трат не важнее результата: сбой списывания не роняет прогон.
+    if llm_key:
+        try:
+            from . import llm_keys as _lk
+            _руб = float(((result.get("run_metrics") or {}).get("cost") or {}).get("rub") or 0.0)
+            await _lk.списать(llm_key, _руб, str(saved["id"]))
+            await _lk.отметить_использование(llm_key)
+        except Exception as _kex:  # noqa: BLE001 — атрибуция не важнее прогона
+            obs.log_event("warning", "llm.key.charge_failed", run=str(saved["id"]), key=llm_key,
+                          error=f"{type(_kex).__name__}: {str(_kex)[:200]}")
     if _entries:
         try:
             await blackboard.save("run-" + str(saved["id"]), _entries)

@@ -719,8 +719,16 @@
   /* ── Рейл: v9-групп дали пунктов больше, чем влезает в окно ноутбука (1214px контента
      против 768-800px вьюпорта) — низ срезался без прокрутки. Рейл прокручивается внутри,
      полосу не рисуем (в v9 её нет), overscroll держит колесо внутри рейла, пока не доскроллится. */
-  #abopRail { overflow-y: auto; scrollbar-width: none; overscroll-behavior: contain; }
-  #abopRail::-webkit-scrollbar { display: none; }
+  /* Прокрутку держит nav, а не рейл: overflow-y на рейле (⇒ неявно и overflow-x) клипал
+     попап профиля — «модалку входа визуально не видно, левый сайдбар обрезает» (слова
+     владельца 11.12; замер: рейл 92px, попап 260px, клип 176px). nav = flex:1 + min-height:0 —
+     при нехватке высоты докручивается только маршрут, лого/Эйп/профиль всегда на виду. */
+  #abopRail nav { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; overscroll-behavior: contain; }
+  #abopRail nav::-webkit-scrollbar { display: none; }
+  /* Рейл — единый слой над контентом main: попап профиля и fold-кнопка вылезают за бокс
+     рейла, и без z-index позиционированные карточки main (DOM позже рейла) рисуются поверх
+     них — «модалка входа не видна, её перекрывает контент» (замер 11.12). */
+  #abopRail { z-index: 10; }
 
   /* ── Модальные карточки на низком окне (ноут с Windows-масштабом 125%: видимая высота
      ~610px) вылезали за края — «съехавшие границы форм». Все dc-диалоги свёрстаны одним
@@ -3011,6 +3019,72 @@
               <sc-if value="{{ llmProvEmpty }}" hint-placeholder-val="{{ false }}"><div style="padding: 26px; border-radius: 12px; border: 1px dashed var(--w14); text-align: center; color: var(--w60); font-size: 13px;">Внешних провайдеров нет — прогоны идут по каскаду из .env.</div></sc-if>
               <div style="font-size: 12px; color: var(--w50);">Подключение нового провайдера (проверка и сохранение) — на вкладке «Модели»: тест до записи, ключи в пуле ротируются при отказе.</div>
             </div>
+
+            <!-- §5.7 «виртуальные ключи» (мокап scr-llm): атрибуция трат и дневной бюджет
+                 прогонов. Живые ручки /api/llm/keys: список, выдача (manager+, СЕБЕ), отзыв,
+                 политика «разрешать без ключа» (admin). Наружу — только вирт-ключ; строка
+                 показывается один раз, сервер хранит хэш (канон channel_tokens). -->
+            <div style="display: flex; flex-direction: column; gap: 10px;">
+              <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+                <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: var(--w62);">виртуальные ключи · §5.7</span>
+                <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                  <span style="font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: var(--w45);">{{ llmKeyPolicyLine }}</span>
+                  <sc-if value="{{ llmKeyPolicyVisible }}" hint-placeholder-val="{{ false }}"><button sc-camel-on-click="{{ toggleLlmKeyPolicy }}" title="Живая ручка: POST /api/llm/keys/policy — admin_config llmAllowNoKey; при запрете запуск без ключа = 422" style="padding: 7px 12px; border: 1px solid {{ llmKeyPolicyBorder }}; border-radius: 9px; background: {{ llmKeyPolicyBg }}; color: {{ llmKeyPolicyFg }}; font-size: 11px; font-weight: 600; cursor: pointer;">{{ llmKeyPolicyLabel }}</button></sc-if>
+                  <sc-if value="{{ llmKeyNewVisible }}" hint-placeholder-val="{{ false }}"><button sc-camel-on-click="{{ openLlmKeyNew }}" title="Живая ручка: POST /api/llm/keys — менеджер заводит ключ СЕБЕ" style="padding: 8px 14px; border: none; border-radius: 10px; background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff; font-size: 12px; font-weight: 700; cursor: pointer;">＋ Завести ключ</button></sc-if>
+                </div>
+              </div>
+              <div style="font-size: 12.5px; line-height: 1.55; color: var(--w55);">Прогон списывает ₽ с вирт-ключа — видно, чьи эксперименты сжигают бюджет, ещё до лимита скоупов. Наружу отдаётся только вирт-ключ: настоящие ключи провайдеров остаются внутри контура. Строка ключа показывается один раз — сервер хранит хэш.</div>
+              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px;">
+                <sc-for list="{{ llmKeyRows }}" as="k" hint-placeholder-count="2">
+                  <div style="padding: 16px 18px; border-radius: 14px; background: var(--w5); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 8px;">
+                    <div style="display: flex; align-items: center; gap: 10px;">
+                      <span style="width: 8px; height: 8px; flex: none; border-radius: 9999px; background: {{ k.dot }};"></span>
+                      <span style="flex: 1; font-size: 13px; font-weight: 700;">{{ k.name }}</span>
+                      <sc-if value="{{ k.mine }}" hint-placeholder-val="{{ false }}"><span style="padding: 3px 8px; border-radius: 9999px; background: rgba(99,102,241,.14); border: 1px solid rgba(129,140,248,.4); color: var(--acc-ink2); font-size: 10px; font-weight: 700;">мой</span></sc-if>
+                      <button onClick="{{ k.revoke }}" title="POST /api/llm/keys/{id}/revoke — новые запуски по ключу 404, траты остаются" style="padding: 6px 11px; border: 1px solid rgba(239,68,68,.3); border-radius: 9px; background: transparent; color: var(--danger-ink); font-size: 11px; font-weight: 600; cursor: pointer;">{{ k.revokeLabel }}</button>
+                    </div>
+                    <div style="font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: var(--w45);">{{ k.id }}</div>
+                    <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: {{ k.limitFg }}; line-height: 1.6;">{{ k.limitLine }}</div>
+                    <div style="display: flex; height: 5px; border-radius: 9999px; background: var(--w6); overflow: hidden;"><span style="height: 100%; border-radius: 9999px; background: {{ k.limitBar }}; width: {{ k.limitPct }}%;"></span></div>
+                    <div style="font-size: 11.5px; color: var(--w55); line-height: 1.5;">владелец: {{ k.ownerLine }} · {{ k.statusLine }}</div>
+                  </div>
+                </sc-for>
+              </div>
+              <sc-if value="{{ llmKeysEmpty }}" hint-placeholder-val="{{ false }}"><div style="padding: 26px; border-radius: 12px; border: 1px dashed var(--w14); text-align: center; color: var(--w60); font-size: 13px;">{{ llmKeysEmptyLine }}</div></sc-if>
+              <div style="font-size: 12px; color: var(--w50);">Ключ выбирается в окне запуска прогона («вирт-ключ» рядом с бюджетом); чат и интерактивные туры остаются на пользователе. Траты ключа пишутся в общий журнал llm_spend_log — тот же счётчик, что у лимитов скоупов, окно суток одно.</div>
+            </div>
+
+            <!-- модалка выдачи §5.7: строка ключа показывается здесь единственный раз -->
+            <sc-if value="{{ llmKeyNewDlg }}" hint-placeholder-val="{{ false }}">
+              <div role="dialog" aria-modal="true" aria-label="Завести виртуальный ключ" style="position: fixed; inset: 0; z-index: 87; display: flex; align-items: center; justify-content: center; padding: 24px;">
+                <div sc-camel-on-click="{{ closeLlmKeyNew }}" style="position: absolute; inset: 0; background: rgba(8,12,24,.72);"></div>
+                <div style="position: relative; width: 100%; max-width: 540px; background: var(--bg); border: 1px solid rgba(129,140,248,.35); border-radius: 18px; padding: 22px; display: flex; flex-direction: column; gap: 12px;">
+                  <b style="font-size: 16px;">Завести виртуальный ключ</b>
+                  <sc-if value="{{ !llmKeyNewSecret }}" hint-placeholder-val="{{ true }}">
+                    <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">имя — на что тратится<input value="{{ llmKeyName }}" onInput="{{ setLlmKeyName }}" placeholder="пилот 1С · Ромашка" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px;"></label>
+                    <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">дневной лимит, ₽/день (пусто — без лимита)<input value="{{ llmKeyLimit }}" onInput="{{ setLlmKeyLimit }}" placeholder="например 50" inputmode="decimal" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px; font-family: 'JetBrains Mono', monospace;"></label>
+                    <div style="font-size: 11.5px; color: var(--w50); line-height: 1.5;">Ключ выдаётся СЕБЕ: владелец очевиден, выдавать «на другого» — после внешнего эндпоинта §5.8. Лимит считается по журналу трат за окно суток; исчерпание → 402 до запуска, решение тратить дальше — за владельцем лимита.</div>
+                    <div style="display: flex; gap: 10px; justify-content: flex-end;">
+                      <button sc-camel-on-click="{{ closeLlmKeyNew }}" style="padding: 9px 16px; border: 1px solid var(--w14); border-radius: 10px; background: var(--w5); color: var(--ink); font-size: 12.5px; font-weight: 600;">Отмена</button>
+                      <button sc-camel-on-click="{{ saveLlmKeyNew }}" style="padding: 9px 16px; border: none; border-radius: 10px; background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff; font-size: 12.5px; font-weight: 600;">Завести</button>
+                    </div>
+                  </sc-if>
+                  <sc-if value="{{ llmKeyNewSecret }}" hint-placeholder-val="{{ false }}">
+                    <div style="padding: 12px 14px; border-radius: 10px; background: rgba(16,185,129,.1); border: 1px solid rgba(16,185,129,.3); display: flex; flex-direction: column; gap: 8px;">
+                      <div style="font-size: 12.5px; font-weight: 700; color: var(--ok-ink);">Ключ заведён — строка показывается ЕДИНСТВЕННЫЙ РАЗ</div>
+                      <div style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--ink); word-break: break-all;">{{ llmKeyNewSecretVal }}</div>
+                      <div style="display: flex; gap: 8px;">
+                        <button sc-camel-on-click="{{ copyLlmKeySecret }}" style="padding: 7px 12px; border: 1px solid rgba(129,140,248,.35); border-radius: 9px; background: rgba(99,102,241,.12); color: var(--acc-ink2); font-size: 11.5px; font-weight: 600; cursor: pointer;">Скопировать</button>
+                      </div>
+                      <div style="font-size: 11.5px; color: var(--w50); line-height: 1.45;">Сервер хранит только хэш: «вспомнить ключ» не существует — отзовите и заведите новый.</div>
+                    </div>
+                    <div style="display: flex; gap: 10px; justify-content: flex-end;">
+                      <button sc-camel-on-click="{{ closeLlmKeyNew }}" style="padding: 9px 16px; border: none; border-radius: 10px; background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff; font-size: 12.5px; font-weight: 600;">Готово</button>
+                    </div>
+                  </sc-if>
+                </div>
+              </div>
+            </sc-if>
           </div>
         </sc-if>
 
@@ -4561,8 +4635,9 @@ class Component extends DCLogic {
     };
     var failed = function(msg){ self.setState({runBusy:false, runError: msg, runJob:null, runProgress:''}); self.showToast('Прогон не выполнен: '+msg); };
     var _bd = this._budgetBody();
+    var _key = String(this.state.runKey || '').trim();   // §5.7: атрибуция и дневной бюджет вирт-ключа
     var _who = (c&&c.audit_id) ? {contract_audit_id:c.audit_id} : {agent_id:mine.id};
-    fetch('/api/runs?async=1',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign(_who, {async:true, context: (typeof context === 'string' ? context : '')}, _bd ? {budget:_bd} : {}, (scope && Object.keys(scope).length) ? {scope:scope} : {}))})
+    fetch('/api/runs?async=1',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign(_who, {async:true, context: (typeof context === 'string' ? context : '')}, _bd ? {budget:_bd} : {}, _key ? {key:_key} : {}, (scope && Object.keys(scope).length) ? {scope:scope} : {}))})
       .then(function(r){ return r.json().then(function(j){ j = j || {}; if(!r.ok && !j.detail) j.detail = 'HTTP ' + r.status; j.__status = r.status; return j; }); }).then(function(d){
         if(d.run_id && d.__status === 201){ done(d); return; }   // старый сервер без очереди — результат сразу
         if(!d.job_id){ failed(d.detail||'нет агента — сначала «Сохранить»'); return; }
@@ -7282,7 +7357,7 @@ class Component extends DCLogic {
       // «Мой расход» в ЛК ведёт на экран «Расходы» (v9 #6, гейт spend выпилен).
       goMySpend: () => { this.go('spend'); },
       spendLinkLabel: 'Реальные токены прогонов · подробнее в Расходах →',
-      openCmdk: () => this.setState({ modal: 'cmdk' }), openLaunch: () => this.setState({ modal: 'launch', planIntent: null }),
+      openCmdk: () => this.setState({ modal: 'cmdk' }), openLaunch: () => { this.setState({ modal: 'launch', planIntent: null }); this.loadKeys(); },
       openHitl: () => { this.setState({ modal: 'hitl' }); if (realHitl.length) this.loadHitlPreview(realHitl[0].id); }, openConnector: () => this.setState({ modal: 'connector' }),
       closeModal: () => this.setState({ modal: null, planIntent: null }), askStop: () => { if (s.runReadOnly) { this.showToast('Архивный прогон — только чтение'); return; } this.setState({ modal: 'stop' }); },
 
@@ -8759,6 +8834,15 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
       budgetPresetSmall: () => this.setState({ budTokens: '30000', budRub: '10', budSec: '180' }),
       budgetPresetFull: () => this.setState({ budTokens: '120000', budRub: '40', budSec: '540' }),
       budgetPresetNone: () => this.setState({ budTokens: '', budRub: '', budSec: '' }),
+      // §5.7: вирт-ключ прогона — селект рядом с бюджетом. Свои активные ключи (и отдела);
+      // при политике «без ключа нельзя» пустой выбор оставляем: бэк ответит 422 словами,
+      // а не молчаливой подменой на первый ключ.
+      runKey: s.runKey || '',
+      setRunKey: (e) => this.setState({ runKey: e.target.value }),
+      runKeyOptions: [{ v: '', label: s.llmAllowNoKey === false ? 'выберите ключ — без ключа запрещено' : 'без вирт-ключа' }].concat(
+        (s.llmKeys || []).filter(function(k){ return k.active; }).map(function(k){
+          return { v: k.id, label: k.name + (Number(k.limit_rub_day) ? ' · ' + k.limit_rub_day + ' ₽/день' : '') };
+        })),
       planSectionTitle: s.planIntent === 'build' ? 'Цепочка навыков · по контрактам' : 'План этапов · по семьям агентов (из ABOP)',
       showBudget: s.planIntent !== 'build',   // построение не тратит ни токенов, ни денег — лимиту тут нечего ограничивать
       planWaves: (s.planWavesReal || []), planEmpty: !(s.planWavesReal && s.planWavesReal.length), planEstimate: s.planIntent === 'build' ? 'Построение не запускает прогон: ни модели, ни расходов. Запуск — отдельной кнопкой на канве.' : ((s.contract && s.contract.audit_id) ? ('агент: ' + (s.contract.family || s.contract.audit_id) + ' · автономия по контракту ' + (s.contract.autonomy || '') + ' · стоимость считается по факту прогона') : ('агента на канве нет — среда соберёт агента под план · стоимость по факту прогона')),
@@ -8876,6 +8960,50 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
           .catch(function(){ сам.showToast('Сеть недоступна'); });
       },
       testProviderDraft: () => this.testProviderRaw(this.state.provUrlDraft, this.state.provKeyDraft),
+      // §5.7 «виртуальные ключи»: реестр с тратами за сутки (GET /api/llm/keys), модалка
+      // выдачи, политика «без ключа». mine и allow_no_key решает бэк — фронт свой sub не знает.
+      llmKeyRows: ((s.llmKeys || []).map((k) => {
+        var spent = Number(k['потрачено_за_день']) || 0, lim = Number(k.limit_rub_day) || 0;
+        var pct = lim ? Math.min(100, Math.round(spent / lim * 100)) : 0;
+        var исчерпан = !!lim && spent >= lim;
+        return {
+          id: k.id, name: k.name || k.id, mine: !!k.mine,
+          dot: k.active ? 'var(--ok-ink)' : 'var(--w20)',
+          limitLine: (lim ? 'лимит ' + lim + ' ₽/день · сегодня ' + spent + ' ₽ (' + pct + '%)'
+                          : 'без дневного лимита · сегодня ' + spent + ' ₽'),
+          limitFg: (k.active && исчерпан) ? 'var(--err-ink)' : 'var(--w55)',
+          limitPct: pct, limitBar: исчерпан ? '#ef4444' : 'linear-gradient(90deg,#6366f1,#8b5cf6)',
+          ownerLine: (k.owner_name || k.sub || '—') + (k.department ? ' · ' + k.department : ''),
+          statusLine: !k.active ? 'отозван'
+            : ((k.last_used_at || '') ? 'последний запуск: ' + String(k.last_used_at).slice(0, 10) : 'ещё не использовался'),
+          revokeLabel: k.active ? 'Отозвать' : '—',
+          revoke: () => k.active && this.revokeLlmKey(k.id, k.name || k.id)
+        };
+      })),
+      llmKeysEmpty: !(s.llmKeys || []).length,
+      llmKeysEmptyLine: s.llmAllowNoKey === false
+        ? 'Ключей нет, а политика требует ключ на каждый запуск — заведите первый (manager+).'
+        : (s.llmKeysLoaded ? 'Ключей ещё нет: прогоны идут без атрибуции. Первый ключ заведёт менеджер.'
+                           : 'Загружаю реестр ключей…'),
+      llmKeyPolicyLine: s.llmAllowNoKey === false ? 'без ключа: ЗАПРЕЩЕНО' : 'без ключа: разрешено',
+      llmKeyPolicyVisible: !!s.me && s.me.level === 'admin',
+      llmKeyPolicyLabel: s.llmAllowNoKey === false ? 'разрешить без ключа' : 'запретить без ключа',
+      llmKeyPolicyBg: s.llmAllowNoKey === false ? 'rgba(239,68,68,.08)' : 'rgba(16,185,129,.10)',
+      llmKeyPolicyBorder: s.llmAllowNoKey === false ? 'rgba(239,68,68,.3)' : 'rgba(16,185,129,.3)',
+      llmKeyPolicyFg: s.llmAllowNoKey === false ? 'var(--danger-ink)' : 'var(--ok-ink)',
+      toggleLlmKeyPolicy: () => this.toggleLlmKeyPolicy(),
+      llmKeyNewVisible: !!s.me && ['manager', 'support', 'admin'].indexOf(s.me.level) > -1,
+      llmKeyNewDlg: s.modal === 'llmkeynew',
+      llmKeyName: (s.llmKeyDraft || {}).name || '',
+      setLlmKeyName: (e) => this.setState({ llmKeyDraft: Object.assign({}, s.llmKeyDraft, { name: e.target.value }) }),
+      llmKeyLimit: (s.llmKeyDraft || {}).limit || '',
+      setLlmKeyLimit: (e) => this.setState({ llmKeyDraft: Object.assign({}, s.llmKeyDraft, { limit: e.target.value }) }),
+      openLlmKeyNew: () => this.setState({ modal: 'llmkeynew', llmKeySecret: null }),
+      closeLlmKeyNew: () => this.setState({ modal: null, llmKeyDraft: null, llmKeySecret: null }),
+      saveLlmKeyNew: () => this.createLlmKey(),
+      llmKeyNewSecret: !!(s.llmKeySecret || '').length,
+      llmKeyNewSecretVal: s.llmKeySecret || '',
+      copyLlmKeySecret: () => this.copyLlmKeySecret(),
       isConnTab: s.settingsTab === 'Подключения',
       isNluTab: s.settingsTab === 'Подбор',
       isLimitsTab: s.settingsTab === 'Прогон',
@@ -11054,6 +11182,7 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
     var self = this;
     fetch('/api/models').then(function(r){ return r.ok ? r.json() : null; }).then(function(d){ if (d && d.profiles) self.setState({ modelsInfo: d }); }).catch(function(){});
     self.loadLlmStatus();
+    self.loadKeys();   // §5.7: экрану LLM и модалке запуска нужен свежий реестр вирт-ключей
   }
   // 1-клик: переключить self-host LLM-эндпоинт (бокс) без правки .env/рестарта.
   loadProviders() {
@@ -11111,6 +11240,66 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
         self.loadTools();
       })
       .catch(function (e) { self.showToast('Не заведён: ' + ((e && e.message) || e)); });
+  }
+  // §5.7 «виртуальные ключи»: реестр + политика (GET /api/llm/keys). Строки ключа в
+  // ответе нет — только id, траты и лимит; allow_no_key нужна модалке запуска.
+  loadKeys() {
+    var self = this;
+    fetch('/api/llm/keys').then(function(r){ return r.ok ? r.json() : null; }).then(function(d){
+      if (d) self.setState({ llmKeys: d.keys || [], llmAllowNoKey: d.allow_no_key, llmKeysLoaded: true });
+    }).catch(function(){});
+  }
+  // §5.7: выдать ключ СЕБЕ (manager+). Строка приходит ОДИН раз: до закрытия модалки живёт
+  // в llmKeySecret, в реестр не попадает никогда — там хэш, не строка.
+  createLlmKey() {
+    var self = this, d = this.state.llmKeyDraft || {};
+    var name = String(d.name || '').trim();
+    if (!name) { this.showToast('Задайте имя ключа: по нему узнают, на что тратится'); return; }
+    var lim = parseFloat(String(d.limit || '').replace(',', '.'));
+    var body = { name: name };
+    if (isFinite(lim) && lim > 0) body.limit_rub_day = lim;
+    fetch('/api/llm/keys', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (x) {
+        if (!x.ok) throw new Error((x.j && x.j.detail) || 'сервер отказал');
+        self.setState({ llmKeySecret: x.j.key || '' });
+        self.loadKeys();
+      })
+      .catch(function (e) { self.showToast('Ключ не заведён: ' + ((e && e.message) || e)); });
+  }
+  copyLlmKeySecret() {
+    var v = this.state.llmKeySecret || '';
+    if (!v) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(v).then(function(){}, function(){});
+      this.showToast('Строка ключа в буфере — больше она не покажется');
+    } else { this.showToast('Скопируйте вручную: больше она не покажется'); }
+  }
+  revokeLlmKey(id, name) {
+    var self = this;
+    fetch('/api/llm/keys/' + encodeURIComponent(id) + '/revoke', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (x) {
+        if (!x.ok) throw new Error((x.j && x.j.detail) || 'сервер отказал');
+        self.showToast('Ключ «' + name + '» отозван: новые запуски — 404, траты остаются в журнале');
+        self.loadKeys();
+      })
+      .catch(function (e) { self.showToast('Не отозван: ' + ((e && e.message) || e)); });
+  }
+  // §5.7: политика «разрешать без вирт-ключа» — admin-ручка; при запрете бэк даёт 422
+  // до очереди, окно запуска требует выбрать ключ.
+  toggleLlmKeyPolicy() {
+    var self = this, разрешено = this.state.llmAllowNoKey !== false;
+    fetch('/api/llm/keys/policy', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ allow_no_key: !разрешено }) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (x) {
+        if (!x.ok) throw new Error((x.j && x.j.detail) || 'сервер отказал');
+        self.setState({ llmAllowNoKey: !!x.j.allow_no_key });
+        self.showToast(x.j.allow_no_key ? 'Запуск без вирт-ключа разрешён'
+                                        : 'Запуск без вирт-ключа запрещён — выбирайте ключ в окне запуска');
+      })
+      .catch(function (e) { self.showToast('Политика не сменена: ' + ((e && e.message) || e)); });
   }
   // v9 #12 «База знаний»: корпуса sLAVA (/api/family/collections) и личное (/api/me/kb).
   // sLAVA недоступна → 502 → пустой список: экран честно покажет пусто-стейт, не «заглушку».

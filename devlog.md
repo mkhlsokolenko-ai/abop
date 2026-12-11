@@ -327,3 +327,60 @@
 3. Хвосты §5 (Этап 5): коннекторы БЗ-синк §5.14, вирт-ключи §5.7, доступы §5.11,
    шлюз §5.12, OAuth §5.13, заведение тулов §5.9.
 4. Деплой накопленного (флаги+сайдбар+чип) — по слову владельца; коммиты — по слову.
+
+## 2026-12-11 09:22 · session-20261211-0922.md
+
+### Решения
+- 402/404/422 решаются на ручке запуска, до enqueue: отказ видит владелец лимита сразу.
+- Политика llmAllowNoKey — дефолт True (выкат не ломает существующие запуски), запрет 422.
+- mine/allow_no_key в GET решает бэк: фронт свой sub не знает.
+- Повторный отзыв ключа = 404 «уже отозван», не молчаливый ok.
+- Списание только в живом прогоне (кэш-хит хранит старую цену — двойной учёт).
+
+### Исправления
+- Write server/llm_keys.py падал EPERM (опечатка «Сokolenko») — повторил с верным путём.
+- Отзыв возвращал 200 повторно — теперь 404 (llm_keys.py отозвать + текст роутера).
+- Сторож кэш-хита ловил слово «списать» из моего комментария — переписал на подсчёт
+  `await _lk.списать` == 1 на файл.
+
+### Саммери
+# Session 2026-12-11 09:22
+
+## Goal
+§5.7 «виртуальные ключи LLM» (мокап scr-llm) — бэк + фронт + тесты. До этого в сессии
+был выкат дизайн-фикса каркаса (коммиты ef11422+6cd8a9b, прод health-ok, бандл d2df345e).
+
+## Done
+- `server/llm_keys.py` — стор: SCHEMA llm_keys, _MEM/_MEM_SPEND-фолбэки, выдать/найти/
+  видимые/потрачено_за_день/списать (PG→model_pools, scope 'key')/исчерпан/доступен/отозвать/
+  отметить_использование; хэш sha256, строка "vk-"+hex.
+- `server/routes/llm_keys.py` — GET /api/llm/keys (mine ставит бэк), POST /api/llm/keys
+  (manager+), /{id}/revoke, /policy (admin, admin_config llmAllowNoKey); include в
+  web_api.py:455 + llm_keys.init() в startup (web_api.py:590).
+- Гейт запуска `server/routes/runs.py:395` — 404/402/422 ДО очереди; `"llm_key": _key or
+  None` в payload enqueue; llm_key= в sync-вызове; `_handle_job` (web_api.py:955) читает
+  p["llm_key"]; `execute_agent_run`/`_execute_agent_run`/ACP `execute` принимают llm_key.
+- Списание после `run_store.save`: run_exec.py:2983 (осн.) и engine_acp.py:435 (ACP),
+  try/except — журнал трат не важнее прогона; кэш-хит (run_exec:2501) НЕ списывает.
+- Фронт `webapp/src/template.html`: секция «виртуальные ключи» на #llm после реестра
+  провайдеров + модалка выдачи (строка ключа один раз, «Скопировать», modal llmkeynew);
+  renderVals llmKeyRows/политика-чип/модалка; методы loadKeys/createLlmKey/copyLlmKeySecret/
+  revokeLlmKey/toggleLlmKeyPolicy; loadKeys() в loadModels+openLaunch; runKey/setRunKey/
+  runKeyOptions в бюджет-блоке; runAgentBackend шлёт key.
+- `webapp/src/components/Overlays.dc.html` — селект «вирт-ключ · атрибуция и дневной
+  бюджет» в бюджет-блоке модалки запуска.
+- Бандл собран: lint ok, check ok, md5 44709955ebf3a7ae3f994cfe429cbb4d.
+- `tests/test_llm_keys.py` — 10 passed (выдача/строка один раз, траты/исчерпание, отзыв+404,
+  гейты 402/404/422 через полный web_api, analyst 403, ABAC-видимость, сторож списания
+  после save и ровно один `await _lk.списать` на файл, ключ едет в очередь/воркер).
+
+## In progress
+§5.7 код готов, тесты зелёные. НЕ сделано: routes.json + ABOP_API.md (документация ручек),
+приёмка сценарием на стенде (выдача→строка один раз→запуск с ключом→трата в реестре→402),
+полный сьют, DEPLOY.md-журнал. Коммит/деплой — только по слову владельца.
+
+## Next steps
+1. routes.json + docs/ABOP_API.md: 4 ручки /api/llm/keys.
+2. Приёмка на стенде (port 8187): сценарий §5.7 end-to-end с подменой трат.
+3. Полный pytest (было 3324 + 10).
+4. DEPLOY.md — запись журнала про §5.7. Коммит — по слову.

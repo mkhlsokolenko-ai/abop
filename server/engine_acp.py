@@ -305,7 +305,8 @@ async def _спан_тула(имя: str, исход: str, **атрибуты) -
 # ── исполнение прогона внешним движком ───────────────────────────────────────────────────────
 
 async def execute(agent: dict, contract: dict, started_by: str, *, started_by_sub: str = "",
-                  trigger: dict | None = None, user_context: str = "", job_id: str | None = None) -> dict:
+                  trigger: dict | None = None, user_context: str = "", job_id: str | None = None,
+                  llm_key: str = "") -> dict:
     """Прогон внешним движком: тот же контракт возврата, что у _execute_agent_run ({saved, result})."""
     from . import run_store, audit_store, access
 
@@ -432,6 +433,16 @@ async def execute(agent: dict, contract: dict, started_by: str, *, started_by_su
         _инк("abop_run_cost_rub_total", val=рубли)
 
     saved = await run_store.save(result)
+    # §5.7: траты вирт-ключа — та же точка, что у внутреннего движка: после сохранения,
+    # по итоговой цене прогона. Атрибуция не важнее результата.
+    if llm_key:
+        try:
+            from . import llm_keys as _lk
+            await _lk.списать(llm_key, рубли, str(saved["id"]))
+            await _lk.отметить_использование(llm_key)
+        except Exception as _kex:  # noqa: BLE001
+            _лог("acp.key_charge_failed", run=str(saved["id"]), key=llm_key,
+                 error=f"{type(_kex).__name__}: {str(_kex)[:200]}")
     await audit_store.record(started_by, "agent.run", saved["id"],
                              {"agent_id": agent.get("id"), "engine": "acp", "stop_reason": стоп,
                               "tool_calls": len(агр.get("туры") or []), "files": len(артефакты)},
