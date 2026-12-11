@@ -2654,6 +2654,72 @@
                     </div>
                   </sc-if>
 
+                  <!-- Доступ (§5.11): сессии/пароль/2FA/срок — живой /api/me/access, Keycloak -->
+                  <sc-if value="{{ isWsubAccess }}" hint-placeholder-val="{{ false }}">
+                    <div style="padding: 18px 20px; border-radius: 16px; background: var(--w5); border: 1px solid var(--w10);">
+                      <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                        <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase; color: var(--w62);">сессии</span>
+                        <span style="margin-left: auto; padding: 4px 11px; border-radius: 9999px; background: var(--w8); color: var(--w62); font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 700;">{{ accessSessionsN }}</span>
+                        <button sc-camel-on-click="{{ revokeMySessions }}" title="Живая ручка: POST /api/me/sessions/revoke — Keycloak гасит все входы" style="padding: 7px 12px; border: 1px solid rgba(239,68,68,.3); border-radius: 9px; background: rgba(239,68,68,.1); color: var(--err-ink); font-size: 11.5px; font-weight: 600;">выйти со всех устройств</button>
+                      </div>
+                      <sc-if value="{{ accessKcErr }}" hint-placeholder-val="{{ false }}"><div style="margin-top: 10px; padding: 12px 14px; border-radius: 11px; background: rgba(239,68,68,.08); border: 1px solid rgba(239,68,68,.3); color: var(--err-ink); font-size: 12.5px;">{{ accessKcErr }}</div></sc-if>
+                      <sc-if value="{{ accessNoKc }}" hint-placeholder-val="{{ false }}"><div style="margin-top: 10px; font-size: 12.5px; color: var(--w55); line-height: 1.5;">Вход без Keycloak (режим разработки): сессии и пароль ведёт Keycloak — на проде вкладка заполняется живыми данными.</div></sc-if>
+                      <div style="margin-top: 8px; display: flex; flex-direction: column;">
+                        <sc-for list="{{ accessRows }}" as="a" hint-placeholder-count="2">
+                          <div style="display: flex; align-items: center; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--w8);">
+                            <span style="width: 8px; height: 8px; flex: none; border-radius: 9999px; background: #34d399;"></span>
+                            <div style="flex: 1;"><div style="font-size: 13px; font-weight: 600;">{{ a.label }}</div><div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w55);">{{ a.value }}</div></div>
+                          </div>
+                        </sc-for>
+                      </div>
+                      <div style="margin-top: 10px; font-size: 12px; color: var(--w55); line-height: 1.5;">Время — UTC Keycloak. Отзыв гасит входы сразу; этот экран держит токен до истечения — потом вход заново.</div>
+                    </div>
+                    <div style="padding: 18px 20px; border-radius: 16px; background: var(--w5); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 12px;">
+                      <div style="display: flex; align-items: center; gap: 10px;">
+                        <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase; color: var(--w62);">пароль</span>
+                      </div>
+                      <div style="font-size: 12.5px; color: var(--w55); line-height: 1.5;">Смена идёт с проверкой старого пароля и после неё Keycloak гасит все сессии. Политику (длина, спецсимволы) проверяет realm — ABOP паролей не видит и не хранит.</div>
+                      <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                        <input value="{{ pwCur }}" onInput="{{ setPwCur }}" placeholder="текущий пароль" type="password" style="flex: 1; min-width: 170px; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--w14); background: var(--s70); color: var(--ink); font-size: 12.5px;" />
+                        <input value="{{ pwNext }}" onInput="{{ setPwNext }}" placeholder="новый пароль" type="password" style="flex: 1; min-width: 170px; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--w14); background: var(--s70); color: var(--ink); font-size: 12.5px;" />
+                        <button sc-camel-on-click="{{ saveMyPassword }}" title="Живая ручка: POST /api/me/password — Account REST Keycloak" style="padding: 9px 16px; border: none; border-radius: 10px; background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff; font-size: 12.5px; font-weight: 700;">сменить</button>
+                      </div>
+                    </div>
+                    <div style="padding: 18px 20px; border-radius: 16px; background: var(--w5); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 12px;">
+                      <div style="display: flex; align-items: center; gap: 10px;">
+                        <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase; color: var(--w62);">двухфакторная аутентификация</span>
+                        <span style="margin-left: auto; padding: 4px 11px; border-radius: 9999px; background: {{ twofaBg }}; color: {{ twofaFg }}; font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 700;">{{ twofaLabel }}</span>
+                      </div>
+                      <div style="font-size: 12.5px; color: var(--w55); line-height: 1.5;">OTP-фактор настраивается в Account Console Keycloak — там QR и резервные коды. «Обязать всех» — политика realm: при следующем входе человек настраивает OTP, без настройки вход не состоится.</div>
+                      <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
+                        <sc-if value="{{ twofaAccountUrl }}" hint-placeholder-val="{{ false }}"><button sc-camel-on-click="{{ openKcAccount }}" title="Account Console Keycloak: настроить OTP у себя" style="padding: 8px 14px; border: 1px solid var(--w14); border-radius: 10px; background: var(--w4); color: var(--ink); font-size: 12px; font-weight: 600;">настроить у себя ▸</button></sc-if>
+                        <sc-if value="{{ canAccessAdmin }}" hint-placeholder-val="{{ false }}"><button sc-camel-on-click="{{ toggleAccess2fa }}" title="Живая ручка: PUT /api/admin/access/2fa — required-action CONFIGURE_TOTP" style="padding: 8px 14px; border: 1px solid {{ twofaEnforceBd }}; border-radius: 10px; background: {{ twofaEnforceBg }}; color: {{ twofaEnforceFg }}; font-size: 12px; font-weight: 600;">обязать всех: {{ twofaEnforcedLabel }}</button></sc-if>
+                      </div>
+                    </div>
+                    <div style="padding: 18px 20px; border-radius: 16px; background: var(--w5); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 12px;">
+                      <div style="display: flex; align-items: center; gap: 10px;">
+                        <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase; color: var(--w62);">срок жизни входа</span>
+                        <span style="margin-left: auto; font-family: 'JetBrains Mono', monospace; font-size: 11.5px; color: var(--w55);">{{ accessLifeLabel }}</span>
+                      </div>
+                      <div style="font-size: 12.5px; color: var(--w55); line-height: 1.5;">Как долго живёт вход без обращения (SSO Idle): реже переспрашивает пароль при простое. Access-токен всегда короткий — это не про него.</div>
+                      <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+                        <sc-if value="{{ canAccessAdmin }}" hint-placeholder-val="{{ false }}">
+                          <select value="{{ accessLifeDraft }}" onChange="{{ setAccessLife }}" aria-label="Срок жизни входа" style="padding: 8px 11px; border-radius: 10px; border: 1px solid var(--w14); background: var(--s70); color: var(--ink); font-size: 12px;">
+                            <option value="1">1 час</option>
+                            <option value="168">7 дней</option>
+                            <option value="720">30 дней</option>
+                          </select>
+                          <button sc-camel-on-click="{{ applyAccessLife }}" title="Живая ручка: PUT /api/admin/access/token-life — ssoSessionIdleTimeout" style="padding: 8px 14px; border: 1px solid var(--w14); border-radius: 10px; background: var(--w4); color: var(--ink); font-size: 12px; font-weight: 600;">применить</button>
+                        </sc-if>
+                        <sc-if value="{{ !canAccessAdmin }}" hint-placeholder-val="{{ true }}"><span style="padding: 4px 11px; border-radius: 9999px; background: var(--w8); color: var(--w62); font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 700;">политика среды</span></sc-if>
+                      </div>
+                    </div>
+                    <div style="display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 20px; align-items: center; padding: 16px 18px; border-radius: 14px; background: var(--w5); border: 1px solid var(--w10);">
+                      <div><div style="font-size: 13.5px; font-weight: 650;">Провижининг из IdP · SCIM</div><div style="font-size: 12px; color: var(--w55); margin-top: 2px;">Приглашения и роли приходят из корпоративного IdP. Без токена коннектор честно отвечает 503.</div></div>
+                      <span style="padding: 4px 11px; border-radius: 9999px; background: {{ accessScimBg }}; color: {{ accessScimFg }}; font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 700;">{{ accessScimLabel }}</span>
+                    </div>
+                  </sc-if>
+
                   <!-- Пользователи: живой Keycloak + B1 accessEditor-копия + B2 массовый отзыв -->
                   <sc-if value="{{ isWsubPeople }}" hint-placeholder-val="{{ false }}">
                     <div style="padding: 18px 20px; border-radius: 16px; background: var(--w5); border: 1px solid var(--w10);">
@@ -3323,6 +3389,9 @@
                     </button>
                     <button sc-camel-on-click="{{ llmRouteComplexOpen }}" style="display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: var(--s70); border: 1px solid var(--w14); font-size: 12.5px; color: var(--w72); cursor: pointer; text-align: left;">
                       <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w45); flex: none;">сложное</span><span style="color: var(--w45);">→</span><span style="flex: 1;">{{ llmRouteComplexLine }}</span><span style="color: var(--w45);">▾</span>
+                    </button>
+                    <button sc-camel-on-click="{{ llmRunsRouteOpen }}" title="Живая ручка: PUT /api/llm/runs-route — прогоны каскадом пула или на профилях (admin)" style="display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: var(--s70); border: 1px solid var(--w14); font-size: 12.5px; color: var(--w72); cursor: pointer; text-align: left;">
+                      <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w45); flex: none;">прогоны</span><span style="color: var(--w45);">→</span><span style="flex: 1;">{{ llmRunsLine }}</span><span style="color: var(--w45);">▾</span>
                     </button>
                   </div>
                   <div style="font-size: 11.5px; color: var(--w55); line-height: 1.5;">Классификация запроса → маршрут: промпт до ~6 000 символов считается лёгким. Дневной бюджет пула — потолок; после — downgrade на локальную модель, не отказ.</div>
@@ -4331,7 +4400,7 @@ class Component extends DCLogic {
   dragging = null;
   dragKind = null;
   state = {
-    screen: this.props.startScreen ?? 'overview', me: null, userMenu: false, tenantView: (function(){ try{ return localStorage.getItem('abop.tenant')||''; }catch(e){ return ''; } })(), loginEmail: '', loginPass: '', loginJwt: '', toasts: [], hitlQueue: [], hitlPreview: null, pendingDelete: null, planWavesReal: null, dataView: null, adminTab: 'users', adminUsers: [], adminStaff: [], adminLoading: false, adminErr: '', mcpServers: [], mcpDraft: { id: '', title: '', url: '', scope: '' }, mcpTab: 'registry', mcpGateways: [], mcpGwSettings: null, mcpGwNewName: '', mcpGwNewDept: '', mcpGwNewTier: '', mcpClients: [], mcpClientsErr: '', mcpClientNewName: '', mcpClientSecret: null, mcpToken: null, parallel: null, parallelDraft: '', schedTz: null, schedTzDraft: '', paletteCollapsed: {}, scenPickerOpen: true, runsList: [], runsLoading: false, opsWide: false, settingsTab: 'Модели', dataTab: 'recipes', verticalsList: [], verticalsLoading: false, vtBusy: false, vtErr: '', vtReport: [], vtReportFor: '', rulesList: [], rulesLoading: false, rulePredicates: [], ruleSel: null, ruleDraft: null, ruleCard: null, ruleDry: null, ruleDirty: false, ruleBusy: false, ruleErr: '', ruleFocus: null, ruleQuery: '', ruleGroup: null, agentsList: [], limboList: [], showLimbo: false, agentDetail: null, agentDrawerName: '', familiesList: [], recipeHeaders: {}, recipeEntity: 'transaction', recipeRoot: '', srcColumns: [], skillSrcDraft: [], lineage: null,
+    screen: this.props.startScreen ?? 'overview', me: null, userMenu: false, tenantView: (function(){ try{ return localStorage.getItem('abop.tenant')||''; }catch(e){ return ''; } })(), loginEmail: '', loginPass: '', loginJwt: '', toasts: [], hitlQueue: [], hitlPreview: null, pendingDelete: null, planWavesReal: null, dataView: null, adminTab: 'users', adminUsers: [], adminStaff: [], adminLoading: false, adminErr: '', mcpServers: [], mcpDraft: { id: '', title: '', url: '', scope: '' }, mcpTab: 'registry', mcpGateways: [], mcpGwSettings: null, mcpGwNewName: '', mcpGwNewDept: '', mcpGwNewTier: '', mcpClients: [], mcpClientsErr: '', mcpClientNewName: '', mcpClientSecret: null, mcpToken: null, parallel: null, parallelDraft: '', schedTz: null, schedTzDraft: '', paletteCollapsed: {}, scenPickerOpen: true, runsList: [], runsLoading: false, opsWide: false, settingsTab: 'Модели', dataTab: 'recipes', accessInfo: null, pwCur: '', pwNext: '', verticalsList: [], verticalsLoading: false, vtBusy: false, vtErr: '', vtReport: [], vtReportFor: '', rulesList: [], rulesLoading: false, rulePredicates: [], ruleSel: null, ruleDraft: null, ruleCard: null, ruleDry: null, ruleDirty: false, ruleBusy: false, ruleErr: '', ruleFocus: null, ruleQuery: '', ruleGroup: null, agentsList: [], limboList: [], showLimbo: false, agentDetail: null, agentDrawerName: '', familiesList: [], recipeHeaders: {}, recipeEntity: 'transaction', recipeRoot: '', srcColumns: [], skillSrcDraft: [], lineage: null,
     playing: true, pct: 0, hitlResolved: false, stopped: false,
     modal: null, skillId: null, popNodeId: null,
     modeFilter: 'Все', familyFilter: 'Все', cmdkQuery: '',
@@ -5629,8 +5698,68 @@ class Component extends DCLogic {
     var up = { settingsSub: k };
     if (k === 'people') { if (!(this.state.adminUsers || []).length) this.loadAdmin(); }
     if (k === 'models') up.settingsTab = 'Модели';
+    if (k === 'access') { if (!this.state.accessInfo) this.loadAccess(); if (this.state.scimOn === undefined) this.loadAdmin(); }
     if (k === 'conn') { up.settingsTab = 'Подключения'; if (!(this.state.systemsList || []).length) this.loadSystems(); }
     this.setState(up);
+  }
+
+  // ── §5.11 «Доступ»: сессии/пароль/2FA/срок — живые ручки /api/me/access (Keycloak) ──
+  loadAccess() {
+    var self = this;
+    fetch('/api/me/access').then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+      if (d) self.setState({ accessInfo: d });
+    }).catch(function () {});
+  }
+  setPwCur(v) { this.setState({ pwCur: v }); }
+  setPwNext(v) { this.setState({ pwNext: v }); }
+  saveMyPassword() {
+    var self = this, cur = String(this.state.pwCur || ''), nxt = String(this.state.pwNext || '');
+    if (!cur || !nxt) { this.showToast('Заполните текущий и новый пароль'); return; }
+    fetch('/api/me/password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ current: cur, next: nxt }) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (x) {
+        if (!x.ok) throw new Error((x.j && x.j.detail) || 'сервер отказал');
+        self.setState({ pwCur: '', pwNext: '' });
+        self.showToast('Пароль сменён — сессии погашены, войдите заново');
+      })
+      .catch(function (e) { self.showToast('Не сменён: ' + ((e && e.message) || e)); });
+  }
+  revokeMySessions() {
+    var self = this;
+    if (!window.confirm('Выйти со ВСЕХ устройств? Живые входы гаснут сразу, этот экран — до истечения токена.')) return;
+    fetch('/api/me/sessions/revoke', { method: 'POST' })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (x) {
+        if (!x.ok) throw new Error((x.j && x.j.detail) || 'сервер отказал');
+        self.showToast('Сессии отозваны');
+        self.loadAccess();
+      })
+      .catch(function (e) { self.showToast('Не отозвано: ' + ((e && e.message) || e)); });
+  }
+  openKcAccount() { var u = (this.state.accessInfo && this.state.accessInfo.account_url) || ''; if (u) window.open(u, '_blank', 'noopener'); }
+  toggleAccess2fa() {
+    var self = this, a = (this.state.accessInfo || {}).twofa || {};
+    var enforced = !a.enforced;
+    fetch('/api/admin/access/2fa', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enforced: enforced }) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (x) {
+        if (!x.ok) throw new Error((x.j && x.j.detail) || 'сервер отказал');
+        self.setState({ accessInfo: Object.assign({}, self.state.accessInfo, { twofa: { on: a.on, enforced: enforced } }) });
+        self.showToast(enforced ? '2FA обязательна: при следующем входе спросят настройку' : '2FA не обязательна — настройка у каждого своя');
+      })
+      .catch(function (e) { self.showToast('Политика не сменена: ' + ((e && e.message) || e)); });
+  }
+  setAccessLife(v) { this.setState({ accessLifeDraft: v }); }
+  applyAccessLife() {
+    var self = this, hours = parseInt(this.state.accessLifeDraft || '168', 10);
+    fetch('/api/admin/access/token-life', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hours: hours }) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (x) {
+        if (!x.ok) throw new Error((x.j && x.j.detail) || 'сервер отказал');
+        self.setState({ accessInfo: Object.assign({}, self.state.accessInfo, { session_life: x.j.label, session_life_hours: hours }) });
+        self.showToast('Срок жизни входа: ' + x.j.label);
+      })
+      .catch(function (e) { self.showToast('Срок не сменён: ' + ((e && e.message) || e)); });
   }
   setLegacyTab(t) {
     // живые вкладки, не покрытые подсекциями v9, — тот же settingsTab, только без старой шапки
@@ -9114,7 +9243,7 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
       editSourceFromNode: () => { var rid = selNode && selNode.recipe; this.setState({ screen: 'data', dataTab: 'recipes', modal: null }); this.route('data'); if (rid) { this.openRecipe(rid); } else { this.showToast('Узел не привязан к рецепту — выберите в инспекторе'); } },
       selHasFamily: !!selNode && (selNode.kind === 'skill' || selNode.kind === 'role' || selNode.kind === 'llm'),
       selFamily: selNode ? (selNode.family || ((s.familiesList||[])[0]||{}).title || 'Аналитика') : 'Аналитика',
-      selMember: selNode ? (selNode.member || (((s.familiesList||[]).find(f => f.title === (selNode.family||'')) || (s.familiesList||[])[0] || {members:[]}).members[0]||{}).title || '') : '',
+      selMember: selNode ? (selNode.member || ((((s.familiesList||[]).find(f => f.title === (selNode.family||'')) || (s.familiesList||[])[0] || {}).members||[])[0]||{}).title || '') : '',
       familyOptions: ((s.familiesList||[]).length ? s.familiesList.map(f => ({ value: f.title, label: f.title })) : Object.keys(FAMILIES).map(k => ({ value: k, label: k }))),
       memberOptions: (function(){ var fam=(s.familiesList||[]).find(f => f.title === ((selNode && selNode.family) || '')); if (fam) return (fam.members||[]).map(mm => ({ value: mm.title, label: mm.title })); return (FAMILIES[(selNode && selNode.family) || 'Аналитика'] || []).map(m => ({ value: m, label: m })); })(),
       selRoleSkills: (function(){ if (!selNode) return ''; var fam=(s.familiesList||[]).find(f => f.title === (selNode.family||'')); if (!fam) return ''; var mm=(fam.members||[]).find(x => x.title === (selNode.member||'')) || (fam.members||[])[0]; return mm ? (mm.skills||[]).join(' · ') : ''; })(),
@@ -9367,7 +9496,9 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
       // §5.6: пул у ключа — выбор при выдаче (POST /api/llm/keys {pool}); список — живые пулы
       llmKeyPool: (s.llmKeyDraft || {}).pool || '',
       setLlmKeyPool: (e) => this.setState({ llmKeyDraft: Object.assign({}, s.llmKeyDraft, { pool: e.target.value }) }),
-      llmKeyPoolOpts: [{ value: '', label: '— без пула (профиль / дефолтный)' }].concat((s.llmPools || []).map(function (p) { return { value: p.id, label: p.name }; })),
+      // срез-2 §5.6: не-админу в списке только пули своего отдела (могу=false — сервер
+      // и выдачу завернёт с 403, фильтр здесь не доступ, а честная витрина выбора)
+      llmKeyPoolOpts: [{ value: '', label: '— без пула (профиль / дефолтный)' }].concat((s.llmPools || []).filter(function (p) { return p.могу !== false || ((s.me || {}).level || '') === 'admin'; }).map(function (p) { return { value: p.id, label: p.name }; })),
       // ── §5.6+§5.8 «LLM Proxy» мокапа scr-llm: 4 вкладки (канон MCP — стиль решает renderVals) ──
       setLlmTabPools: () => this.setState({ llmTab: 'pools' }),
       setLlmTabProv: () => this.setState({ llmTab: 'prov' }),
@@ -9459,14 +9590,20 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
       toggleLlmRouting: () => this.toggleLlmRouting(),
       llmRouteFastLine: (function () { var r = s.llmRouting || {}; var p = (s.llmPools || []).find(function (x) { return x.id === r.fast; }); return p ? (p.name + ' · ' + ((p.members || [])[0] || '—')) : 'пул не назначен'; })(),
       llmRouteComplexLine: (function () { var r = s.llmRouting || {}; var p = (s.llmPools || []).find(function (x) { return x.id === r.complex; }); return p ? (p.name + ' · ' + ((p.members || [])[0] || '—')) : 'пул не назначен'; })(),
+      // «Прогоны через пулы» (11.12): дефолт — профили; перевод меняет маршрут всех
+      // прогонов, строка показывает честное состояние, а не план
+      llmRunsLine: (function () { var r = s.llmRunsRoute || { mode: 'profiles' }; if (r.mode !== 'pool') return 'профили (как сейчас)'; var p = (s.llmPools || []).find(function (x) { return x.id === r.pool; }); return p ? (p.name + ' · ' + ((p.members || [])[0] || '—')) : 'пул снят — прогоны на профилях'; })(),
+      llmRunsRouteOpen: () => this.openLlmRoute('runs'),
       llmRouteFastOpen: () => this.openLlmRoute('fast'),
       llmRouteComplexOpen: () => this.openLlmRoute('complex'),
       llmRouteDlg: s.modal === 'llmroute',
-      llmRouteDlgTitle: 'Маршрут · ' + (s.llmRouteKind === 'fast' ? 'лёгкие' : 'сложные') + ' запросы',
+      llmRouteDlgTitle: s.llmRouteKind === 'runs' ? 'Маршрут прогонов' : 'Маршрут · ' + (s.llmRouteKind === 'fast' ? 'лёгкие' : 'сложные') + ' запросы',
       llmRoutePool: s.llmRouteDraft || '',
       setLlmRoutePool: (e) => this.setState({ llmRouteDraft: e.target.value }),
-      llmRoutePoolOpts: (s.llmPools || []).map(function (p) { return { value: p.id, label: p.name }; }),
-      llmRouteCascade: (function () { var p = (s.llmPools || []).find(function (x) { return x.id === (s.llmRouteDraft || ''); }); return p ? ((p.members || []).join(' → ') || '—') : '—'; })(),
+      llmRoutePoolOpts: (s.llmRouteKind === 'runs'
+        ? [{ value: '', label: '— на профилях (как сейчас)' }]
+        : []).concat((s.llmPools || []).map(function (p) { return { value: p.id, label: p.name }; })),
+      llmRouteCascade: (function () { if (s.llmRouteKind === 'runs' && !s.llmRouteDraft) return 'профили прогона: выбор в Настройках → Модели + env-каскад'; var p = (s.llmPools || []).find(function (x) { return x.id === (s.llmRouteDraft || ''); }); return p ? ((p.members || []).join(' → ') || '—') : '—'; })(),
       closeLlmRoute: () => this.setState({ modal: null, llmRouteDraft: null }),
       saveLlmRoute: () => this.saveLlmRoute(),
       llmV1Url: (typeof window !== 'undefined' && window.location ? window.location.origin : '') + '/api/llm/v1',
@@ -10072,14 +10209,14 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
       liveDisp: (s.screen === 'settings'
         && ['models', 'conn', 'tab'].indexOf(s.settingsSub || 'over') > -1) ? 'block' : 'none',
       massRevokeDisp: Object.keys(s.massSel || {}).length ? 'inline-block' : 'none',
-      wsubs: [['over', 'Обзор', 'КОНТУР'], ['look', 'Внешний вид', 'КОНТУР'],
+      wsubs: [['over', 'Обзор', 'КОНТУР'], ['look', 'Внешний вид', 'КОНТУР'], ['access', 'Доступ', 'КОНТУР'],
               ['people', 'Пользователи', 'ЛЮДИ И МОДЕЛИ'], ['models', 'Модели', 'ЛЮДИ И МОДЕЛИ'],
               ['conn', 'Подключения', 'СВЯЗИ'], ['obs', 'Наблюдаемость', 'СВЯЗИ']].map(w => ({
         key: w[0], label: w[1], group: w[2],
         pick: () => this.setWsub(w[0]),
         active: (s.settingsSub || 'over') === w[0]
       })),
-      wsubKontur: [['over', 'Обзор'], ['look', 'Внешний вид']].map(w => ({
+      wsubKontur: [['over', 'Обзор'], ['look', 'Внешний вид'], ['access', 'Доступ']].map(w => ({
         label: w[1], pick: () => this.setWsub(w[0]),
         active: (s.settingsSub || 'over') === w[0],
         bar: (s.settingsSub || 'over') === w[0] ? '#818cf8' : 'transparent',
@@ -10112,8 +10249,41 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
       })),
       isWsubOver: (s.settingsSub || 'over') === 'over',
       isWsubLook: s.settingsSub === 'look',
+      isWsubAccess: s.settingsSub === 'access',
       isWsubPeople: s.settingsSub === 'people',
       isWsubObs: s.settingsSub === 'obs',
+      // §5.11 «Доступ»: живой /api/me/access (Keycloak-мост). Данные тянутся при входе в
+      // подсекцию; пусто до первой загрузки — витрина с «нет данных», не выдуманные строки.
+      accessRows: (s.accessInfo && s.accessInfo.sessions || []).map(function (x) {
+        function вр(т) { var n = Number(т); if (!n) return String(т || '—'); try { return new Date(n * 1000).toISOString().slice(0, 16).replace('T', ' '); } catch (e) { return '—'; } }
+        return { label: (x.clients || '—') + ' · ' + (x.ip || '—'), value: 'с ' + вр(x.start) + ' · активность ' + вр(x.last) };
+      }),
+      accessSessionsN: ((s.accessInfo && s.accessInfo.sessions) || []).length,
+      accessKcErr: (s.accessInfo && s.accessInfo.kc_error) || '',
+      accessNoKc: !!(s.accessInfo && s.accessInfo.kc === false),
+      twofaLabel: (s.accessInfo && s.accessInfo.twofa && s.accessInfo.twofa.on) ? 'настроена' : 'нет OTP',
+      twofaBg: (s.accessInfo && s.accessInfo.twofa && s.accessInfo.twofa.on) ? 'rgba(52,211,153,.12)' : 'var(--w8)',
+      twofaFg: (s.accessInfo && s.accessInfo.twofa && s.accessInfo.twofa.on) ? 'var(--ok-ink)' : 'var(--w62)',
+      twofaAccountUrl: (s.accessInfo && s.accessInfo.account_url) || '',
+      twofaEnforcedLabel: (s.accessInfo && s.accessInfo.twofa && s.accessInfo.twofa.enforced) ? 'вкл' : 'выкл',
+      twofaEnforceBg: (s.accessInfo && s.accessInfo.twofa && s.accessInfo.twofa.enforced) ? 'rgba(16,185,129,.10)' : 'var(--w8)',
+      twofaEnforceBd: (s.accessInfo && s.accessInfo.twofa && s.accessInfo.twofa.enforced) ? 'rgba(16,185,129,.3)' : 'var(--w12)',
+      twofaEnforceFg: (s.accessInfo && s.accessInfo.twofa && s.accessInfo.twofa.enforced) ? 'var(--ok-ink)' : 'var(--w62)',
+      accessLifeLabel: (s.accessInfo && s.accessInfo.session_life) || '—',
+      accessLifeDraft: (s.accessInfo && s.accessInfo.session_life_hours) ? String(s.accessInfo.session_life_hours) : '168',
+      canAccessAdmin: (function () { var m = s.me || {}; return ['admin'].indexOf(m.level || '') > -1; })(),
+      accessScimLabel: s.scimOn ? 'живой' : 'ждёт IdP',
+      accessScimBg: s.scimOn ? 'rgba(52,211,153,.12)' : 'rgba(245,158,11,.14)',
+      accessScimFg: s.scimOn ? 'var(--ok-ink)' : 'var(--warn-ink)',
+      // хендлеры dc-резолвит только из renderVals-скопа: без обёрток кнопки вкладки мёртвые
+      setPwCur: (e) => this.setPwCur(e.target.value),
+      setPwNext: (e) => this.setPwNext(e.target.value),
+      saveMyPassword: () => this.saveMyPassword(),
+      revokeMySessions: () => this.revokeMySessions(),
+      openKcAccount: () => this.openKcAccount(),
+      toggleAccess2fa: () => this.toggleAccess2fa(),
+      setAccessLife: (e) => this.setAccessLife(e.target.value),
+      applyAccessLife: () => this.applyAccessLife(),
       // чеклист «Состояние инсталляции» — только живые источники: реестр провайдеров (ADR-091),
       // вход, SCIM-конфиг, реестр систем. Чего живой ручки нет (бэкап, песочница, пароль по
       // умолчанию) — в чеклисте нет: пункты без источника здесь фейк, а не состояние.
@@ -11765,7 +11935,7 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
   loadLlmPools() {
     var self = this;
     fetch('/api/llm/pools').then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
-      if (d) self.setState({ llmPools: d.pools || [], llmRouting: d.routing || null, llmCandidates: d.candidates || [], llmPoolsLoaded: true });
+      if (d) self.setState({ llmPools: d.pools || [], llmRouting: d.routing || null, llmRunsRoute: d.runs_route || { mode: 'profiles', pool: '' }, llmCandidates: d.candidates || [], llmPoolsLoaded: true });
     }).catch(function () {});
   }
   openLlmPoolNew() { this.setState({ modal: 'llmpool', llmPoolAddSel: '', llmPoolDraft: { id: '', name: '', members: [], strategy: 'priority', failover: true, local: false, limit: '', scope: [], default: false } }); }
@@ -11823,9 +11993,26 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
       })
       .catch(function (e) { self.showToast('Автороутинг не сменён: ' + ((e && e.message) || e)); });
   }
-  openLlmRoute(kind) { var r = this.state.llmRouting || {}; this.setState({ modal: 'llmroute', llmRouteKind: kind, llmRouteDraft: r[kind] || '' }); }
+  openLlmRoute(kind) {
+    var draft = '';
+    if (kind === 'runs') draft = ((this.state.llmRunsRoute || {}).pool) || '';
+    else draft = ((this.state.llmRouting || {})[kind]) || '';
+    this.setState({ modal: 'llmroute', llmRouteKind: kind, llmRouteDraft: draft });
+  }
   saveLlmRoute() {
     var self = this, kind = this.state.llmRouteKind || 'fast', pool = this.state.llmRouteDraft || '';
+    if (kind === 'runs') {
+      // прогоны: пусто = «на профилях»; каскад пула подставляется движком прогона
+      fetch('/api/llm/runs-route', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode: pool ? 'pool' : 'profiles', pool: pool }) })
+        .then(function (r2) { return r2.json().catch(function () { return {}; }).then(function (j) { return { ok: r2.ok, j: j }; }); })
+        .then(function (x) {
+          if (!x.ok) throw new Error((x.j && x.j.detail) || 'сервер отказал');
+          self.setState({ modal: null, llmRouteDraft: null, llmRunsRoute: x.j });
+          self.showToast(pool ? 'Прогоны идут каскадом пула' : 'Прогоны на профилях, как раньше');
+        })
+        .catch(function (e) { self.showToast('Маршрут прогонов не сохранён: ' + ((e && e.message) || e)); });
+      return;
+    }
     if (!pool) { this.showToast('Выберите пул маршрута'); return; }
     var r = this.state.llmRouting || {};
     var body = { on: r.on !== false }; body[kind] = pool;

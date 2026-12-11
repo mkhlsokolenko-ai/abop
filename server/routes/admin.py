@@ -284,6 +284,23 @@ async def admin_user_patch(uid: str, body: dict, u: dict = Depends(user)) -> dic
             "roles": await _роли_пользователя(uid)}
 
 
+@router.post("/api/admin/users/{uid}/logout")
+async def admin_user_logout(uid: str, u: dict = Depends(user)) -> dict:
+    """Отзыв сессий человека (admin, §5.11): Keycloak гасит его живые входы сразу,
+    учётку не трогая — «права отозваны, перелогинься». Смена роли уже писала это
+    обещание в тосты мокапа; теперь действие живое."""
+    require_level(u, "admin")
+    if not _kc_configured():
+        raise HTTPException(503, _KC_НЕ_НАСТРОЕН)
+    cur = await _kc_user(uid)
+    r = await kc_admin.call("POST", f"/admin/realms/{kc_admin.realm()}/users/{uid}/logout")
+    if r.status >= 400:
+        raise HTTPException(502, f"Keycloak не погасил сессии (HTTP {r.status})")
+    editor = u.get("name") or u.get("sub") or "dev"
+    await audit_store.record(editor, "admin.user.logout", str(cur.get("username") or uid), {})
+    return {"ok": True, "id": uid, "username": cur.get("username") or ""}
+
+
 @router.get("/api/admin/staff")
 async def admin_staff(u: dict = Depends(user)) -> dict:
     """Штатное расписание из Redmine (users API) — источник для ABAC-областей. Только admin/support."""

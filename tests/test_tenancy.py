@@ -48,6 +48,10 @@ def чисто():
         стор._MEM.clear()
     dataplane_store._MEM_RECIPES.clear()
     dataplane_store._MEM_CONNECTORS.clear()
+    # журнал — общий на процесс: без чистки полный сьют набирает >200 событий и
+    # «переход записан» не виден за limit=200 (фейк, не изоляция)
+    from server import audit_store
+    audit_store._MEM.clear()
     yield
 
 

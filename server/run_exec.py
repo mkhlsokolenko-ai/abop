@@ -2762,11 +2762,30 @@ async def _execute_agent_run(agent: dict, contract: dict, started_by: str, *, st
 
         _parts = {"done": _done, "save": _save_part}
 
+    # Каскад маршрута прогонов (§5.6): None = профили. Ошибка чтения не роняет прогон —
+    # маршрут среды не должен превращаться в причину отказа задачи.
+    try:
+        from . import model_pools as _mp_route
+        _каскад_маршрута = await _mp_route.каскад_маршрута_прогонов()
+    except Exception as _ex:  # noqa: BLE001
+        obs.log_event("warning", "llm.run_route_read_failed", error=f"{type(_ex).__name__}: {str(_ex)[:160]}")
+        _каскад_маршрута = None
+
+    # «Прогоны через пул» (§5.6, 11.12 — «полный пункт 2»): каскад берём ОДИН раз на
+    # прогон — ротация «по кругу» распределяет прогоны между членами, а не скачет
+    # посреди цепочки (участник не меняется внутри ответа, FR-12). Ровно тот же
+    # порядок, что у внешнего эндпоинта: model_pools.каскад_пула — одно место.
+    # Дефолт — None: профили, как было; перевод — осознанная ручка PUT /api/llm/runs-route.
+    async def _chat_прогон(*args, **kwargs):
+        if _каскад_маршрута and not kwargs.get("cascade") and not kwargs.get("model"):
+            kwargs = {**kwargs, "cascade": list(_каскад_маршрута)}
+        return await clients.chat(*args, **kwargs)
+
     result = await runner.run_live(agent, contract, ape.skill_safety,
                                    data_query=ape.data_query,
                                    skill_sources=ape.skill_datasources_resolved,
                                    load_body=ape.load_skill_body,
-                                   chat_fn=clients.chat, blocked_entities=blocked, data_scope=data_scope,
+                                   chat_fn=_chat_прогон, blocked_entities=blocked, data_scope=data_scope,
                                    budget=budget,
                                    knowledge_fn=_agent_knowledge_fn(agent, started_by),
                                    personal_fn=_personal_fn(started_by_sub, _skill_schemas),

@@ -89,6 +89,53 @@ def каскад_без_cooldown(каскад: list[str]) -> list[str]:
     return живые or list(каскад)
 
 
+# ── §5.6: пул как каскад (порядок вызова) и маршрут прогонов — единое место ──────────────────
+
+_РОТАЦИЯ: list[int] = [0]      # «по кругу»: общий счётчик вызовов, как вызывали — так и крутим
+
+
+def каскад_пула(пул: dict) -> list[str]:
+    """Члены пула в порядке вызова. failover=False — только первая: при её отказе запрос
+    останавливается (честный отказ, не тихая подмена). round — старт по счётчику. Одно
+    место для v1-эндпоинта и прогонов: порядок обязан совпадать, иначе «тот же пул» на
+    экране и в прогоне — два разных маршрута."""
+    члены = [str(м or "") for м in ((пул or {}).get("members") or []) if str(м or "").strip()]
+    if not члены:
+        return []
+    if (пул or {}).get("strategy") == "round" and len(члены) > 1:
+        _РОТАЦИЯ[0] += 1
+        к = _РОТАЦИЯ[0] % len(члены)
+        члены = члены[к:] + члены[:к]
+    if (пул or {}).get("failover") is False:
+        члены = члены[:1]
+    return члены
+
+
+async def маршрут_прогонов() -> dict:
+    """Куда идут прогоны и чат: admin_config `llmRunRoute` {mode: profiles|pool, pool}.
+    Дефолт — profiles (граница v1 из §5.6): пул ведает внешними вызовами и вирт-ключами,
+    а прогоны — на профилях. Перевод на пул — осознанное решение владельца этой ручкой,
+    не молчаливое следствие того, что пул завели."""
+    from . import admin_store
+    конф = (await admin_store.all()).get("llmRunRoute") or {}
+    mode = "pool" if str(конф.get("mode") or "") == "pool" else "profiles"
+    return {"mode": mode, "pool": str(конф.get("pool") or "")}
+
+
+async def каскад_маршрута_прогонов() -> list[str] | None:
+    """Каскад, если прогоны переведены на пул. None — профильный путь (дефолт).
+    Пул сняли/стёрли — тоже None: честно вернуться к профилям, а не ронять прогоны."""
+    from . import admin_store
+    м = await маршрут_прогонов()
+    if м["mode"] != "pool" or not м["pool"]:
+        return None
+    пулы = (await admin_store.all()).get("llmPools") or []
+    пул = next((p for p in пулы if str(p.get("id")) == м["pool"]), None)
+    if not пул:
+        return None
+    return каскад_пула(пул)
+
+
 # ── лимиты по скоупам: soft предупреждает, hard отказывает 402/429 ───────────────────────
 async def лимиты_скоупа(kind: str, id_: str) -> dict | None:
     if not _has_pg():

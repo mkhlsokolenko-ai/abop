@@ -13,8 +13,9 @@
   лёгкое/сложное по объёму запроса) | точная модель. Без ключа — 401, если политика
   `llmAllowNoKey` не разрешает.
 * Границы v1 (честные, DEPLOY-журнал 11.12): стрим не поддержан (stream=true → 422);
-  пул задаёт маршрут внешних вызовов эндпоинта — прогоны остаются на профилях;
-  исчерпан дневной бюджет пула → downgrade на локальную модель (если есть), не отказ.
+  прогоны по дефолту на профилях, перевод на пул — осознанная ручка
+  `PUT /api/llm/runs-route` (11.12, «полный пункт 2»); исчерпан дневной бюджет пула →
+  downgrade на локальную модель (если есть), не отказ.
 """
 from __future__ import annotations
 
@@ -31,7 +32,17 @@ router = APIRouter()
 
 _ИМЯ = re.compile(r"^[\w\- а-яёА-ЯЁ.]{2,120}$")
 STRATEGIES = ("priority", "round")
-_СЧЁТ: list[int] = [0]          # ротация «по кругу»: стартовый индекс каскада
+
+
+def _пул_моего_отдела(пул: dict, u: dict) -> bool:
+    """Выдан ли пул отделу этого человека: scope пуст = всем; admin — любой (это
+    политика среды, срез-2 §5.6: витрина списка полная, выдача ключа — только на свой)."""
+    if str(u.get("level") or "") == "admin":
+        return True
+    области = [str(x or "").strip() for x in (пул.get("scope") or [])]
+    if not области:
+        return True
+    return str(u.get("department") or "") in области
 
 
 def _кто(u: dict) -> str:
@@ -108,28 +119,25 @@ async def _потрачено_пул(id_: str) -> float:
 
 
 def _каскад_пула(пул: dict) -> list[str]:
-    """Члены пула в порядке вызова. failover=False — только первая: при её отказе запрос
-    останавливается (честный отказ, не тихая подмена). round — старт по счётчику."""
-    члены = list(пул.get("members") or [])
-    if not члены:
-        return []
-    if пул.get("strategy") == "round" and len(члены) > 1:
-        _СЧЁТ[0] += 1
-        к = _СЧЁТ[0] % len(члены)
-        члены = члены[к:] + члены[:к]
-    if пул.get("failover") is False:
-        члены = члены[:1]
-    return члены
+    """Порядок членов пула — общий с прогонами (server/model_pools.каскад_пула):
+    v1-эндпоинт, прогоны и экран обязаны звать один маршрут, не две копии логики."""
+    from .. import model_pools as mp
+    return mp.каскад_пула(пул)
 
 
 @router.get("/api/llm/pools")
 async def список(u: dict = Depends(user)) -> dict:
-    """Пулы, автороутинг и кандидаты для редактора одним ответом: экран рисует витрину
-    и «＋ Пул» из одних данных. Видеть — любой вход: это маршрут среды."""
+    """Пулы, автороутинг, маршрут прогонов и кандидаты для редактора одним ответом:
+    экран рисует витрину и «＋ Пул» из одних данных. Видеть — любой вход: это маршрут
+    среды. `могу` на каждом пуле — срез-2 (§5.6): этим отделам пул выдан, чужой в
+    выпадающем списке ключа не появится."""
     пулы = await _пулы()
     for п in пулы:
         п["потрачено_за_день"] = round(await _потрачено_пул(п["id"]), 2)
-    return {"pools": пулы, "routing": await _роутинг(), "candidates": _кандидаты()}
+        п["могу"] = _пул_моего_отдела(п, u)
+    from .. import model_pools as mp
+    return {"pools": пулы, "routing": await _роутинг(), "candidates": _кандидаты(),
+            "runs_route": await mp.маршрут_прогонов()}
 
 
 @router.post("/api/llm/pools")
@@ -203,6 +211,29 @@ async def роутинг(body: dict, u: dict = Depends(user)) -> dict:
             raise HTTPException(422, f"pool для «{k}» не найден")
     await admin_store.save("llmRouting", out, editor=_кто(u))
     await audit_store.record(_кто(u), "llm.routing", "llmRouting", out)
+    return out
+
+
+@router.put("/api/llm/runs-route")
+async def маршрут_прогонов_put(body: dict, u: dict = Depends(user)) -> dict:
+    """Прогоны через пул или на профилях (admin): admin_config `llmRunRoute`. Дефолт —
+    профили (граница v1 §5.6); перевод на пул меняет LLM-маршрут всех прогонов —
+    поэтому ручка админская и пишется в журнал."""
+    require_level(u, "admin")
+    mode = str((body or {}).get("mode") or "").strip()
+    if mode not in ("profiles", "pool"):
+        raise HTTPException(422, "mode: profiles (как сейчас) или pool (каскадом пула)")
+    pool = str((body or {}).get("pool") or "").strip()
+    if mode == "pool":
+        if not pool:
+            raise HTTPException(422, "для mode=pool укажите пул")
+        if pool not in {str(p.get("id")) for p in await _пулы()}:
+            raise HTTPException(404, "пул не найден")
+    else:
+        pool = ""           # обратно на профили — пул не нужен, не тянем мёртвую ссылку
+    out = {"mode": mode, "pool": pool}
+    await admin_store.save("llmRunRoute", out, editor=_кто(u))
+    await audit_store.record(_кто(u), "llm.runs_route", "llmRunRoute", out)
     return out
 
 

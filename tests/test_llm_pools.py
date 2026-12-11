@@ -274,3 +274,69 @@ def test_перевести_на_пул():
     assert asyncio.run(llm_keys.перевести_на_пул(выдан["id"], "", АНЛ)) is False   # чужой не переводит
     assert asyncio.run(llm_keys.перевести_на_пул(выдан["id"], "", АДМ)) is True    # админ — любой
     assert asyncio.run(llm_keys.найти(выдан["id"]))["pool"] == ""
+
+
+# ── срез-2 + маршрут прогонов (11.12, «полный пункт 2») ──────────────────────────────────────
+
+def test_список_помечает_мои_пулы():
+    """Витрина полная (маршрут среды), но на каждом пуле «могу»: чужой по scope пул
+    фронт в выпадающем списке ключа не покажет — данных для этого фронт сам не собирает."""
+    _пул(имя="широкий", scope=[])
+    _пул(имя="казначейский", scope=["finance"])
+    lst = asyncio.run(routes.список(АНЛ))
+    по_имени = {p["name"]: p for p in lst["pools"]}
+    assert по_имени["широкий"]["могу"] is True, "scope пуст — выдан всем"
+    assert по_имени["казначейский"]["могу"] is False, "audit не должен видеть пул finance своим"
+    assert asyncio.run(routes.список(АДМ))["pools"][0]["могу"] is True, "админ — любой пул"
+
+
+def test_маршрут_прогонов_дефолт_профили_и_перевод():
+    """Дефолт — profiles (выкат не меняет маршрут прогонов); перевод на пул — только
+    админом, на существующий пул; снятие пула возвращает каскад к профилям, а не в воздух."""
+    from fastapi import HTTPException
+    from server import admin_store, model_pools
+
+    assert asyncio.run(model_pools.маршрут_прогонов()) == {"mode": "profiles", "pool": ""}
+    assert asyncio.run(model_pools.каскад_маршрута_прогонов()) is None
+
+    п = _пул(имя="маршрутный", члены=["kimi-k3", "glm-5.3"])
+    with pytest.raises(HTTPException) as err:
+        asyncio.run(routes.маршрут_прогонов_put({"mode": "pool", "pool": п["id"]}, МГР))
+    assert err.value.status_code == 403, "меняет LLM-маршрут прогонов только админ"
+
+    out = asyncio.run(routes.маршрут_прогонов_put({"mode": "pool", "pool": п["id"]}, АДМ))
+    assert out == {"mode": "pool", "pool": п["id"]}
+    каскад = asyncio.run(model_pools.каскад_маршрута_прогонов())
+    assert каскад == п["members"], "прогонам достаётся тот же порядок, что на экране"
+
+    with pytest.raises(HTTPException) as err:
+        asyncio.run(routes.маршрут_прогонов_put({"mode": "pool", "pool": "pool-нет"}, АДМ))
+    assert err.value.status_code == 404
+
+    admin_store._MEM.pop("llmPools", None)                       # пул сняли с реестра
+    assert asyncio.run(model_pools.каскад_маршрута_прогонов()) is None, "мёртвая ссылка — к профилям"
+
+    back = asyncio.run(routes.маршрут_прогонов_put({"mode": "profiles", "pool": ""}, АДМ))
+    assert back["mode"] == "profiles" and back["pool"] == ""
+
+
+def test_каскад_пула_одно_место_для_эндпоинта_и_прогонов():
+    """Ровно тот же порядок у v1-эндпоинта и у прогонов: одна функция, а не две копии —
+    иначе «тот же пул» на экране и в прогоне тихо расходятся."""
+    from server import model_pools as mp
+    assert mp.каскад_пула({"members": ["a", "b"], "failover": False}) == ["a"]
+    assert mp.каскад_пула({"members": ["a", "b"]}) == ["a", "b"]
+    assert mp.каскад_пула({}) == []
+    import server.routes.llm_pools as rp
+    assert rp._каскад_пула({"members": ["a", "b"], "failover": False}) == ["a"], \
+        "v1-эндпоинт обязан звать общий каскад (model_pools), не свою копию"
+
+
+def test_прогон_берёт_каскад_маршрута_а_не_профиля():
+    """Сторож по коду: run_exec подставляет каскад маршрута прогонов в chat_fn — если
+    обёртку снесут, прогоны молча вернутся на профили, и это не увидит никто."""
+    из_api = (КОРЕНЬ / "server" / "run_exec.py").read_text(encoding="utf-8")
+    assert "каскад_маршрута_прогонов()" in из_api, "прогон не читает маршрут"
+    assert "chat_fn=_chat_прогон" in из_api, "каскад не доехал до вызовов навыков"
+    из_runner = (КОРЕНЬ / "server" / "runner.py").read_text(encoding="utf-8")
+    assert 'chat_fn(messages=' in из_runner, "скиллы зовут chat_fn kwargs — обёртка должна подменять cascade"

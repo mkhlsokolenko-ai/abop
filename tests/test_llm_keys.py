@@ -211,3 +211,63 @@ def test_ключ_едет_в_очередь_и_в_воркер():
     assert '"llm_key": _key or None' in из_runs, "run_start не кладёт ключ в задание очереди"
     assert 'llm_key=_key or None' in из_runs, "синхронный запуск не передаёт ключ"
     assert 'llm_key=str(p.get("llm_key") or "")' in из_api, "воркер не читает ключ из задания"
+
+
+# ── срез-2 §5.6 (11.12): выдача пулов отделам — гейт на ключах ───────────────────────────────
+
+def _токен(отдел: str, роли: list[str]) -> str:
+    """JWT без JWKS-верификации (стенд): единственная разница между людьми — отдел и уровень."""
+    import jwt
+    return jwt.encode({"sub": "u-" + отдел, "preferred_username": "u." + отдел,
+                       "realm_access": {"roles": роли}, "department": отдел},
+                      "test", algorithm="HS256")
+
+
+def _шапка(отдел: str, роли: list[str]) -> dict:
+    return {"Authorization": "Bearer " + _токен(отдел, роли)}
+
+
+@pytest.fixture()
+def _пулы_отделов():
+    """Два пула: «широкий» (scope пуст — всем) и «казначейский» (только finance)."""
+    from server import admin_store
+    admin_store._MEM.pop("llmPools", None)
+    пулы = [{"id": "pool-ff", "name": "широкий", "members": ["m1"], "scope": [], "default": True},
+            {"id": "pool-fi", "name": "казначейский", "members": ["m2"], "scope": ["finance"]}]
+    asyncio.run(admin_store.save("llmPools", пулы, editor="test"))
+    yield пулы
+    admin_store._MEM.pop("llmPools", None)
+
+
+def test_ключ_только_на_пул_своего_отдела(client, _пулы_отделов):
+    """Гейт срез-2: менеджер audit НЕ заводит ключ на пул finance — 403 словами;
+    широкий пул (scope пуст) и свой — можно. Выдано — выдано: гейт не ретроактивен."""
+    чужой = client.post("/api/llm/keys", json={"name": "аудит", "pool": "pool-fi"},
+                        headers=_шапка("audit", ["manager"]))
+    assert чужой.status_code == 403, "ключ на чужой пул выдан"
+    assert "отдел" in чужой.json()["detail"]
+
+    свой = client.post("/api/llm/keys", json={"name": "финанс", "pool": "pool-fi"},
+                       headers=_шапка("finance", ["manager"]))
+    assert свой.status_code == 200, свой.text
+
+    общий = client.post("/api/llm/keys", json={"name": "широк", "pool": "pool-ff"},
+                        headers=_шапка("audit", ["manager"]))
+    assert общий.status_code == 200, общий.text
+
+    нет = client.post("/api/llm/keys", json={"name": "х", "pool": "pool-нет"},
+                      headers=_шапка("audit", ["manager"]))
+    assert нет.status_code == 404, "несуществующий пул должен зваться 404, а не молча игнорироваться"
+
+
+def test_перевод_ключа_не_обходит_гейт(client, _пулы_отделов):
+    """Перевод на чужой пул — тот же 403: иначе выдача отделами обходится переводом.
+    Админ переводит любой пул — политика среды в его руках."""
+    выдан = client.post("/api/llm/keys", json={"name": "ключ"},
+                        headers=_шапка("audit", ["manager"])).json()
+    обход = client.post(f"/api/llm/keys/{выдан['id']}/pool", json={"pool": "pool-fi"},
+                        headers=_шапка("audit", ["manager"]))
+    assert обход.status_code == 403, "перевод на чужой пул прошёл"
+
+    админ = client.post(f"/api/llm/keys/{выдан['id']}/pool", json={"pool": "pool-fi"})
+    assert админ.status_code == 200, админ.text

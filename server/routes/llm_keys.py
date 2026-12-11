@@ -35,6 +35,34 @@ async def разрешён_запуск_без_ключа() -> bool:
     return (await admin_store.all()).get("llmAllowNoKey") is not False
 
 
+async def _пул_доступен(pool: str, u: dict) -> bool | None:
+    """Срез-2 §5.6 (11.12): пул существует и выдан отделу этого человека — scope пуст
+    выдаётся всем, admin обходит (политика среды). None — пула с таким id нет. Проверка
+    стоит на выдаче и переводе ключа: ключ с чужим пулом не заводится, а уже выданные
+    ключи не отваливаются при правке scope (выдано — выдано, снятие через отзыв пула)."""
+    if not pool:
+        return True
+    пулы = (await admin_store.all()).get("llmPools") or []
+    пул = next((p for p in пулы if str(p.get("id")) == pool), None)
+    if пул is None:
+        return None
+    if str(u.get("level") or "") == "admin":
+        return True
+    области = [str(x or "").strip() for x in (пул.get("scope") or [])]
+    if not области:
+        return True
+    return str(u.get("department") or "") in области
+
+
+async def _гейт_пула(pool: str, u: dict) -> None:
+    """Честный отказ словами, а не тихое игнорирование пула в ключе."""
+    доступен = await _пул_доступен(pool, u)
+    if доступен is None:
+        raise HTTPException(404, "пул не найден — возможно, его сняли")
+    if not доступен:
+        raise HTTPException(403, "пул не выдан вашему отделу — админ расширит scope или выдаст другой")
+
+
 @router.get("/api/llm/keys")
 async def список(u: dict = Depends(user)) -> dict:
     """Ключи, видимые по ABAC (свои — всем; отдел — manager/support; всё — admin),
@@ -62,6 +90,7 @@ async def выдать(body: dict, u: dict = Depends(user)) -> dict:
     if лимит < 0:
         raise HTTPException(422, "limit_rub_day: не бывает отрицательного дневного лимита")
     pool = str((body or {}).get("pool") or "").strip()
+    await _гейт_пула(pool, u)
     rec = await llm_keys.выдать(u, name, лимит or None, pool)
     await audit_store.record(u.get("name") or u.get("sub") or "dev", "llm.key.create",
                              rec["id"], {"имя": name, "лимит_день": лимит or None, "пул": pool})
@@ -71,8 +100,11 @@ async def выдать(body: dict, u: dict = Depends(user)) -> dict:
 
 @router.post("/api/llm/keys/{id}/pool")
 async def сменить_пул(id: str, body: dict, u: dict = Depends(user)) -> dict:
-    """Перевести ключ на другой пул (владелец или админ): маршрут его внешних вызовов."""
+    """Перевести ключ на другой пул (владелец или админ): маршрут его внешних вызовов.
+    Перевод на чужой по scope пул — 403: выдача отделами (срез-2 §5.6) обязана
+    действовать и здесь, иначе гейт выдачи обходится переводом."""
     pool = str((body or {}).get("pool") or "").strip()
+    await _гейт_пула(pool, u)
     if not await llm_keys.перевести_на_пул(id, pool, u):
         raise HTTPException(404, "ключ не найден, отозван — или переводит владелец (админ — любой)")
     await audit_store.record(u.get("name") or u.get("sub") or "dev", "llm.key.pool", id, {"пул": pool})

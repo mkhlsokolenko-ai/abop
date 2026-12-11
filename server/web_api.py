@@ -281,6 +281,12 @@ from .routes import admin as _routes_admin  # noqa: E402
 
 app.include_router(_routes_admin.router)
 
+# Личный доступ (§5.11): сессии, смена своего пароля, 2FA и срок жизни входа — всё в
+# Keycloak, здесь витрина и ручки-мосты. Отзыв сессий юзера админом — в routes/admin.py.
+from .routes import access as _routes_access  # noqa: E402
+
+app.include_router(_routes_access.router)
+
 # SCIM 2.0 (P1-4): провизионирование людей и отделов из IdP. Своя авторизация — Bearer
 # SCIM_TOKEN, а не JWT: у IdP нет учётки в ABOP. Ошибки — в формате SCIM, а не FastAPI.
 from .routes import scim as _routes_scim  # noqa: E402
