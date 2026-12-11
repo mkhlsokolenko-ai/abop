@@ -3587,7 +3587,10 @@
               <div role="dialog" aria-modal="true" aria-label="Добавить провайдера" style="position: fixed; inset: 0; z-index: 87; display: flex; align-items: center; justify-content: center; padding: 24px;">
                 <div sc-camel-on-click="{{ closeLlmProvNew }}" style="position: absolute; inset: 0; background: rgba(8,12,24,.72);"></div>
                 <div style="position: relative; width: 100%; max-width: 540px; background: var(--bg); border: 1px solid rgba(129,140,248,.35); border-radius: 18px; padding: 22px; display: flex; flex-direction: column; gap: 12px;">
-                  <b style="font-size: 16px;">Добавить провайдера</b>
+                  <div style="display: flex; align-items: center; gap: 10px;">
+                    <b style="font-size: 16px;">Добавить провайдера</b>
+                    <button sc-camel-on-click="{{ closeLlmProvNew }}" aria-label="Закрыть" style="margin-left: auto; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--w14); background: var(--w5); color: var(--ink); font-size: 12px;">✕</button>
+                  </div>
                   <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">id (латиницей, без пробелов)<input value="{{ provIdDraft }}" onInput="{{ setProvId }}" placeholder="deepseek" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px; font-family: 'JetBrains Mono', monospace;"></label>
                   <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">base_url<input value="{{ provUrlDraft }}" onInput="{{ setProvUrl }}" placeholder="https://api.deepseek.com/v1" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px; font-family: 'JetBrains Mono', monospace;"></label>
                   <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">ключ провайдера (хранится в контуре)<input value="{{ provKeyDraft }}" onInput="{{ setProvKey }}" placeholder="sk-…" type="password" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px; font-family: 'JetBrains Mono', monospace;"></label>
@@ -12362,7 +12365,7 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
   saveProvider(pv) {
     var self = this;
     fetch('/api/admin/providers', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(pv) })
-      .then(function(r){ return r.json(); }).then(function(d){ if (d && d.ок) { self.setState({ provIdDraft:'', provUrlDraft:'', provKeyDraft:'', provModelsDraft:'' }); self.loadProviders(); self.showToast('Провайдер «' + (d.id || '') + '» сохранён'); } else self.showToast('Не сохранено: ' + ((d && (d.detail || d.error)) || '')); }).catch(function(){ self.showToast('Сеть недоступна'); });
+      .then(function(r){ return r.json(); }).then(function(d){ if (d && d.ок) { self.setState({ provIdDraft:'', provUrlDraft:'', provKeyDraft:'', provModelsDraft:'', modal: null }); self.loadProviders(); self.showToast('Провайдер «' + (d.id || '') + '» сохранён'); } else self.showToast('Не сохранено: ' + ((d && (d.detail || d.error)) || '')); }).catch(function(){ self.showToast('Сеть недоступна'); });
   }
   toggleProvider(pv) {
     var сам = this;

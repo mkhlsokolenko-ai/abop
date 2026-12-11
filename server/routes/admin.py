@@ -751,12 +751,21 @@ async def admin_providers_test(body: dict, u: dict = Depends(user)) -> dict:
             r = await c.get(base + "/models", headers=заголовки)
         ок = r.status_code == 200
         моделей = 0
+        причина = ""
         if ок:
             try:
-                моделей = len((r.json() or {}).get("data") or [])
+                тело = r.json() or {}
+                моделей = len((тело.get("data") or []))
+                # z.ai и иные шлюзы отвечают 200 с ошибкой В ТЕЛЕ ({"code":500,"msg":"404"}):
+                # коду верить нельзя — доступность это список моделей, а не статус-строка
+                if not моделей and ("error" in тело or "code" in тело or "msg" in тело):
+                    ок = False
+                    err = тело.get("error") or тело.get("msg") or тело.get("code")
+                    текст = err.get("message") if isinstance(err, dict) else err
+                    причина = "эндпоинт ответил 200 с ошибкой в теле: " + str(текст)[:160]
             except Exception:  # noqa: BLE001
                 pass
-        return {"доступен": ок, "код": r.status_code, "моделей": моделей}
+        return {"доступен": ок, "код": r.status_code, "моделей": моделей, "причина": причина}
     except Exception as ex:  # noqa: BLE001
         return {"доступен": False, "причина": f"{type(ex).__name__}: {str(ex)[:120]}"}
 
