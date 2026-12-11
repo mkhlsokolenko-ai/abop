@@ -13,7 +13,7 @@
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 
 from cli import ape
 
@@ -211,10 +211,15 @@ async def family_ika(fid: str, дней: int = 30, u: dict = Depends(user)) -> d
 
 
 @router.post("/api/families")
-async def family_save(body: dict, u: dict = Depends(user)) -> dict:
+async def family_save(body: dict, u: dict = Depends(user), request: Request = None) -> dict:
     """Создать/править семью (в т.ч. СВОЮ кастомную) в едином реестре. Кастомная семья = валидный
     отдел для ABAC (department==family) и тег навыка. Тело: {id, title?, mission?, profile?, members?}.
-    id — slug [a-z0-9_-]. Admin-уровень (реестр семей = чувствительно к доступу)."""
+    id — slug [a-z0-9_-]. Admin-уровень (реестр семей = чувствительно к доступу).
+
+    Новая семья сразу получает свой MCP-шлюз (§5.14 фаза 3): отделу не нужно знать про
+    витрину шлюзов, чтобы агенты семьи ходили наружу через свой `/mcp/<gid>`. Семейный
+    разрез правил НЕ сеется пустышкой: он рождается первой правкой методолога отдела —
+    до того набор семьи = общий (каскад «пакет ← общий ← семья» в rules_store)."""
     require_level(u, "admin")
     import re as _re
     fid = _re.sub(r"[^a-z0-9_-]", "", str((body or {}).get("id") or "").strip().lower())
@@ -229,7 +234,12 @@ async def family_save(body: dict, u: dict = Depends(user)) -> dict:
                                            "kind": kind, "members": (body or {}).get("members") or (existing or {}).get("members") or {}},
                                      editor=editor, builtin=bool(existing and existing.get("builtin")))
     await audit_store.record(editor, "family.save", fid, {"title": card.get("title")})
-    return card
+    шлюз = None
+    if not existing:
+        from . import mcp_gateways as _gw
+        app = getattr(request, "app", None)
+        шлюз = await _gw.создать_для_семьи(app, fid, str(card.get("title") or fid), editor)
+    return {**card, **({"шлюз": шлюз} if шлюз else {})}
 
 
 @router.delete("/api/families/{fid}")

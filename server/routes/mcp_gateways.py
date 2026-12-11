@@ -100,6 +100,31 @@ async def gateway_create(body: dict, u: dict = Depends(user), request: Request =
     return {"gateway": шлюз, "mounted": mounted}
 
 
+async def создать_для_семьи(app, fid: str, title: str, кто: str) -> dict | None:
+    """Автоподъём шлюза при создании семьи (§5.14 фаза 3, слово владельца): у отдела сразу
+    есть свой `/mcp/<gid>` — не «заведите потом», а работающий вход. Дедуп по department:
+    у семьи один шлюз; пересоздание семьи ничего не плодит. MCP выключен — честный None."""
+    if not mcp_server.включён():
+        return None
+    все = await _шлюзы()
+    if any(str(ш.get("department") or "") == fid for ш in все):
+        return None
+    имя = ("Шлюз " + str(title or fid)).strip()[:120]
+    if not _ИМЯ.match(имя):
+        имя = "Шлюз семьи " + fid
+    gid = "gw-" + secrets.token_hex(4)
+    тир = (await _настройки())["default_tier"]
+    шлюз = {"id": gid, "name": имя, "department": fid, "tier": тир,
+            "created": datetime.now().isoformat(timespec="seconds"),
+            "createdBy": кто, "auto": "family"}
+    все.append(шлюз)
+    await admin_store.save("mcpGateways", все, editor=кто)
+    mounted = await mcp_server.смонтировать_шлюз(app, шлюз) if app else False
+    await audit_store.record(кто, "mcp.gateway.auto", gid,
+                             {"family": fid, "name": имя, "mounted": mounted}, severity="warn")
+    return {"gateway": шлюз, "mounted": mounted}
+
+
 @router.delete("/api/mcp/gateways/{gid}")
 async def gateway_delete(gid: str, u: dict = Depends(user), request: Request = None) -> dict:
     """Снять шлюз: endpoint гаснет немедленно, карточка уходит из стора. Свой отдел —

@@ -1815,10 +1815,15 @@
                     <input value="{{ ruleQuery }}" onChange="{{ setRuleQuery }}" placeholder="поиск по коду/имени" aria-label="Поиск правила по коду или имени" style="flex: 1; min-width: 140px; padding: 8px 11px; border-radius: 9px; border: 1px solid var(--w14); background: var(--s80); color: var(--ink); font-size: 12px;" style-focus="border-color: #6366f1;">
                     <button onClick="{{ openNewRuleSet }}" title="Завести правило: предикат из библиотеки с параметрами" style="padding: 8px 13px; border: 1px solid var(--w14); border-radius: 9px; background: var(--w5); color: var(--ink); font-size: 12px; font-weight: 600;">＋ правило</button>
                   </div>
-                  <div style="display: flex; gap: 6px; flex-wrap: wrap;" title="Группа правил — набор из пакета вертикали или правка из интерфейса">
-                    <sc-for list="{{ ruleGroupChips }}" as="g" hint-placeholder-count="4">
-                      <button onClick="{{ g.pick }}" style="padding: 6px 12px; border-radius: 9999px; background: {{ g.bg }}; border: 1px solid {{ g.border }}; color: {{ g.fg }}; font-size: 11.5px; font-weight: 600;">{{ g.label }}</button>
-                    </sc-for>
+                  <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;" title="Разрез правил: общий или правки семьи. Прогон агента семьи считает каскадом — общий → семья">
+                    <select value="{{ ruleFamily }}" onChange="{{ setRuleFamily }}" aria-label="Семейный разрез правил" style="max-width: 250px; padding: 7px 10px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s80); color: var(--ink); font-size: 12px;">
+                      <option value="">общий разрез</option>
+                      <sc-for list="{{ ruleFamilyOpts }}" as="f" hint-placeholder-count="6"><option value="{{ f.id }}">{{ f.label }}</option></sc-for>
+                    </select>
+                    <select value="{{ ruleGroup }}" onChange="{{ setRuleGroup }}" aria-label="Набор правил" style="max-width: 330px; padding: 7px 10px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s80); color: var(--ink); font-size: 12px;">
+                      <option value="">все наборы</option>
+                      <sc-for list="{{ ruleGroupOpts }}" as="g" hint-placeholder-count="8"><option value="{{ g.id }}">{{ g.label }}</option></sc-for>
+                    </select>
                   </div>
                   <div style="border: 1px solid var(--w10); border-radius: 14px; overflow: hidden;">
                     <div style="display: grid; grid-template-columns: 84px 1fr auto; padding: 9px 14px; background: var(--w5); font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 1px; color: var(--w42); font-weight: 600;">
@@ -1937,7 +1942,7 @@
                     </sc-if>
 
                     <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: auto;">
-                      <sc-if value="{{ ruleEdited }}" hint-placeholder-val="{{ false }}"><button onClick="{{ revertRuleSet }}" title="Снять правку: набор снова такой, каким приехал в пакете" style="padding: 9px 15px; border: 1px solid rgba(245,158,11,.4); border-radius: 10px; background: rgba(245,158,11,.12); color: var(--warn-ink); font-size: 12.5px; font-weight: 600;">Вернуть версию пакета</button></sc-if>
+                      <sc-if value="{{ ruleEdited }}" hint-placeholder-val="{{ false }}"><button onClick="{{ revertRuleSet }}" title="Снять правку: семейная возвращается к общему слою, общая — к версии пакета" style="padding: 9px 15px; border: 1px solid rgba(245,158,11,.4); border-radius: 10px; background: rgba(245,158,11,.12); color: var(--warn-ink); font-size: 12.5px; font-weight: 600;">{{ ruleRevertLabel }}</button></sc-if>
                       <sc-if value="{{ ruleSetRemovable }}" hint-placeholder-val="{{ false }}"><button onClick="{{ removeRuleSetV9 }}" title="Удалить набор, заведённый в интерфейсе" style="padding: 9px 15px; border: 1px solid rgba(239,68,68,.3); border-radius: 10px; background: rgba(239,68,68,.1); color: var(--err-ink); font-size: 12.5px; font-weight: 600;">Удалить набор</button></sc-if>
                       <span style="margin-left: auto; font-size: 11.5px; color: var(--w45);">{{ rulesLibHint }}</span>
                     </div>
@@ -2000,7 +2005,7 @@
                     </sc-if>
                     <span style="margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap;">
                       <button onClick="{{ dryRunRules }}" style="padding: 9px 15px; border: 1px solid rgba(129,140,248,.4); border-radius: 10px; background: rgba(99,102,241,.14); color: var(--acc-ink2); font-size: 12.5px; font-weight: 600;">{{ ruleDryLabel }}</button>
-                      <sc-if value="{{ ruleEdited }}" hint-placeholder-val="{{ false }}"><button onClick="{{ revertRuleSet }}" title="Снять правку: набор снова такой, каким приехал в пакете" style="padding: 9px 15px; border: 1px solid rgba(245,158,11,.4); border-radius: 10px; background: rgba(245,158,11,.12); color: var(--warn-ink); font-size: 12.5px; font-weight: 600;">Вернуть версию пакета</button></sc-if>
+                      <sc-if value="{{ ruleEdited }}" hint-placeholder-val="{{ false }}"><button onClick="{{ revertRuleSet }}" title="Снять правку: семейная возвращается к общему слою, общая — к версии пакета" style="padding: 9px 15px; border: 1px solid rgba(245,158,11,.4); border-radius: 10px; background: rgba(245,158,11,.12); color: var(--warn-ink); font-size: 12.5px; font-weight: 600;">{{ ruleRevertLabel }}</button></sc-if>
                       <button onClick="{{ saveRuleSet }}" style="padding: 9px 16px; border: none; border-radius: 10px; background: {{ ruleSaveBg }}; color: {{ ruleSaveFg }}; font-size: 12.5px; font-weight: 600;">{{ ruleSaveLabel }}</button>
                     </span>
                   </div>
@@ -4767,12 +4772,30 @@ class Component extends DCLogic {
       }).catch(function () { self.setState({ vtBusy: false, vtErr: 'ABOP недоступен' }); });
   }
 
-  loadRules() {
+  // Семья разреза в query-суффикс: '/api/data/rules' + '?family=…' — один хелпер, чтобы ни одна
+  // ручка правил не забыла разрез (забытая семья = список/правка «чужого» слоя).
+  _ruleFamQ() {
+    var fam = this.state.ruleFamily || '';
+    return fam ? '?family=' + encodeURIComponent(fam) : '';
+  }
+
+  setRuleFamily(v) {
+    // Смена разреза меняет список наборов: карточка и фильтр набора сбрасываются — они про
+    // другой слой. Правки в черновике не теряются: пользователь предупреждается модалью «уходишь?»
+    // только при ruleDirty, как при закрытии набора.
+    this.closeRuleSet();
+    this.setState({ ruleFamily: v, ruleGroup: null });
+    this.loadRules(v);
+  }
+
+  loadRules(family) {
     var self = this;
+    var fam = family === undefined ? (this.state.ruleFamily || '') : family;
     self.setState({ rulesLoading: true });
-    fetch('/api/data/rules').then(function (r) { return r.json(); }).then(function (d) {
-      self.setState({ rulesList: d.наборы || [], rulesLoading: false });
-    }).catch(function () { self.setState({ rulesList: [], rulesLoading: false }); });
+    fetch('/api/data/rules' + (fam ? '?family=' + encodeURIComponent(fam) : ''))
+      .then(function (r) { return r.json(); }).then(function (d) {
+        self.setState({ rulesList: d.наборы || [], rulesFamilies: d.семьи || [], rulesLoading: false });
+      }).catch(function () { self.setState({ rulesList: [], rulesLoading: false }); });
     // Библиотека предикатов приходит с сервера: форма правила строится по ОБЪЯВЛЕННОЙ схеме
     // параметров, а не по списку, переписанному во фронт руками (такой разойдётся через месяц).
     fetch('/api/data/predicates').then(function (r) { return r.json(); }).then(function (d) {
@@ -4783,7 +4806,7 @@ class Component extends DCLogic {
   openRuleSet(id) {
     var self = this;
     self.setState({ ruleSel: id, ruleDraft: null, ruleCard: null, ruleDry: null, ruleDirty: false, ruleErr: '' });
-    fetch('/api/data/rules/' + encodeURIComponent(id)).then(function (r) { return r.json(); }).then(function (d) {
+    fetch('/api/data/rules/' + encodeURIComponent(id) + self._ruleFamQ()).then(function (r) { return r.json(); }).then(function (d) {
       self.setState({ ruleDraft: d.набор || null, ruleCard: d });
     }).catch(function () { self.showToast('Не удалось открыть набор правил'); });
   }
@@ -4798,7 +4821,7 @@ class Component extends DCLogic {
     var self = this;
     if (this.state.ruleSel === set && this.state.ruleDraft) { this.setState({ ruleFocus: idx }); return; }
     this.setState({ ruleSel: set, ruleFocus: idx, ruleDraft: null, ruleCard: null, ruleDry: null, ruleDirty: false, ruleErr: '' });
-    fetch('/api/data/rules/' + encodeURIComponent(set)).then(function (r) { return r.json(); }).then(function (d) {
+    fetch('/api/data/rules/' + encodeURIComponent(set) + self._ruleFamQ()).then(function (r) { return r.json(); }).then(function (d) {
       self.setState({ ruleDraft: d.набор || null, ruleCard: d });
     }).catch(function () { self.showToast('Не удалось открыть набор правил'); });
   }
@@ -4823,7 +4846,7 @@ class Component extends DCLogic {
 
   removeRuleSetNow(id) {
     var self = this;
-    fetch('/api/data/rules/' + encodeURIComponent(id), { method: 'DELETE' })
+    fetch('/api/data/rules/' + encodeURIComponent(id) + self._ruleFamQ(), { method: 'DELETE' })
       .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
       .then(function (res) {
         if (!res.ok) { self.showToast(String((res.j && res.j.detail) || 'набор не удалён')); return; }
@@ -4913,7 +4936,7 @@ class Component extends DCLogic {
     self.setState({ ruleBusy: true, ruleErr: '' });
     fetch('/api/data/rules/' + encodeURIComponent(id) + '/dryrun', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ набор: self.state.ruleDraft, лимит: 20 })
+      body: JSON.stringify({ набор: self.state.ruleDraft, лимит: 20, family: self.state.ruleFamily || '' })
     }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); }).then(function (res) {
       if (!res.ok) { self.setState({ ruleBusy: false, ruleErr: String((res.j && res.j.detail) || 'прогон не вышел') }); return; }
       self.setState({ ruleBusy: false, ruleDry: res.j });
@@ -4946,9 +4969,10 @@ class Component extends DCLogic {
     self.setState({ ruleBusy: true, ruleErr: '' });
     var набор = Object.assign({}, self.state.ruleDraft, { id: id });
     if (!набор.название) набор.название = id;
+    // Правка пишется в ВЫБРАННЫЙ разрез: '' = общий, семья = слой отдела поверх общего
     fetch('/api/data/rules/' + encodeURIComponent(id), {
       method: 'PUT', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ набор: набор })
+      body: JSON.stringify({ набор: набор, family: self.state.ruleFamily || '' })
     }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); }).then(function (res) {
       if (!res.ok) {
         // Невалидный набор не сохраняется — и причина показывается целиком: «правило не сработает»
@@ -4957,7 +4981,8 @@ class Component extends DCLogic {
         return;
       }
       self.setState({ ruleBusy: false, ruleDirty: false, ruleCard: res.j, ruleDraft: res.j.набор });
-      self.showToast('Правка набора сохранена · версия ' + res.j.версия_правки);
+      self.showToast('Правка набора сохранена · версия ' + res.j.версия_правки
+        + (self.state.ruleFamily ? ' · семья ' + self.state.ruleFamily : ''));
       self.loadRules();
     }).catch(function () { self.setState({ ruleBusy: false, ruleErr: 'ABOP недоступен' }); });
   }
@@ -4966,11 +4991,13 @@ class Component extends DCLogic {
     if (!this._canMutate()) { this.showToast('Только чтение — недостаточно прав'); return; }
     var self = this, id = this.state.ruleSel;
     self.setState({ ruleBusy: true, ruleErr: '' });
-    fetch('/api/data/rules/' + encodeURIComponent(id) + '/revert', { method: 'POST' })
+    fetch('/api/data/rules/' + encodeURIComponent(id) + '/revert' + self._ruleFamQ(), { method: 'POST' })
       .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); }).then(function (res) {
         if (!res.ok) { self.setState({ ruleBusy: false, ruleErr: String((res.j && res.j.detail) || 'не вышло') }); return; }
         self.setState({ ruleBusy: false, ruleDirty: false, ruleDry: null, ruleCard: res.j, ruleDraft: res.j.набор });
-        self.showToast(res.j.снято ? 'Вернули версию пакета' : 'Правок не было — набор уже поставочный');
+        self.showToast(res.j.снято
+          ? (self.state.ruleFamily ? 'Сняли семейную правку — действует общий слой' : 'Вернули версию пакета')
+          : 'Правок не было — набор уже поставочный');
         self.loadRules();
       }).catch(function () { self.setState({ ruleBusy: false, ruleErr: 'ABOP недоступен' }); });
   }
@@ -8825,7 +8852,8 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
         dotTitle: н.валиден ? 'набор валиден — правила сработают' : 'набор не пройдёт проверку',
         count: н.правил + ' ' + (н.правил === 1 ? 'правило' : (н.правил < 5 ? 'правила' : 'правил')),
         codes: (н.коды || []).join(' · ') || '— правил нет',
-        source: н.правка ? ('правка v' + н.версия_правки + (н.кто ? ' · ' + н.кто : '')) : ('пакет' + (н.пакет ? ' ' + н.пакет : '')),
+        source: !н.правка ? ('пакет' + (н.пакет ? ' ' + н.пакет : ''))
+          : ((н.семейная_правка ? 'семейная' : 'общая') + ' правка v' + н.версия_правки + (н.кто ? ' · ' + н.кто : '')),
         sourceBg: н.правка ? 'rgba(99,102,241,.16)' : 'var(--w6)',
         sourceBorder: н.правка ? 'rgba(129,140,248,.32)' : 'var(--w10)',
         sourceFg: н.правка ? 'var(--acc-ink2)' : 'var(--w55)',
@@ -8852,26 +8880,23 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
       isRulesOld: false,
       ruleQuery: s.ruleQuery,   // без этого value инпута = undefined → поле «стирает» печать, а фильтр живёт
       setRuleQuery: (e) => this.setState({ ruleQuery: e.target.value }),
-      ruleGroupChips: (function (self) {
-        var всегоПравил = (s.rulesList || []).reduce(function (n, н) { return n + (н.правил || 0); }, 0);
-        var чипы = [{
-          label: 'все группы · ' + всегоПравил, on: !s.ruleGroup,
-          bg: !s.ruleGroup ? 'rgba(99,102,241,.14)' : 'var(--w4)',
-          border: !s.ruleGroup ? 'rgba(129,140,248,.4)' : 'var(--w12)',
-          fg: !s.ruleGroup ? 'var(--acc-ink2)' : 'var(--w62)',
-          pick: () => self.setState({ ruleGroup: null })
-        }];
-        (s.rulesList || []).slice(0, 8).forEach(function (н) {
-          чипы.push({
-            label: н.id + ' · ' + (н.правил || 0), on: s.ruleGroup === н.id,
-            bg: s.ruleGroup === н.id ? 'rgba(99,102,241,.14)' : 'var(--w4)',
-            border: s.ruleGroup === н.id ? 'rgba(129,140,248,.4)' : 'var(--w12)',
-            fg: s.ruleGroup === н.id ? 'var(--acc-ink2)' : 'var(--w62)',
-            pick: () => self.setState({ ruleGroup: н.id })
-          });
+      // §5.14 фаза 3: фильтры селектами, не чипами (10.12 слово владельца: «чип удобен, когда
+      // наборов 10, а когда 50?»). «Разрез» — семейный (общий → семья), «набор» — бывшая группа-
+      // чип, теперь тоже селект и без потолка в 8 штук.
+      ruleFamily: s.ruleFamily || '',
+      setRuleFamily: (e) => this.setRuleFamily(e.target.value),
+      ruleFamilyOpts: (function (self) {
+        var названия = {};
+        (s.famCatalog || []).forEach(function (f) { названия[f.id] = f.label; });
+        return (s.rulesFamilies || []).filter(function (f) { return !!f; }).map(function (f) {
+          return { id: f, label: названия[f] ? (f + ' · ' + названия[f]) : f };
         });
-        return чипы;
       })(this),
+      ruleGroup: s.ruleGroup || '',
+      setRuleGroup: (e) => this.setState({ ruleGroup: e.target.value || null }),
+      ruleGroupOpts: (s.rulesList || []).map(function (н) {
+        return { id: н.id, label: н.id + (н.название && н.название !== н.id ? ' · ' + н.название : '') };
+      }),
       ruleLedgerRows: (function (self) {
         var q = String(s.ruleQuery || '').toLowerCase().trim();
         var строки = [];
@@ -8885,6 +8910,8 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
             state = 'набор сломан'; bg = 'rgba(239,68,68,.12)'; fg = 'var(--err-ink)';
           } else if (правка === 'черновик') {
             state = 'черновик'; bg = 'var(--w8)'; fg = 'var(--w62)';
+          } else if (правка === 'семейная') {
+            state = 'семейная v' + (версия || '') + ' не прогнана'; bg = 'rgba(245,158,11,.12)'; fg = 'var(--warn-ink)';
           } else if (правка) {
             state = 'правка v' + (версия || '') + ' не прогнана'; bg = 'rgba(245,158,11,.12)'; fg = 'var(--warn-ink)';
           } else {
@@ -8919,7 +8946,9 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
             : (н.правила || []);
           правила.forEach(function (п, i) {
             var hits = (открыто && ((s.ruleDry || {}).по_правилу || {})[String(п.код || '')]) || null;
-            добавить(н.id, п, i, н.валиден, н.правка, н.версия_правки, открыто && s.ruleFocus === i, hits);
+            // в семейном разрезе правка = семейный слой: строка честно помечает, чья версия
+            var слой = н.семейная_правка && s.ruleFamily ? 'семейная' : (н.правка ? 'общая' : '');
+            добавить(н.id, п, i, н.валиден, слой, н.версия_правки, открыто && s.ruleFocus === i, hits);
           });
         });
         return строки;
@@ -8988,9 +9017,12 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
       ruleSource: ((s.ruleDraft || {}).источник) || '',
       ruleEdited: !!(s.ruleCard || {}).правка,
       ruleEditedLine: (s.ruleCard || {}).правка
-        ? ('правка v' + (s.ruleCard || {}).версия_правки + ' · ' + (((s.ruleCard || {}).кто) || '—')
+        ? (((s.ruleCard || {}).семейная_правка ? 'семейная' : 'общая') + ' правка v' + (s.ruleCard || {}).версия_правки
+           + ' · ' + (((s.ruleCard || {}).кто) || '—')
            + ' · ' + String(((s.ruleCard || {}).когда) || '').slice(0, 16).replace('T', ' '))
         : 'поставочный набор из пакета вертикали',
+      // Куда возвращает revert: семейная правка снимается к общему слою, общая — к версии пакета
+      ruleRevertLabel: (s.ruleCard || {}).семейная_правка ? 'Вернуть к общему' : 'Вернуть версию пакета',
       ruleDirty: !!s.ruleDirty,
       ruleBusy: !!s.ruleBusy,
       ruleErr: s.ruleErr || '',

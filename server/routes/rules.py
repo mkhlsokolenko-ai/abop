@@ -24,8 +24,8 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from cli import ape
 
-from .. import audit_store, cachebus, rules_store
-from ..deps import require_level, user
+from .. import audit_store, cachebus, families_store, rules_store
+from ..deps import require_level, user, уровень_не_ниже
 
 router = APIRouter()
 
@@ -33,8 +33,23 @@ _ПРЕДЕЛ_ВЫБОРКИ = 200          # dry-run — «посмотреть
 _ПРЕДЕЛ_НАХОДОК = 100          # в ответ кладём столько, сколько человек прочитает
 
 
-def _сводка(rid: str, набор: dict, правка: dict | None) -> dict:
-    """Карточка набора для списка: что проверяет, сколько правил, чья версия применяется."""
+def _разрез(family: str, u: dict) -> str:
+    """Семейный разрез из запроса с проверкой прав: свой отдел — manager+, чужой — admin.
+
+    Разрез — не секретность, а ответственность: семейные правила правит отдел, и смотреть
+    чужой черновик раньше времени незачем. Срез тот же, что у шлюзов и тулов."""
+    fam = str(family or "").strip()
+    if fam and fam != "*" and fam != str(u.get("department") or "") and not уровень_не_ниже(u, "admin"):
+        raise HTTPException(403, "чужой семейный разрез правил — только admin")
+    return "" if fam == "*" else fam
+
+
+def _сводка(rid: str, набор: dict, правка: dict | None, *, family: str = "",
+            семейная: dict | None = None) -> dict:
+    """Карточка набора для списка: что проверяет, сколько правил, чья версия применяется.
+
+    `family` — выбранный разрез витрины; `семейная` — семейная правка этого разреза (для
+    метки «отдел правилит сам», даже когда показан общий слой)."""
     правила = набор.get("правила") or []
     ошибки = ape.checks.проверить_набор(набор) if набор else ["набора нет"]
     return {
@@ -55,25 +70,43 @@ def _сводка(rid: str, набор: dict, правка: dict | None) -> dict
                      "предикат": str(п.get("предикат") or ""),
                      "параметров": len((п.get("параметры") or {}))}
                     for п in правила],
+        "семья": family,
         "правка": bool(правка),
         "версия_правки": (правка or {}).get("версия"),
         "кто": (правка or {}).get("кто"),
         "когда": (правка or {}).get("когда"),
+        "семейная_правка": bool(семейная),
+        "семейная_кто": (семейная or {}).get("кто"),
+        "семейная_когда": (семейная or {}).get("когда"),
         "ошибки": ошибки,
         "валиден": not ошибки,
     }
 
 
 @router.get("/api/data/rules")
-async def rules_list(u: dict = Depends(user)) -> dict:
-    """Все наборы правил: поставочные из пакетов вертикалей плюс те, что правили в интерфейсе."""
+async def rules_list(family: str = "", u: dict = Depends(user)) -> dict:
+    """Наборы правил в разрезе: пакеты вертикалей + общие правки + правки выбранной семьи.
+
+    Порядок каскада — «общий → семья» (§5.14 фаза 3): карточка показывает действующий слой
+    разреза (семейная правка, если отдел правил сам) и метку, что семейная правка есть.
+    «семьи» — для селекта фильтра вместо чипов (10 наборов — чипы ок, 50 — нет)."""
+    fam = _разрез(family, u)
     пакеты = await _asyncio.to_thread(ape.наборы_из_пакетов)
-    правки = {r["id"]: r for r in await rules_store.all()}
+    # правки НЕ сливать в dict по id: общая и семейная правки одного набора — две записи,
+    # слитый dict молча затирал бы нижний слой (семейная съедала общую).
+    правки = await rules_store.all()
+    семейные = {r["id"]: r for r in правки if r.get("семья") == fam} if fam else {}
+    общие = {r["id"]: r for r in правки if not r.get("семья")}
     наборы = []
-    for rid in sorted(set(пакеты) | set(правки)):
-        правка = правки.get(rid)
-        наборы.append(_сводка(rid, (правка or {}).get("набор") or пакеты.get(rid) or {}, правка))
-    return {"наборы": наборы, "предикатов": len(ape.checks.ПРЕДИКАТЫ)}
+    for rid in sorted(set(пакеты) | set(общие) | set(семейные)):
+        # действующий слой разреза: семейная правка → общая правка → пакет
+        действует = (семейные.get(rid) or общие.get(rid) or {}).get("набор") or пакеты.get(rid) or {}
+        наборы.append(_сводка(rid, действует, семейные.get(rid) or общие.get(rid),
+                              family=fam, семейная=семейные.get(rid)))
+    ряд = await families_store.all()
+    return {"наборы": наборы, "предикатов": len(ape.checks.ПРЕДИКАТЫ),
+            "семья": fam,
+            "семьи": [str(f.get("id") or f.get("name") or "") for f in (ряд or [])]}
 
 
 @router.get("/api/data/predicates")
@@ -92,20 +125,38 @@ def predicates_list(u: dict = Depends(user)) -> dict:
 
 
 @router.get("/api/data/rules/{rid}")
-async def rule_get(rid: str, u: dict = Depends(user)) -> dict:
-    """Набор целиком: действующая версия, поставочная для сравнения и ошибки валидации."""
+async def rule_get(rid: str, family: str = "", u: dict = Depends(user)) -> dict:
+    """Набор целиком в разрезе: действующий слой, база каскада и поставочная версия."""
+    fam = _разрез(family, u)
     пакет = await _asyncio.to_thread(ape.набор_из_пакета, rid)
-    правка = await rules_store.get(rid)
-    if not пакет and not правка:
+    общая = await rules_store.get(rid, "")
+    семейная = await rules_store.get(rid, fam) if fam else None
+    if not пакет and not общая and not семейная:
         raise HTTPException(404, f"нет набора правил «{rid}»")
+    # редактирует разрез: семейный слой, иначе общий; база — слой под ним (от чего ответвляемся)
+    правка = семейная or общая
+    база = (общая or {}).get("набор") if семейная else (пакет or None)
     действует = (правка or {}).get("набор") or пакет
-    return {**_сводка(rid, действует, правка), "набор": действует, "поставочный": пакет or None}
+    return {**_сводка(rid, действует, правка, family=fam, семейная=семейная),
+            "набор": действует, "поставочный": пакет or None, "база": база}
 
 
 @router.put("/api/data/rules/{rid}")
 async def rule_save(rid: str, body: dict, u: dict = Depends(user)) -> dict:
-    """Сохранить правку набора. Невалидный набор не сохраняется — 422 со списком ошибок."""
+    """Сохранить правку набора в разрезе (body.family — свой отдел или '' для общего).
+    Невалидный набор не сохраняется — 422 со списком ошибок."""
     require_level(u, "manager")
+    fam = str(((body or {}) if isinstance(body, dict) else {}).get("family") or "").strip()
+    if fam == "*":
+        fam = ""
+    if fam:
+        ряд = await families_store.all()
+        известные = {f.get("id") or f.get("name") for f in (ряд or [])}
+        if fam not in известные:
+            raise HTTPException(422, f"семья «{fam}» не найдена в реестре")
+        # семейную правку пишет своя команда; чужую — только admin (срез шлюзов и тулов)
+        if fam != str(u.get("department") or "") and not уровень_не_ниже(u, "admin"):
+            raise HTTPException(403, "править чужой семейный разрез может только admin")
     набор = (body or {}).get("набор") if isinstance(body, dict) else None
     if not isinstance(набор, dict) or not набор:
         raise HTTPException(422, "нужен набор правил в поле «набор»")
@@ -118,50 +169,68 @@ async def rule_save(rid: str, body: dict, u: dict = Depends(user)) -> dict:
         # записи окажутся «чистыми». Поэтому отказ в сохранении, а не предупреждение в углу.
         raise HTTPException(422, "набор не прошёл проверку: " + "; ".join(ошибки[:8]))
     кто = u.get("name") or u.get("sub") or "dev"
-    строка = await rules_store.save(rid, набор, editor=кто)
+    строка = await rules_store.save(rid, набор, editor=кто, family=fam)
     await rules_store.refresh()
     await cachebus.notify("rules")
     await audit_store.record(кто, "data.rules", rid,
                              {"правил": len(набор.get("правила") or []),
+                              "семья": fam or "общий",
                               "версия": (строка or {}).get("версия")})
-    return {**_сводка(rid, набор, строка), "набор": набор}
+    семейная = await rules_store.get(rid, fam) if fam else None
+    return {**_сводка(rid, набор, строка, family=fam, семейная=семейная), "набор": набор}
 
 
 @router.post("/api/data/rules/{rid}/revert")
-async def rule_revert(rid: str, u: dict = Depends(user)) -> dict:
-    """Вернуть версию пакета: снять правку. Поставка неизменяема, поэтому возврат возможен всегда."""
+async def rule_revert(rid: str, family: str = "", u: dict = Depends(user)) -> dict:
+    """Снять правку разреза: семейный набор возвращается к общему, общий — к версии пакета."""
     require_level(u, "manager")
-    пакет = await _asyncio.to_thread(ape.набор_из_пакета, rid)
-    if not пакет:
-        raise HTTPException(422, f"у набора «{rid}» нет поставочной версии — возвращать не к чему")
-    снято = await rules_store.revert(rid)
+    fam = _разрез(family, u)
+    if fam and fam != str(u.get("department") or "") and not уровень_не_ниже(u, "admin"):
+        raise HTTPException(403, "снимать чужой семейный разрез может только admin")
+    if not fam:
+        пакет = await _asyncio.to_thread(ape.набор_из_пакета, rid)
+        if not пакет:
+            raise HTTPException(422, f"у набора «{rid}» нет поставочной версии — возвращать не к чему")
+    if not await rules_store.get(rid, fam):
+        raise HTTPException(404, f"в этом разрезе нет правки набора «{rid}»")
+    снято = await rules_store.revert(rid, fam)
     await rules_store.refresh()
     await cachebus.notify("rules")
     кто = u.get("name") or u.get("sub") or "dev"
-    await audit_store.record(кто, "data.rules.revert", rid, {"снято": снято})
-    return {**_сводка(rid, пакет, None), "набор": пакет, "снято": снято}
+    await audit_store.record(кто, "data.rules.revert", rid, {"снято": снято, "семья": fam or "общий"})
+    общая = await rules_store.get(rid, "")
+    пакет = await _asyncio.to_thread(ape.набор_из_пакета, rid)
+    действует = (общая or {}).get("набор") or пакет or {}
+    return {**_сводка(rid, действует, общая, family=fam), "набор": действует, "снято": снято}
 
 
 @router.delete("/api/data/rules/{rid}")
-async def rule_delete(rid: str, u: dict = Depends(user)) -> dict:
-    """Удалить набор, заведённый в интерфейсе.
+async def rule_delete(rid: str, family: str = "", u: dict = Depends(user)) -> dict:
+    """Удалить набор, заведённый в интерфейсе (без пакетного слоя).
 
     Для поставочного набора удаления нет и быть не может: пакет неизменяем, а «убрать» его правку
-    — это «Вернуть версию пакета». Иначе в интерфейсе появилась бы кнопка, которая обещает удалить
-    то, что вернётся при следующей установке вертикали.
+    — это «Вернуть версию пакета». Семейную правку ПОВЕРХ существующего слоя тоже удаляют
+    revert'ом («вернуть к общему»); delete — только для наборов, у которых под ними ничего нет.
     """
     require_level(u, "manager")
+    fam = _разрез(family, u)
+    if fam and fam != str(u.get("department") or "") and not уровень_не_ниже(u, "admin"):
+        raise HTTPException(403, "удалять чужой семейный разрез может только admin")
     пакет = await _asyncio.to_thread(ape.набор_из_пакета, rid)
-    if пакет:
+    if not fam and пакет:
         raise HTTPException(422, f"набор «{rid}» приехал с пакетом вертикали — его правку "
                                  f"снимают кнопкой «Вернуть версию пакета», а сам набор не удаляют")
-    if not await rules_store.get(rid):
+    if fam and (пакет or await rules_store.get(rid, "")):
+        raise HTTPException(422, f"семейную правку набора «{rid}» снимают revert'ом "
+                                 f"(«вернуть к общему»), а не удалением")
+    if not await rules_store.get(rid, fam):
         raise HTTPException(404, f"нет набора правил «{rid}»")
-    снято = await rules_store.revert(rid)
+    снято = await rules_store.revert(rid, fam)
     await rules_store.refresh()
     await cachebus.notify("rules")
     кто = u.get("name") or u.get("sub") or "dev"
-    await audit_store.record(кто, "data.rules.delete", rid, {"удалён": снято})
+    await audit_store.record(кто, "data.rules.delete", rid,
+                             {"удалён": снято, "семья": fam or "общий"})
     return {"id": rid, "удалён": bool(снято)}
 
 
@@ -174,8 +243,11 @@ async def rule_dryrun(rid: str, body: dict | None = None, u: dict = Depends(user
     результат, как сотня, и его должно быть видно.
     """
     тело = body or {}
+    # family в ТЕЛЕ: dry-run — POST с черновиком, а не GET с query. Разрез важен и здесь —
+    # «посмотреть, срабатывает ли» семейное правило должно считать семейный слой, не общий.
+    fam = _разрез(str(тело.get("family") or ""), u)
     черновик = тело.get("набор") if isinstance(тело.get("набор"), dict) else None
-    набор = черновик or (await rule_get(rid, u))["набор"]
+    набор = черновик or (await rule_get(rid, fam, u))["набор"]
     набор = dict(набор, id=rid)
     предмет = набор.get("предмет") or ""
     if not предмет:

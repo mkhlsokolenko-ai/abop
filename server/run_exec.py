@@ -2374,6 +2374,33 @@ async def execute_agent_run(agent: dict, contract: dict, started_by: str, *, sta
                             data_snapshot: dict | None = None, parent_trace_id: str = "",
                             limits: dict | None = None, input_from: dict | None = None,
                             llm_key: str = "", из_канала: str = "") -> dict:
+    """Семейный разрез правил (§5.14 фаза 3): прогон агента семьи считает по каскаду
+    «пакет ← общая правка ← правка семьи агента». Семья — у агента, не у юзера: агент
+    отдела не должен считать чужие семейные правила, кем бы он ни был запущен. Все
+    входы (очередь, триггеры, ручки) идут через эту точку."""
+    from . import rules_store as _rs
+    _fam = str(agent.get("family") or "").strip()
+    # с_семьёй — синхронный contextmanager: contextvar не требует await, «async with»
+    # здесь падал бы AttributeError (__aenter__)
+    with _rs.с_семьёй("" if _fam in ("", "*") else _fam):
+        return await _execute_agent_run_span(
+            agent, contract, started_by, started_by_sub=started_by_sub, trigger=trigger,
+            use_cache=use_cache, user_context=user_context, deliver_filter=deliver_filter,
+            job_id=job_id, parts_key=parts_key, data_scope=data_scope, budget=budget,
+            board_scope=board_scope, data_snapshot=data_snapshot,
+            parent_trace_id=parent_trace_id, limits=limits, input_from=input_from,
+            llm_key=llm_key, из_канала=из_канала)
+
+
+async def _execute_agent_run_span(agent: dict, contract: dict, started_by: str, *, started_by_sub: str = "",
+                                  trigger: dict | None = None,
+                                  use_cache: bool = True, user_context: str = "", deliver_filter: str = "",
+                                  job_id: str | None = None, parts_key: str | None = None,
+                                  data_scope: dict | None = None,
+                                  budget: dict | None = None, board_scope: str = "",
+                                  data_snapshot: dict | None = None, parent_trace_id: str = "",
+                                  limits: dict | None = None, input_from: dict | None = None,
+                                  llm_key: str = "", из_канала: str = "") -> dict:
     """Спан хода (P1-7): прогон целиком с итоговой стоимостью в рублях. Исполнение —
     `_execute_agent_run`; обёртка не меняет ни решения, ни результат."""
     from . import otel as _otel
