@@ -1811,19 +1811,17 @@
                    Живые данные: группа = набор, имя правила = его «название» (без него — причина), состояние честное. -->
               <div style="display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.4fr); gap: 20px; align-items: start;">
                 <div style="display: flex; flex-direction: column; gap: 10px;">
-                  <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                    <input value="{{ ruleQuery }}" onChange="{{ setRuleQuery }}" placeholder="поиск по коду/имени" aria-label="Поиск правила по коду или имени" style="flex: 1; min-width: 140px; padding: 8px 11px; border-radius: 9px; border: 1px solid var(--w14); background: var(--s80); color: var(--ink); font-size: 12px;" style-focus="border-color: #6366f1;">
-                    <button onClick="{{ openNewRuleSet }}" title="Завести правило: предикат из библиотеки с параметрами" style="padding: 8px 13px; border: 1px solid var(--w14); border-radius: 9px; background: var(--w5); color: var(--ink); font-size: 12px; font-weight: 600;">＋ правило</button>
-                  </div>
                   <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;" title="Разрез правил: общий или правки семьи. Прогон агента семьи считает каскадом — общий → семья">
-                    <select value="{{ ruleFamily }}" onChange="{{ setRuleFamily }}" aria-label="Семейный разрез правил" style="max-width: 250px; padding: 7px 10px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s80); color: var(--ink); font-size: 12px;">
+                    <input value="{{ ruleQuery }}" onInput="{{ setRuleQuery }}" placeholder="поиск по коду/имени" aria-label="Поиск правила по коду или имени" style="flex: 1; min-width: 150px; padding: 8px 11px; border-radius: 9px; border: 1px solid var(--w14); background: var(--s80); color: var(--ink); font-size: 12px;" style-focus="border-color: #6366f1;">
+                    <select value="{{ ruleFamily }}" onChange="{{ setRuleFamily }}" aria-label="Семейный разрез правил" style="max-width: 200px; padding: 7px 10px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s80); color: var(--ink); font-size: 12px;">
                       <option value="">общий разрез</option>
                       <sc-for list="{{ ruleFamilyOpts }}" as="f" hint-placeholder-count="6"><option value="{{ f.id }}">{{ f.label }}</option></sc-for>
                     </select>
-                    <select value="{{ ruleGroup }}" onChange="{{ setRuleGroup }}" aria-label="Набор правил" style="max-width: 330px; padding: 7px 10px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s80); color: var(--ink); font-size: 12px;">
+                    <select value="{{ ruleGroup }}" onChange="{{ setRuleGroup }}" aria-label="Набор правил" style="max-width: 230px; padding: 7px 10px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s80); color: var(--ink); font-size: 12px;">
                       <option value="">все наборы</option>
                       <sc-for list="{{ ruleGroupOpts }}" as="g" hint-placeholder-count="8"><option value="{{ g.id }}">{{ g.label }}</option></sc-for>
                     </select>
+                    <button onClick="{{ openNewRuleSet }}" title="Завести правило: предикат из библиотеки с параметрами" style="padding: 8px 13px; border: 1px solid var(--w14); border-radius: 9px; background: var(--w5); color: var(--ink); font-size: 12px; font-weight: 600;">＋ правило</button>
                   </div>
                   <div style="border: 1px solid var(--w10); border-radius: 14px; overflow: hidden;">
                     <div style="display: grid; grid-template-columns: 84px 1fr auto; padding: 9px 14px; background: var(--w5); font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 1px; color: var(--w42); font-weight: 600;">
