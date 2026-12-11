@@ -46,7 +46,11 @@ async def документы(limit: int = 100) -> list[dict[str, Any]]:
                               headers=_auth(), json={"limit": min(limit, 100), "offset": offset})
             if r.status_code != 200:
                 raise RuntimeError("outline documents.list: HTTP " + str(r.status_code))
-            data = (r.json().get("data") or {}).get("documents") or []
+            # живой Outline отдаёт документы сразу в data (list, пагинация — отдельным
+            # ключом pagination); dict с "documents" — страховка старого формата
+            data = r.json().get("data") or []
+            if isinstance(data, dict):
+                data = data.get("documents") or []
             из.extend(data)
             if len(data) < 100 or len(из) >= limit:
                 return из
@@ -69,4 +73,7 @@ async def коллекции() -> list[dict[str, Any]]:
         r = await cl.post(base_url() + "/api/collections.list", headers=_auth(), json={})
         if r.status_code != 200:
             raise RuntimeError("outline collections.list: HTTP " + str(r.status_code))
-        return (r.json().get("data") or {}).get("collections") or []
+        data = r.json().get("data") or []
+        if isinstance(data, dict):
+            data = data.get("collections") or []
+        return data
