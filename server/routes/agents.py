@@ -28,6 +28,7 @@ from .. import cost_estimate, dataplane_records, pipeline_store, process_store, 
 from .. import ingress, lexicon, nlu
 from .. import observability as obs
 from .. import planner, run_queue, run_store, runner, schema_store, skill_contract
+from .. import run_metrics_emit
 from .. import skill_store, skill_templates, triggers
 from .. import agent_store, mcp_registry
 from ..config import settings
@@ -101,6 +102,27 @@ async def contracts_get(audit_id: str, u: dict = Depends(user)) -> dict:
     if not can_see_family(u, (cs.get("family") or (cs.get("intake") or {}).get("family"))):
         raise HTTPException(403, "контракт другого отдела")
     return cs
+
+
+@router.get("/api/contracts/{audit_id}/run-metrics")
+async def contract_run_metrics(audit_id: str, window_from: str = "", window_to: str = "",
+                               deployment_id: str = "", u: dict = Depends(user)) -> dict:
+    """Бандл факта `abop.run_metrics/1.0` (SDD §4-bis) — pull-транспорт обратной петли в LUDA.
+
+    Агрегирует прогоны семьи контракта за окно [window_from; window_to] (даты YYYY-MM-DD,
+    обе опциональны — пустое окно = все прогоны). Наружу едут только агрегаты и run_ids
+    (egress-инвариант §4-bis.4). 409 — контракта без baseline публиковать нечем.
+    """
+    cs = await contract_store.get(audit_id)
+    if not cs:
+        raise HTTPException(404, "нет такого ContractSet")
+    if not can_see_family(u, (cs.get("family") or (cs.get("intake") or {}).get("family"))):
+        raise HTTPException(403, "контракт другого отдела")
+    bundle = await run_metrics_emit.emit(audit_id, {"from": window_from, "to": window_to},
+                                         deployment_id=deployment_id or None)
+    if bundle is None:
+        raise HTTPException(409, "у контракта пустой baseline — RunMetrics не с чем сравнивать (§4-bis.4)")
+    return bundle
 
 
 def _resolve_role(fam: str, intake: dict) -> str:

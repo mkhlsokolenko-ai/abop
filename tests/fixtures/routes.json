@@ -301,6 +301,10 @@
   ],
   [
     "GET",
+    "/api/contracts/{audit_id}/run-metrics"
+  ],
+  [
+    "GET",
     "/api/control/feed"
   ],
   [

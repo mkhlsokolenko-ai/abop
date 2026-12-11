@@ -201,7 +201,7 @@ RunMetrics {
 | Data Plane (адаптеры/canonical/freshness) | ✅ есть | `cli/ape.py` `data_*` |
 | Governance ядра (mode/egress/cite, HITL, автономия, аудитор) | ✅ есть (в ядре) | `ape.py` `SKILL_SAFETY`/`_audit_gate` |
 | **Contract Ingress** (LUDA→ABOP) | ✅ есть | `POST /api/contracts/ingest`, `server/ingress.py` |
-| **Обратная петля результата** (ABOP→LUDA, RunMetrics) | ❌ спроектирована (§4-bis), не реализована | новый `GET /api/deployments/{id}/metrics` / push в LUDA |
+| **Обратная петля результата** (ABOP→LUDA, RunMetrics) | 🟡 первый срез (11.12): LUDA — валидатор `abop.run_metrics/1.0`, `POST /api/run-metrics/ingest`, `GET /api/audits/{id}/results`, таблица `run_metrics`, экран «Результат»; ABOP — эмиттер `server/run_metrics_emit.py` (`build`/`emit`, тесты) + ручка `GET /api/contracts/{audit_id}/run-metrics` (окно дат, 409 без baseline, наружу только агрегаты+run_ids) | автопуш по окну — следующий инкремент |
 | **Agent Adapter Layer** (LangGraph/wrap/MCP-tools внешним) | ❌ спроектирован (§3), не реализован | новый модуль AAL + Governance Wrapper |
 | RUN/STREAM (инстансы) | ✅ есть: очередь `run_jobs`, задания, группы, отмена | `web_api` `/api/runs*`, `server/runner.py` |
 | SSE-стрим прогона | ⏳ контракт зафиксирован, отдаёт 501 | `GET /api/runs/{run_id}/stream` |
