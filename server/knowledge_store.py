@@ -58,7 +58,8 @@ async def чекпоинт(source: str, doc_id: str) -> dict | None:
     async with _conn() as conn:
         cur = await conn.execute(
             "SELECT source,doc_id,collection,title,version,synced_at FROM knowledge_sync "
-            "WHERE source=%s AND doc_id=%s", (source, doc_id))
+            "WHERE source=%s AND doc_id=%s AND tenant=%s",
+            (source, doc_id, tenancy.текущий()))
         r = await cur.fetchone()
         return _row(r) if r else None
 
@@ -72,11 +73,12 @@ async def записать(source: str, doc_id: str, *, collection: str, title: 
     from .db import _conn
     async with _conn() as conn:
         await conn.execute(
-            "INSERT INTO knowledge_sync(source,doc_id,collection,title,version,synced_at) "
-            "VALUES(%s,%s,%s,%s,%s,now()) "
-            "ON CONFLICT (source,doc_id) DO UPDATE SET collection=%s, title=%s, "
+            "INSERT INTO knowledge_sync(tenant,source,doc_id,collection,title,version,synced_at) "
+            "VALUES(%s,%s,%s,%s,%s,%s,now()) "
+            "ON CONFLICT (tenant,source,doc_id) DO UPDATE SET collection=%s, title=%s, "
             "version=%s, synced_at=now()",
-            (source, doc_id, collection, title, version, collection, title, version))
+            (tenancy.текущий(), source, doc_id, collection, title, version,
+             collection, title, version))
 
 
 async def сводка(source: str) -> dict:
@@ -88,7 +90,8 @@ async def сводка(source: str) -> dict:
     from .db import _conn
     async with _conn() as conn:
         cur = await conn.execute(
-            "SELECT count(*), max(synced_at) FROM knowledge_sync WHERE source=%s", (source,))
+            "SELECT count(*), max(synced_at) FROM knowledge_sync WHERE source=%s AND tenant=%s",
+            (source, tenancy.текущий()))
         r = await cur.fetchone()
         return {"документов": int(r[0] or 0), "последний": r[1].isoformat() if r[1] else None}
 
