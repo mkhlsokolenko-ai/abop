@@ -581,6 +581,10 @@
   ],
   [
     "GET",
+    "/api/pervichka/sources"
+  ],
+  [
+    "GET",
     "/api/pipelines"
   ],
   [

@@ -25,11 +25,13 @@ from cli import ape
 
 from .. import audit_store, dataplane_records as dr
 from .. import observability as obs
+from .. import systems_store
 from ..deps import user
 
 router = APIRouter()
 
 РЕЦЕПТ_ПРАВОК = "правки_человека"       # происхождение: правки рождаются людьми, не рецептом
+ПРЕДЕЛ_ВЛОЖЕНИЯ_БАЙТ = 25 * 1024 * 1024  # одна правда для intake и витрины источников
 
 
 @router.get("/api/pervichka/fields")
@@ -117,6 +119,109 @@ async def fields_quality(organisation: str = "", u: dict = Depends(user)) -> dic
     return итог
 
 
+# ── F05: витрина источников первички — откуда приходят документы и что подключено ────────────
+@router.get("/api/pervichka/sources")
+async def pervichka_sources(u: dict = Depends(user)) -> dict:
+    """Источники первички в одном ответе: автоматические (реестр систем, признак «первичка»),
+    папки приёма (рецепты шага 0 с объявленным источником) и чат.
+
+    Перечень собирается из данных, а не из росписи в коде: банк-API/почта/папка — это системы
+    реестра (ADR-079) и рецепты, каждый показывается со своим подключением (коннектор Data
+    Plane по `system_id`), состоянием и ABAC-строкой. Не подключённый источник виден как
+    пробел — «в реестре есть, приёма нет», а не молчание. Креды наружу уходят словом
+    (`auth_ref` — имя переменной), не значением.
+
+    Чат — встроенный канал ручки intake: его папка читается из той же env-переменной, что и
+    приём, а предел размера — та же константа. Витрина и приём не могут разойтись.
+    """
+    import asyncio as _aio
+    import os as _os
+
+    отдел = u.get("department")
+    коннекторы = await _aio.to_thread(ape.data_connectors)
+    по_системам: dict[str, list] = {}
+    for к in коннекторы:
+        по_системам.setdefault(str(к.get("system_id") or ""), []).append(к)
+    карточки = await _aio.to_thread(ape.data_recipes_cards)
+
+    # 1) Каналы приёма из рецептов шага 0: entity=primary_doc и НЕПУСТОЕ поле «источник».
+    #    Пустое поле — это ступени обработки (разбор/распознавание), они не источники.
+    приём = []
+    for карточка in карточки:
+        if карточка.get("entity") != "primary_doc":
+            continue
+        try:
+            спека = await _aio.to_thread(ape.data_load_recipe, карточка["id"])
+        except (OSError, ValueError):
+            continue
+        источник = str(((спека.get("source") or {}).get("источник")) or "").strip()
+        if not источник or источник == "чат":     # «чат» — приём без рецепта, канал ниже
+            continue
+        src = спека.get("source") or {}
+        приём.append({
+            "канал": источник,
+            "рецепт": карточка["id"],
+            "адрес": str(src.get("path") or src.get("url") or src.get("target") or ""),
+            "организация": str(src.get("организация") or ""),
+            "маска": str(src.get("маска") or ""),
+            "система": str(спека.get("system_id") or ""),
+            "состояние": str(карточка.get("status") or ""),
+        })
+
+    # 2) Автоматические источники: системы реестра с признаком «первичка» (банк-API, почта,
+    #    папка обмена). Подключение = коннектор или рецепт с этим system_id.
+    системы = []
+    рецепты_по_системам: dict[str, list] = {}
+    for карточка in карточки:
+        sid = str(карточка.get("system_id") or "")
+        if sid:
+            рецепты_по_системам.setdefault(sid, []).append(карточка["id"])
+    for с in await systems_store.all():
+        if not с.get("первичка"):
+            continue
+        sid = str(с.get("id") or "")
+        подключено = по_системам.get(sid, []) or рецепты_по_системам.get(sid, [])
+        auth_ref = str(с.get("auth_ref") or "")
+        системы.append({
+            "система": sid,
+            "вид": с.get("kind") or "",
+            "адрес": str(с.get("base_url") or ""),
+            "egress": str(с.get("egress") or ""),
+            "роль": str(с.get("role") or ""),
+            "ключ": ("переменная " + auth_ref) if auth_ref else "не нужен",
+            "доступна_отделам": list(с.get("scope") or []),
+            "заметка": str(с.get("note") or "")[:200],
+            "allowed": systems_store.allowed_for(с, отдел),
+            "подключён": bool(подключено),
+            "коннекторы": [{
+                "id": str(к.get("id") or ""), "title": str(к.get("title") or ""),
+                "адаптер": str(к.get("adapter") or ""), "адрес": str(к.get("target") or ""),
+            } for к in по_системам.get(sid, [])],
+            "рецепты": list(рецепты_по_системам.get(sid, [])),
+        })
+
+    чат = {
+        "канал": "чат",
+        "папка": _os.getenv("ABOP_CHAT_INTAKE_DIR", "/app/inbox/chat"),
+        "предел_мб": ПРЕДЕЛ_ВЛОЖЕНИЯ_БАЙТ // (1024 * 1024),
+    }
+    пусто = not приём and not системы
+    return {
+        "приём": приём,
+        "системы": системы,
+        "чат": чат,
+        "контроль": {
+            "каналов_приёма": len(приём),
+            "систем": len(системы),
+            "не_подключено": sum(1 for с in системы if not с["подключён"]),
+            "почему_пусто": ("" if not пусто else
+                             "источников первички нет: системы с признаком «первичка» заводятся "
+                             "в реестре («Доступ»), каналы приёма — рецептом шага 0 с полем "
+                             "«источник»; чат ниже работает всегда"),
+        },
+    }
+
+
 # ── FR-15 (ADR-093): вход актов из чата в первичку ──────────────────────────────────────────
 @router.post("/api/pervichka/intake")
 async def intake_from_chat(body: dict, u: dict = Depends(user)) -> dict:
@@ -157,7 +262,7 @@ async def intake_from_chat(body: dict, u: dict = Depends(user)) -> dict:
         raise HTTPException(422, f"base64 не разобран: {type(ex).__name__}")
     if not raw:
         raise HTTPException(422, "файл пуст")
-    if len(raw) > 25 * 1024 * 1024:
+    if len(raw) > ПРЕДЕЛ_ВЛОЖЕНИЯ_БАЙТ:
         raise HTTPException(413, "файл больше 25 МБ — несите через ЭДО/почту")
 
     # Папка приёма чата — та же, что у почтового моста: источник = «чат», не «папка»

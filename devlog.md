@@ -473,3 +473,33 @@ rate и алерт "дороже ×N за неделю" в Расходах» п
 - Волна 0 остаток: F05 — витрина источников из реестра систем (банк-API/почта/папка как коннекторы).
 - F08 приёмка: Яна, «Собрать и запустить», один период (прод готов: рецепт засеян, раскладка проверена).
 - abop-77: утром 13.12 проверить автопуш (`docker logs abop-webapi --since 12h | grep -i push` + запись №2 в серверной LUDA).
+
+## 2026-12-12 19:42 · session-20261212-1942.md
+
+### Решения
+- Источник = признак «первичка» реестра, не role: redmine — источник задач, не документов.
+- Отвергнуто: канал по kind адаптера (mailpit — rest, метка бы врала) и справочник «банк-API/почта/папка» в коде ручки.
+- Неподключённая система показывается («коннектора нет»), не молчит; пустая витрина объясняет почему.
+
+### Исправления
+- build.py запускался без аргумента → дефолт `check` не пишет бандл; запись = `build`.
+
+### Саммери
+# Session 2026-12-12 19:42 — F05 витрина источников: сделано
+
+## Goal
+F05 (BACKLOG_AUDIT_2026-12-11.md:22): витрина источников первички — перечень из реестра систем (ADR-079), не роспись в коде. UI: вэб «Данные» → таб «Коннекторы».
+
+## Done
+- Ручка `GET /api/pervichka/sources` — server/routes/pervichka.py: приём (рецепты шага 0 с полем «источник», «чат» исключён) + системы (первичка=True × коннекторы/рецепты по system_id = «подключён») + чат (env/предел — те же константы приёма); креды словом, auth_ref наружу не отдаётся.
+- systems_store.py: колонка `primary_source` (идемпотентный ALTER), сид mailpit первичка=True; на проде — UPDATE руками (seed одноразовый).
+- webapp/src/template.html: pervSources state + fetch, pervSrcRows compute, блок «источники первички» в табе Коннекторы, чип « · первичка» в «Доступе».
+- webapp/index.html пересобран (`python webapp/build.py build`; дефолт без аргумента = только check — была причина «CHECK FAIL»), маркеры вживую True.
+- tests/test_pervichka_sources.py — 9 тестов; fixtures/routes.json + снимок; доки: ABOP_API.md, BACKLOG_AUDIT (F05 п.1+п.2 ✅), PERVICHKA_KONVEJER (§8 п.8), DEPLOY.md (журнал + миграция прода).
+
+## In progress
+— (F05 завершён; коммит/деплой ждут слова владельца)
+
+## Next steps
+- По слову владельца: коммит → деплой (git archive → scp → ops/deploy-webapi.sh) → прод-миграция: `UPDATE systems SET primary_source=true WHERE id='mailpit'` + коннектор «Почта (mailpit)» (adapter mailpit, system_id mailpit, target http://5.129.192.63:8025/api/v1/messages) через docker cp + docker exec.
+- F08 приёмка (Яна, «Собрать и запустить», один период). abop-77: утром 13.12 проверить автопуш (`docker logs abop-webapi --since 12h | grep -i push`).

@@ -1782,6 +1782,29 @@
             <!-- ══ v9 КОННЕКТОРЫ (экран #3): карточка источника с ABAC-ответом ручки; тест —
                  в редакторе (A5: статус принадлежит проверенной комбинации полей) ══ -->
             <sc-if value="{{ isConnectorsV9 }}" hint-placeholder-val="{{ false }}">
+              <!-- F05: источники первички — из реестра систем и рецептов приёма (не роспись в
+                   коде): не подключённый источник виден как пробел, а не молчание -->
+              <sc-if value="{{ hasPervSources }}" hint-placeholder-val="{{ false }}">
+                <div style="display:flex;flex-direction:column;gap:8px;padding:16px 18px;border-radius:14px;background:var(--w4);border:1px solid var(--w10);">
+                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                    <span style="font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:600;letter-spacing:1px;text-transform:uppercase;color:var(--w45);">источники первички</span>
+                    <span style="font-size:11px;color:var(--w62);">откуда приходят документы: банк-API/почта/папка — реестр систем и рецепты приёма, каждый со своим подключением</span>
+                  </div>
+                  <sc-for list="{{ pervSrcRows }}" as="p" hint-placeholder-count="3">
+                    <div style="display:flex;align-items:center;gap:12px;padding:9px 12px;border-radius:11px;background:var(--w5);border:1px solid var(--w8);">
+                      <span title="{{ p.title }}" style="width:30px;height:30px;border-radius:9px;background:rgba(99,102,241,.12);display:flex;align-items:center;justify-content:center;font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:700;color:var(--acc-ink2);flex:none;">{{ p.abbr }}</span>
+                      <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;overflow:hidden;">
+                        <span style="font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{{ p.title }}</span>
+                        <span title="{{ p.sub }}" style="font-size:11px;color:var(--w55);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{{ p.sub }}</span>
+                      </span>
+                      <span style="display:flex;gap:6px;flex:none;flex-wrap:wrap;justify-content:flex-end;">
+                        <sc-for list="{{ p.chips }}" as="ch" hint-placeholder-count="2"><span title="{{ ch.label }}" style="padding:3px 9px;border-radius:9999px;background:{{ ch.ok ? 'rgba(16,185,129,.12)' : 'rgba(245,158,11,.12)' }};border:1px solid {{ ch.ok ? 'rgba(16,185,129,.3)' : 'rgba(245,158,11,.35)' }};color:{{ ch.ok ? 'var(--ok-ink)' : 'var(--warn-ink)' }};font-family:'JetBrains Mono',monospace;font-size:10.5px;font-weight:700;">{{ ch.label }}</span></sc-for>
+                      </span>
+                    </div>
+                  </sc-for>
+                  <sc-if value="{{ pervWhyEmpty }}" hint-placeholder-val="{{ false }}"><div style="padding:10px 12px;border-radius:10px;border:1px dashed var(--w18);color:var(--w62);font-size:12px;line-height:1.5;">{{ pervWhyEmpty }}</div></sc-if>
+                </div>
+              </sc-if>
               <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px;">
                 <sc-for list="{{ connectorTiles }}" as="c" hint-placeholder-count="4">
                   <div sc-camel-on-click="{{ c.open }}" title="Настройка коннектора" style="position:relative;padding:20px;border-radius:16px;background:var(--w5);border:1px solid {{ c.border }};display:flex;flex-direction:column;gap:12px;cursor:pointer;">
@@ -4738,6 +4761,8 @@ class Component extends DCLogic {
     // spendLimits — лимиты скоупов (manager+), spendLimitDlg — A8: soft ≠ hard, окно, сброс.
     spendDays: 30, spendSlice: 'агент', spendData: null, spendLimits: null, spendLimitDlg: null, spendBusy: false, spendErr: '',
     systemsList: [], modelsInfo: null, skillMeta: {}, skillList: SKILLS.map(k => Object.assign({}, k)), deletedSkills: [], newSourceName: '', newSourceAdapter: 'csv',
+    // F05: витрина источников первички (/api/pervichka/sources) — реестр систем × рецепты приёма × чат
+    pervSources: null,
     agentStatus: 'draft', savedAt: null, savedLocalAt: null, canvasDirty: false, confirmText: '', confirmKind: null, pendingDelItem: null, delImpact: null, delImpactBusy: false, srcBind: null, rebindWarn: null,
     runReadOnly: false, memory: (SEED_MEMORY['audit1c'] || []).map(x => Object.assign({}, x)),
     startedOnce: false, planOk: false, planChecking: false, planSteps: [],
@@ -5300,7 +5325,7 @@ class Component extends DCLogic {
           self.setState({ agentPassBusy: true });
           fetch('/api/agents/' + encodeURIComponent(j.agent_id) + '/passport').then(function(r){ return r.json(); }).then(function(d){ self.setState({ agentPass: d, agentPassBusy: false }); }).catch(function(){ self.setState({ agentPassBusy: false }); }); })
         .catch(function(e){ self.showToast('Движок не переключён: ' + ((e && e.message) || e)); }); }
-    retireAgent(id) { if(!this._canMutate()){ this.showToast('Только чтение — недостаточно прав'); return; }  var self = this; fetch('/api/agents/'+encodeURIComponent(id)+'/retire',{method:'POST'}).then(function(){ self.reloadAgents(); self.showToast('Агент отправлен в Лимб (архив)'); }).catch(function(){ self.showToast('Не удалось'); }); } restoreAgent(id) { if(!this._canMutate()){ this.showToast('Только чтение — недостаточно прав'); return; }  var self = this; fetch('/api/agents/'+encodeURIComponent(id)+'/restore',{method:'POST'}).then(function(){ self.reloadAgents(); self.showToast('Агент восстановлен из Лимба'); }).catch(function(){ self.showToast('Не удалось'); }); } deleteAgent(id, name) { if(!this._canMutate()){ this.showToast('Только чтение — недостаточно прав'); return; } this.setState({ modal: 'confirm', confirmKind: 'deleteAgent', drainId: id, pendingDeleteName: name || id, confirmText: '' }); } deleteAgentNow(id) { var self = this; fetch('/api/agents/'+encodeURIComponent(id),{method:'DELETE'}).then(function(r){ if(!r.ok){ return r.json().then(function(j){ self.showToast('Не удалось удалить: '+((j&&j.detail)||r.status)); }); } self.reloadAgents(); self.showToast('Агент удалён навсегда'); }).catch(function(){ self.showToast('ABOP недоступен'); }); }   loadData() { var self = this; self.setState({ dataLoading: true }); this.reloadAgents(); this.loadRules(); fetch('/api/data/lineage').then(function(r){ return r.json(); }).then(function(d){ self.setState({ lineage: d }); }).catch(function(){}); fetch('/api/families').then(function(r){ return r.json(); }).then(function(d){ if (d.families) self.setState({ familiesList: d.families }); }).catch(function(){}); fetch('/api/data/adapters').then(function(r){ return r.json(); }).then(function(d){ var cat = d.catalog || []; if (cat.length) { self.setState({ adaptersList: cat.map(function(a){ var f = (a.src_fields && a.src_fields[0]) || {}; return { id: a.kind, label: a.label + (a.available ? '' : ' (нет библиотеки)'), srcLabel: f.label || 'источник', value: f.placeholder || '', note: a.badge || '', noteColor: a.egress === 'external' ? 'var(--warn-ink)' : 'var(--w45)', category: a.category, available: a.available }; }) }); } }).catch(function(){}); fetch('/api/data/recipes').then(function(r){ return r.json(); }).then(function(d){ if (d.recipes && d.recipes.length) self.setState({ recipesList: d.recipes }); }).catch(function(){}); fetch('/api/data/connectors').then(function(r){ return r.json(); }).then(function(d){ if (d.connectors && d.connectors.length) self.setState({ connectorsList: d.connectors, dataLoading: false }); else self.setState({ dataLoading: false }); }).catch(function(){ self.setState({ dataLoading: false }); }); } loadPassport() {
+    retireAgent(id) { if(!this._canMutate()){ this.showToast('Только чтение — недостаточно прав'); return; }  var self = this; fetch('/api/agents/'+encodeURIComponent(id)+'/retire',{method:'POST'}).then(function(){ self.reloadAgents(); self.showToast('Агент отправлен в Лимб (архив)'); }).catch(function(){ self.showToast('Не удалось'); }); } restoreAgent(id) { if(!this._canMutate()){ this.showToast('Только чтение — недостаточно прав'); return; }  var self = this; fetch('/api/agents/'+encodeURIComponent(id)+'/restore',{method:'POST'}).then(function(){ self.reloadAgents(); self.showToast('Агент восстановлен из Лимба'); }).catch(function(){ self.showToast('Не удалось'); }); } deleteAgent(id, name) { if(!this._canMutate()){ this.showToast('Только чтение — недостаточно прав'); return; } this.setState({ modal: 'confirm', confirmKind: 'deleteAgent', drainId: id, pendingDeleteName: name || id, confirmText: '' }); } deleteAgentNow(id) { var self = this; fetch('/api/agents/'+encodeURIComponent(id),{method:'DELETE'}).then(function(r){ if(!r.ok){ return r.json().then(function(j){ self.showToast('Не удалось удалить: '+((j&&j.detail)||r.status)); }); } self.reloadAgents(); self.showToast('Агент удалён навсегда'); }).catch(function(){ self.showToast('ABOP недоступен'); }); }   loadData() { var self = this; self.setState({ dataLoading: true }); this.reloadAgents(); this.loadRules(); fetch('/api/data/lineage').then(function(r){ return r.json(); }).then(function(d){ self.setState({ lineage: d }); }).catch(function(){}); fetch('/api/families').then(function(r){ return r.json(); }).then(function(d){ if (d.families) self.setState({ familiesList: d.families }); }).catch(function(){}); fetch('/api/data/adapters').then(function(r){ return r.json(); }).then(function(d){ var cat = d.catalog || []; if (cat.length) { self.setState({ adaptersList: cat.map(function(a){ var f = (a.src_fields && a.src_fields[0]) || {}; return { id: a.kind, label: a.label + (a.available ? '' : ' (нет библиотеки)'), srcLabel: f.label || 'источник', value: f.placeholder || '', note: a.badge || '', noteColor: a.egress === 'external' ? 'var(--warn-ink)' : 'var(--w45)', category: a.category, available: a.available }; }) }); } }).catch(function(){}); fetch('/api/data/recipes').then(function(r){ return r.json(); }).then(function(d){ if (d.recipes && d.recipes.length) self.setState({ recipesList: d.recipes }); }).catch(function(){}); fetch('/api/data/connectors').then(function(r){ return r.json(); }).then(function(d){ if (d.connectors && d.connectors.length) self.setState({ connectorsList: d.connectors, dataLoading: false }); else self.setState({ dataLoading: false }); }).catch(function(){ self.setState({ dataLoading: false }); }); fetch('/api/pervichka/sources').then(function(r){ return r.ok ? r.json() : null; }).then(function(d){ if (d) self.setState({ pervSources: d }); }).catch(function(){}); } loadPassport() {
     var self=this, c=this.state.contract; if(!c||!c.audit_id){ this.setState({agentPassport:null}); return; }
     fetch('/api/agents?contract='+encodeURIComponent(c.audit_id)).then(function(r){return r.json();}).then(function(d){
       var list=d.agents||[]; if(!list.length){ self.setState({agentPassport:null}); return; }
@@ -9321,6 +9346,33 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
           ? 'Наборы правил: что считается нарушением. Правило — предикат с параметрами, прогон на выборке — до сохранения.'
           : 'Источник живёт в коннекторе: адрес, токен и расписание — здесь; сущности наполняются рецептами.'),
       recipeTiles,
+      // F05: источники первички одним списком — папки (рецепты приёма), системы реестра
+      // (банк-API/почта; креды — словом), чат. Пробел виден: «в реестре есть, приёма нет».
+      pervSrcRows: (function(){
+        var d = s.pervSources; if (!d) return [];
+        var rows = [];
+        (d['приём'] || []).forEach(function(p){
+          rows.push({ abbr: String(p['канал'] || 'прм').slice(0, 3).toUpperCase(), title: (p['канал'] || '') + ' · ' + (p['рецепт'] || ''),
+            sub: [p['адрес'], p['организация'] ? ('клиент: ' + p['организация']) : '',
+                  p['маска'] ? ('маска: ' + p['маска']) : ''].filter(Boolean).join(' · '),
+            chips: [{ label: p['состояние'] || 'рецепт', ok: p['состояние'] === 'опубликован' }] });
+        });
+        (d['системы'] || []).forEach(function(x){
+          var conn = (x['коннекторы'] || []).map(function(k){ return k['title'] || k['адаптер']; }).join(', ');
+          rows.push({ abbr: String(x['система'] || '').slice(0, 3).toUpperCase(), title: x['система'] || '—',
+            sub: [x['вид'], x['адрес'], 'ключ: ' + (x['ключ'] || '—'),
+                  conn ? ('коннектор: ' + conn) : 'коннектора нет', x['заметка'] || ''].filter(Boolean).join(' · '),
+            chips: [{ label: x['подключён'] ? 'подключён' : 'в реестре · приёма нет', ok: !!x['подключён'] },
+                    { label: x['allowed'] === false ? 'нет доступа' : 'доступ', ok: x['allowed'] !== false }] });
+        });
+        var чат = d['чат'] || {};
+        if (чат['папка']) rows.push({ abbr: 'ЧАТ', title: 'чат · вложения из переписки',
+          sub: 'папка приёма: ' + чат['папка'],
+          chips: [{ label: 'до ' + (чат['предел_мб'] || 25) + ' МБ', ok: true }] });
+        return rows;
+      })(),
+      hasPervSources: !!s.pervSources,
+      pervWhyEmpty: ((s.pervSources || {})['контроль'] || {})['почему_пусто'] || '',
       connectorTiles: s.connectorsList.map(k => ({
         abbr: k.adapter.slice(0, 4).toUpperCase(), title: k.title, target: k.target,
         iconBg: k.ok ? 'linear-gradient(135deg,#0ea5e9,#6366f1)' : 'linear-gradient(135deg,#f59e0b,#f97316)',
@@ -10338,7 +10390,7 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
       // «Проверить» (тост «ответ 42 мс» без запроса) и «Отключить» (только фронт,
       // агенты продолжали ходить) выпилены 11.12: соединения живут в реестре
       // и MCP-шлюзе, а не в локальном состоянии вкладки.
-      connRows: (s.systemsList || []).map(function(x){ return { key: x.id, label: x.id, value: (x.base_url || x.kind || '') + (x.egress ? ' · ' + x.egress : '') + ((x.scope && x.scope.length) ? ' · ' + x.scope.join('/') : ' · публичная') + (x.allowed === false ? ' · нет доступа' : '') }; }),
+      connRows: (s.systemsList || []).map(function(x){ return { key: x.id, label: x.id, value: (x.base_url || x.kind || '') + (x.egress ? ' · ' + x.egress : '') + ((x.scope && x.scope.length) ? ' · ' + x.scope.join('/') : ' · публичная') + (x['первичка'] ? ' · первичка' : '') + (x.allowed === false ? ' · нет доступа' : '') }; }),
       quotaLimit: s.quotaLimit,
       quotaOptions: ['2 000 ₽', '4 000 ₽', '8 000 ₽', '20 000 ₽'],
       setQuota: (e) => { const v = e.target.value; this.setState({ quotaLimit: v }); this.saveConfig('quotaLimit', v); this.showToast('Недельный лимит → ' + v); },
