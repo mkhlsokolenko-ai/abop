@@ -287,7 +287,28 @@ def cards_for_run(run: dict, labels: dict[str, dict]) -> list[dict]:
             out.append(card_from_investigation(run, iv, labels.get(str(iv.get("id")))))
     order = {"высокая": 0, "средняя": 1, "низкая": 2}
     out.sort(key=lambda c: (order.get(c["severity"], 3), c["cls"], c["id"]))
+    _co_defects(out)
     return out
+
+
+def _co_defects(cards: list[dict]) -> None:
+    """Несколько дефектов одного документа (F09, ср. A-R001 Tabium): карточка называет соседей.
+
+    Один документ с двумя разрывами — это одна история для аудитора («что не так с этим
+    документом»), а не две карточки-близнеца. Каждая карточка показывает остальных дефекты
+    того же uuid: проверить соседей — первое, что делает человек, увидев один разрыв."""
+    по_документу: dict[str, list[dict]] = {}
+    for c in cards:
+        uuid = str(((c.get("doc") or {}).get("uuid")) or "")
+        if uuid:
+            по_документу.setdefault(uuid, []).append(c)
+    for c in cards:
+        uuid = str(((c.get("doc") or {}).get("uuid")) or "")
+        соседи = [x for x in по_документу.get(uuid, []) if x is not c] if uuid else []
+        c["co_defects"] = [{"id": x["id"], "check": x["check"], "kind": x["kind"],
+                            "severity": x["severity"],
+                            "amount": (x["amount_text"] if x.get("amount") is not None else "")}
+                           for x in соседи]
 
 
 def pilot_metrics(cards: list[dict]) -> dict:

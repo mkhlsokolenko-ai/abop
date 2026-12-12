@@ -130,6 +130,8 @@ export async function mount(root, ctx) {
         ${(e.consequences || []).length ? row("последствия", (e.consequences || []).join(" · ")) : ""}
         ${row("что проверить", e.action)}
         ${c.norm && c.norm.title ? row("норма", c.norm.title + (c.norm.section ? " · " + c.norm.section : "")) : ""}
+        ${(c.co_defects || []).length ? row("ещё в этом документе",
+          c.co_defects.map((д) => `${д.check} (${д.severity}${д.amount ? " · " + д.amount : ""})`).join(" · ")) : ""}
         ${правилоHTML(c)}
         <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
           ${c.doc_url ? `<a class="btn sm" href="${esc(c.doc_url)}" target="_blank" rel="noopener">Документ в 1С ${icon("ext")}</a>` : ""}
