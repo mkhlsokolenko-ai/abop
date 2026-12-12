@@ -1,5 +1,5 @@
 {
- "name": "Подготовка ОДДС",
+ "name": "Агент банковских выписок",
  "contract_audit_id": "oddc-2026q3",
  "family": "finance",
  "graph": {

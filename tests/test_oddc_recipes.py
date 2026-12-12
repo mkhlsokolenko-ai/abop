@@ -27,7 +27,7 @@ def _отчёт() -> dict:
 def test_рецепты_демо_на_месте():
     имена = sorted(r.get("recipe") for r in РЕЦЕПТЫ)
     assert имена == ["oddc_balances", "oddc_cash", "oddc_lines", "oddc_purposes",
-                     "oddc_report", "oddc_rules"], имена
+                     "oddc_report", "oddc_rules", "oddc_transactions"], имена
     for r in РЕЦЕПТЫ:
         assert r.get("status") == "опубликован", r.get("recipe")
         assert (r.get("emit") or {}).get("schema") == r.get("entity"), r.get("recipe")

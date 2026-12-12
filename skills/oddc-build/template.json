@@ -400,6 +400,18 @@
             },
             "ндс": {
               "type": "string"
+            },
+            "дт": {
+              "type": "string"
+            },
+            "кт": {
+              "type": "string"
+            },
+            "пров_uuid": {
+              "type": "string"
+            },
+            "проводок": {
+              "type": "string"
             }
           }
         }

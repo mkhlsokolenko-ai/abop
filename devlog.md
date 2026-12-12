@@ -341,3 +341,68 @@ rate и алерт "дороже ×N за неделю" в Расходах» п
   `docker logs abop-webapi --since 12h | grep -i push` + запись №2 в серверной LUDA.
 - Живой прогон после фикса пула (peer abop-77: deepseek/deepseek-v4-pro, E2E прошёл) —
   наполнит кэш-колонки реальными числами RouteAI.
+
+## 2026-12-12 17:10 · session-20261212-1710.md
+
+### Решения
+- LUDA_TOKEN_URL (8811, realm luda) — токен ингеста, НЕ для ABOP API; для pull-ручки
+  ABOP — KEYCLOAK_ISSUER (8811, realm abop) с client_credentials luda-seam.
+- Постоянный НСИ-агент — authored от сервис-аккаунта luda-seam (manager): конверт A2,
+  семья methodology (витрина методологов §5.14), corpus-узел общий (не привязан к семье,
+  ABAC проходит у всех), тулы outline — отдел «общий».
+- Единицы в wire не проверялись сквозным бандлом с числом: на проде нет пары
+  (контракт с baseline + прогоны той же семьи); поведение доказано тестами (13/13 ABOP,
+  28/28+12/12 luda-v2) и ручка доказана вживую. Не подкладывал синтетический факт в прод-LUDA.
+- Коммит DEPLOY-записей не делал: файл под одновременной правкой соседних сессий
+  (oddc/финансы); коммит — по слову владельца.
+
+### Исправления
+- Токен в docker exec: контейнер abop-webapi не резолвит `keycloak:8080` (другая сеть);
+  верный адрес изнутри — `http://localhost:8811/realms/abop/…` (= KEYCLOAK_ISSUER).
+- Кириллица в URL urllib: `UnicodeEncodeError` → id агента/прогона через `urllib.parse.quote`.
+- ssh-скрипты с секретами: SEC передаётся `-e` в docker exec, не интерполируется в вывод;
+  env-дамп контейнера luda-v2 показал LLM_FALLBACK_API_KEY в транскрипте — больше env не
+  дампаю без фильтра.
+
+### Саммери
+# Сессия 12.12, вечер — «делай» закрыт до конца
+
+## Goal
+Выполнить «делай» владельца после закрытия развилки §9.1: коммиты (было сделано до
+чекпойнта 15:25) → деплой ABOP на прод → пересборка серверного luda-v2 → завод постоянного
+агента НСИ с corpus-узлом outline.
+
+## Done
+- Гейты релиза: `webapp/build.py check` ok; `ABOP_DEV_AUTH=1 pytest -q` → **3471 passed**.
+- Деплой ABOP `41ce990` на прод: `git archive HEAD …` → scp → `tar -xf` поверх →
+  `ops/deploy-webapi.sh` → health-ok (том abop_ape жив). Чужие правки соседней сессии
+  (cli/ape.py, demo/oddc, server/run_exec.py, tests/fixtures/routes.json) в archive HEAD
+  не попали.
+- Живая проверка units: `GET /api/contracts/baf8f68c…/run-metrics` (JWT luda-seam,
+  realm abop от 8811) → бандл отвечает, `units`-механизм развёрнут; actuals={} честно —
+  у контракта семья credit_decision_analyst, прогонов этой семьи на проде 0 (незнание).
+- Серверный luda-v2 пересобран из `202397a`: git archive → scp → docker build →
+  образ `b4c348d0`; контейнер пересоздан (network luda-net, 127.0.0.1:8810→8000,
+  volume luda-data, env через /tmp/luda-env, потом удалён). Health 200. Сравнение внутри
+  образа: days↔hours → `unit_mismatch` + warning «несопоставимы», legacy-дельта 60.0.
+  Шов жив: JWT-фетч 200 (1246 chars), pull run-metrics через 172.22.0.1:8091 → 200.
+- Постоянный агент НСИ: POST /api/agents/author (family methodology, member methodologist)
+  + /status → **deployed**: `authored-74380c-методолог-нси-outline.v1`, verification ok,
+  конверт A2. Граф: corpus-узел `outline` (collection "outline", top_k 4) → spec-reviewer
+  → one-three-one. Живой прогон (run…-3561df, 49 сек, 1.61 ₽, job done): сам вызвал
+  `outline_search` → `outline_doc` → ФСБУ 28/2023 «[3][01][001] Инвентаризация» (388 симв).
+- DEPLOY.md «Журнал решений»: 2 записи (развилка §9.1 закрыта на проде; постоянный агент
+  НСИ заведён). НЕ коммитил: DEPLOY.md в рабочей копии правят соседние сессии.
+- Временные файлы вычищены: локально _deploy.tar/_luda.tar, на сервере /tmp/luda-build,
+  /tmp/_luda.tar, /tmp/luda-env (секреты!), /tmp/nsi_job.txt, /opt/abop/_deploy.tar.
+
+## In progress
+— (хвостов «делай» не осталось)
+
+## Next steps
+- **Утром 13.12**: проверка автопуша RunMetrics 03:00 МСК — `docker logs abop-webapi
+  --since 12h | grep -i push` + запись №2 в серверной LUDA (8810) (моё обязательство).
+- Коммит DEPLOY-журнала (обе записи 12.12) — по слову владельца, вместе с соседними
+  правками или выборочно.
+- Наблюдения владельцу: снапшот 1С «извлечён не полностью»; Vast qwen-бокс мёртв
+  (кредит); туннель 18811 мёртв.

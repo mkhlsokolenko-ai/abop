@@ -414,6 +414,22 @@
    {
     "field": "вид_строки",
     "spec": "col:вид_строки"
+   },
+   {
+    "spec": "col:дт",
+    "field": "дт"
+   },
+   {
+    "spec": "col:кт",
+    "field": "кт"
+   },
+   {
+    "spec": "col:пров_uuid",
+    "field": "пров_uuid"
+   },
+   {
+    "spec": "col:проводок",
+    "field": "проводок"
    }
   ],
   "map": {
@@ -482,6 +498,18 @@
    },
    "вид_строки": {
     "col": "вид_строки"
+   },
+   "дт": {
+    "col": "дт"
+   },
+   "кт": {
+    "col": "кт"
+   },
+   "пров_uuid": {
+    "col": "пров_uuid"
+   },
+   "проводок": {
+    "col": "проводок"
    }
   }
  },
@@ -558,6 +586,89 @@
    {
     "spec": "col:поле",
     "field": "поле"
+   }
+  ]
+ },
+ {
+  "map": {
+   "id": {
+    "col": "id"
+   },
+   "amount": {
+    "col": "amount"
+   },
+   "date": {
+    "col": "date"
+   },
+   "документ": {
+    "col": "документ"
+   },
+   "дт": {
+    "col": "дт"
+   },
+   "кт": {
+    "col": "кт"
+   },
+   "контрагент": {
+    "col": "контрагент"
+   },
+   "статья_ддс": {
+    "col": "статья_ддс"
+   },
+   "примечание": {
+    "col": "примечание"
+   }
+  },
+  "emit": {
+   "schema": "transaction",
+   "ttl_sec": 0,
+   "schema_version": "1.0"
+  },
+  "rules": [],
+  "entity": "transaction",
+  "recipe": "oddc_transactions",
+  "source": {
+   "kind": "json",
+   "path": "/app/demo/oddc/transactions.json"
+  },
+  "status": "опубликован",
+  "version": 1,
+  "map_rows": [
+   {
+    "spec": "col:id",
+    "field": "id"
+   },
+   {
+    "spec": "col:amount",
+    "field": "amount"
+   },
+   {
+    "spec": "col:date",
+    "field": "date"
+   },
+   {
+    "spec": "col:документ",
+    "field": "документ"
+   },
+   {
+    "spec": "col:дт",
+    "field": "дт"
+   },
+   {
+    "spec": "col:кт",
+    "field": "кт"
+   },
+   {
+    "spec": "col:контрагент",
+    "field": "контрагент"
+   },
+   {
+    "spec": "col:статья_ддс",
+    "field": "статья_ддс"
+   },
+   {
+    "spec": "col:примечание",
+    "field": "примечание"
    }
   ]
  }

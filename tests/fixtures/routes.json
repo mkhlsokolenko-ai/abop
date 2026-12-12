@@ -121,6 +121,10 @@
   ],
   [
     "GET",
+    "/api/access/matrix"
+  ],
+  [
+    "GET",
     "/api/admin/acp"
   ],
   [

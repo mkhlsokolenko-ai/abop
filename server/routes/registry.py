@@ -80,3 +80,37 @@ async def access_check(body: dict, u: dict = Depends(user)) -> dict:
                                   str(b.get("system_id") or "?"), "check", reason)
     return {"scope": key, "system_id": b.get("system_id"), "allowed": ok, "reason": reason,
             "qdrant_tenant": access.qdrant_tenant(key)}
+
+
+@router.get("/api/access/matrix")
+async def access_matrix(u: dict = Depends(user)) -> dict:
+    """Матрица ABAC: область (семья/отдел) × система реестра — доступно/закрыто, с причиной (F39).
+
+    Витрина изоляции: по строке видно, чьи данные закрыты отделу, до того как это найдёт
+    заказчик. Строится из тех же scope, что читает гейт (`access.can_reach_system`), а не из
+    параллельной росписи — иначе витрина врала бы, а гейт молчал. Уровень support: матрица
+    показывает ВСЕ области, это ИБ-обзор, а не работа своего отдела.
+    """
+    require_level(u, "support")
+    from .. import families_store
+    системы = sorted(await systems_store.all(), key=lambda s: str(s.get("id") or ""))
+    области = ["*"] + sorted(await families_store.ids())
+    строки = []
+    for обл in области:
+        доступно, закрыто = [], []
+        for s in системы:
+            ok, причина = access.can_reach_system(обл, s)
+            ячейка = {"система": s.get("id"), "причина": причина}
+            (доступно if ok else закрыто).append(ячейка)
+        строки.append({"область": обл, "вендор": обл == "*",
+                       "доступно": доступно, "закрыто": закрыто,
+                       "закрыто_систем": len(закрыто),
+                       "qdrant_tenant": access.qdrant_tenant(обл)})
+    return {"matrix": строки,
+            "системы": [{"id": s.get("id"), "kind": s.get("kind"), "egress": s.get("egress"),
+                         "scope": s.get("scope") or []} for s in системы],
+            "контроль": {"областей": len(строки), "систем": len(системы),
+                         "полностью_открытых_систем": sum(
+                             1 for s in системы if not (s.get("scope") or [])),
+                         "почему_пусто": ("" if системы else
+                                          "в реестре нет ни одной системы: изоляция проверять не на чём")}}
