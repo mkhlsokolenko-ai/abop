@@ -14,7 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from .. import agent_store, audit_store, contract_store, dlq_store, hitl_store
 from .. import observability as obs
-from .. import run_bus, skill_tools, systems_store, triggers
+from .. import run_bus, skill_tools, systems_store, tenancy, triggers
 from ..deps import require_level, user
 # Повтор задания из DLQ исполняет прогон и рендерит отчёт. Раньше это был поздний
 # импорт из web_api — записанный долг расщепления; слой исполнения вынесен, и долг
@@ -176,8 +176,11 @@ async def _on_command_result(system_id: str, event: dict) -> None:
     if not item:
         return
     state = "done" if et == "command.done" else "failed"
-    await hitl_store.update_payload(item["id"], {"result_state": state, "result": p.get("result") if state == "done" else {"error": p.get("error")},
-                                                 "result_ms": p.get("ms"), "result_system": system_id})
+    # Шина живёт вне запроса: заявка уже нашла своего арендатора (find_by_command), запись
+    # результата идёт от его имени — иначе у соседа карточка навсегда осталась бы «в доставке».
+    with tenancy.с_арендатором(str(item.get("tenant") or "default")):
+        await hitl_store.update_payload(item["id"], {"result_state": state, "result": p.get("result") if state == "done" else {"error": p.get("error")},
+                                                     "result_ms": p.get("ms"), "result_system": system_id})
     await audit_store.record("connector", "command." + state, item["id"], {"system": system_id, "type": p.get("command_type"),
                                                                             "result": str(p.get("result") or p.get("error"))[:200]},
                              severity="info" if state == "done" else "warn")

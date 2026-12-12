@@ -91,8 +91,9 @@ def test_переиспользование_не_отдаёт_протухшее
         ключ = bb.ключ_расчёта("Жигулёва", "2026-Q3", "oddc", "v1")
         await bb.put_fact("fam-finance", ключ, "старый расчёт", author="агент", слой="cross",
                           ttl_sec=1)
-        # искусственно состарим
-        bb._MEM["fam-finance"][0]["at"] = "2026-01-01T00:00:00"
+        # искусственно состарим (ключ памяти — с арендатором, как у PG-ветки)
+        from server import tenancy
+        bb._MEM[tenancy.ключ_памяти("fam-finance")][0]["at"] = "2026-01-01T00:00:00"
         assert not await bb.переиспользование(ключ, ["finance"]), "протухшее не истина"
 
     asyncio.run(flow())

@@ -7,9 +7,10 @@
 
 Ключ владения — `sub` из JWT (стабильный идентификатор пользователя Keycloak), как в
 `userdata_store`. Чужую переписку не отдаём и не правим: проверка владельца стоит в каждом запросе, а
-не в интерфейсе.
+не в интерфейсе. Второй замок — арендатор (`tenant`, шов как у агентов/прогонов): переписка
+привязана к компании, и даже совпавший `sub` двух реалмов не открывает чужую историю.
 
-chat_threads{id, user_sub, title, profile, skills JSONB, favorite, created_at, updated_at}
+chat_threads{id, user_sub, tenant, title, profile, skills JSONB, favorite, created_at, updated_at}
 chat_messages{id, thread_id, role, content, meta JSONB, created_at}
 
 Сообщение несёт `meta` целиком: карточка прогона, решение оркестратора, отметка отмены. Именно из
@@ -21,6 +22,7 @@ from __future__ import annotations
 import json
 import time
 
+from . import tenancy
 from .config import settings
 
 SCHEMA = """
@@ -44,6 +46,8 @@ CREATE TABLE IF NOT EXISTS chat_messages (
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS chat_messages_thread_idx ON chat_messages (thread_id, id);
+ALTER TABLE chat_threads ADD COLUMN IF NOT EXISTS tenant TEXT NOT NULL DEFAULT 'default';
+CREATE INDEX IF NOT EXISTS idx_chat_threads_tenant ON chat_threads (tenant, user_sub, updated_at DESC);
 """
 
 # Фолбэк без Postgres: тот же вид данных, но живёт только в процессе.
@@ -74,17 +78,24 @@ def _thread_row(r) -> dict:
 
 
 async def threads(user_sub: str, limit: int = 100) -> list[dict]:
-    """Чаты пользователя, свежие сверху. Чужие не показываем — отбор по владельцу в запросе."""
+    """Чаты пользователя, свежие сверху. Чужие не показываем — отбор по владельцу и арендатору."""
     if not _has_pg():
-        rows = [t for t in _MEM_THREADS.values() if t["user_sub"] == user_sub]
+        rows = [t for t in _MEM_THREADS.values()
+                if t["user_sub"] == user_sub and not _чужой(t)]
         rows.sort(key=lambda x: x.get("updated_at") or "", reverse=True)
-        return [{k: v for k, v in t.items() if k != "user_sub"} for t in rows[:limit]]
+        return [{k: v for k, v in t.items() if k not in ("user_sub", "tenant")} for t in rows[:limit]]
     from .db import _conn
     async with _conn() as conn:
         cur = await conn.execute(
             "SELECT id,title,profile,skills,favorite,created_at,updated_at FROM chat_threads "
-            "WHERE user_sub=%s ORDER BY updated_at DESC LIMIT %s", (user_sub, limit))
+            "WHERE user_sub=%s AND tenant=%s ORDER BY updated_at DESC LIMIT %s",
+            (user_sub, tenancy.текущий(), limit))
         return [_thread_row(r) for r in await cur.fetchall()]
+
+
+def _чужой(t: dict) -> bool:
+    """Чат не этого арендатора (старые записи памяти без поля — «default», как в БД)."""
+    return (t.get("tenant") or "default") != tenancy.текущий()
 
 
 async def create(user_sub: str, title: str = "Новый чат", profile: str = "standard",
@@ -92,18 +103,20 @@ async def create(user_sub: str, title: str = "Новый чат", profile: str =
     if not _has_pg():
         _SEQ["thread"] += 1
         now = time.strftime("%Y-%m-%dT%H:%M:%S")
-        t = {"id": _SEQ["thread"], "user_sub": user_sub, "title": title or "Новый чат",
-             "profile": profile or "standard", "skills": list(skills or []), "favorite": False,
+        t = {"id": _SEQ["thread"], "user_sub": user_sub, "tenant": tenancy.текущий(),
+             "title": title or "Новый чат", "profile": profile or "standard",
+             "skills": list(skills or []), "favorite": False,
              "created_at": now, "updated_at": now}
         _MEM_THREADS[t["id"]] = t
         _MEM_MSGS[t["id"]] = []
-        return {k: v for k, v in t.items() if k != "user_sub"}
+        return {k: v for k, v in t.items() if k not in ("user_sub", "tenant")}
     from .db import _conn
     async with _conn() as conn:
         cur = await conn.execute(
-            "INSERT INTO chat_threads (user_sub,title,profile,skills) VALUES (%s,%s,%s,%s) "
+            "INSERT INTO chat_threads (user_sub,title,profile,skills,tenant) VALUES (%s,%s,%s,%s,%s) "
             "RETURNING id,title,profile,skills,favorite,created_at,updated_at",
-            (user_sub, title or "Новый чат", profile or "standard", json.dumps(list(skills or []))))
+            (user_sub, title or "Новый чат", profile or "standard",
+             json.dumps(list(skills or [])), tenancy.текущий()))
         return _thread_row(await cur.fetchone())
 
 
@@ -112,11 +125,12 @@ async def owns(user_sub: str, thread_id: int) -> bool:
     интерфейсом, а подтверждается владельцем в базе."""
     if not _has_pg():
         t = _MEM_THREADS.get(int(thread_id))
-        return bool(t and t["user_sub"] == user_sub)
+        return bool(t and t["user_sub"] == user_sub and not _чужой(t))
     from .db import _conn
     async with _conn() as conn:
-        cur = await conn.execute("SELECT 1 FROM chat_threads WHERE id=%s AND user_sub=%s",
-                                 (int(thread_id), user_sub))
+        cur = await conn.execute(
+            "SELECT 1 FROM chat_threads WHERE id=%s AND user_sub=%s AND tenant=%s",
+            (int(thread_id), user_sub, tenancy.текущий()))
         return bool(await cur.fetchone())
 
 
@@ -131,16 +145,17 @@ async def patch(user_sub: str, thread_id: int, **fields) -> dict | None:
         t = _MEM_THREADS[int(thread_id)]
         t.update(allowed)
         t["updated_at"] = time.strftime("%Y-%m-%dT%H:%M:%S")
-        return {k: v for k, v in t.items() if k != "user_sub"}
+        return {k: v for k, v in t.items() if k not in ("user_sub", "tenant")}
     sets, args = [], []
     for k, v in allowed.items():
         sets.append(f"{k}=%s")
         args.append(json.dumps(list(v)) if k == "skills" else v)
-    args += [int(thread_id), user_sub]
+    args += [int(thread_id), user_sub, tenancy.текущий()]
     from .db import _conn
     async with _conn() as conn:
         cur = await conn.execute(
-            f"UPDATE chat_threads SET {', '.join(sets)}, updated_at=now() WHERE id=%s AND user_sub=%s "
+            f"UPDATE chat_threads SET {', '.join(sets)}, updated_at=now() "
+            "WHERE id=%s AND user_sub=%s AND tenant=%s "
             "RETURNING id,title,profile,skills,favorite,created_at,updated_at", tuple(args))
         r = await cur.fetchone()
     return _thread_row(r) if r else None
@@ -155,7 +170,8 @@ async def delete(user_sub: str, thread_id: int) -> bool:
         return True
     from .db import _conn
     async with _conn() as conn:
-        await conn.execute("DELETE FROM chat_threads WHERE id=%s AND user_sub=%s", (int(thread_id), user_sub))
+        await conn.execute("DELETE FROM chat_threads WHERE id=%s AND user_sub=%s AND tenant=%s",
+                           (int(thread_id), user_sub, tenancy.текущий()))
     return True
 
 
@@ -192,7 +208,8 @@ async def add(user_sub: str, thread_id: int, role: str, content: str,
             "RETURNING id,role,content,meta,created_at",
             (int(thread_id), role, content or "", json.dumps(dict(meta or {}), ensure_ascii=False)))
         r = await cur.fetchone()
-        await conn.execute("UPDATE chat_threads SET updated_at=now() WHERE id=%s", (int(thread_id),))
+        await conn.execute("UPDATE chat_threads SET updated_at=now() WHERE id=%s AND tenant=%s",
+                           (int(thread_id), tenancy.текущий()))
     return {"id": r[0], "role": r[1], "content": r[2], "meta": dict(r[3] or {}),
             "created_at": r[4].isoformat() if r[4] else None}
 

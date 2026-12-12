@@ -127,6 +127,7 @@ export async function mount(root, ctx) {
       <div style="font-size:13.5px;font-weight:600;color:var(--ink)">${esc(c.kind || c.check || "")}</div>
       <div style="font-size:12px;color:var(--ink-3)">${esc(c.doc_line || "")}${c.agent_name ? " · " + esc(c.agent_name) : ""}</div>
       ${on ? `${row("что не сходится", e.what)}${row("откуда", e.where)}${row("чем грозит", e.risk)}
+        ${(e.cause_alternatives || []).length ? row("иные объяснения", (e.cause_alternatives || []).join(" · ")) : ""}
         ${(e.consequences || []).length ? row("последствия", (e.consequences || []).join(" · ")) : ""}
         ${row("что проверить", e.action)}
         ${c.norm && c.norm.title ? row("норма", c.norm.title + (c.norm.section ? " · " + c.norm.section : "")) : ""}

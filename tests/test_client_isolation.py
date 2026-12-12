@@ -10,9 +10,10 @@
 * **находки** (данные клиента в чистом виде) не видны соседнему арендатору;
 * **матрица доступа** строится из тех же scope, что читает гейт, и отдаётся только support+.
 
-Чего эти тесты НЕ закрывают (названо и лежит решением владельца): hitl/chat/board лежат
-в таблицах без колонки tenant — на одноарендаторном проде это невидимо, на втором
-арендаторе это утечка. Сюда не чинится: смена схемы — не «подтверждение изоляции».
+Решение владельца 12.12: дыра hitl/chat/board (таблицы без tenant — очередь HITL показывала
+заявки всех арендаторов, а approve чужого id менял его состояние) закрыта схемой и швом.
+Тесты ниже закрывают именно её — тоже негативом: чужое не читается и не меняется, а фон
+(сроки/уборка/шина) находит соседа по самой записи, не по контексту запроса.
 """
 from __future__ import annotations
 
@@ -34,6 +35,7 @@ from fastapi import HTTPException  # noqa: E402
 
 from server import access, audit_store, dataplane_records, dataplane_store  # noqa: E402
 from server import findings_registry, systems_store, tenancy  # noqa: E402
+from server import blackboard, chat_store, hitl_store  # noqa: E402
 from server.routes import registry  # noqa: E402
 
 
@@ -48,15 +50,31 @@ def чисто():
     # в test_smoke_api — 422 «система доставки неизвестна»).
     было_систем = dict(systems_store._MEM)
     было_рецептов = dict(dataplane_store._MEM_RECIPES)
+    было_hitl = dict(hitl_store._MEM)
+    было_board = dict(blackboard._MEM)
+    было_chat = dict(chat_store._MEM_THREADS)
+    было_msgs = {k: list(v) for k, v in chat_store._MEM_MSGS.items()}
     dataplane_records._сброс_для_тестов()
     systems_store._MEM.clear()
     dataplane_store._MEM_RECIPES.clear()
     audit_store._MEM.clear()
+    hitl_store._MEM.clear()
+    blackboard._MEM.clear()
+    chat_store._MEM_THREADS.clear()
+    chat_store._MEM_MSGS.clear()
     yield
     systems_store._MEM.clear()
     systems_store._MEM.update(было_систем)
     dataplane_store._MEM_RECIPES.clear()
     dataplane_store._MEM_RECIPES.update(было_рецептов)
+    hitl_store._MEM.clear()
+    hitl_store._MEM.update(было_hitl)
+    blackboard._MEM.clear()
+    blackboard._MEM.update(было_board)
+    chat_store._MEM_THREADS.clear()
+    chat_store._MEM_THREADS.update(было_chat)
+    chat_store._MEM_MSGS.clear()
+    chat_store._MEM_MSGS.update(было_msgs)
 
 
 def _клиентская_база(ид: str, scope: list) -> None:
@@ -166,3 +184,104 @@ def test_матрица_не_для_каждого():
         with pytest.raises(HTTPException) as e:
             прогнать(registry.access_matrix(u={"name": "м", "sub": "m", "level": уровень}))
         assert e.value.status_code == 403, уровень
+
+
+# ── hitl/chat/board: таблицы получили tenant (решение владельца 12.12) ───────────────────────
+
+def test_очередь_hitl_не_показывает_соседа():
+    """Очередь HITL — витрина «что ждёт решения»: чужие заявки там не видны, approve чужого id
+    не меняет его состояние, а сброс очереди (демо) не трогает соседа."""
+    from server import hitl_store
+    with tenancy.с_арендатором("acme"):
+        it = прогнать(hitl_store.create(
+            run_id="r1", agent_id="a1", family="finance", node="out", title="Письмо",
+            channel="smtp", to_addr="x@y.ru", payload={"черновик": "текст"},
+            requested_by="оператор"))
+    with tenancy.с_арендатором("beta"):
+        assert прогнать(hitl_store.list_pending()) == [], "сосед видит чужую очередь"
+        assert прогнать(hitl_store.get(it["id"])) is None, "сосед читает чужую заявку"
+        прогнать(hitl_store.decide(it["id"], "approved", "сосед", ""))
+        assert прогнать(hitl_store.purge()) == 0, "сброс демо снёс чужую очередь"
+    with tenancy.с_арендатором("acme"):
+        pend = прогнать(hitl_store.list_pending())
+        assert len(pend) == 1 and pend[0]["id"] == it["id"], "своё пропало"
+        прогнать(hitl_store.decide(it["id"], "rejected", "оператор", "не согласен"))
+        assert прогнать(hitl_store.get(it["id"]))["state"] == "rejected"
+        hist = прогнать(hitl_store.решённые())
+        assert len(hist) == 1 and hist[0]["state"] == "rejected", "лента контроля без истории"
+
+
+def test_фон_hitl_обходит_арендаторов_по_записям():
+    """Фоновым проходам контекст запроса не приезжает: уборка и сроки идут по списку
+    арендаторов из самой таблицы — без этого черновики соседа жили бы вечно."""
+    from server import hitl_store
+    прогнать(hitl_store.create(run_id="r", agent_id="a", family="f", node="n", title="t",
+                               channel="c", to_addr="", payload={"живёт_с": 1.0},
+                               requested_by="x"))
+    with tenancy.с_арендатором("beta"):
+        прогнать(hitl_store.create(run_id="r2", agent_id="a", family="f", node="n", title="t",
+                                   channel="c", to_addr="", payload={"живёт_с": 1.0},
+                                   requested_by="x"))
+    assert set(прогнать(hitl_store.аренаторы())) >= {"default", "beta"}
+    убрано = 0
+    for tid in прогнать(hitl_store.аренаторы()):
+        with tenancy.с_арендатором(tid):
+            убрано += прогнать(hitl_store.просрочить_черновики(старше_сек=0))
+    assert убрано == 2, "уборка отметила не всех арендаторов"
+
+
+def test_шина_находит_заявку_соседа_и_пишет_от_его_имени():
+    """Ответ коннектора приходит без контекста арендатора: заявка решается по command_id,
+    а запись результата идёт от её арендатора — иначе карточка соседа навсегда «в доставке»."""
+    from server import hitl_store
+    with tenancy.с_арендатором("beta"):
+        it = прогнать(hitl_store.create(
+            run_id="r", agent_id="a", family="f", node="n", title="t", channel="smtp",
+            to_addr="x@y.ru", payload={}, requested_by="x"))
+        прогнать(hitl_store.update_payload(it["id"], {"command_id": "cmd-7"}))
+    # контекст шины — никакого (default): заявки beta не видны в чужом контексте…
+    assert прогнать(hitl_store.ждущие_с_payload()) == []
+    # …но по уникальному command_id шина её находит и пишет от её арендатора
+    found = прогнать(hitl_store.find_by_command("cmd-7"))
+    assert found and found["id"] == it["id"], "шина не нашла заявку соседа"
+    with tenancy.с_арендатором("beta"):
+        з = {з2["id"]: з2 for з2 in прогнать(hitl_store.ждущие_с_payload())}[it["id"]]
+        assert (з["payload"] or {}).get("command_id") == "cmd-7"
+
+
+def test_доска_отдела_не_слипается_между_арендаторами():
+    """Области fam-*/usr-* у двух компаний называются одинаково: сосед не читает чужие
+    факты, и запись соседа не затирает мою под тем же (область, ключ, автор)."""
+    from server import blackboard as bb
+    bb._MEM.clear()
+    with tenancy.с_арендатором("acme"):
+        прогнать(bb.put_fact("fam-finance", "выручка", 100, author="агент", слой="validated"))
+    with tenancy.с_арендатором("beta"):
+        assert прогнать(bb.load("fam-finance")) == [], "сосед читает чужую доску"
+        assert прогнать(bb.переиспользование("выручка", ["finance"])) == {}, "переиспользован чужой факт"
+        прогнать(bb.put_fact("fam-finance", "выручка", 200, author="агент", слой="validated"))
+    with tenancy.с_арендатором("acme"):
+        rows = прогнать(bb.load("fam-finance"))
+        assert len(rows) == 1 and rows[0]["value"] == 100, "своё затёрто соседом"
+        прогнать(bb.drop_fact("fam-finance", "выручка"))
+    with tenancy.с_арендатором("beta"):
+        assert len(прогнать(bb.load("fam-finance"))) == 1, "соседа снесло чужим drop"
+
+
+def test_история_чата_закрыта_вторым_замком():
+    """Переписка — личная, ключ владения sub. Тенант — второй замок: даже совпавший sub
+    двух реалмов не открывает чужую историю."""
+    from server import chat_store
+    chat_store._MEM_THREADS.clear()
+    chat_store._MEM_MSGS.clear()
+    with tenancy.с_арендатором("acme"):
+        t = прогнать(chat_store.create("user-1", title="Рабочий"))
+        прогнать(chat_store.add("user-1", t["id"], "user", "привет"))
+    with tenancy.с_арендатором("beta"):
+        assert прогнать(chat_store.threads("user-1")) == [], "сосед видит чужие чаты"
+        assert not прогнать(chat_store.owns("user-1", t["id"])), "владение открыто соседу"
+        assert прогнать(chat_store.messages("user-1", t["id"])) == [], "сосед читает чужую переписку"
+        assert прогнать(chat_store.delete("user-1", t["id"])) is False, "сосед удалил чужой чат"
+    with tenancy.с_арендатором("acme"):
+        assert len(прогнать(chat_store.threads("user-1"))) == 1, "своё пропало"
+        assert len(прогнать(chat_store.messages("user-1", t["id"]))) == 1

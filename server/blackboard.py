@@ -21,7 +21,7 @@ import hashlib
 import json
 import time
 
-from . import skill_contract as sc
+from . import skill_contract as sc, tenancy
 from .config import settings
 
 SCHEMA = """
@@ -36,8 +36,14 @@ CREATE TABLE IF NOT EXISTS board_entries (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_board_scope ON board_entries (scope, key);
+ALTER TABLE board_entries ADD COLUMN IF NOT EXISTS tenant TEXT NOT NULL DEFAULT 'default';
 -- Один автор под одним ключом держит одну запись: повтор — это уточнение, а не второй спорщик.
-CREATE UNIQUE INDEX IF NOT EXISTS idx_board_unique ON board_entries (scope, key, author);
+-- Уникальность — С АРЕНДАТОРОМ (F39): области fam-*/usr-* у двух компаний называются
+-- одинаково, и без тенанта в индексе записи соседей затирали бы друг друга (не утечка — порча).
+-- Пересоздание на каждом старте: имя старого индекса без тенанта совпадает, IF NOT EXISTS
+-- молча оставил бы его как есть.
+DROP INDEX IF EXISTS idx_board_unique;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_board_unique ON board_entries (tenant, scope, key, author);
 """
 
 # Доска, живущая дольше прогона: общая память человека и отдела. Прежде области были только внутри
@@ -86,7 +92,7 @@ def scope_owner(scope: str) -> tuple[str, str]:
         return "family", sc_[len(FAMILY_PREFIX):]
     return "run", sc_
 
-_MEM: dict[str, list[dict]] = {}          # фолбэк без Postgres: scope → записи
+_MEM: dict[str, list[dict]] = {}          # фолбэк без Postgres: (арендатор, scope) → записи
 _MAX_ENTRIES = 400                        # доска не архив: ограничиваем, чтобы прогон не распухал
 _VAL_CHARS = 20000                        # один вывод не должен вытеснить остальные
 
@@ -451,7 +457,7 @@ async def save(scope: str, entries: list[dict]) -> int:
         return 0
     rows = [e for e in entries if isinstance(e, dict) and e.get("key")]
     if not _has_pg():
-        cur = _MEM.setdefault(scope, [])
+        cur = _MEM.setdefault(tenancy.ключ_памяти(scope), [])
         for e in rows:
             cur[:] = [x for x in cur if not (x.get("key") == e["key"] and x.get("author") == e.get("author"))]
             cur.append(dict(e))
@@ -461,11 +467,13 @@ async def save(scope: str, entries: list[dict]) -> int:
     async with _conn() as conn:
         for e in rows:
             await conn.execute(
-                "INSERT INTO board_entries(scope,key,author,kind,note,value) VALUES(%s,%s,%s,%s,%s,%s) "
-                "ON CONFLICT (scope,key,author) DO UPDATE SET kind=EXCLUDED.kind, note=EXCLUDED.note, "
-                "value=EXCLUDED.value, created_at=now()",
+                "INSERT INTO board_entries(scope,key,author,kind,note,value,tenant) "
+                "VALUES(%s,%s,%s,%s,%s,%s,%s) "
+                "ON CONFLICT (tenant,scope,key,author) DO UPDATE SET kind=EXCLUDED.kind, "
+                "note=EXCLUDED.note, value=EXCLUDED.value, created_at=now()",
                 (scope, e["key"], str(e.get("author") or "—"), str(e.get("kind") or ""),
-                 str(e.get("note") or ""), json.dumps(e.get("value"), ensure_ascii=False)))
+                 str(e.get("note") or ""), json.dumps(e.get("value"), ensure_ascii=False),
+                 tenancy.текущий()))
     return len(rows)
 
 
@@ -489,7 +497,7 @@ async def put_fact(scope: str, key: str, value, *, author: str, note: str = "",
     if not scope or not row["key"]:
         return {}
     if not _has_pg():
-        cur = _MEM.setdefault(scope, [])
+        cur = _MEM.setdefault(tenancy.ключ_памяти(scope), [])
         cur[:] = [x for x in cur if not (x.get("key") == row["key"] and x.get("author") == row["author"])]
         cur.append(dict(row))
         del cur[0:max(0, len(cur) - _MAX_ENTRIES)]
@@ -497,13 +505,14 @@ async def put_fact(scope: str, key: str, value, *, author: str, note: str = "",
     from .db import _conn
     async with _conn() as conn:
         await conn.execute(
-            "INSERT INTO board_entries(scope,key,author,kind,note,value,ttl_sec,run_id,слой) "
-            "VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s) "
-            "ON CONFLICT (scope,key,author) DO UPDATE SET kind=EXCLUDED.kind, note=EXCLUDED.note, "
-            "value=EXCLUDED.value, ttl_sec=EXCLUDED.ttl_sec, run_id=EXCLUDED.run_id, "
-            "слой=EXCLUDED.слой, created_at=now()",
+            "INSERT INTO board_entries(scope,key,author,kind,note,value,ttl_sec,run_id,слой,tenant) "
+            "VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) "
+            "ON CONFLICT (tenant,scope,key,author) DO UPDATE SET kind=EXCLUDED.kind, "
+            "note=EXCLUDED.note, value=EXCLUDED.value, ttl_sec=EXCLUDED.ttl_sec, "
+            "run_id=EXCLUDED.run_id, слой=EXCLUDED.слой, created_at=now()",
             (scope, row["key"], row["author"], row["kind"], row["note"],
-             json.dumps(row["value"], ensure_ascii=False), row["ttl_sec"], row["run_id"], row["слой"]))
+             json.dumps(row["value"], ensure_ascii=False), row["ttl_sec"], row["run_id"], row["слой"],
+             tenancy.текущий()))
     return row
 
 
@@ -512,17 +521,19 @@ async def drop_fact(scope: str, key: str, author: str = "") -> int:
     if not scope or not key:
         return 0
     if not _has_pg():
-        cur = _MEM.get(scope) or []
+        cur = _MEM.get(tenancy.ключ_памяти(scope)) or []
         before = len(cur)
         cur[:] = [x for x in cur if not (x.get("key") == key and (not author or x.get("author") == author))]
         return before - len(cur)
     from .db import _conn
     async with _conn() as conn:
         if author:
-            await conn.execute("DELETE FROM board_entries WHERE scope=%s AND key=%s AND author=%s",
-                               (scope, key, author))
+            await conn.execute(
+                "DELETE FROM board_entries WHERE scope=%s AND key=%s AND author=%s AND tenant=%s",
+                (scope, key, author, tenancy.текущий()))
         else:
-            await conn.execute("DELETE FROM board_entries WHERE scope=%s AND key=%s", (scope, key))
+            await conn.execute("DELETE FROM board_entries WHERE scope=%s AND key=%s AND tenant=%s",
+                               (scope, key, tenancy.текущий()))
     return 1
 
 
@@ -550,18 +561,20 @@ async def load(scope: str, *, include_stale: bool = False, слой: str = "") -
     if not scope:
         return []
     if not _has_pg():
-        rows = [dict(e) for e in _MEM.get(scope, [])]
+        rows = [dict(e) for e in _MEM.get(tenancy.ключ_памяти(scope), [])]
         rows = [r for r in rows if not слой or r.get("слой", "working") == слой]
         return rows if include_stale else [r for r in rows if not _stale(r)]
     from .db import _conn
-    conds, args = ["scope=%s"], [scope]
+    # tenant — текстом запроса, не элементом списка условий: список можно собрать иначе,
+    # и сторож раскладки (tests/test_tenancy.py) этого не увидит (ARENDATORY.md, «Сторож»)
+    args = [tenancy.текущий(), scope]
     if слой:
-        conds.append("слой=%s")
         args.append(слой)
     async with _conn() as conn:
         cur = await conn.execute(
             "SELECT key,author,kind,note,value,created_at,ttl_sec,run_id,слой FROM board_entries "
-            "WHERE " + " AND ".join(conds) + " ORDER BY id", tuple(args))
+            "WHERE tenant=%s AND scope=%s" + (" AND слой=%s" if слой else "") + " ORDER BY id",
+            tuple(args))
         rows = await cur.fetchall()
     out = []
     for r in rows:
@@ -600,7 +613,7 @@ async def опубликовать(scope: str, key: str, слой_новый: st
     свежая = своя[-1]   # последняя по id — продвигаем актуальную редакцию ключа
     row = dict(свежая, слой=слой_новый)
     if not _has_pg():
-        cur = _MEM.setdefault(scope, [])
+        cur = _MEM.setdefault(tenancy.ключ_памяти(scope), [])
         for i, x in enumerate(cur):
             if x.get("key") == row["key"] and x.get("author") == row["author"]:
                 cur[i] = dict(x, слой=слой_новый)
@@ -609,8 +622,8 @@ async def опубликовать(scope: str, key: str, слой_новый: st
     from .db import _conn
     async with _conn() as conn:
         await conn.execute(
-            "UPDATE board_entries SET слой=%s WHERE scope=%s AND key=%s AND author=%s",
-            (слой_новый, scope, row["key"], row["author"]))
+            "UPDATE board_entries SET слой=%s WHERE scope=%s AND key=%s AND author=%s AND tenant=%s",
+            (слой_новый, scope, row["key"], row["author"], tenancy.текущий()))
     return row
 
 

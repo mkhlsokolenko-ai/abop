@@ -227,7 +227,12 @@ def card_from_finding(run: dict, f: dict, label: dict | None) -> dict:
             "where": (_doc_line(doc) + (" · " if doc else "") + str(f.get("доказательство") or "")).strip(" ·"),
             "risk": (rag[0] if rag else "") or norm.get("risk") or "",
             "risk_ref": norm.get("ref") or "",
-            "consequences": list(meta.get("consequences") or []) + ([contract_hint] if contract_hint else []),
+            "consequences": list(meta.get("consequences") or []),
+            # Альтернативные объяснения причины — отдельным полем (F09): варианты объявляет
+            # правило, подсказка про договор становится одним из них. В «последствиях» она
+            # смешивала «чем грозит» с «чем может объясняться» — а это разные вопросы.
+            "cause_alternatives": ([str(в) for в in (f.get("варианты_причины") or [])]
+                                   + ([contract_hint] if contract_hint else [])),
             "action": norm.get("action") or "",
         },
         "norm": {"title": norm.get("title") or "", "section": norm.get("section") or "", "url": norm.get("url") or "", "file": norm.get("file") or ""},

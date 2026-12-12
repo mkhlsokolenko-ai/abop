@@ -35,7 +35,7 @@ import time
 
 from . import audit_store, hitl_store, levels
 from . import observability as obs
-from . import run_bus, run_queue
+from . import run_bus, run_queue, tenancy
 
 СРОК_ПО_УМОЛЧАНИЮ = 3 * 24 * 3600      # с; трое суток — как у КП в примере владельца
 РЕШЕНИЕ_ПРОСРОЧЕНО = "expired"         # то же слово, что в чекпоинте цепочки
@@ -112,10 +112,16 @@ async def истёкшие(сейчас: float | None = None) -> list[dict]:
 
 
 async def сроки_loop(период: int = 300) -> None:
-    """Фоновый проход по срокам решений. Сбой круга не должен ронять цикл."""
+    """Фоновый проход по срокам решений. Сбой круга не должен ронять цикл.
+
+    Проход идёт по КАЖДОМУ арендатору (как `_tick` расписаний): без обхода сроки решений
+    соседних компаний молча не отмечались бы — худший вид поломки, потому что её никто
+    не заметит."""
     while True:
         try:
-            await истёкшие()
+            for _tid in await hitl_store.арендаторы():
+                with tenancy.с_арендатором(_tid):
+                    await истёкшие()
         except Exception:  # noqa: BLE001 — проход по срокам не критичен, цикл обязан выжить
             pass
         await asyncio.sleep(период)

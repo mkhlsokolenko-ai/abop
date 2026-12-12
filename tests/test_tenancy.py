@@ -53,6 +53,11 @@ def чисто():
     from server import audit_store
     audit_store._MEM.clear()
     yield
+    # Контекст арендатора — тоже общий на процесс: тесты зовут `deps._применить_арендатора`
+    # напрямую (не через HTTP), и его `tenancy.установить` не имеет парного сброса. Поймано
+    # полным сьютом: «acme» протекал в test_worktrees, и HITL-заявка создавалась не для того
+    # арендатора, от чьего имени шёл approve.
+    tenancy.установить(tenancy.ПО_УМОЛЧАНИЮ)
 
 
 # ── откуда берётся арендатор ──────────────────────────────────────────────────────────────────
@@ -209,6 +214,7 @@ def test_контракт_той_же_вертикали_у_двух_аренд�
     "dp_records", "agent_versions", "runs", "check_rules", "dp_recipes", "dp_connectors",
     "contract_sets", "process_map", "process_seats", "process_revisions", "process_changes",
     "skill_overrides", "plan_choices", "channel_tokens", "channel_codes",
+    "hitl_items", "chat_threads", "board_entries",
 }
 # Запросы, которым фильтр не нужен и почему. Каждое исключение — осознанное и названное.
 ИСКЛЮЧЕНИЯ = {
@@ -239,6 +245,14 @@ def test_контракт_той_же_вертикали_у_двух_аренд�
         "разовая досыпка токенов прогона из payload КАЖДОЙ СВОЕЙ строки — та же логика, что у "
         "досыпки выше: между арендаторами ничего не переносится, а пройти миграция обязана по "
         "всем, иначе журнал «Прогонов» показывал бы токены только с сегодняшнего дня",
+    "SELECT DISTINCT tenant FROM hitl_items":
+        "перечень арендаторов для фоновых циклов HITL (сроки решений, уборка черновиков): цикл "
+        "живёт вне запроса, и без списка он чистил бы только арендатора по умолчанию — заявки "
+        "остальных компаний молча оставались бы просроченными",
+    "SELECT id,tenant FROM hitl_items WHERE payload->>'command_id' = %s":
+        "маршрутизация ответа шины: command_id глобально уникален, а ответ приходит без контекста "
+        "арендатора — читается только пара (id, tenant), сама заявка и правка идут уже в контексте "
+        "найденного",
 }
 
 
@@ -266,18 +280,28 @@ def _запросы(текст: str) -> list[str]:
     следующие тысячи символов, и сторож тихо находит НОЛЬ запросов. Сторож, который ничего не
     разобрал, хуже отсутствующего — он создаёт уверенность на пустом месте. Поэтому литералы
     берёт `ast`: он же сам склеивает соседние строки, как это делает Python.
+
+    Внутрь f-строки не спускаемся: `ast.walk` отдаёт и её целиком, и каждый текстовый кусок
+    поодиночке — обрывок `UPDATE chat_threads SET` без WHERE неотличим от дыры, и сторож
+    ловил его как утечку. Целая строка уже вошла в разбор, куски ей не добавляют ничего.
     """
     out = []
-    for узел in ast.walk(ast.parse(текст)):
-        куски = ""
-        if isinstance(узел, ast.Constant) and isinstance(узел.value, str):
-            куски = узел.value
-        elif isinstance(узел, ast.JoinedStr):          # f-строка: берём её текстовые части
-            куски = "".join(ч.value for ч in узел.values
-                            if isinstance(ч, ast.Constant) and isinstance(ч.value, str))
-        кандидат = куски.strip()
-        if re.match(r"^(SELECT|INSERT|UPDATE|DELETE)\b", кандидат, re.I):
-            out.append(" ".join(кандидат.split()))
+
+    def обойти(узел) -> None:
+        for потомок in ast.iter_child_nodes(узел):
+            if isinstance(потомок, ast.JoinedStr):       # f-строка целиком — куски не ходят поодиночке
+                куски = "".join(ч.value for ч in потомок.values
+                                if isinstance(ч, ast.Constant) and isinstance(ч.value, str))
+            elif isinstance(потомок, ast.Constant) and isinstance(потомок.value, str):
+                куски = потомок.value
+            else:
+                куски = ""
+            кандидат = куски.strip()
+            if re.match(r"^(SELECT|INSERT|UPDATE|DELETE)\b", кандидат, re.I):
+                out.append(" ".join(кандидат.split()))
+            if not isinstance(потомок, ast.JoinedStr):
+                обойти(потомок)
+    обойти(ast.parse(текст))
     return out
 
 

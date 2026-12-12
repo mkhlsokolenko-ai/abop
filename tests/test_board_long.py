@@ -56,8 +56,9 @@ def test_просроченный_факт_не_выдаётся_за_текущ
     async def flow():
         await bb.put_fact("usr-t2", "старое", {"a": 1}, author="кто-то", ttl_sec=1)
         # Ждать срок в тесте нельзя, поэтому сдвигаем время записи в хранилище: проверяем ПРАВИЛО
-        # отсечки, а не скорость часов.
-        bb._MEM["usr-t2"][0]["at"] = time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(time.time() - 60))
+        # отсечки, а не скорость часов. Ключ памяти — с арендатором, как у PG-ветки.
+        from server import tenancy
+        bb._MEM[tenancy.ключ_памяти("usr-t2")][0]["at"] = time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(time.time() - 60))
         fresh = await bb.load("usr-t2")
         return fresh, await bb.load("usr-t2", include_stale=True)
     fresh, all_rows = asyncio.run(flow())
