@@ -892,6 +892,17 @@ echo "VAST_API_KEY=$(cat /root/.vast_api_key)" >> /opt/abop/.env && docker resta
 
 ## Журнал решений
 
+- 2026-12-12 — **шов LUDA→ABOP = JWT (владелец: «она на сервере, ты можешь прокинуть джвт»)**:
+  отвергнут статик-токен X-Handoff-Token (код откачен из рабочей копии). Транспорт —
+  service-client `luda-seam` в realm `abop` Keycloak server-1: client_credentials + realm-роль
+  `manager` (ingest требует ≥ manager; department нет → «*»), `Authorization: Bearer`;
+  секрет — `/opt/luda-seam-secret.txt` (600, root), в env luda-v2: `ABOP_TOKEN_URL`
+  (`http://keycloak:8080/...`)/`ABOP_SEAM_CLIENT_ID`/`ABOP_SEAM_SECRET`. Код ABOP не менялся —
+  деплой не нужен (JWT-шов работает на 33774d6). E2E с локальной консоли: send → 201 accepted
+  (контракт с declared-baseline), pull → ingest record 5, comparison baseline↔actual. Серверный
+  luda-v2 (8810) пересобран на образе `613f80d1` (полный src+web+verticals, volume жив,
+  аудит baf8f68c), base_url=`http://172.22.0.1:8091` (host-gateway, снаружи 8811 закрыт);
+  JWT-фетч из контейнера — 200/manager. LUDA-репо: b507a82.
 - 2026-12-11 — **деплой 33774d6 на прод (~23:20)**: 16 коммитов 8a2e889→33774d6 (двухуровневый
   ledger правил, ручка `GET /api/contracts/{id}/run-metrics`, chore `.gitignore`); бандл md5
   `64d393f6` побайтово = HEAD, health-ok, контейнер старт 20:20Z, env/секреты не менялись.
