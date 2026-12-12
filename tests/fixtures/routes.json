@@ -313,6 +313,14 @@
   ],
   [
     "GET",
+    "/api/data/canon"
+  ],
+  [
+    "GET",
+    "/api/data/canon/{key}"
+  ],
+  [
+    "GET",
     "/api/data/connectors"
   ],
   [

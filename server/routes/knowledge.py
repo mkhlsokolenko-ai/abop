@@ -18,7 +18,7 @@ from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from .. import audit_store, families_store, knowledge_store, outline_client, slava
+from .. import audit_store, canon_store, families_store, knowledge_store, outline_client, slava
 from ..deps import require_level, user
 
 router = APIRouter()
@@ -51,7 +51,7 @@ async def _target(body: dict, u: dict) -> str:
 async def _синк_outline(collection: str, u: dict) -> dict:
     """Тело воркера: опрос документов Outline, заливка изменившихся, чекпоинты."""
     доков = await outline_client.документы()
-    залито = пропущено = ошибок = 0
+    залито = пропущено = ошибок = норм = 0
     for д in доков:
         did = str(д.get("id") or "")
         if not did:
@@ -69,9 +69,16 @@ async def _синк_outline(collection: str, u: dict) -> dict:
                 await knowledge_store.записать("outline", did, collection=collection,
                                                title=str(д.get("title") or did), version=версия)
                 залито += 1
+                # CANON (фаза 4 §5.14): заголовок с ключом НСИ делает документ нормой канона —
+                # ревизия по версии источника; документы без ключа канон не касаются
+                канон = await canon_store.upsert_из_синка(
+                    did, str(д.get("title") or ""), версия, текст)
+                if канон:
+                    норм += 1
         except Exception:  # noqa: BLE001
             ошибок += 1
-    return {"документов": len(доков), "залито": залито, "пропущено": пропущено, "ошибок": ошибок}
+    return {"документов": len(доков), "залито": залито, "пропущено": пропущено,
+            "норм": норм, "ошибок": ошибок}
 
 
 @router.get("/api/knowledge/sources")

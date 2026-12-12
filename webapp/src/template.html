@@ -1902,6 +1902,29 @@
                       <textarea value="{{ ruleCardReason }}" onChange="{{ ruleCardSetReason }}" rows="3" style="padding: 11px 13px; border-radius: 11px; border: 2px solid var(--w12); background: var(--s60); color: var(--ink); font-size: 13px; line-height: 1.5; resize: vertical;" style-focus="border-color: #6366f1;"></textarea>
                     </label>
 
+                    <label style="display: flex; flex-direction: column; gap: 7px;">
+                      <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: .8px; text-transform: uppercase; color: var(--w38);">норма нси · канон</span>
+                      <input value="{{ ruleCardNorm }}" onChange="{{ ruleCardSetNorm }}" placeholder="[1][01][001] — ключ нормы из заголовка документа в БЗ" aria-label="Норма НСИ" style="padding: 10px 13px; border-radius: 10px; border: 2px solid var(--w12); background: var(--s60); color: var(--ink); font-family: 'JetBrains Mono', monospace; font-size: 12.5px;" style-focus="border-color: #6366f1;">
+                    </label>
+
+                    <sc-if value="{{ ruleCanonReady }}" hint-placeholder-val="{{ false }}">
+                      <div style="display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border-radius: 12px; background: rgba(99,102,241,.07); border: 1px solid rgba(99,102,241,.25);">
+                        <div style="display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap;">
+                          <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: .8px; text-transform: uppercase; color: var(--w38);">канон · {{ ruleCanonKey }}</span>
+                          <span title="{{ ruleCanonTitle }}" style="font-size: 12.5px; color: var(--ink); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ ruleCanonTitle }}</span>
+                          <span style="margin-left: auto; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w45);">{{ ruleCanonVersion }} · ревизий {{ ruleCanonRevCount }}</span>
+                        </div>
+                        <sc-if value="{{ ruleCanonHasDiff }}" hint-placeholder-val="{{ false }}"><pre style="margin: 0; padding: 12px 14px; border-radius: 10px; background: var(--s80); color: var(--ink); font-family: 'JetBrains Mono', monospace; font-size: 11.5px; line-height: 1.55; white-space: pre-wrap; max-height: 220px; overflow: auto;">{{ ruleCanonDiff }}</pre></sc-if>
+                        <sc-if value="{{ ruleCanonNoDiff }}" hint-placeholder-val="{{ false }}"><span style="font-size: 12px; color: var(--w55);">одна редакция в каноне — диффа ещё нет</span></sc-if>
+                      </div>
+                    </sc-if>
+                    <sc-if value="{{ ruleCanonErr }}" hint-placeholder-val="{{ false }}">
+                      <div style="padding: 10px 14px; border-radius: 10px; background: rgba(245,158,11,.1); border: 1px solid rgba(245,158,11,.35); color: var(--warn-ink); font-size: 12px; line-height: 1.5;">{{ ruleCanonErr }}</div>
+                    </sc-if>
+                    <sc-if value="{{ ruleCanonBusy }}" hint-placeholder-val="{{ false }}">
+                      <div style="font-size: 12px; color: var(--w55);">подтягаю норму из канона…</div>
+                    </sc-if>
+
                     <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
                       <label style="display: flex; flex-direction: column; gap: 5px;">
                         <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: .8px; text-transform: uppercase; color: var(--w38);">предикат</span>
@@ -4817,6 +4840,7 @@ class Component extends DCLogic {
     self.setState({ ruleSel: id, ruleDraft: null, ruleCard: null, ruleDry: null, ruleDirty: false, ruleErr: '' });
     fetch('/api/data/rules/' + encodeURIComponent(id) + self._ruleFamQ()).then(function (r) { return r.json(); }).then(function (d) {
       self.setState({ ruleDraft: d.набор || null, ruleCard: d });
+      self._canonФокус();
     }).catch(function () { self.showToast('Не удалось открыть набор правил'); });
   }
 
@@ -4828,10 +4852,15 @@ class Component extends DCLogic {
   // подгружается как openRuleSet, но с фокусом на выбранной строке.
   openRuleFocus(set, idx) {
     var self = this;
-    if (this.state.ruleSel === set && this.state.ruleDraft) { this.setState({ ruleFocus: idx }); return; }
+    if (this.state.ruleSel === set && this.state.ruleDraft) {
+      this.setState({ ruleFocus: idx });
+      this._canonФокус();
+      return;
+    }
     this.setState({ ruleSel: set, ruleFocus: idx, ruleDraft: null, ruleCard: null, ruleDry: null, ruleDirty: false, ruleErr: '' });
     fetch('/api/data/rules/' + encodeURIComponent(set) + self._ruleFamQ()).then(function (r) { return r.json(); }).then(function (d) {
       self.setState({ ruleDraft: d.набор || null, ruleCard: d });
+      self._canonФокус();
     }).catch(function () { self.showToast('Не удалось открыть набор правил'); });
   }
 
@@ -4921,6 +4950,37 @@ class Component extends DCLogic {
     });
   }
 
+  // CANON (§5.14 фаза 4): подтянуть редакцию нормы и дифф с прошлой ревизией.
+  // Панель рисуется только при совпадении ключа кэша с полем «норма» —
+  // ушёл с карточки/поменял ключ, старая панель гаснет сама.
+  loadCanonNorm(ключ) {
+    var self = this;
+    var k = String(ключ || '').trim();
+    if (!k) { this.setState({ ruleCanon: null }); return; }
+    var уже = this.state.ruleCanon || {};
+    if (уже.ключ === k && (уже.норма || уже.ошибка)) return;   // кэш: тот же ключ не дёргаем
+    this.setState({ ruleCanon: { ключ: k, загрузка: true } });
+    fetch('/api/data/canon/' + encodeURIComponent(k)).then(function (r) {
+      return r.json().then(function (j) { return { ok: r.ok, j: j }; });
+    }).then(function (res) {
+      if (String(((self.state.ruleCanon || {}).ключ) || '') !== k) return;
+      if (!res.ok) {
+        self.setState({ ruleCanon: { ключ: k, ошибка: String((res.j && res.j.detail) || 'норма не в каноне') } });
+        return;
+      }
+      self.setState({ ruleCanon: { ключ: k, норма: res.j } });
+    }).catch(function () {
+      if (String(((self.state.ruleCanon || {}).ключ) || '') !== k) return;
+      self.setState({ ruleCanon: { ключ: k, ошибка: 'канон недоступен — попробуйте позже' } });
+    });
+  }
+
+  // норма правила в фокусе карточки: отдаём канону ключ, панель сама найдёт кэш
+  _canonФокус() {
+    var п = (((this.state.ruleDraft || {}).правила) || [])[this.state.ruleFocus];
+    this.loadCanonNorm(п && п.норма);
+  }
+
   setRulePredicate(i, имя) {
     // Смена предиката обнуляет параметры: у каждого предиката СВОЯ схема, и чужие значения
     // пройдут валидацию набора, но правило по ним молча не сработает.
@@ -4990,6 +5050,7 @@ class Component extends DCLogic {
         return;
       }
       self.setState({ ruleBusy: false, ruleDirty: false, ruleCard: res.j, ruleDraft: res.j.набор });
+      self._canonФокус();
       self.showToast('Правка набора сохранена · версия ' + res.j.версия_правки
         + (self.state.ruleFamily ? ' · семья ' + self.state.ruleFamily : ''));
       self.loadRules();
@@ -5004,6 +5065,7 @@ class Component extends DCLogic {
       .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); }).then(function (res) {
         if (!res.ok) { self.setState({ ruleBusy: false, ruleErr: String((res.j && res.j.detail) || 'не вышло') }); return; }
         self.setState({ ruleBusy: false, ruleDirty: false, ruleDry: null, ruleCard: res.j, ruleDraft: res.j.набор });
+        self._canonФокус();
         self.showToast(res.j.снято
           ? (self.state.ruleFamily ? 'Сняли семейную правку — действует общий слой' : 'Вернули версию пакета')
           : 'Правок не было — набор уже поставочный');
@@ -8984,7 +9046,7 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
         if (!s.ruleFamily) return [];
         var q = String(s.ruleQuery || '').toLowerCase().trim();
         var строки = [];
-        var добавить = function (наборИд, п, idx, валиден, версия, открыто, hits) {
+        var добавить = function (наборИд, п, idx, валиден, версия, открыто, hits, дрейф) {
           if (q && String(п.код || '').toLowerCase().indexOf(q) < 0
               && String(п.имя || '').toLowerCase().indexOf(q) < 0) return;
           var state, bg, fg;
@@ -8994,6 +9056,10 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
             state = 'набор сломан'; bg = 'rgba(239,68,68,.12)'; fg = 'var(--err-ink)';
           } else if (наборИд === '__new__') {
             state = 'черновик'; bg = 'var(--w8)'; fg = 'var(--w62)';
+          } else if (дрейф && дрейф.устарела) {
+            // дрейф (фаза 4): общий слой ушёл вперёд семейной правки — важнее «не прогнана»
+            state = 'семейная v' + (версия || '') + ' · общий ушёл вперёд';
+            bg = 'rgba(245,158,11,.12)'; fg = 'var(--warn-ink)';
           } else {
             state = 'семейная v' + (версия || '') + ' не прогнана'; bg = 'rgba(245,158,11,.12)'; fg = 'var(--warn-ink)';
           }
@@ -9026,7 +9092,7 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
             : (н.правила || []);
           правила.forEach(function (п, i) {
             var hits = (открыто && ((s.ruleDry || {}).по_правилу || {})[String(п.код || '')]) || null;
-            добавить(н.id, п, i, н.валиден, н.версия_правки, открыто && s.ruleFocus === i, hits);
+            добавить(н.id, п, i, н.валиден, н.версия_правки, открыто && s.ruleFocus === i, hits, н.дрейф);
           });
         });
         return строки;
@@ -9064,6 +9130,10 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
         if (!п) return { ruleFocusReady: false, ruleFocusEmpty: true };
         var спека = (s.rulePredicates || []).find(x => x.имя === п.предикат) || null;
         var сраб = ((s.ruleDry || {}).по_правилу || {})[String(п.код || '')];
+        // CANON (§5.14 фаза 4): панель показывается только когда кэш канона совпадает
+        // с ключом в поле «норма» — иначе честно пусто, а не прошлая норма
+        var норма_ключ = String(п.норма || '').trim();
+        var кан = (s.ruleCanon && String(s.ruleCanon.ключ || '') === норма_ключ) ? s.ruleCanon : null;
         return {
           ruleFocusReady: true, ruleFocusEmpty: false,
           ruleCardCode: п.код || '',
@@ -9092,6 +9162,22 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
           ruleCardSeverity: п.серьёзность || 'средняя',
           ruleCardSetSeverity: (e) => self.setRuleField(i, 'серьёзность', e.target.value),
           ruleCardSeverityOpts: ['высокая', 'средняя', 'низкая'].map(x => ({ value: x, label: x })),
+          // норма — данные правила: ключ НСИ, по нему канон отдаст редакцию и дифф
+          ruleCardNorm: п.норма || '',
+          ruleCardSetNorm: (e) => {
+            self.setRuleField(i, 'норма', e.target.value);
+            self.loadCanonNorm(e.target.value);
+          },
+          ruleCanonReady: !!(кан && кан.норма),
+          ruleCanonBusy: !!(кан && кан.загрузка),
+          ruleCanonErr: (кан && кан.ошибка) || '',
+          ruleCanonKey: норма_ключ,
+          ruleCanonTitle: ((кан && кан.норма) || {}).title || '—',
+          ruleCanonVersion: ((кан && кан.норма) || {}).version || '—',
+          ruleCanonRevCount: String((((кан && кан.норма) || {}).ревизии || []).length),
+          ruleCanonDiff: (((кан && кан.норма) || {}).дифф) || '',
+          ruleCanonHasDiff: !!String((((кан && кан.норма) || {}).дифф) || '').trim(),
+          ruleCanonNoDiff: !!(кан && кан.норма) && !String((кан.норма.дифф) || '').trim(),
           ruleCardHits: сраб === undefined ? '' : String(сраб),
           ruleCardHasHits: сраб !== undefined,
           ruleCardHitsBg: сраб === undefined ? 'transparent' : (сраб ? 'rgba(16,185,129,.14)' : 'rgba(245,158,11,.12)'),
@@ -9118,6 +9204,12 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
         var слои = (к.семейные_слои || []);
         if (!s.ruleFamily && слои.length) {
           line += ' · семейные правки: ' + слои.length + ' (' + слои.join(', ') + ')';
+        }
+        // дрейф (фаза 4): семейная правка под общим слоем, который ушёл вперёд —
+        // расхождение это коды, до отдела больше не доедущие
+        var дрейф = к.дрейф || null;
+        if (s.ruleFamily && дрейф && дрейф.устарела) {
+          line += ' · общий слой ушёл вперёд: расхождение ' + ((дрейф.расхождение || []).join(', ') || '—');
         }
         return line;
       })(),
