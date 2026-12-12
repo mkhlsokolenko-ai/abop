@@ -40,13 +40,40 @@ def test_выключенная_без_изменений(monkeypatch):
 def test_повышенная_снимает_hitl_с_внутренних(monkeypatch):
     from server import autonomy as A, ika
     monkeypatch.setattr(A, 'включена', AsyncMock(return_value=True))
-    monkeypatch.setattr(A.ika, 'ика', AsyncMock(return_value={'ика': 95, 'покрыто': ['ftfr']}))
+    monkeypatch.setattr(A.ika, 'ика', AsyncMock(return_value={
+        'ика': 95, 'покрыто': list(ika.ФАКТОРЫ),
+        'факты': {'навыки_в_окне': ['audit1c-explain']}}))
     граф, мета = asyncio.run(A.подстроить_граф("finance", copy.deepcopy(ГРАФ), "админ"))
     assert мета["подстройка"] == "повышенная"
     extract = next(n for n in граф["nodes"] if n["skill"] == "audit1c-extract")
     assert extract.get("hitl") is True, "необратимое (egress=external) всегда HITL"
     explain = next(n for n in граф["nodes"] if n["skill"] == "audit1c-explain")
-    assert not explain.get("hitl"), "внутренний шаг без HITL при повышенной"
+    assert not explain.get("hitl"), "внутренний шаг с историей — без HITL при повышенной"
+
+
+def test_повышенная_требует_полного_покрытия(monkeypatch):
+    """Д1: индекс из неполного покрытия нормализован на учтённые слагаемые и завышен —
+    пустая разметка не должна расширять полномочия до «повышенной»."""
+    from server import autonomy as A, ika
+    monkeypatch.setattr(A, 'включена', AsyncMock(return_value=True))
+    monkeypatch.setattr(A.ika, 'ика', AsyncMock(return_value={
+        'ика': 95, 'покрыто': ['принятие'], 'факты': {'навыки_в_окне': ['audit1c-explain']}}))
+    граф, мета = asyncio.run(A.подстроить_граф("finance", copy.deepcopy(ГРАФ), "админ"))
+    assert мета["подстройка"] == "базовая" and "неполного покрытия" in мета["причина"]
+    assert граф == ГРАФ, "неполное покрытие — граф без изменений"
+
+
+def test_повышенная_не_трогает_навык_без_истории(monkeypatch):
+    """Д1: успех отдела в одном навыке не ослабляет контроль навыка без истории в окне."""
+    from server import autonomy as A, ika
+    monkeypatch.setattr(A, 'включена', AsyncMock(return_value=True))
+    monkeypatch.setattr(A.ika, 'ика', AsyncMock(return_value={
+        'ика': 95, 'покрыто': list(ika.ФАКТОРЫ), 'факты': {'навыки_в_окне': ['sverka-acts']}}))
+    граф, мета = asyncio.run(A.подстроить_граф("finance", copy.deepcopy(ГРАФ), "админ"))
+    assert мета["подстройка"] == "повышенная"
+    explain = next(n for n in граф["nodes"] if n["skill"] == "audit1c-explain")
+    assert explain.get("hitl") is True, "навык без истории сохраняет контроль"
+    assert "audit1c-explain" in мета["навыки_без_истории"]
 
 
 def test_суженная_добавляет_hitl_на_каждый_шаг(monkeypatch):
@@ -72,7 +99,9 @@ def test_базовая_без_изменений(monkeypatch):
 def test_оригинал_не_тронут(monkeypatch):
     from server import autonomy as A, ika
     monkeypatch.setattr(A, 'включена', AsyncMock(return_value=True))
-    monkeypatch.setattr(A.ika, 'ика', AsyncMock(return_value={'ика': 95}))
+    monkeypatch.setattr(A.ika, 'ика', AsyncMock(return_value={
+        'ика': 95, 'покрыто': list(ika.ФАКТОРЫ),
+        'факты': {'навыки_в_окне': ['audit1c-explain', 'audit1c-checks']}}))
     ориг = copy.deepcopy(ГРАФ)
     граф, _ = asyncio.run(A.подстроить_граф("finance", ориг, "админ"))
     assert ориг == ГРАФ, "runtime-копия: оригинал не изменяется"
