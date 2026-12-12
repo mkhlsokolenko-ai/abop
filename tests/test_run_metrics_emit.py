@@ -128,3 +128,52 @@ def test_ручка_404_403_409(monkeypatch):
     with pytest.raises(HTTPException) as e:
         asyncio.run(A.contract_run_metrics("a-777", "", "", "", ЮЗЕР))
     assert e.value.status_code == 409 and "baseline" in e.value.detail
+
+
+# ── Автопуш (§4-bis, окно = сутки; решение владельца 12.12) ──────────────────────
+import datetime as _dt
+
+from server import run_metrics_push as push
+
+
+def test_окно_вчера_целые_сутки():
+    w = push._окно_вчера(_dt.datetime(2026, 12, 12, 3, 0, tzinfo=push._МСК))
+    assert w == {"from": "2026-12-11", "to": "2026-12-11"}
+
+
+def test_цикл_молчит_без_env(monkeypatch):
+    import asyncio
+
+    for k in ("LUDA_INGEST_URL", "LUDA_TOKEN_URL", "LUDA_SEAM_CLIENT_ID", "LUDA_SEAM_SECRET"):
+        monkeypatch.delenv(k, raising=False)
+    assert push.включён() is False
+    res = asyncio.run(push.push_once())
+    assert res["pushed"] == 0 and "env" in res["skipped"]
+
+
+def test_push_once_пушит_пропускает_без_baseline_и_не_падает(monkeypatch):
+    import asyncio
+
+    import server.contract_store as cs
+    import server.run_metrics_emit as rme
+
+    async def _list_all(limit=100):
+        return [{"audit_id": "a-777"}, {"audit_id": "no-base"}, {"audit_id": "boom"}]
+
+    async def _emit(aid, окно, *a, **kw):
+        if aid == "boom":
+            raise RuntimeError("хранилище")
+        return build(CONTRACT if aid == "a-777" else {"bundle": {}}, [], окно)
+
+    async def _отправить(бандл):
+        return {"accepted": True, "status": 201, "ingest": {"accepted": True, "record_id": 9}}
+
+    monkeypatch.setattr(cs, "list_all", _list_all)
+    monkeypatch.setattr(rme, "emit", _emit)
+    monkeypatch.setattr(push, "_отправить", _отправить)
+    monkeypatch.setattr(push, "включён", lambda: True)
+
+    res = asyncio.run(push.push_once(_dt.datetime(2026, 12, 12, 3, 0, tzinfo=push._МСК)))
+    assert res["window"] == {"from": "2026-12-11", "to": "2026-12-11"}
+    assert res["pushed"] == 1 and res["no_baseline"] == 1
+    assert [e["audit_id"] for e in res["errors"]] == ["boom"]

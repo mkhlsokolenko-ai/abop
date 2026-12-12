@@ -662,6 +662,9 @@ async def _startup() -> None:
     await blackboard.init()               # доска прогона: общая память ветвей с авторством
     import asyncio as _asyncio
     _asyncio.create_task(triggers.scheduler_loop(execute_agent_run))  # фоновый планировщик (leader-election)
+    # §4-bis: ночной автопуш факта в LUDA (окно = сутки, 03:00 МСК; env-гейт — молчит без шва)
+    from . import run_metrics_push
+    _asyncio.create_task(run_metrics_push.push_loop())
     # ── очередь прогонов (гейт масштабирования, Фаза 1): воркеры вместо исполнения в HTTP-запросе ──
     await run_queue.init()
     await run_parts_store.init()

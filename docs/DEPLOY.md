@@ -892,6 +892,15 @@ echo "VAST_API_KEY=$(cat /root/.vast_api_key)" >> /opt/abop/.env && docker resta
 
 ## Журнал решений
 
+- 2026-12-12 — **автопуш RunMetrics ABOP→LUDA (владелец: push, окно = сутки)**: фоновый цикл
+  `server/run_metrics_push.py` (lifespan web_api, 03:00 МСК, окно «вчера целиком», env-гейт —
+  без LUDA_* молчит). Транспорт зеркальный: клиент `abop-seam` в realm `luda`
+  (client_credentials, сервис-аккаунт approved/auditor в approvals.json LUDA — гейт проверен:
+  422 вместо 401), секрет `/opt/abop-luda-seam-secret.txt`; env: LUDA_INGEST_URL (8810),
+  LUDA_TOKEN_URL (8811), CLIENT_ID/SECRET. Отвергнут auto-pull (крон в LUDA): семантика §4-bis —
+  однократная доставка по закрытию окна. Оценка идей бэклога (пак доказательств, tpc-монитор,
+  лестница обратимости, timeline, what-if, TTL, anti-drift, HITL-дайджест): приоритет
+  версия-конверта-в-вердикте → tpc-монитор → лестница → timeline → PDF.
 - 2026-12-12 — **шов LUDA→ABOP = JWT (владелец: «она на сервере, ты можешь прокинуть джвт»)**:
   отвергнут статик-токен X-Handoff-Token (код откачен из рабочей копии). Транспорт —
   service-client `luda-seam` в realm `abop` Keycloak server-1: client_credentials + realm-роль
