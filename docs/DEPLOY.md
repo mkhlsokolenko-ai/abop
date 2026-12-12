@@ -926,6 +926,17 @@ echo "VAST_API_KEY=$(cat /root/.vast_api_key)" >> /opt/abop/.env && docker resta
   WHERE id='mailpit'` через `server.db._conn`; коннектор «Почта (mailpit)» — тем же
   способом через `dataplane_store.save_connector`.
   Тесты: `tests/test_pervichka_sources.py` (9), снимок маршрутов обновлён.
+- 2026-12-12 (~20:50) — **F05 витрина ВЫКАЧЕНА на прод (слово «комит и деплой»)**: коммит
+  `11ed0fe` (11 файлов, +424/−14), `git archive` → `/opt/abop` → `deploy-webapi.sh` →
+  **health-ok** (families 11, skills 70). Бандл md5 `94221737f34269b66fb9d7c2174542da`
+  побайтово = /opt/abop = контейнеру; контейнер пересоздан (StartedAt 16:47Z). Ручка
+  `/api/pervichka/sources` → 401 без токена (жива, за auth). Миграция выполнена
+  скриптом (`_deck_tmp/f05_migrate.py`, docker cp + docker exec, `async with
+  _db._conn` — `_conn` асинхронный контекст-менеджер): колонка есть, mailpit →
+  `primary_source=true`; коннектор «Почта (Mailpit)» на проде УЖЕ был (`system_id=mailpit`,
+  адаптер http) — новый не заводился, витрина видит его подключённым. Полный сьют
+  3498 passed (+9). Грабля: `webapp/build.py` без аргумента = только `check` (сверка),
+  запись бандла = `build` — «CHECK FAIL» без записи лечится явным `build`.
 - 2026-12-12 (поздний вечер) — **v11 += четвёртая правка: «Недавние чаты» (владелец,
   «задание дизайнеру в работу»)**: сейчас блок — плоские 5 последних. Новая механика —
   DESKTOP_V11_SPEC §2.8: пин 📍 и звезда ★ в строке; свёрнуто 3 (пины → свежие), блок
