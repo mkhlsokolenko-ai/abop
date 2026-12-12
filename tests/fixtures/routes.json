@@ -1520,6 +1520,18 @@
     "/api/tools"
   ],
   [
+    "DELETE",
+    "/api/tools/{id}"
+  ],
+  [
+    "GET",
+    "/api/tools/templates"
+  ],
+  [
+    "POST",
+    "/api/tools/templates/{tpl}"
+  ],
+  [
     "POST",
     "/api/tools/{id}/run"
   ],

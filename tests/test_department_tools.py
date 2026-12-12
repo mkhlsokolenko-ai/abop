@@ -372,3 +372,40 @@ def test_встроенный_виден_в_подсказке_и_поиске_�
     assert "outline_search" in блок and "outline_doc" in блок
     карточки = asyncio.run(skill_tools.поиск("инвентаризация НСИ", семья="finance"))
     assert any(к["id"] == "outline_search" for к in карточки["кандидаты"])
+
+
+def test_разворот_шаблона_в_записи(monkeypatch):
+    from server import department_tools as dt
+    ряд = dt.развернуть_шаблон("outline", {"отдел": "finance", "предел": 3}, автор="методолог")
+    assert [r["id"] for r in ряд] == ["outline_search", "outline_doc"]
+    assert all(r["тип"] == "встроенный" and r["вид"] == "outline"
+               and r["отдел"] == "finance" and r["шаблон"] == "outline" for r in ряд)
+    assert ряд[0]["предел"] == 3 and ряд[0]["автор"] == "методолог"
+    try:
+        dt.развернуть_шаблон("нету", {}, автор="x")
+        raise AssertionError("ожидали отказ по неизвестному шаблону")
+    except KeyError:
+        pass
+
+
+def test_предел_поиска_по_умолчанию_из_записи_тула(monkeypatch):
+    """Настройка шаблона доезжает до исполнения: предел в записи — дефолт поиска,
+    когда сам вызов его не принёс (аргумент вызова сильнее — как лимиты у docker-тула)."""
+    import asyncio
+    from server import department_tools as dt
+    _outline_жив(monkeypatch, доки=[{"id": f"d{i}", "title": f"док {i}", "updatedAt": "x"}
+                                    for i in range(10)])
+    тул = dict(dt.найти("outline_search", "audit"))     # копия: не мутировать модульный ОУТЛАЙН
+    тул["предел"] = 3
+    out = asyncio.run(dt.вызвать_встроенно(тул, {}))
+    assert out["найдено"] == 3
+
+
+def test_тулы_для_не_видят_отключённых(monkeypatch):
+    """Отключение — версия записи («отключен»: true), не удаление: Data Plane append-only,
+    но каталог и подсказки видят только живых."""
+    from server import department_tools as dt
+    _реестр(monkeypatch, строки=РЕЕСТР + [
+        {"id": "мёртвый", "название": "Отключён", "отдел": "audit", "отключен": True}])
+    имена = [t["id"] for t in dt.тулы_для("audit")]
+    assert "мёртвый" not in имена and "pdf-разбор" in имена

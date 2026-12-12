@@ -177,3 +177,83 @@ def test_уровни_manager_свой_отдел_иначе_403(monkeypatch):
     босс = _стенд(monkeypatch, уровень="admin", отдел="*")
     assert босс.post("/api/tools", json={
         "id": "x4", "название": "X", "образ": "x:1", "отдел": "общий"}).status_code == 200
+
+
+# ---- встройка по шаблону (решение владельца 12.12): /api/tools/templates[/{tpl}] ----
+
+def test_шаблоны_в_каталоге(monkeypatch):
+    cli = _стенд(monkeypatch)
+    ш = next(x for x in cli.get("/api/tools/templates").json()["шаблоны"]
+             if x["шаблон"] == "outline")
+    assert {t["id"] for t in ш["тулы"]} == {"outline_search", "outline_doc"}
+    assert ш["настройки"]["отдел"] == "общий" and "предел" in ш["настройки"]
+
+
+def test_встройка_по_шаблону_пишет_записи_с_настройками(monkeypatch):
+    """Append сущности «тул» БЕЗ reset: повторная встройка — новые версии тех же id,
+    сид каталога (recipe «каталог-тулов») записи не трогает."""
+    поймано = _подменить_append(monkeypatch)
+    cli = _стенд(monkeypatch, уровень="manager")     # отдел audit
+    r = cli.post("/api/tools/templates/outline", json={"настройки": {"предел": 5}})
+    assert r.status_code == 200, r.text
+    assert r.json()["виден"] == "отделу audit"
+    [(сущность, ряд)] = поймано
+    assert сущность == "тул" and len(ряд) == 2
+    поиск = next(x for x in ряд if x["операция"] == "поиск")
+    assert поиск["тип"] == "встроенный" and поиск["вид"] == "outline"
+    assert поиск["отдел"] == "audit" and поиск["предел"] == 5 and поиск["автор"] == "тест"
+    assert [t["id"] for t in r.json()["встроено"]] == ["outline_search", "outline_doc"]
+
+
+def test_встройка_предел_зажимается_и_тело_плоское(monkeypatch):
+    поймано = _подменить_append(monkeypatch)
+    cli = _стенд(monkeypatch, уровень="manager")
+    r = cli.post("/api/tools/templates/outline", json={"предел": 999})   # без «настройки»
+    assert r.status_code == 200 and поймано[0][1][0]["предел"] == 20
+
+
+def test_встройка_права_и_неизвестный_шаблон(monkeypatch):
+    _подменить_append(monkeypatch)
+    аналитик = _стенд(monkeypatch, уровень="analyst")
+    assert аналитик.post("/api/tools/templates/outline", json={}).status_code == 403
+    менеджер = _стенд(monkeypatch, уровень="manager")
+    assert менеджер.post("/api/tools/templates/outline",
+                         json={"настройки": {"отдел": "общий"}}).status_code == 403
+    assert менеджер.post("/api/tools/templates/чужой", json={}).status_code == 404
+    босс = _стенд(monkeypatch, уровень="admin", отдел="*")
+    assert босс.post("/api/tools/templates/outline",
+                     json={"настройки": {"отдел": "общий"}}).status_code == 200
+
+
+def test_отключение_тула_версией_записи(monkeypatch):
+    """DELETE = append той же записи с «отключен»: true (Data Plane append-only,
+    физического удаления нет); из тулы_для тул исчезает."""
+    поймано = _подменить_append(monkeypatch)
+    from server import department_tools as dt
+    cli = _стенд(monkeypatch, уровень="manager")     # отдел audit
+    monkeypatch.setattr(dt, "записи", lambda: [
+        {"id": "мой-тул", "название": "Мой", "отдел": "audit", "тип": "встроенный"}])
+    r = cli.delete("/api/tools/мой-тул")
+    assert r.status_code == 200 and r.json()["отключён"] == "мой-тул"
+    [(сущность, ряд)] = поймано
+    assert сущность == "тул" and ряд[0]["отключен"] is True
+    assert ряд[0]["название"] == "Мой" and ряд[0]["id"] == "мой-тул"
+
+
+def test_отключение_права_чужой_404_общий_403_уже_выключен_404(monkeypatch):
+    """Чужой тул для не-admin НЕ СУЩЕСТВУЕТ (404, не 403); общий виден всем, но отключать
+    его — admin; уже отключённый — 404, повторного «отключения отключённого» нет."""
+    _подменить_append(monkeypatch)
+    from server import department_tools as dt
+    monkeypatch.setattr(dt, "записи", lambda: [
+        {"id": "ocr-скан", "название": "OCR", "отдел": "общий"},
+        {"id": "секретный", "название": "Секрет", "отдел": "finance"},
+        {"id": "мёртвый", "название": "Мёртвый", "отдел": "audit", "отключен": True}])
+    менеджер = _стенд(monkeypatch, уровень="manager", отдел="audit")
+    assert менеджер.delete("/api/tools/секретный").status_code == 404
+    assert менеджер.delete("/api/tools/ocr-скан").status_code == 403
+    assert менеджер.delete("/api/tools/мёртвый").status_code == 404
+    assert менеджер.delete("/api/tools/нету").status_code == 404
+    босс = _стенд(monkeypatch, уровень="admin", отдел="*")
+    assert босс.delete("/api/tools/ocr-скан").status_code == 200
+    assert босс.delete("/api/tools/секретный").status_code == 200

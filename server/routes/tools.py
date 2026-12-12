@@ -18,7 +18,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from .. import artifacts as _арт
 from .. import audit_store, department_tools
 from .. import dataplane_records as dr
-from ..deps import require_level, user
+from ..deps import require_level, user, уровень_не_ниже
 
 router = APIRouter(prefix="/api/tools")
 
@@ -93,6 +93,68 @@ async def tool_create(body: dict, u: dict = Depends(user)) -> dict:
     await audit_store.record(u.get("name") or u.get("sub") or "dev", "tool.create", id,
                              {"отдел": отдел, "образ": образ})
     return {"ok": True, "тул": rec, "виден": "всем отделам" if отдел == "общий" else f"отделу {отдел}"}
+
+
+@router.get("/templates")
+async def templates_list(u: dict = Depends(user)) -> dict:
+    """Каталог шаблонов встроенных тулов — по нему UI рисует форму настроек (шаблон несёт
+    схему настроек и список тулов, которые он развернёт)."""
+    return {"шаблоны": [
+        {"шаблон": имя, "название": str(т.get("название") or ""),
+         "описание": str(т.get("описание") or ""),
+         "настройки": т.get("настройки") or {},
+         "тулы": [{"id": ш.get("id"), "название": ш.get("название"),
+                   "описание": str(ш.get("описание") or "")[:300]}
+                  for ш in (т.get("тулы") or [])]}
+        for имя, т in department_tools.ШАБЛОНЫ.items()]}
+
+
+@router.post("/templates/{tpl}")
+async def template_instantiate(tpl: str, body: dict, u: dict = Depends(user)) -> dict:
+    """Встроить тулы по шаблону (решение владельца 12.12): append записей сущности «тул»
+    в Data Plane. Повторная встройка — новые версии тех же id, последняя выигрывает;
+    физического удаления в Data Plane нет. Право — дверца рукописного заведения:
+    manager своего отдела, общий или чужой — admin.
+    Тело: {"настройки": {"отдел"?, "предел"?}} (можно и плоско, без «настройки»)."""
+    require_level(u, "manager")
+    т = department_tools.ШАБЛОНЫ.get(tpl)
+    if not т:
+        raise HTTPException(404, f"шаблона «{tpl}» нет")
+    b = body if isinstance(body, dict) else {}
+    н = b.get("настройки") if isinstance(b.get("настройки"), dict) else b
+    свой = str(u.get("department") or "")
+    отдел = str(н.get("отдел") or "").strip() or (свой if свой and свой != "*" else "общий")
+    if отдел != свой:
+        require_level(u, "admin")   # общий и чужой отдел — конверт изнутри не расширяется
+    ряд = department_tools.развернуть_шаблон(
+        tpl, {**н, "отдел": отдел}, автор=str(u.get("name") or u.get("sub") or "методолог"))
+    await asyncio.to_thread(dr.append, "тул", ряд)
+    await audit_store.record(u.get("name") or u.get("sub") or "dev", "tool.template", tpl,
+                             {"отдел": отдел, "тулы": [r["id"] for r in ряд]})
+    return {"ok": True,
+            "встроено": [{"id": r["id"], "операция": r["операция"], "вид": r["вид"]} for r in ряд],
+            "виден": "всем отделам" if отдел == "общий" else f"отделу {отдел}"}
+
+
+@router.delete("/{id}")
+async def tool_disable(id: str, u: dict = Depends(user)) -> dict:
+    """Отключить тул: append последней версии записи с «отключен»: true — из каталогов
+    (тулы_для) и подсказок он исчезает, из истории Data Plane нет. Чужой тул для не-admin
+    НЕ СУЩЕСТВУЕТ (404); общий виден всем, но отключать его — только admin (его видят
+    все отделы); свой — manager."""
+    свой = str(u.get("department") or "")
+    тул = next((t for t in department_tools.записи() if str(t.get("id") or "") == id), None)
+    if тул is None or тул.get("отключен"):
+        raise HTTPException(404, "тул не найден")
+    отдел_тула = str(тул.get("отдел") or "общий")
+    if отдел_тула not in ("общий", свой) and not уровень_не_ниже(u, "admin"):
+        raise HTTPException(404, "тул не найден: видны общие и тулы вашего отдела")
+    require_level(u, "manager" if отдел_тула == свой else "admin")
+    rec = {**тул, "отключен": True, "автор": str(u.get("name") or u.get("sub") or "dev")}
+    await asyncio.to_thread(dr.append, "тул", [rec])
+    await audit_store.record(rec["автор"], "tool.disable", id,
+                             {"отдел": отдел_тула}, severity="warn")
+    return {"ok": True, "отключён": id}
 
 
 @router.post("/{id}/run")
