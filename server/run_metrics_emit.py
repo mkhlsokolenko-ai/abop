@@ -8,6 +8,11 @@
 HTTP-ручки нет (routes.json занят соседней сессией): вызов из кода/тестов; транспорт — push
 в `{luda}/api/run-metrics/ingest` тем же бандлом. BaselineRef.baseline_version = methodology_version
 бандла (версия снимка метрик в BaselineMeasurement).
+
+Единицы (развилка §9.1, закрыта 12.12): у каждой метрики факта — явный `unit` (поле
+`units` бандла); time_to_close канонически в ЧАСАХ (секунды давали ложно-точную дельту
+к базлайнам в днях — «улучшение в 40 000 раз»); LUDA-compare прячет delta при
+несовпадении unit. Старые бандлы без `units` читаются как раньше.
 """
 from __future__ import annotations
 
@@ -18,12 +23,26 @@ SCHEMA = "abop.run_metrics/1.0"
 # Консенсус-имена метрик спеки §4-bis.1 → деривация по сводкам прогонов (list_runs).
 # Ключи вне таблицы ABOP честно не измеряет — LUDA пометит их «в факте не измерено».
 _DERIVATIONS = {
-    "time_to_close": lambda rs: _avg([r.get("seconds") for r in rs]),
+    # сводка хранит seconds; wire — часы: общий знаменатель с базлайнами пакетов (дни)
+    "time_to_close": lambda rs: _avg([_hours(r.get("seconds")) for r in rs]),
     "cost_per_run": lambda rs: _avg([_rub(r) for r in rs]),
     # FTR = вердикт ок без ручного восстановления (метрика пилота из фокус-плана 11.12)
     "first_time_right": lambda rs: (len([r for r in rs if r.get("verdict_ok") and not r.get("hitl_count")]) / len(rs)) if rs else None,
     "manual_intervention_rate": lambda rs: (len([r for r in rs if r.get("hitl_count")]) / len(rs)) if rs else None,
 }
+
+# Единица каждой метрики в wire: compare LUDA матчит по имени + unit; несовпадение →
+# delta скрыта с причиной, а не «улучшили в 40 000 раз» (дни базлайна vs секунды факта).
+UNITS = {
+    "time_to_close": "hours",
+    "cost_per_run": "rub",
+    "first_time_right": "ratio",
+    "manual_intervention_rate": "ratio",
+}
+
+
+def _hours(seconds) -> float | None:
+    return seconds / 3600 if isinstance(seconds, (int, float)) else None
 
 
 def _avg(values: list) -> float | None:
@@ -68,6 +87,8 @@ def build(contract: dict, runs: list[dict], window: dict[str, str],
             if v is not None:
                 actuals[name] = v  # ключи вне baseline не добавляем вовсе (сопоставимость)
 
+    units = {name: UNITS[name] for name in actuals if name in UNITS}
+
     hitl = sum(int(r.get("hitl_count") or 0) for r in окна)
     autonomy = [r.get("autonomy_used") for r in окна if r.get("autonomy_used")]
     return {
@@ -79,6 +100,7 @@ def build(contract: dict, runs: list[dict], window: dict[str, str],
         },
         "window": win,
         "actuals": actuals,
+        "units": units,   # §4-bis.1: единица каждой метрики факта (12.12, развилка §9.1)
         "provenance": {
             "run_ids": [r.get("id") for r in окна if r.get("id")],
             "n_runs": len(окна),

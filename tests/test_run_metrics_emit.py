@@ -49,10 +49,24 @@ def test_build_поля_и_инвариант_сопоставимости():
 
 def test_build_агрегаты():
     b = build(CONTRACT, RUNS, WIN)
-    assert b["actuals"]["time_to_close"] == 150.0            # (120+180)/2
+    # time_to_close — в ЧАСАХ (развилка §9.1: wire-канон): (120+180)/2 c = 150/3600 ч
+    assert b["actuals"]["time_to_close"] == pytest.approx(0.0417)
     assert b["actuals"]["cost_per_run"] == 10.0
     assert b["actuals"]["first_time_right"] == 0.5           # r1 ок без HITL, r2 нет
     assert b["actuals"]["manual_intervention_rate"] == 0.5   # r2 с HITL
+
+
+def test_build_единицы_объявлены():
+    """§4-bis.1: у каждой метрики факта — unit; LUDA-compare прячет delta при
+    несовпадении (баг «улучшили в 40 000 раз»: дни базлайна vs секунды факта)."""
+    b = build(CONTRACT, RUNS, WIN)
+    assert b["units"] == {"time_to_close": "hours", "cost_per_run": "rub",
+                          "first_time_right": "ratio", "manual_intervention_rate": "ratio"}
+    # ключ baseline без деривации не попадает и в units
+    assert "доля поручений без эскалаций" not in b["units"]
+    пустой = {"audit_id": "x", "intake": {}, "bundle": {"baseline_measurement": {
+        "metrics": {"time_to_close": 1}}}}
+    assert build(пустой, [], WIN)["units"] == {}              # нет факта — нет и units
 
 
 def test_build_провенанс_и_governance():
