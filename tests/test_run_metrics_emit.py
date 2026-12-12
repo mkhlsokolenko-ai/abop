@@ -177,3 +177,37 @@ def test_push_once_пушит_пропускает_без_baseline_и_не_па�
     assert res["window"] == {"from": "2026-12-11", "to": "2026-12-11"}
     assert res["pushed"] == 1 and res["no_baseline"] == 1
     assert [e["audit_id"] for e in res["errors"]] == ["boom"]
+
+
+def test_push_once_сирота_не_шумит_warning(monkeypatch):
+    import asyncio
+
+    import server.contract_store as cs
+    import server.run_metrics_emit as rme
+
+    async def _list_all(limit=100):
+        return [{"audit_id": "live"}, {"audit_id": "orphan"}, {"audit_id": "real-fail"}]
+
+    async def _emit(aid, окно, *a, **kw):
+        return build({"audit_id": aid, "intake": CONTRACT["intake"], "bundle": CONTRACT["bundle"]},
+                     [], окно)
+
+    async def _отправить(бандл):
+        dep = бандл.get("baseline_ref", {}).get("audit_id", "")
+        if dep == "orphan":
+            return {"accepted": False, "status": 422,
+                    "ingest": {"accepted": False,
+                               "errors": [f"аудит {dep} в LUDA не найден — не с чем сравнивать (инвариант §4-bis.4)"]}}
+        if dep == "real-fail":
+            return {"accepted": False, "status": 503, "ingest": {"errors": ["LUDA недоступна"]}}
+        return {"accepted": True, "status": 201, "ingest": {"accepted": True, "record_id": 2}}
+
+    monkeypatch.setattr(cs, "list_all", _list_all)
+    monkeypatch.setattr(rme, "emit", _emit)
+    monkeypatch.setattr(push, "_отправить", _отправить)
+    monkeypatch.setattr(push, "включён", lambda: True)
+
+    res = asyncio.run(push.push_once(_dt.datetime(2026, 12, 12, 3, 0, tzinfo=push._МСК)))
+    assert res["pushed"] == 1
+    assert [o["audit_id"] for o in res["orphans"]] == ["orphan"]
+    assert [e["audit_id"] for e in res["errors"]] == ["real-fail"]

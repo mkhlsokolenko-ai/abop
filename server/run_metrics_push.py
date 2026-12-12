@@ -128,11 +128,19 @@ async def push_once(now: _dt.datetime | None = None) -> dict:
             out["no_baseline"] += 1
             continue
         res = await _отправить(бандл)
-        (out["ok"] if res.get("accepted") else out["errors"]).append({"audit_id": aid, **res})
+        # сирота = LUDA не знает аудит (§4-bis.4): старые демо-контракты. Не ошибка прохода —
+        # каждую ночь их девать в warning значит глушить сигнал настоящих сбоев (решение 12.12).
+        ошибки = ((res.get("ingest") or {}).get("errors") or [])
+        if res.get("accepted"):
+            out["ok"].append({"audit_id": aid, **res})
+        elif ошибки and all("в LUDA не найден" in str(e) for e in ошибки):
+            out.setdefault("orphans", []).append({"audit_id": aid})
+        else:
+            out["errors"].append({"audit_id": aid, **res})
     out["pushed"] = len(out["ok"])
     log_event("info" if not out["errors"] else "warning", "run_metrics.push",
               window=окно, pushed=out["pushed"], no_baseline=out["no_baseline"],
-              errors=len(out["errors"]))
+              orphans=len(out.get("orphans", [])), errors=len(out["errors"]))
     return out
 
 
