@@ -261,6 +261,11 @@ async def chat(
                     choice = data["choices"][0]
                     text = choice["message"].get("content") or ""
                     _ti, _to = int(usage.get("prompt_tokens", 0)), int(usage.get("completion_tokens", 0))
+                    # Промпт-кэш провайдера (cache health): DeepSeek-совместимые отдают
+                    # prompt_cache_hit_tokens, Anthropic-совместимые — cache_read_input_tokens.
+                    # Ноль у провайдера без кэша — честное «кэша нет», а не потеря данных.
+                    _cache = (int(usage.get("prompt_cache_hit_tokens", 0) or 0)
+                              + int(usage.get("cache_read_input_tokens", 0) or 0))
                     _sp.set(**{
                         "gen_ai.usage.input_tokens": _ti,
                         "gen_ai.usage.output_tokens": _to,
@@ -283,6 +288,7 @@ async def chat(
                         "model": m,
                         "input_tokens": _ti,
                         "output_tokens": _to,
+                        "cache_read_tokens": _cache,
                         "finish_reason": choice.get("finish_reason", ""),
                     }
             except Exception as e:  # noqa: BLE001 — каскад: падаем к следующей модели, но НЕ молча

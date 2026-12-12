@@ -2949,9 +2949,26 @@
               <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w45);">{{ spendGetLine }}</span>
             </div>
 
+            <!-- tpc-монитор: алерт «агент стал дороже ×N за неделю» — порог ×2 считается на сервере -->
+            <sc-if value="{{ spendAlertsShow }}" hint-placeholder-val="{{ false }}">
+              <div style="border: 1px solid rgba(245,158,11,.3); border-radius: 14px; background: rgba(245,158,11,.07); padding: 14px 16px;">
+                <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: var(--warn-ink);">агент стал дороже · ×2 и больше за неделю</div>
+                <sc-for list="{{ spendAlerts }}" as="a" hint-placeholder-count="2">
+                  <div style="display: flex; align-items: baseline; gap: 10px; margin-top: 10px; font-size: 12.5px; flex-wrap: wrap;">
+                    <span style="font-weight: 700;">{{ a.name }}</span>
+                    <span style="color: var(--w62);">{{ a.dept }}</span>
+                    <span style="flex: 1;"></span>
+                    <span style="font-family: 'JetBrains Mono', monospace; color: var(--w62);">{{ a.was }} → {{ a.now }}</span>
+                    <span style="font-family: 'JetBrains Mono', monospace; font-weight: 700; color: var(--warn-ink);">{{ a.ratio }}</span>
+                    <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w45);">прогонов {{ a.runs }}</span>
+                  </div>
+                </sc-for>
+              </div>
+            </sc-if>
+
             <div style="border: 1px solid var(--w10); border-radius: 14px; overflow: hidden;">
               <div style="display: grid; grid-template-columns: {{ spendGridCols }}; padding: 9px 16px; background: var(--w5); font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 1px; color: var(--w42); font-weight: 600;">
-                <span>{{ spendFirstCol }}</span><span>ОТДЕЛ</span><sc-if value="{{ spendHasModel }}" hint-placeholder-val="{{ true }}"><span>МОДЕЛЬ</span></sc-if><span>ПРОГОНОВ</span><span>ТОКЕНЫ</span><span>РАСХОД</span>
+                <span>{{ spendFirstCol }}</span><span>ОТДЕЛ</span><sc-if value="{{ spendHasModel }}" hint-placeholder-val="{{ true }}"><span>МОДЕЛЬ</span></sc-if><span>ПРОГОНОВ</span><span>ТОКЕНЫ</span><span>ТОК/ВЫЗ</span><span>КЭШ-ХИТ</span><span>РАСХОД</span>
               </div>
               <sc-for list="{{ spendRows }}" as="r" hint-placeholder-count="4">
                 <div sc-camel-on-click="{{ r.open }}" title="Лимит этого скоупа: soft предупреждает, hard отказывает" style="display: grid; grid-template-columns: {{ spendGridCols }}; padding: 11px 16px; border-top: 1px solid var(--w6); align-items: center; cursor: pointer;">
@@ -2960,6 +2977,8 @@
                   <sc-if value="{{ spendHasModel }}" hint-placeholder-val="{{ true }}"><span style="font-family: 'JetBrains Mono', monospace; font-size: 11.5px; color: var(--acc-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ r.model }}</span></sc-if>
                   <span style="font-family: 'JetBrains Mono', monospace; font-size: 12px;">{{ r.runs }}</span>
                   <span style="font-family: 'JetBrains Mono', monospace; font-size: 12px;">{{ r.tokens }}</span>
+                  <span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: {{ r.tpcColor }};" title="токены на вызов — 150K+ значит всплеск">{{ r.tpc }}</span>
+                  <span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: {{ r.hitColor }};" title="доля входных токенов, взятых из промпт-кэша провайдера">{{ r.hit }}</span>
                   <span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 700; color: {{ r.sumColor }};">{{ r.rub }}</span>
                 </div>
               </sc-for>
@@ -10775,6 +10794,12 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
       spendRows: (((s.spendData || {})['строки']) || []).map(r => ({
         name: r['имя'], dept: r['отдел'], model: r['модель'] || '—', runs: r['прогонов'],
         tokens: (r['токены'] || 0).toLocaleString('ru-RU'),
+        // tpc-монитор: 150K+ на вызов — всплеск, который раньше ловили руками по выгрузке;
+        // кэш-хит пуст — промпт-кэш провайдера не сработал, контекст оплачен целиком
+        tpc: r['ток_на_вызов'] != null ? (r['ток_на_вызов'] || 0).toLocaleString('ru-RU') : '—',
+        tpcColor: r['ток_на_вызов'] != null && r['ток_на_вызов'] >= 150000 ? 'var(--warn-ink)' : 'var(--ink)',
+        hit: r['кэш_hit_rate'] != null ? String(r['кэш_hit_rate']).replace('.', ',') + ' %' : '—',
+        hitColor: r['кэш_hit_rate'] != null ? 'var(--w60)' : 'var(--w45)',
         rub: (Math.round((r['руб'] || 0) * 100) / 100).toLocaleString('ru-RU') + ' ₽',
         rub0: (r['руб'] || 0) <= 0,
         sumColor: (r['руб'] || 0) <= 0 ? 'var(--ok-ink)' : 'var(--ink)',
@@ -10786,7 +10811,16 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
       spendFirstCol: ({ агент: 'АГЕНТ', пользователь: 'ПОЛЬЗОВАТЕЛЬ', отдел: 'ОТДЕЛ', модель: 'МОДЕЛЬ' })[s.spendSlice || 'агент'],
       spendHasModel: (s.spendSlice || 'агент') !== 'пользователь',
       spendGridCols: (s.spendSlice || 'агент') !== 'пользователь'
-        ? '1.2fr .7fr 1fr .6fr .8fr .7fr' : '1.2fr .7fr .6fr .8fr .7fr',
+        ? '1.2fr .7fr 1fr .55fr .7fr .55fr .55fr .7fr' : '1.2fr .7fr .55fr .7fr .55fr .55fr .7fr',
+      // Алерты tpc-монитора: форматирование серверных полей в читаемые строки
+      spendAlerts: (((s.spendData || {})['tpc_alerts']) || []).map(a => ({
+        name: a['агент'], dept: a['отдел'],
+        was: (a['было_₽_за_вызов'] || 0).toFixed(3).replace('.', ',') + ' ₽/вызов',
+        now: (a['стало_₽_за_вызов'] || 0).toFixed(3).replace('.', ',') + ' ₽/вызов',
+        ratio: '×' + String(a['дороже_в'] || 0).replace('.', ','),
+        runs: (a['прогонов'] || [0, 0]).join(' / ')
+      })),
+      spendAlertsShow: !!(((s.spendData || {})['tpc_alerts']) || []).length,
       // «Кто тратит» — постоянный блок под ledger (не зависит от чипа): строки приходят
       // тем же ответом, лимит дня — джойн по llm_limits (user:имя).
       spendUsers: (((s.spendData || {})['пользователи']) || []).map(r => {

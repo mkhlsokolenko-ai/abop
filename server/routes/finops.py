@@ -26,7 +26,8 @@ from ..deps import can_see_family, require_level, user
 router = APIRouter()
 
 КОЛОНКИ = ["разрез", "ключ", "отдел", "агент", "провайдер", "модель",
-           "вызовов", "вход_токены", "выход_токены", "токены", "рубли", "доля_%"]
+           "вызовов", "вход_токены", "выход_токены", "токены", "ток/вызов", "кэш_токены", "кэш_%",
+           "рубли", "доля_%"]
 
 
 def _дата(значение: str | None, умолчание: date) -> date:
@@ -39,13 +40,14 @@ def _дата(значение: str | None, умолчание: date) -> date:
 
 
 def _пусто() -> dict:
-    return {"calls": 0, "input_tokens": 0, "output_tokens": 0, "rub": 0.0}
+    return {"calls": 0, "input_tokens": 0, "output_tokens": 0, "rub": 0.0, "cache_read_tokens": 0}
 
 
-def _плюс(агрегат: dict, calls: int, tin: int, tout: int, rub: float) -> None:
+def _плюс(агрегат: dict, calls: int, tin: int, tout: int, rub: float, tcache: int = 0) -> None:
     агрегат["calls"] += calls
     агрегат["input_tokens"] += tin
     агрегат["output_tokens"] += tout
+    агрегат["cache_read_tokens"] += tcache
     агрегат["rub"] = round(агрегат["rub"] + rub, 4)
 
 
@@ -105,11 +107,12 @@ async def billing_export(from_: str | None = Query(default=None, alias="from"),
         calls = int(_число(cost.get("calls")))
         tin = int(_число(cost.get("input_tokens")))
         tout = int(_число(cost.get("output_tokens")))
+        tcache = int(_число(cost.get("cache_read_tokens")))
         rub = _число(cost.get("rub"))
 
-        _плюс(итого, calls, tin, tout, rub)
-        _плюс(по_отделу.setdefault(семья or "—", _пусто()), calls, tin, tout, rub)
-        _плюс(по_агенту.setdefault((имя_агента, семья or "—"), _пусто()), calls, tin, tout, rub)
+        _плюс(итого, calls, tin, tout, rub, tcache)
+        _плюс(по_отделу.setdefault(семья or "—", _пусто()), calls, tin, tout, rub, tcache)
+        _плюс(по_агенту.setdefault((имя_агента, семья or "—"), _пусто()), calls, tin, tout, rub, tcache)
 
         by_model = cost.get("by_model") if isinstance(cost.get("by_model"), dict) else {}
         for модель, bm in by_model.items():
@@ -118,10 +121,11 @@ async def billing_export(from_: str | None = Query(default=None, alias="from"),
             m_calls = int(_число(bm.get("calls")))
             m_in = int(_число(bm.get("input_tokens")))
             m_out = int(_число(bm.get("output_tokens")))
+            m_cache = int(_число(bm.get("cache_read_tokens")))
             m_rub = _число(bm.get("rub"))
-            _плюс(по_модели.setdefault(модель, _пусто()), m_calls, m_in, m_out, m_rub)
+            _плюс(по_модели.setdefault(модель, _пусто()), m_calls, m_in, m_out, m_rub, m_cache)
             _плюс(по_провайдеру.setdefault(_провайдер(модель), _пусто()),
-                  m_calls, m_in, m_out, m_rub)
+                  m_calls, m_in, m_out, m_rub, m_cache)
 
     buf = io.StringIO()
     buf.write("﻿")             # Excel: иначе кириллица в UTF-8 читается мусором
@@ -133,8 +137,13 @@ async def billing_export(from_: str | None = Query(default=None, alias="from"),
                провайдер: str = "", модель: str = "") -> None:
         tokens = agg["input_tokens"] + agg["output_tokens"]
         доля = round(agg["rub"] / общий * 100, 1) if общий else 0.0
+        # tpc-монитор: ток./вызов ловит всплески (150K+), кэш-% — отказ промпт-кэша
+        ток_вызов = round(tokens / agg["calls"], 1) if agg["calls"] else ""
+        кэш = agg.get("cache_read_tokens") or 0
+        кэш_пр = (round(100 * кэш / agg["input_tokens"], 1) if (agg["input_tokens"] and кэш) else "")
         w.writerow([разрез, ключ, отдел or "—", агент or "—", провайдер or "—", модель or "—",
                     agg["calls"], agg["input_tokens"], agg["output_tokens"], tokens,
+                    ток_вызов, кэш, кэш_пр,
                     f"{agg['rub']:.4f}", f"{доля:.1f}"])
 
     for семья, agg in sorted(по_отделу.items(), key=lambda kv: -kv[1]["rub"]):

@@ -32,18 +32,20 @@ def client():
         yield c
 
 
-def _строка(agent_id: str, family: str, rub: float, model: str) -> dict:
+def _строка(agent_id: str, family: str, rub: float, model: str, tcache: int = 0) -> dict:
     return {"id": "r-" + agent_id, "agent_id": agent_id, "family": family,
             "created_at": "2026-12-02T10:00:00+00:00", "started_by": "demo",
             "cost": {"rub": rub, "input_tokens": 1000, "output_tokens": 500, "calls": 2,
+                     "cache_read_tokens": tcache,
                      "by_model": {model: {"rub": rub, "input_tokens": 1000,
-                                          "output_tokens": 500, "calls": 2}}}}
+                                          "output_tokens": 500, "calls": 2,
+                                          "cache_read_tokens": tcache}}}}
 
 
 @pytest.fixture()
 def строки(monkeypatch):
     from server import run_store
-    данные = [_строка("a1", "finance", 100.0, "deepseek-v4-pro"),
+    данные = [_строка("a1", "finance", 100.0, "deepseek-v4-pro", tcache=600),
               _строка("a2", "audit", 50.0, "qwen3-30b-a3b")]
     вызовы: dict = {}
 
@@ -84,14 +86,14 @@ def test_разрезы_сходятся_с_итогом(client, строки):
     т = _таблица(r)
     assert т[0][:3] == ["разрез", "ключ", "отдел"]
     assert {x[0] for x in т[1:]} == {"отдел", "агент", "провайдер", "модель", "итого"}
-    assert sum(float(x[10]) for x in _разрезы(т, "отдел")) == pytest.approx(150.0)
-    assert sum(float(x[10]) for x in _разрезы(т, "агент")) == pytest.approx(150.0)
+    assert sum(float(x[13]) for x in _разрезы(т, "отдел")) == pytest.approx(150.0)
+    assert sum(float(x[13]) for x in _разрезы(т, "агент")) == pytest.approx(150.0)
     # Модели и провайдеры — только те, что есть в by_model; модель без реестра идёт под «—».
-    assert sum(float(x[10]) for x in _разрезы(т, "модель")) == pytest.approx(150.0)
-    assert sum(float(x[10]) for x in _разрезы(т, "провайдер")) == pytest.approx(150.0)
+    assert sum(float(x[13]) for x in _разрезы(т, "модель")) == pytest.approx(150.0)
+    assert sum(float(x[13]) for x in _разрезы(т, "провайдер")) == pytest.approx(150.0)
     assert [x[1] for x in _разрезы(т, "провайдер")] == ["DeepSeek", "—"]
     итог = _разрезы(т, "итого")[0]
-    assert итог[10] == "150.0000" and итог[11] == "100.0"
+    assert итог[13] == "150.0000" and итог[14] == "100.0"
     assert (строки["since"], строки["until"]) == ("2026-12-01", "2026-12-31")
 
 
@@ -100,7 +102,7 @@ def test_провайдер_подписан_из_реестра(client, стр�
     модель = [x for x in _разрезы(т, "модель") if x[1] == "deepseek-v4-pro"][0]
     assert модель[4] == "DeepSeek"
     провайдер = [x for x in _разрезы(т, "провайдер") if x[1] == "DeepSeek"][0]
-    assert float(провайдер[10]) == pytest.approx(100.0)
+    assert float(провайдер[13]) == pytest.approx(100.0)
 
 
 def test_abac_чужой_отдел_не_выгружается(client, строки):
@@ -114,7 +116,7 @@ def test_abac_чужой_отдел_не_выгружается(client, стро
     finally:
         web_api.app.dependency_overrides.pop(user_dep, None)
     assert [x[1] for x in _разрезы(т, "отдел")] == ["finance"]
-    assert _разрезы(т, "итого")[0][10] == "100.0000"
+    assert _разрезы(т, "итого")[0][13] == "100.0000"
 
 
 def test_аналитику_скачивание_запрещено(client, строки):

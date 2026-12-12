@@ -130,6 +130,8 @@ def _строки_разреза(разрез: str, видимые: list) -> lis
         c = it.get("cost") or {}
         руб = float(c.get("rub") or 0)
         ток = int(c.get("input_tokens") or 0) + int(c.get("output_tokens") or 0)
+        вызовов = int(c.get("calls") or 0)
+        кэш = int(c.get("cache_read_tokens") or 0)
         отдел = str(ag.get("family") or "—")
         if разрез == "агент":
             ключ = str(ag.get("name") or aid or "—")
@@ -141,17 +143,81 @@ def _строки_разреза(разрез: str, видимые: list) -> lis
             ключ = max((c.get("by_model") or {}).items(),
                        key=lambda kv: float(kv[1].get("rub") or 0), default=("", {}))[0] or "—"
         строка = счёт.setdefault(ключ, {"имя": ключ, "отдел": отдел, "модель": "", "прогонов": 0,
-                                        "токены": 0, "руб": 0.0, "_по_модели": {}})
+                                        "токены": 0, "руб": 0.0, "_по_модели": {},
+                                        "вызовов": 0, "вход_токены": 0, "кэш_токены": 0})
         строка["прогонов"] += 1
         строка["токены"] += ток
         строка["руб"] = round(строка["руб"] + руб, 4)
+        строка["вызовов"] += вызовов
+        строка["вход_токены"] += int(c.get("input_tokens") or 0)
+        строка["кэш_токены"] += кэш
         for м, бм in (c.get("by_model") or {}).items():
             строка["_по_модели"][м] = round(строка["_по_модели"].get(м, 0.0) + float(бм.get("rub") or 0), 4)
     for строка in счёт.values():
         по_модели = строка.pop("_по_модели")
         if по_модели:
             строка["модель"] = max(по_модели, key=по_модели.get)
+        # tpc-монитор (cache health): «ток./вызов» ловит всплески, которые руками видны только
+        # по выгрузке; кэш-hit rate показывает, когда промпт-кэш провайдера перестал срабатывать
+        # и каждый вызов понёс полный контекст (150K+ на вызов).
+        вызовов = строка["вызовов"]
+        строка["ток_на_вызов"] = (round(строка["токены"] / вызовов) if вызовов else None)
+        вход = строка.pop("вход_токены", 0)
+        кэш = строка.pop("кэш_токены", 0)
+        строка["кэш_hit_rate"] = (round(100 * кэш / вход, 1) if (вход and кэш) else None)
     return sorted(счёт.values(), key=lambda строка: -строка["руб"])
+
+
+_ПОРА_ДОРОЖЕ = 2.0   # ×N роста ₽/вызов за неделю, после которого строка становится алертом
+
+
+def _tpc_алерты(видимые: list) -> list:
+    """«Агент стал дороже ×N за неделю»: средняя ₽/вызов этой недели против прошлой.
+
+    Порог ×2: дешевле — оптимизация, дороже вдвое — изменение поведения агента (распухший
+    промпт, сломанный кэш, новый дорогой навык), и его ловит строка на экране «Расходы»,
+    а не разбор выгрузки задним числом. Прогонов в обеих неделях ≥2 и ≥1: ×N из одного
+    прогона — шум, а не тренд. Дата прогона не разобралась — прогон в алерт не идёт
+    (неизвестное окно честнее угаданного)."""
+    теперь = _dt.datetime.now(_dt.timezone.utc)
+    нед = _dt.timedelta(days=7)
+    по_агентам: dict[str, dict] = {}
+    for aid, ag, it in видимые:
+        c = it.get("cost") or {}
+        вызовов = int(c.get("calls") or 0)
+        if not вызовов:
+            continue
+        сырьё = (it.get("created_at") or "").replace("Z", "+00:00")
+        try:
+            когда = _dt.datetime.fromisoformat(сырьё) if сырьё else None
+        except ValueError:
+            когда = None
+        if когда is None:
+            continue
+        if когда.tzinfo is None:
+            когда = когда.replace(tzinfo=_dt.timezone.utc)
+        возраст = теперь - когда
+        окно = 0 if возраст <= нед else (1 if возраст <= 2 * нед else None)
+        if окно is None:
+            continue
+        имя = str(ag.get("name") or aid or "—")
+        s = по_агентам.setdefault(имя, {"отдел": str(ag.get("family") or "—"),
+                                        "руб": [0.0, 0.0], "вызовов": [0, 0], "прогонов": [0, 0]})
+        s["руб"][окно] += float(c.get("rub") or 0)
+        s["вызовов"][окно] += вызовов
+        s["прогонов"][окно] += 1
+    алерты = []
+    for имя, s in по_агентам.items():
+        if not (s["вызовов"][0] and s["вызовов"][1]) or s["прогонов"][0] < 2 or s["прогонов"][1] < 1:
+            continue
+        было = s["руб"][1] / s["вызовов"][1]
+        стало = s["руб"][0] / s["вызовов"][0]
+        рост = стало / было if было > 0 else 0.0
+        if рост >= _ПОРА_ДОРОЖЕ:
+            алерты.append({"агент": имя, "отдел": s["отдел"],
+                           "было_₽_за_вызов": round(было, 4), "стало_₽_за_вызов": round(стало, 4),
+                           "дороже_в": round(рост, 1), "прогонов": s["прогонов"]})
+    return sorted(алерты, key=lambda a: -a["дороже_в"])
 
 
 @router.get("/api/billing")
@@ -179,7 +245,7 @@ async def billing(дней: int = 0, разрез: str = "", u: dict = Depends(u
 
         items = [it for it in items if (в := _когда(it)) is None or в >= грань]
     total_rub = 0.0
-    tin = tout = calls = 0
+    tin = tout = calls = tcache = 0
     by_model: dict = {}
     by_run: list = []
     _fam_cache: dict = {}
@@ -199,12 +265,15 @@ async def billing(дней: int = 0, разрез: str = "", u: dict = Depends(u
         tin += int(c.get("input_tokens") or 0)
         tout += int(c.get("output_tokens") or 0)
         calls += int(c.get("calls") or 0)
+        tcache += int(c.get("cache_read_tokens") or 0)
         for m, bm in (c.get("by_model") or {}).items():
-            agg = by_model.setdefault(m, {"input_tokens": 0, "output_tokens": 0, "rub": 0.0, "calls": 0})
+            agg = by_model.setdefault(m, {"input_tokens": 0, "output_tokens": 0, "rub": 0.0,
+                                          "calls": 0, "cache_read_tokens": 0})
             agg["input_tokens"] += int(bm.get("input_tokens") or 0)
             agg["output_tokens"] += int(bm.get("output_tokens") or 0)
             agg["rub"] = round(agg["rub"] + float(bm.get("rub") or 0), 4)
             agg["calls"] += int(bm.get("calls") or 0)
+            agg["cache_read_tokens"] += int(bm.get("cache_read_tokens") or 0)
         if rub > 0 or c.get("calls"):
             by_run.append({"id": it["id"], "agent_name": ag.get("name") or aid,
                            "rub": round(rub, 4), "input_tokens": int(c.get("input_tokens") or 0),
@@ -225,6 +294,11 @@ async def billing(дней: int = 0, разрез: str = "", u: dict = Depends(u
             "token_quota": tok_quota, "tokens_remaining": max(0, tok_quota - tokens),
             "tokens_pct": min(100, round(tokens / tok_quota * 100)) if tok_quota else 0,
             "calls": calls, "avg_call_rub": round(total_rub / calls, 4) if calls else 0.0,
+            # tpc-монитор (cache health): ток./вызов + кэш-hit rate + алерт подорожания
+            "avg_call_tokens": (round(tokens / calls) if calls else 0),
+            "cache_read_tokens": tcache,
+            "cache_hit_rate": (round(100 * tcache / tin, 1) if (tin and tcache) else None),
+            "tpc_alerts": _tpc_алерты(видимые),
             "by_model": by_model, "by_run": by_run[:12], "source": "run_metrics",
             "прогонов": len(видимые),
             "строки": _строки_разреза(разрез, видимые),

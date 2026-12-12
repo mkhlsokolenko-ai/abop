@@ -901,6 +901,7 @@ async def run_live(agent: dict, contract: dict, safety_of, *, data_query, skill_
                 raw = (resp.get("text") or "").strip()
                 model = resp.get("model", "")
                 tin, tout = int(resp.get("input_tokens") or 0), int(resp.get("output_tokens") or 0)
+                tcache = int(resp.get("cache_read_tokens") or 0)
                 if _STRUCTURED:
                     struct = _extract_json(raw)   # робастно: JSON даже из ```-забора/после преамбулы
                 # Схема — контракт навыка: недобор полей ломает и отчёт, и доставку (поле подстановки
@@ -920,6 +921,7 @@ async def run_live(agent: dict, contract: dict, safety_of, *, data_query, skill_
                         _m2 = _schema_miss(_s2, _custom)
                         tin += int(_resp2.get("input_tokens") or 0)
                         tout += int(_resp2.get("output_tokens") or 0)
+                        tcache += int(_resp2.get("cache_read_tokens") or 0)
                         if _s2 is not None and len(_m2) < len(miss):
                             struct, miss, model = _s2, _m2, _resp2.get("model", model)
                     except Exception as _ex:  # noqa: BLE001 — повтор необязателен, прогон не валим
@@ -935,7 +937,7 @@ async def run_live(agent: dict, contract: dict, safety_of, *, data_query, skill_
                 else:
                     txt = raw or "(пустой ответ модели)"
             else:
-                txt, model, tin, tout = f"(LLM недоступен: {err})", "", 0, 0
+                txt, model, tin, tout, tcache = f"(LLM недоступен: {err})", "", 0, 0, 0
         ms = round((time.perf_counter() - _t) * 1000, 1)  # per-skill тайминг (observability)
         for tc in tool_calls:   # токены вызовов инструментов — в биллинг навыка
             tin += int(tc.get("input_tokens") or 0); tout += int(tc.get("output_tokens") or 0)
@@ -954,7 +956,8 @@ async def run_live(agent: dict, contract: dict, safety_of, *, data_query, skill_
                 # одинаково убедительно в обоих случаях, а стоит он разного.
                 "sources_mode": ("knowledge" if _knowledge_mode else "data"),
                 "material": bool(_has_material),
-                "structured": struct, "input_tokens": tin, "output_tokens": tout, "ms": ms, "error": err,
+                "structured": struct, "input_tokens": tin, "output_tokens": tout,
+                "cache_read_tokens": tcache, "ms": ms, "error": err,
                 "schema_miss": miss if resp is not None else [],
                 "template_id": (_custom or {}).get("template_id") or "",
                 "tool_calls": tool_calls}
@@ -1111,22 +1114,28 @@ async def run_live(agent: dict, contract: dict, safety_of, *, data_query, skill_
     # (НЕ хардкод). Пустые модели (LLM был недоступен) в стоимость не идут. Персистится в payload.
     from . import pricing
     by_model: dict[str, dict] = {}
-    tin = tout = 0
+    tin = tout = tcache = 0
     for f in findings:
         m = f.get("model") or ""
         if not m:
             continue
         i, o = int(f.get("input_tokens") or 0), int(f.get("output_tokens") or 0)
-        tin += i; tout += o
-        bm = by_model.setdefault(m, {"input_tokens": 0, "output_tokens": 0, "rub": 0.0, "calls": 0})
+        c = int(f.get("cache_read_tokens") or 0)
+        tin += i; tout += o; tcache += c
+        bm = by_model.setdefault(m, {"input_tokens": 0, "output_tokens": 0, "rub": 0.0, "calls": 0,
+                                     "cache_read_tokens": 0})
         bm["input_tokens"] += i; bm["output_tokens"] += o
         bm["rub"] = round(bm["rub"] + pricing.cost_rub(m, i, o), 4)
         bm["calls"] += 1
+        bm["cache_read_tokens"] += c
     base["run_metrics"]["cost"] = {
-        "schema": "abop.run_cost/1.0",
+        "schema": "abop.run_cost/1.1",
         "rub": round(sum(v["rub"] for v in by_model.values()), 4),
         "input_tokens": tin, "output_tokens": tout,
         "calls": sum(v["calls"] for v in by_model.values()),
+        # cache health: сколько входных токенов закрыл промпт-кэш провайдера. 0 при
+        # провайдере без кэша — доля считается только когда есть и вход, и кэш.
+        "cache_read_tokens": tcache,
         "by_model": by_model,
     }
     # per-skill тайминги (observability): где узкое место цепочки; slowest — самый долгий навык
