@@ -312,6 +312,17 @@ async def _run_tool_core(sid: str, name: str, args: dict, *, actor: str = "", tr
         if not args.get("run"):
             return f"dry_run: «{name}» подготовлено, не выполнено (добавь run:true для реального действия) — args: {json.dumps({k: v for k, v in args.items() if k != 'run'}, ensure_ascii=False)[:400]}"
     if свой_тул:
+        # Встроенный тул (`тип: "встроенный"`, ADR-101): исполняет сам ABOP без песочницы —
+        # тот же отдел-скоуп (найти выше) и те же guardrails (проверены до ветки), но без
+        # контейнера, цпу-бюджета и артефактов: чтение вроде Outline — это HTTP, не docker.
+        if str(свой_тул.get("тип") or "docker") != "docker":
+            try:
+                out = await department_tools.вызвать_встроенно(свой_тул, args)
+            except asyncio.CancelledError:
+                raise
+            except BaseException as ex:  # noqa: BLE001 — отказ тулa это наблюдение, а не падение прогона
+                return f"тул «{name}»: {type(ex).__name__}: {ex}"
+            return json.dumps(out, ensure_ascii=False)[:4000]
         # Эфемерный тул: подъём на время вызова, смерть после ответа. Семья уже проверена в
         # найти(); сеть тулa по умолчанию выключена — наружу от него ничего не уходит само.
         if not _цпу_есть(trace_id):

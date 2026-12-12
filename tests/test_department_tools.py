@@ -290,3 +290,85 @@ def test_run_tool_файлы_становятся_артефактами(monkeyp
     rec = artifacts.получить(арт["id"])
     assert base64.b64decode(rec["b64"]).decode() == "привет из тулa"
     assert rec["отдел"] == "audit" and rec["тул"] == "pdf-разбор"
+
+
+# ── встроенные тулы (`тип: "встроенный"`, вид outline): забор НСИ без песочницы ──────────────
+ОУТЛАЙН = [
+    {"id": "outline_search", "название": "НСИ Outline · поиск", "отдел": "общий", "тип": "встроенный",
+     "вид": "outline", "операция": "поиск", "описание": "поиск документов НСИ по названию"},
+    {"id": "outline_doc", "название": "НСИ Outline · документ", "отдел": "общий", "тип": "встроенный",
+     "вид": "outline", "операция": "документ", "описание": "текст документа НСИ"},
+]
+
+
+def _outline_жив(monkeypatch, доки=None, текст="тело документа"):
+    import asyncio as _a
+    from server import outline_client as oc
+    monkeypatch.setattr(oc, "подключён", lambda: True)
+    monkeypatch.setattr(oc, "документы", lambda limit=100: _a.sleep(0, result=list(доки or [])))
+    monkeypatch.setattr(oc, "экспорт", lambda doc_id: _a.sleep(0, result=текст))
+    _реестр(monkeypatch, строки=РЕЕСТР + ОУТЛАЙН)
+
+
+def test_встроенный_поиск_по_подстроке_названия(monkeypatch):
+    import asyncio
+    from server import department_tools as dt
+    _outline_жив(monkeypatch, доки=[
+        {"id": "doc-1", "title": "ФСБУ 28/2023 Инвентаризация", "updatedAt": "2026-12-10T09:00:00Z"},
+        {"id": "doc-2", "title": "ОДДС бланк 0710005", "updatedAt": "2026-12-09T09:00:00Z"}])
+    out = asyncio.run(dt.вызвать_встроенно(dt.найти("outline_search", "finance"), {"запрос": "инвентар"}))
+    assert out == {"найдено": 1, "документы": [{"документ": "doc-1", "название": "ФСБУ 28/2023 Инвентаризация",
+                                                "обновлён": "2026-12-10"}]}
+
+
+def test_встроенный_документ_с_потолком(monkeypatch):
+    import asyncio
+    from server import department_tools as dt
+    _outline_жив(monkeypatch, текст="н" * 9000)
+    out = asyncio.run(dt.вызвать_встроенно(dt.найти("outline_doc", "audit"), {"документ": "doc-9"}))
+    assert len(out["текст"]) == 6000 and out["полная_длина"] == 9000 and out["документ"] == "doc-9"
+
+
+def test_встроенный_через_run_tool_без_песочницы(monkeypatch):
+    """Тот же фасад, что у docker-тулов: отдел-скоуп и guardrails отработали в run_tool,
+    docker-раннер не поднимается — встроенный тул это HTTP, а не контейнер."""
+    import asyncio
+    from server import skill_tools
+    _outline_жив(monkeypatch, доки=[{"id": "doc-1", "title": "НК гл.21", "updatedAt": "x"}])
+    monkeypatch.setattr(subprocess, "run", lambda *a, **kw: (_ for _ in ()).throw(AssertionError("песочница не нужна")))
+    ответ = asyncio.run(skill_tools.run_tool("audit1c-explain", "outline_search",
+                                             {"запрос": "нк"}, family="finance"))
+    из = json.loads(ответ)
+    assert из["найдено"] == 1 and из["документы"][0]["название"] == "НК гл.21"
+
+
+def test_встроенный_отказы_внятные(monkeypatch):
+    import asyncio
+    from server import department_tools as dt
+    _outline_жив(monkeypatch)
+    for тул, args, кусок in (
+            ("outline_doc", {}, "документ"),
+            ({"id": "x", "тип": "встроенный", "вид": "чужой"}, {}, "неизвестный встроенный")):
+        t = тул if isinstance(тул, dict) else dt.найти(тул, "audit")
+        try:
+            asyncio.run(dt.вызвать_встроенно(t, args))
+            raise AssertionError("ожидали отказ")
+        except RuntimeError as ex:
+            assert кусок in str(ex)
+    from server import outline_client as oc
+    monkeypatch.setattr(oc, "подключён", lambda: False)
+    try:
+        asyncio.run(dt.вызвать_встроенно(dt.найти("outline_search", "audit"), {}))
+        raise AssertionError("ожидали отказ по ключу")
+    except RuntimeError as ex:
+        assert "OUTLINE_API_KEY" in str(ex)
+
+
+def test_встроенный_виден_в_подсказке_и_поиске_фасада(monkeypatch):
+    import asyncio
+    from server import skill_tools
+    _outline_жив(monkeypatch)
+    блок = skill_tools.prompt_block("audit1c-explain", family="finance")
+    assert "outline_search" in блок and "outline_doc" in блок
+    карточки = asyncio.run(skill_tools.поиск("инвентаризация НСИ", семья="finance"))
+    assert any(к["id"] == "outline_search" for к in карточки["кандидаты"])
