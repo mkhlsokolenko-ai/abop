@@ -38,7 +38,8 @@
    "audit1c-sverka",
    "audit1c-bank-minus",
    "audit1c-platezhi",
-   "audit1c-klassifikaciya"
+   "audit1c-klassifikaciya",
+   "audit1c-pairs"
   ],
   "рецепты": [
    "audit1c_docs",
