@@ -10,6 +10,8 @@
 """
 from __future__ import annotations
 
+import time
+
 from fastapi import APIRouter, Depends, HTTPException
 
 from .. import agent_store, audit_store, contract_store, dlq_store, hitl_store
@@ -92,10 +94,43 @@ async def _dlq_find(partition: int, offset: int) -> dict | None:
     return None
 
 
+async def _сверка_повтора(v: dict) -> None:
+    """Сверка состояния ДО повтора команды (Д4). Разрыв связи после создания внешнего объекта —
+    типичный житель DLQ: ответ коннектора потерялся, а задача в трекере уже стоит. Повтор
+    вслепую создал бы ВТОРУЮ задачу, поэтому до публикации смотрим, чем кончилась исходная:
+
+    * `done` — объект создан: повтора не нужно, отказ несёт результат и ссылку;
+    * `sent` недавно — команда ещё в полёте: «результат уточняется», сверьте объект в системе;
+    * `sent` давно / `failed` / ничего — повтор оправдан: новая команда понесёт тот же
+      `dedup_key`, и коннектор обязан сойтись к существующему объекту, если он есть.
+
+    Молчание повтора при готовом результате — та же ложь, что и тишина отказов."""
+    payload = v.get("payload") if isinstance(v.get("payload"), dict) else {}
+    command_id = str(v.get("id") or payload.get("command_id") or "")
+    if not command_id:
+        return
+    from .. import hitl_store
+    item = await hitl_store.find_by_command(command_id)
+    if not item:
+        return
+    пз = item.get("payload") or {}
+    rs = str(пз.get("result_state") or "")
+    if rs == "done":
+        raise HTTPException(409, "команда уже исполнена — повтор не нужен: "
+                                 + str(пз.get("result") or "")[:300])
+    if rs == "sent":
+        sent_ms = int(пз.get("sent_ms") or 0)
+        if sent_ms and (time.time() * 1000 - sent_ms) < 15 * 60 * 1000:
+            raise HTTPException(409, "команда ещё в полёте — результат уточняется "
+                                     "(отправлена меньше 15 минут назад); сверьте объект в "
+                                     "системе, дубль не создаём")
+
+
 @router.post("/api/bus/dlq/replay")
 async def bus_dlq_replay(body: dict, u: dict = Depends(user)) -> dict:
-    """Повторить команду из DLQ (manager+): исходная команда коннектора публикуется заново в abop.<система>.commands
-    с новым id (дедуп коннектора по id — иначе он её не исполнит). Отметка replayed в dlq_acks."""
+    """Повторить команду из DLQ (manager+): команда коннектора публикуется заново в abop.<система>.commands
+    с новым id и ТЕМ ЖЕ dedup_key (Д4): коннектор обязан сходиться к одному внешнему объекту,
+    а не создавать второй. Сверка состояния до повтора — в `_сверка_повтора`. Отметка replayed в dlq_acks."""
     require_level(u, "manager")
     try:
         partition, offset = int((body or {}).get("partition")), int((body or {}).get("offset"))
@@ -107,6 +142,7 @@ async def bus_dlq_replay(body: dict, u: dict = Depends(user)) -> dict:
     if not it:
         raise HTTPException(404, "сообщение DLQ не найдено в хвосте топика")
     v = it.get("value") if isinstance(it.get("value"), dict) else {}
+    await _сверка_повтора(v)
     cmd = v.get("payload") if isinstance(v.get("payload"), dict) else {}
     src = str(v.get("source_topic") or "")
     if not src.endswith(".commands") or not cmd.get("system") or not cmd.get("type"):

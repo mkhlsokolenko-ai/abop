@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import re
+import time as _time
 
 from fastapi import APIRouter, Depends, HTTPException
 
@@ -206,6 +207,9 @@ async def hitl_item(item_id: str, u: dict = Depends(user)) -> dict:
             "requested_by": item.get("requested_by"),
             "kind": payload.get("kind") or "report", "system": payload.get("system"), "type": payload.get("type"),
             "command_id": payload.get("command_id"), "result_state": payload.get("result_state"),
+            # Д4: статусная машина словами — «отправлено» и «результат уточняется» это разные
+            # ответы на «где мой документ», и карточка обязана их различать, а не молчать.
+            "статус_доставки": _статус_доставки(item),
             "result": payload.get("result"), "source": payload.get("source"),
             "клиент": payload.get("клиент") or "", "сумма": payload.get("сумма"),
             "риск": payload.get("риск") or "",
@@ -228,6 +232,31 @@ async def _записать_исход(item: dict, item_id: str, mode: str, resu
     except Exception as ex:  # noqa: BLE001 — отправка уже произошла, ответ человеку важнее
         obs.log_event("warn", "hitl.run_mark_fail", run_id=run_id, item_id=item_id,
                       error=f"{type(ex).__name__}: {ex}")
+
+
+def _статус_доставки(item: dict) -> str:
+    """Статусная машина доставки словами (Д4): подготовлено → согласовано → отправлено →
+    результат уточняется → создано / не создано. Одно место перевода: карточка, ручки и
+    тесты говорят одними словами, и «результат уточняется» не притворяется «неизвестно»."""
+    state = str(item.get("state") or "")
+    payload = item.get("payload") or {}
+    if payload.get("kind") == "material":
+        return {"pending": "подготовлено", "requested": "запрошено у владельца материала",
+                "approved": "запрошено", "rejected": "отклонено"}.get(
+            str(payload.get("result_state") or state), state)
+    if payload.get("kind") != "command":
+        return ""
+    rs = str(payload.get("result_state") or "")
+    if state == "pending":
+        return "подготовлено: ждёт решения человека"
+    if rs == "done":
+        return "создано: " + str(payload.get("result") or "")[:200]
+    if rs == "failed":
+        return "не создано: " + str((payload.get("result") or {}).get("error") or "коннектор отказал")[:200]
+    if rs == "sent":
+        return ("отправлено в шину — результат уточняется (команда %s, дедуп-ключ %s)"
+                % (payload.get("command_id") or "—", payload.get("dedup_key") or "—"))
+    return "согласовано"
 
 
 def _уровень_заявки(item: dict) -> int:
@@ -406,7 +435,14 @@ async def hitl_approve(item_id: str, body: dict = None, u: dict = Depends(user))
                                             payload.get("payload") if isinstance(payload.get("payload"), dict) else {},
                                             actor=actor, trace_id=str(payload.get("trace_id") or obs.current_trace_id()))
         await hitl_store.decide(item_id, "approved", actor, reason)
-        await hitl_store.update_payload(item_id, {"command_id": (res.get("command") or {}).get("id"), "topic": res.get("topic")})
+        # Д4, статусная машина доставки: подготовлено → согласовано (тут) → отправлено
+        # (result_state=sent, результат уточняется) → создано/не создано (command.done/failed
+        # из шины). Промежуточный статус обязан существовать: пока коннектор молчит, карточка
+        # говорит «результат уточняется», а не «неизвестно».
+        await hitl_store.update_payload(item_id, {"command_id": (res.get("command") or {}).get("id"),
+                                                  "topic": res.get("topic"),
+                                                  "dedup_key": (res.get("command") or {}).get("dedup_key"),
+                                                  "result_state": "sent", "sent_ms": int(_time.time() * 1000)})
         await audit_store.record(actor, "hitl.approve", item_id, {"agent_id": item.get("agent_id"), "channel": "command",
                                                                   "topic": res.get("topic"), "command_id": (res.get("command") or {}).get("id")})
         obs.inc("abop_hitl_total", decision="approve")

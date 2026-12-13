@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import asyncio
 import datetime as _dt
+import hashlib
 import json
 import logging
 import os
@@ -352,9 +353,26 @@ async def publish_event(system: str, etype: str, payload: dict | None, *, actor:
     return {"ok": ok, "topic": system_topics(system)[0], "event": ev}
 
 
+def dedup_key(system: str, ctype: str, payload: dict | None) -> str:
+    """Устойчивый отпечаток СОДЕРЖИМОГО команды (Д4): републикация — повтор из DLQ или повторный
+    прогон с тем же документом — даёт тот же ключ, и коннектор обязан сходиться к ОДНОМУ
+    внешнему объекту, а не создавать второй. Ключ — от канонического JSON payload: смена
+    actor/trace_id (сопровождение, перенос) дублем не считается; смена существенных полей —
+    новая команда. Идёмпотентность ключа объявлена контрактом `abop.command/1.0`."""
+    канон = json.dumps({"system": str(system), "type": str(ctype),
+                        "payload": payload if isinstance(payload, dict) else {}},
+                       ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(канон.encode("utf-8")).hexdigest()[:16]
+
+
 async def publish_command(system: str, ctype: str, payload: dict | None, *, actor: str = "", trace_id: str = "") -> dict:
-    """Команда системе (исходящее действие навыка → коннектор системы)."""
+    """Команда системе (исходящее действие навыка → коннектор системы).
+
+    Несёт `dedup_key` — см. выше: разрыв связи после создания внешнего объекта не должен
+    заканчиваться вторым объектом; воркер хранит внешний id по ключу и на повтор отдаёт
+    существующий."""
     cmd = envelope(system, ctype, payload, actor=actor, trace_id=trace_id, schema="abop.command/1.0")
+    cmd["dedup_key"] = dedup_key(system, ctype, payload)
     ok = await bus().publish(system_topics(system)[1], cmd, key=ctype, headers=[("x-trace-id", trace_id or "")])
     return {"ok": ok, "topic": system_topics(system)[1], "command": cmd}
 
