@@ -85,13 +85,17 @@ async def out_channels(family: str = "", u: dict = Depends(user)) -> dict:
 
 
 @router.get("/api/hitl/queue")
-async def hitl_queue(u: dict = Depends(user), mine: str = "") -> dict:
+async def hitl_queue(u: dict = Depends(user), mine: str = "", client: str = "") -> dict:
     """Решения, ждущие человека: что готово, не отправлено и чьего слова ждёт (ABAC по семье).
 
     `?mine=1` — только мои решения: адресованные мне (`addressed_to`) плюс рождённые моими
     прогонами. Это и есть раздел «Решения» (PRD, 5.4): У2 решает тот, чей прогон, У3 — владелец
     операции, и смотреть каждому надо своё, а не всё, что видно отделу. Без фильтра — прежнее
     поведение, нужное руководителю и дежурному.
+
+    `?client=<имя>` — фильтр по клиенту прогона (F12 «очередь исключений»): заявки без
+    заявленного клиента фильтр скрывает, список клиентов едет рядом. Изоляцию делают этажи
+    выше — семья (ABAC) и арендатор (стор); клиент лишь режет уже видимое.
 
     Адресованное мне идёт ПЕРВЫМ в списке: это то, где ждут именно меня, а своё я и так знаю.
     """
@@ -106,7 +110,11 @@ async def hitl_queue(u: dict = Depends(user), mine: str = "") -> dict:
         моё = [i for i in видно if str(i.get("addressed_to") or "") not in кто
                and str(i.get("requested_by") or "") in кто]
         видно = мне + моё
-    return {"queue": видно, "всего": len(видно)}
+    клиенты = sorted({str(i.get("клиент") or "").strip() for i in видно} - {""})
+    if str(client or "").strip():
+        видно = [i for i in видно if str(i.get("клиент") or "").strip() == client.strip()]
+    return {"queue": видно, "всего": len(видно), "клиенты": клиенты,
+            "клиент_фильтр": str(client or "").strip()}
 
 
 # ── предпросмотр содержимого заявки ─────────────────────────────────────────────────────────
@@ -181,6 +189,11 @@ async def hitl_item(item_id: str, u: dict = Depends(user)) -> dict:
                 _fields.append([_k, str(_v)[:300]])
         _fields = _fields[:12]
     _предпросмотр = _тело_документа(payload.get("html") or "")
+    # История повторных прогонов того же действия (F12): чем кончали прошлые заявки этого узла.
+    # Прогон повторяют, пока исключение висит, и «отправляем третьим прогоном одно и то же»
+    # должно быть видно решающему, а не выясняться по получателю.
+    повторы = await hitl_store.повторы(str(item.get("agent_id") or ""), str(item.get("node") or ""),
+                                       item_id)
     return {"body": _body, "command_fields": _fields,
             "id": item.get("id"), "state": item.get("state"), "agent_id": item.get("agent_id"),
             "agent_name": payload.get("agent_name"), "title": item.get("title"), "channel": item.get("channel"),
@@ -193,7 +206,10 @@ async def hitl_item(item_id: str, u: dict = Depends(user)) -> dict:
             "requested_by": item.get("requested_by"),
             "kind": payload.get("kind") or "report", "system": payload.get("system"), "type": payload.get("type"),
             "command_id": payload.get("command_id"), "result_state": payload.get("result_state"),
-            "result": payload.get("result"), "source": payload.get("source")}
+            "result": payload.get("result"), "source": payload.get("source"),
+            "клиент": payload.get("клиент") or "", "сумма": payload.get("сумма"),
+            "риск": payload.get("риск") or "",
+            "повторы": повторы, "повторов": len(повторы)}
 
 
 async def _записать_исход(item: dict, item_id: str, mode: str, result: str) -> None:
@@ -367,6 +383,21 @@ async def hitl_approve(item_id: str, body: dict = None, u: dict = Depends(user))
         await audit_store.record(actor, "hitl.approve", item_id, {"agent_id": ag["id"], "channel": "spawn", "job_id": job["id"]})
         obs.inc("abop_hitl_total", decision="approve")
         return JSONResponse({"id": item_id, "state": "approved", "job_id": job["id"], "delivery": "прогон поставлен в очередь"})
+    # approve: запрос материала (F10) — доставки нет: подтверждают, что запрос ушёл руками.
+    # Материал приедет снаружи (почта клиента, банк-клиент), проверка вернётся повторным
+    # прогоном; заявка держит дверь открытой и помнит, что уже запрошено.
+    if payload.get("kind") == "material":
+        await hitl_store.decide(item_id, "approved", actor, reason)
+        await hitl_store.update_payload(item_id, {"result_state": "requested", "запрошено": True})
+        await audit_store.record(actor, "hitl.material", item_id,
+                                 {"agent_id": item.get("agent_id"),
+                                  "что": str(payload.get("что") or "")[:200],
+                                  "у_кого": payload.get("у_кого")}, severity="info")
+        obs.inc("abop_hitl_total", decision="approve")
+        await _записать_исход(item, item_id, "requested",
+                              "материал запрошен: " + str(payload.get("что") or "")[:200])
+        return JSONResponse({"id": item_id, "state": "approved",
+                             "delivery": "материал помечен запрошенным"})
     # approve: команда навыка (канал command) → в шину, исполнит коннектор-воркер
     if payload.get("kind") == "command":
         if not getattr(run_bus.bus(), "active", False):

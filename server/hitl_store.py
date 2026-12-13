@@ -124,20 +124,23 @@ async def list_pending() -> list[dict]:
                              "to_addr", "requested_by", "addressed_to", "created_at")},
                          "черновик": пз.get("черновик") or "", "уровень": пз.get("уровень"),
                          "основание": пз.get("основание") or "", "решает": пз.get("решает") or "",
-                         "срок_до": пз.get("срок_до"), "срок_истёк": bool(пз.get("срок_отмечен"))})
+                         "срок_до": пз.get("срок_до"), "срок_истёк": bool(пз.get("срок_отмечен")),
+                         "клиент": пз.get("клиент") or "", "сумма": пз.get("сумма"),
+                         "риск": пз.get("риск") or ""})
         return итог
     from .db import _conn
     async with _conn() as conn:
         cur = await conn.execute(
             "SELECT id,run_id,agent_id,family,node,title,channel,to_addr,created_at,requested_by,"
             "payload->>'черновик',payload->>'уровень',payload->>'основание',payload->>'решает',"
-            "payload->>'срок_до',(payload->>'срок_отмечен') IS NOT NULL,addressed_to "
+            "payload->>'срок_до',(payload->>'срок_отмечен') IS NOT NULL,addressed_to,"
+            "payload->>'клиент',payload->>'сумма',payload->>'риск' "
             "FROM hitl_items WHERE state='pending' AND tenant=%s ORDER BY created_at DESC LIMIT 100",
             (tenancy.текущий(),))
         rows = await cur.fetchall()
     keys = ["id", "run_id", "agent_id", "family", "node", "title", "channel", "to_addr",
             "created_at", "requested_by", "черновик", "уровень", "основание", "решает",
-            "срок_до", "срок_истёк", "addressed_to"]
+            "срок_до", "срок_истёк", "addressed_to", "клиент", "сумма", "риск"]
     return [dict(zip(keys, r)) for r in rows]
 
 
@@ -300,6 +303,36 @@ async def update_payload(item_id: str, patch: dict) -> None:
     async with _conn() as conn:
         await conn.execute("UPDATE hitl_items SET payload = payload || %s::jsonb WHERE id=%s AND tenant=%s",
                            (json.dumps(patch, ensure_ascii=False), item_id, tenancy.текущий()))
+
+
+async def повторы(agent_id: str, node: str, кроме_id: str = "", limit: int = 10) -> list[dict]:
+    """История повторных прогонов того же действия: заявки (agent, node) до текущей.
+
+    Исключение — рабочий предмет: пока оно висит, прогон повторяют, и каждый повтор рождает
+    заявку на то же действие. Решающий текущую должен видеть, чем кончили прошлые (и что
+    ждёт рядом, параллельно), — иначе «мы отправляем это уже третий раз» выясняется по
+    получателю, а не по очереди. Сортировка свежими вперёд; клиент — для фильтра витрины.
+    """
+    if not _has_pg():
+        ряд = [dict(v) for v in _MEM.values()
+               if v.get("id") != кроме_id and v.get("agent_id") == agent_id
+               and v.get("node") == node and not _чужой(v)]
+        ряд.sort(key=lambda v: str(v.get("decided_at") or v.get("created_at") or ""), reverse=True)
+        return [{"id": v.get("id"), "run_id": v.get("run_id"), "state": v.get("state"),
+                 "decided_by": v.get("decided_by"),
+                 "когда": v.get("decided_at") or v.get("created_at"),
+                 "клиент": (v.get("payload") or {}).get("клиент") or ""}
+                for v in ряд[:int(limit)]]
+    from .db import _conn
+    async with _conn() as conn:
+        cur = await conn.execute(
+            "SELECT id,run_id,state,decided_by,COALESCE(decided_at,created_at),payload->>'клиент' "
+            "FROM hitl_items WHERE agent_id=%s AND node=%s AND id<>%s AND tenant=%s "
+            "ORDER BY COALESCE(decided_at,created_at) DESC LIMIT %s",
+            (agent_id, node, кроме_id, tenancy.текущий(), int(limit)))
+        rows = await cur.fetchall()
+    return [{"id": r[0], "run_id": r[1], "state": r[2], "decided_by": r[3],
+             "когда": r[4].isoformat() if r[4] else None, "клиент": r[5] or ""} for r in rows]
 
 
 async def find_by_command(command_id: str) -> dict | None:

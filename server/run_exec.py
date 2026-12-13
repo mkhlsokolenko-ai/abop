@@ -687,13 +687,15 @@ async def _send_channel(cfg: dict, agent_name: str, html_report: str, real: bool
 
 
 async def _deliver_out_nodes(agent: dict, result: dict, actor: str, deliver_filter: str = "",
-                             из_канала: str = "") -> None:
+                             из_канала: str = "", клиент: str = "") -> None:
     """Проброс OUT-узла в доставку. Три режима на узел:
     - hitl=true → создаём ЗАЯВКУ в очередь HITL (pending), наружу НЕ шлём (подтвердит человек);
     - run=true, без hitl → РЕАЛЬНАЯ отправка;
     - иначе → dry_run (превью). (ADR-014: наружу — под подтверждением/явным флагом.)
     deliver_filter (дерево решений чата, «куда результат»): '' — все каналы; 'chat' — НИ одного
-    (результат только в чат); имя канала (redmine/email/bookstack) — только этот канал."""
+    (результат только в чат); имя канала (redmine/email/bookstack) — только этот канал.
+    клиент — чей это прогон: едет в заявку очереди исключений (F12) для фильтра и изоляции
+    витрины; сумма/риск действия объявляет узел (cfg.сумма/cfg.риск) — код их не выдумывает."""
     nodes = _out_nodes(agent)
     if deliver_filter == "chat":
         result["delivery"] = []       # пользователь выбрал «только в чат» — наружу ничего
@@ -801,6 +803,9 @@ async def _deliver_out_nodes(agent: dict, result: dict, actor: str, deliver_filt
                          # Имя файла считается ЗДЕСЬ и живёт в заявке: подтверждение отправит
                          # ровно тот файл, который человек видел в превью.
                          "имя_файла": имя_отчёта(cfg, result, str(run_id)),
+                         # Очередь исключений (F12): чей клиент, сколько денег и чем рискуем —
+                         # объявляет узел; пусто значит «не заявлено», и очередь так и скажет.
+                         "клиент": клиент, "сумма": cfg.get("сумма"), "риск": cfg.get("риск") or "",
                          "job_id": run_queue.CURRENT_JOB.get(),
                          # Класс и уровень — для карточки решения и журнала. Права при решении
                          # считаются заново (`routes/hitl._уровень_заявки`): перечень доменов мог
@@ -840,7 +845,8 @@ async def _deliver_out_nodes(agent: dict, result: dict, actor: str, deliver_filt
     result["delivery"] = deliveries
 
 
-async def _deliver_templates(agent: dict, result: dict, actor: str, skill_schemas: dict, deliver_filter: str = "") -> None:
+async def _deliver_templates(agent: dict, result: dict, actor: str, skill_schemas: dict,
+                             deliver_filter: str = "", клиент: str = "") -> None:
     """Результат навыка → В СИСТЕМУ: секция delivery шаблона собирает команды коннектора из structured-ответа,
     каждая становится HITL-заявкой с превью того, что уйдёт (ABOP — платформа запуска, результат живёт в системе).
     После «да» оператора команда публикуется в шину; ответ коннектора (command.done/failed) возвращается в заявку."""
@@ -897,6 +903,7 @@ async def _deliver_templates(agent: dict, result: dict, actor: str, skill_schema
                 payload={"kind": "command", "system": cmd["system"], "type": cmd["type"], "payload": cmd["payload"],
                          "actor": actor, "trace_id": obs.current_trace_id(), "agent_name": agent.get("name"),
                          "source": cmd.get("source"), "html": delivery_mod.preview_html(cmd),
+                         "клиент": клиент, "сумма": (cmd["payload"] or {}).get("сумма"),
                          "job_id": run_queue.CURRENT_JOB.get()},
                 requested_by=actor)
             deliveries.append({"node": "tpl:" + sid, "title": cmd["title"], "channel": cmd["system"], "to": cmd["system"] + "/" + cmd["type"],
@@ -2095,6 +2102,49 @@ def _сверка_подменить(result: dict, находки: list, зам�
                   undeclared=sum(1 for с in строки if с["исход"] == "не объявлен"))
 
 
+async def _material_requests(находки: list, *, агент: str, семья: str, клиент: str,
+                             прогон: str) -> list[dict]:
+    """CANNOT_VERIFY → заявки «запрос материала» (F10): правило честно сказало, что проверить
+    нечем, — и это не тишина, а работа: запросить недостающее.
+
+    Канал новый («material»), контур старый: та же очередь HITL, то же решение человеком.
+    Доставки у заявки нет — approve лишь фиксирует, что запрос ушёл руками; материал приедет
+    снаружи (почта клиента, банк-клиент), и проверка вернётся повторным прогоном. Одна заявка
+    на ПРАВИЛО: пока прошлая ждёт решения, повторный прогон не плодит вторую на то же
+    недостающее — история повторов видна в карточке.
+    """
+    try:
+        from . import hitl_store
+    except Exception:  # noqa: BLE001 — модуль может быть не собран в образ
+        return []
+    создано = []
+    ждут = {str(i.get("node") or "") for i in await hitl_store.list_pending()}
+    for н in находки or []:
+        if str(н.get("вид") or "") != "нельзя_проверить":
+            continue
+        нужен = н.get("нужен") or {}
+        что = str(нужен.get("что") or "").strip() or "правило не сказало, чего не хватает"
+        у_кого = str(нужен.get("у_кого") or "").strip() or "клиент"
+        узел = "material:" + str(н.get("код") or "")
+        if узел in ждут:
+            continue
+        item = await hitl_store.create(
+            run_id=прогон, agent_id=агент, family=семья, node=узел,
+            title="Запрос материала: " + что[:80],
+            channel="material", to_addr=у_кого,
+            payload={"kind": "material", "что": что, "у_кого": у_кого,
+                     "код": н.get("код"), "клиент": клиент,
+                     "agent_name": str(н.get("агент") or ""),
+                     "html": ("<p>Для проверки «" + str(н.get("название") or "") + "» не "
+                              "хватает: " + что + ".</p><p>Запросить у: " + у_кого
+                              + ".</p><p>После получения материала проверка вернётся "
+                              "повторным прогоном.</p>")},
+            requested_by="правило:" + str(н.get("код") or ""))
+        создано.append(item)
+        ждут.add(узел)
+    return создано
+
+
 def _сверка_в_реестр(находки: list, *, организация: str = "", ещё=(), прогон: str = "",
                      агент: str = "", отдел: str = "") -> None:
     """Расхождения сверки 1С — в реестр находок, чтобы жить МЕЖДУ прогонами.
@@ -2630,10 +2680,15 @@ async def _execute_agent_run(agent: dict, contract: dict, started_by: str, *, st
                 к_банка = банк.get("контроль") or {}
                 scope.update({"выписок_банка": к_банка.get("выписок") or 0,
                               "движений_выписок": к_банка.get("строк_выписок") or 0,
-                              "находок_банка": к_банка.get("находок") or 0})
+                              "находок_банка": к_банка.get("находок") or 0,
+                              "нельзя_проверить": к_банка.get("нельзя_проверить") or 0})
                 if к_банка.get("почему_пусто"):
                     scope["заметки"] = list(scope.get("заметки") or []) + [
                         "банк: " + str(к_банка["почему_пусто"])]
+                # F10: честные отказы выносятся наверх — заявки «запрос материала» создаёт
+                # асинхронная часть (стор HITL живёт в async, а замыкание крутится в потоке).
+                отказы = [н for н in list(банк.get("находки") or []) + list(первичка.get("находки") or [])
+                          if str(н.get("вид") or "") == "нельзя_проверить"]
                 _сверка_в_реестр(находки, организация=орг,
                                  ещё=(акты.get("находки") or []) + (первичка.get("находки") or [])
                                  + (банк.get("находки") or []),
@@ -2644,8 +2699,16 @@ async def _execute_agent_run(agent: dict, contract: dict, started_by: str, *, st
                 # успешным, а отчёт уходил без единой посчитанной находки — только с прозой
                 # модели. Поймано первым сквозным прогоном через очередь, а не тестом: ошибка
                 # сидела в замыкании и на вызовах по отдельности не воспроизводилась.
-                return находки, scope, (акты.get("строки") or [])
-            _det_findings, _audit_scope, _det_акты = await _asyncio.to_thread(_checks_with_scope)
+                return находки, scope, (акты.get("строки") or []), отказы
+            _det_findings, _audit_scope, _det_акты, _отказы = await _asyncio.to_thread(_checks_with_scope)
+            # F10: отказ «нельзя проверить» — не тишина, а заявка запроса материала: нехватка
+            # становится работой человека. Клиент — из scope той же сверки (чей счёт считали).
+            _материал = await _material_requests(
+                _отказы, агент=str(agent.get("id") or ""), семья=str(agent.get("family") or ""),
+                клиент=str(_audit_scope.get("клиент") or _audit_scope.get("организация") or ""),
+                прогон=str(_ид_прогона))
+            if _материал:
+                _audit_scope["запросов_материала"] = len(_материал)
         except Exception as ex:  # noqa: BLE001
             _det_findings_err = f"{type(ex).__name__}: {ex}"
     _det_invs, _det_invs_err = [], None
@@ -2972,13 +3035,16 @@ async def _execute_agent_run(agent: dict, contract: dict, started_by: str, *, st
         result["run_id"] = _ид_прогона or await run_store.new_id(agent.get("id") or "")
     result["id"] = result["run_id"]
     # Проброс OUT-узла в реальную доставку (почта/BookStack/PDF) — dry_run по умолчанию.
+    # Клиент прогона едет с заявками очереди: оператор сотни компаний фильтрует свои (F12).
+    клиент_доставки = str((data_scope or {}).get("клиент") or "").strip()
     try:
         await _deliver_out_nodes(agent, result, started_by, deliver_filter=deliver_filter,
-                                 из_канала=из_канала)
+                                 из_канала=из_канала, клиент=клиент_доставки)
     except Exception as ex:  # noqa: BLE001 — доставка опциональна, прогон не падает
         result["delivery_error"] = f"{type(ex).__name__}: {ex}"
     try:
-        await _deliver_templates(agent, result, started_by, _skill_schemas, deliver_filter=deliver_filter)
+        await _deliver_templates(agent, result, started_by, _skill_schemas,
+                                 deliver_filter=deliver_filter, клиент=клиент_доставки)
     except Exception as ex:  # noqa: BLE001
         result["delivery_error"] = (result.get("delivery_error") or "") + f" templates: {type(ex).__name__}: {ex}"
     result["started_by"] = started_by
