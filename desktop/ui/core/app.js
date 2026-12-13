@@ -16,6 +16,22 @@ import { icon, установитьСпрайт } from "./icons.js";
 
 const API = new URLSearchParams(location.search).get("api") || "http://127.0.0.1:8799";
 
+// Дизайн-слой v11.3 (пересборка десктопа на новом дизайне, слово владельца 13.12): по умолчанию
+// выключен — токены/классы v11.3 ложатся на живой каркас, пока экраны переносятся по одному.
+// Включение: ?design=113 (на один запуск) или localStorage ape_design113=1 (палитра-команда).
+function слойДизайна113() {
+  try { return localStorage.getItem("ape_design113") === "1" || new URLSearchParams(location.search).get("design") === "113"; } catch { return false; }
+}
+function переключитьДизайн113() {
+  try { localStorage.setItem("ape_design113", слойДизайна113() ? "0" : "1"); } catch { /* приватное окно */ }
+  location.reload();
+}
+if (слойДизайна113()) {
+  const _l = document.createElement("link");
+  _l.rel = "stylesheet"; _l.href = "core/design113.css";
+  document.head.appendChild(_l);
+}
+
 // ── API-клиент ──────────────────────────────────────────────────────────────────────────────────
 export class ApiError extends Error {
   constructor(status, detail, body) { super(detail || ("HTTP " + status)); this.status = status; this.detail = detail || ""; this.body = body || null; }
@@ -1074,6 +1090,7 @@ function buildCommands() {
   if (window.ape && window.ape.updater) cmds.push({ glyph: "download", label: "Проверить обновления", note: "апдейтер", run: () => window.ape.updater.check() });
   cmds.push({ glyph: "refresh", label: "Обновить интерфейс", note: "подтянуть свежий UI с сервера", run: () => проверитьИнтерфейс(true) });
   if (levelAtLeast("manager")) cmds.push({ glyph: "pencil", label: "Дизайн v11.3 · мокап", note: "перенос · как есть", run: открытьМокапДизайна });
+  if (levelAtLeast("manager")) cmds.push({ glyph: "pencil", label: "Дизайн v11.3: " + (слойДизайна113() ? "выключить" : "включить"), note: "слой нового дизайна · перезагрузка", run: переключитьДизайн113 });
   return cmds;
 }
 
