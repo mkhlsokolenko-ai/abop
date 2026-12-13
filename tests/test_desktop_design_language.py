@@ -20,6 +20,11 @@ from pathlib import Path
 ЯДРО = (КОРЕНЬ / "desktop" / "ui" / "core" / "cards.js").read_text(encoding="utf-8")
 ЭТАЛОН = (КОРЕНЬ / "desktop" / "ui" / "core" / "abop.css").read_text(encoding="utf-8")
 ТЕМА = (КОРЕНЬ / "desktop" / "ui" / "core" / "theme.css").read_text(encoding="utf-8")
+# Дизайн-слой v11.3 (перенос 13.12): классы новых экранов живут в нём — сторож обязан
+# видеть его, иначе каждый перенос экрана требовал бы дублировать классы в abop.css.
+СЛОЙ113 = (КОРЕНЬ / "desktop" / "ui" / "core" / "design113.css").read_text(encoding="utf-8")
+ТЕМА += "\n" + СЛОЙ113
+ЭТАЛОН += "\n" + СЛОЙ113
 ЭКРАНЫ = {
     "решения": КОРЕНЬ / "desktop" / "ui" / "modules" / "decisions" / "panel.js",
     "прогоны": КОРЕНЬ / "desktop" / "ui" / "modules" / "runs" / "panel.js",

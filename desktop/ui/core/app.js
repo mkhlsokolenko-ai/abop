@@ -16,20 +16,19 @@ import { icon, установитьСпрайт } from "./icons.js";
 
 const API = new URLSearchParams(location.search).get("api") || "http://127.0.0.1:8799";
 
-// Дизайн-слой v11.3 (пересборка десктопа на новом дизайне, слово владельца 13.12): по умолчанию
-// выключен — токены/классы v11.3 ложатся на живой каркас, пока экраны переносятся по одному.
-// Включение: ?design=113 (на один запуск) или localStorage ape_design113=1 (палитра-команда).
+// Дизайн-слой v11.3 (пересборка десктопа на новом дизайне, слово владельца 13.12): подключён
+// в index.html статически (без вспышки старой кожи на старте); это условие новых экранов.
+// Выключение — только для сравнения на время пересборки: ape_design113=0 снимает слой.
 function слойДизайна113() {
-  try { return localStorage.getItem("ape_design113") === "1" || new URLSearchParams(location.search).get("design") === "113"; } catch { return false; }
+  try { return localStorage.getItem("ape_design113") !== "0"; } catch { return true; }
 }
 function переключитьДизайн113() {
   try { localStorage.setItem("ape_design113", слойДизайна113() ? "0" : "1"); } catch { /* приватное окно */ }
   location.reload();
 }
-if (слойДизайна113()) {
-  const _l = document.createElement("link");
-  _l.rel = "stylesheet"; _l.href = "core/design113.css";
-  document.head.appendChild(_l);
+if (!слойДизайна113()) {
+  const _l = document.querySelector('link[href="core/design113.css"]');
+  if (_l) _l.remove();
 }
 
 // ── API-клиент ──────────────────────────────────────────────────────────────────────────────────

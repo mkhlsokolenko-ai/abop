@@ -571,19 +571,20 @@ export async function mount(root, ctx) {
       : `источники не подключены — подключить источник: раздел «Клиенты»`;
     const патрульСчёт = методолог ? JSON.parse(методолог["счёт"] || "{}") : {};
     const патрТон = методолог ? (патрульСчёт["качество"] || патрульСчёт["назначение"] ? " tag-danger" : " tag-warn") : "";
-    return `<div class="screen-head">
+    return `<div class="header14">
       <div>
-        <h1 class="title-screen">Пульт отдела</h1>
-        <div class="origin">${происхождение}</div>
+        <h1>Пульт отдела</h1>
+        <small class="origin">${происхождение}</small>
       </div>
+      <span class="space"></span>
       <div class="head-links">
-        ${м ? `<button type="button" class="tag${мемоТон}" id="memoBtn" title="Меморандум секретаря: вердикты наблюдателей отдела (за/против/конфликт) одним документом — решать вам">меморандум: ${esc(м["вердикт"] || "—")}${решают ? " · решать ×" + решают : ""}</button>` : ""}
-        ${ncrЧисло == null ? "" : `<button type="button" class="tag${ncrЧисло ? " tag-warn" : ""}" id="ncrBtn" title="Несоответствия аудитора качества — список по клику">NCR ×${ncrЧисло}</button>`}
-        <button type="button" class="tag" id="fieldsBtn" title="Поля первички ниже порога — ждут вашего ввода в «Решениях»">первичка ×${поляСчёт ?? 0}</button>
-        <button type="button" class="tag${патрТон}" id="patrolBtn" title="Заявки методолога — патруль собирает код по расписанию">методолог</button>
-        <button type="button" class="tag" id="deptCard" title="Карточка отдела: слагаемые ИКА, аудит назначения, состав ролей">карточка</button>
-        <button type="button" class="tag" id="vstBtn" title="Экран отдела на Верстаке — та же страница, что в вебе: полоса здоровья, поручения, письма; собирается раскладкой из данных (P1-9)">экран отдела</button>
-        ${["manager", "support", "admin"].includes(ctx.level || "") ? `<button type="button" class="tag" id="tplBtn" title="Каталог шаблонов поставки — из них собирают рабочее место отдела (бывший раздел «Вертикали»)">шаблоны</button>` : ""}
+        ${м ? `<button type="button" class="link${мемоТон ? " warn" : ""}" id="memoBtn" title="Меморандум секретаря: вердикты наблюдателей отдела (за/против/конфликт) одним документом — решать вам">меморандум: ${esc(м["вердикт"] || "—")}${решают ? " · решать ×" + решают : ""}</button>` : ""}
+        ${ncrЧисло == null ? "" : `<button type="button" class="link${ncrЧисло ? " warn" : ""}" id="ncrBtn" title="Несоответствия аудитора качества — список по клику">NCR ×${ncrЧисло}</button>`}
+        <button type="button" class="link" id="fieldsBtn" title="Поля первички ниже порога — ждут вашего ввода в «Решениях»">первичка ×${поляСчёт ?? 0}</button>
+        <button type="button" class="link${патрТон ? " warn" : ""}" id="patrolBtn" title="Заявки методолога — патруль собирает код по расписанию">методолог</button>
+        <button type="button" class="link" id="deptCard" title="Карточка отдела: слагаемые ИКА, аудит назначения, состав ролей">карточка</button>
+        <button type="button" class="link" id="vstBtn" title="Экран отдела на Верстаке — та же страница, что в вебе: полоса здоровья, поручения, письма; собирается раскладкой из данных (P1-9)">экран отдела</button>
+        ${["manager", "support", "admin"].includes(ctx.level || "") ? `<button type="button" class="link" id="tplBtn" title="Каталог шаблонов поставки — из них собирают рабочее место отдела (бывший раздел «Вертикали»)">шаблоны</button>` : ""}
       </div>
     </div>`;
   }
@@ -594,37 +595,34 @@ export async function mount(root, ctx) {
   // только реальные цифры, никаких выдумок «+48 сегодня»).
     function зонаСостояния(f) {
     const и = ика_карты[f.id];
+    // v11.3: чипы отделов живут на самом экране (мокап: choices14 dept14), полоса
+    // здоровья — 4 плитки-кнопки; светофор ИКА (≥90/70) — цветом числа, не отдельной
+    // карточкой. Данные прежние: только реальные цифры, без выдуманных дельт.
+    const чипы = families.map((x) =>
+      `<button type="button" class="dnav${x.id === deptSel ? " on" : ""}" data-ds="${esc(x.id)}" title="Сменить отдел: ${esc(x.title || x.id)}">${esc(x.title || x.id)}</button>`).join("");
     if (старыйСайдкар)
-      return `<div class="empty">Если ИКА и аудит назначения не появились — обновите приложение (Кабинет → Обновление). Очередь и фирмы ниже работают.</div>`;
+      return `<div class="choices14 dept14">${чипы}</div><div class="empty">Если ИКА и аудит назначения не появились — обновите приложение (Кабинет → Обновление). Очередь и фирмы ниже работают.</div>`;
     if (!и)
-      return `<div class="empty"><span class="cap">ИКА отдела не посчитался</span>
+      return `<div class="choices14 dept14">${чипы}</div>
+        <div class="empty"><span class="cap">ИКА отдела не посчитался</span>
         <p>Обычно это мгновенный сбой связи.</p>
-        <button type="button" class="btn btn-run btn-sm" id="deptIkaRetry">Повторить</button></div>`;
+        <button type="button" class="outline" id="deptIkaRetry">Повторить</button></div>`;
     const ика = и["ика"];
     const тон = ика == null ? "" : ика >= 90 ? "ok" : ика >= 70 ? "warn" : "danger";
     const и7 = (ика7_карты[f.id] || {})["ика"];
     const дельта = (ика != null && и7 != null) ? Math.round((ика7_карты[f.id]["ика"] - ика) * 10) / 10 : null;
     const уровень = (автономия || {})["уровень"];
     const в = сводкаОч || {};
-    const дельтаСегодня = (ч) => (ч == null ? "" : `<div class="delta">${ч >= 0 ? "+" : ""}${esc(String(ч))} сегодня</div>`);
-    return `<section class="zone-state" aria-label="Состояние отдела">
-      <div class="ika-card tone-${тон || "warn"}">
-        <span class="cap">ИКА отдела · ${esc(String(и["окно_дней"] || 30))} дн.</span>
-        <div class="num-hero ${тон === "ok" ? "num-hero-ok" : тон === "warn" ? "num-hero-warn" : тон === "danger" ? "num-hero-danger" : ""}">${ика == null ? "—" : esc(String(ика))}</div>
-        <div class="ika-meter">
-          <i style="width:${ика == null ? 0 : Math.min(100, Math.round(ика))}%;background:${ика >= 90 ? "var(--ok)" : ика >= 70 ? "var(--warn)" : "var(--danger)"}"></i>
-          <span class="ika-tick" style="left:70%"></span>
-          <span class="ika-tick" style="left:90%"></span>
-        </div>
-        <div class="delta ${дельта != null && дельта >= 0 ? "delta-ok" : "delta-warn"}">${дельта != null ? (дельта >= 0 ? "+" : "") + esc(String(дельта)) + " за неделю" : "дельта появится, когда посчитаются оба окна"}${уровень ? " · автономия: " + esc(String(уровень)) : ""}</div>
-      </div>
-      <div class="tiles">
-        <div class="tile"><span class="cap">найдено</span><div class="num-tile">${esc(String(в["всего"] ?? "—"))}</div>${дельтаСегодня(в["найдено_сегодня"])}</div>
-        <div class="tile"><span class="cap">признано</span><div class="num-tile">${esc(String(в["подтверждено"] ?? "—"))}</div>${дельтаСегодня(в["признано_сегодня"])}</div>
-        <div class="tile"><span class="cap">исправлено</span><div class="num-tile">${esc(String(в["исправлено"] ?? "—"))}</div>${дельтаСегодня(в["исправлено_сегодня"])}</div>
-        <div class="tile"><span class="cap">доля признания</span><div class="num-tile">${в["доля_подтверждения"] != null && в["доля_подтверждения"] !== "" ? esc(String(в["доля_подтверждения"])) + "%" : "—"}</div><div class="delta">по подтверждённым находкам</div></div>
-      </div>
-    </section>`;
+    const сегодня = (ч) => (ч == null ? "" : (ч >= 0 ? "+" : "") + esc(String(ч)) + " сегодня");
+    const плитка = (действие, метка, знач, подпись, герой) =>
+      `<button type="button" data-metric="${действие}" title="${esc(подпись)}"><span>${esc(метка)}</span><strong${герой && тон ? ` style="color:${тон === "ok" ? "var(--ok)" : тон === "warn" ? "var(--warn)" : "var(--danger)"}"` : ""}>${esc(String(знач))}</strong><small>${esc(подпись)}</small></button>`;
+    return `<div class="choices14 dept14">${чипы}<span class="space"></span></div>
+      <div class="health14" style="--cards:4" aria-label="Состояние отдела">
+        ${плитка("card", "ИКА отдела · " + esc(String(и["окно_дней"] || 30)) + " дн.", ика == null ? "—" : ика, (дельта != null ? (дельта >= 0 ? "+" : "") + дельта + " за неделю" : "дельта появится, когда посчитаются оба окна") + (уровень ? " · автономия: " + уровень : ""), true)}
+        ${плитка("found", "найдено", в["всего"] ?? "—", сегодня(в["найдено_сегодня"]) || "сводка потока отдела", false)}
+        ${плитка("ack", "признано", в["подтверждено"] ?? "—", сегодня(в["признано_сегодня"]) || "подтверждено отделом", false)}
+        ${плитка("fixed", "исправлено", в["исправлено"] ?? "—", сегодня(в["исправлено_сегодня"]) || "закрыто исправлением", false)}
+      </div>`;
   }
 
   // Прогрессивная очередь (мокап v5): один взгляд — одна находка. Горячая раскрыта целиком,
@@ -649,10 +647,8 @@ export async function mount(root, ctx) {
   // документа. Чтобы это читалось без пересчёта, шапка называет ОБА числа («6 нерешённых ·
   // 5 причин»), а у многократных причин счётчик ×N подсвечен цветом внимания.
     function потокБлок() {
-    const заголовок = `<span class="cap">поток находок</span>
-      <span class="tag${очередь.length ? " tag-warn" : " tag-ok"}" title="Находок без решения; ниже они сгруппированы по коду правила">${очередь.length} нерешённых</span>
-      ${группыПульт.length && группыПульт.length !== очередь.length ? `<span class="tag" title="У каждой причины может быть несколько находок — счётчик ×N в строке причины">${группыПульт.length} причин</span>` : ""}
-      <span class="vsep"></span>`;
+    // v11.3: поток — виджет (wh14 + choices14 фильтров + finding14-строки). Шапка называет
+    // оба числа — находок и причин: у одной причины бывает несколько документов.
     let тело;
     if (очередиГрузят) тело = `<div class="skel" style="height:44px;margin:14px 20px"></div>`;
     else if (ошибкаОчереди) тело = `<div class="empty"><p style="color:var(--danger)">${esc(ошибкаОчереди)}</p></div>`;
@@ -660,7 +656,7 @@ export async function mount(root, ctx) {
       const признано = Number(сводкаОч["подтверждено"] || 0), норм = Number(сводкаОч["отклонено"] || 0);
       тело = `<div class="empty">
         <span class="cap">поток пуст</span>
-        <p>Нерешённых находок по фильтру нет. За всё время отдел признавал проблемой ${признано} находк(и) · отмечал нормой ${норм}. История решений — в «Решениях».</p>
+        <p>Нерешённых находок по фильтру нет. За всё время отдел признавал проблемом ${признано} находк(и) · отмечал нормой ${норм}. История решений — в «Решениях».</p>
         <button type="button" class="btn btn-run" id="histBtn2">Пересчитать клиент</button>
       </div>`;
     } else {
@@ -673,8 +669,16 @@ export async function mount(root, ctx) {
       }
       тело = группыПульт.map(группаПультСтрокой).join("");
     }
-    return `<div class="flow-head">${заголовок}${фирмЧипыРяд()}</div>
-      <div class="flow">${тело}${петляБлок()}</div>`;
+    return `<section class="widget14" id="w14-find" aria-label="Поток находок">
+      <div class="wh14">${icon("findings")}<h3>Поток находок</h3>
+        <span class="tag${очередь.length ? " warn" : " ok"}" title="Находок без решения; ниже они сгруппированы по коду правила">${очередь.length} нерешённых</span>
+        ${группыПульт.length && группыПульт.length !== очередь.length ? `<span class="tag" title="У каждой причины может быть несколько находок — счётчик ×N в строке причины">${группыПульт.length} причин</span>` : ""}
+        <span class="space"></span>
+      </div>
+      <div class="choices14">${фирмЧипыРяд()}</div>
+      ${тело}
+      ${петляБлок()}
+    </section>`;
   }
 
     function группаПультСтрокой(г) {
@@ -682,52 +686,48 @@ export async function mount(root, ctx) {
     const сумма = Number(г["сумма"] || 0);
     const способ = String(г["способ"] || "");
     const орг = (г["организации"] || []).map((о) => о["имя"] || о).join(", ");
-    const sev = sevБарКласс(г["серьёзность"]).split(" ")[1] || "l";
+    // v11.3: строка группы — finding14/frow14 (полоса значимости — словарь мокапа:
+    // danger по умолчанию, second14 = средняя, verify14 = низкая), разворот — body14.
+    const sevКласс = String(г["серьёзность"] || "").toLowerCase().startsWith("сред") ? "second14"
+      : String(г["серьёзность"] || "").toLowerCase().startsWith("низ") ? "verify14" : "";
     let разворот = "";
     if (раскрыта_г) {
       const свои = очередь.filter((н) => String(н["код"] || "") === String(г["код"]));
       const видно = показыватьВсё ? свои : свои.slice(0, 3);
-      const общ_сумма = группыПульт.reduce((s, g) => s + Number(g["сумма"] || 0), 0) || 1;
-      const доля = Math.max(4, Math.min(100, Math.round(100 * сумма / общ_сумма)));
       const провос = способ.toLowerCase().includes("провести");
       разворот = `
-        <div class="grp-sevline">
-          <span class="sevbar sev-${sev}"><i style="width:${доля}%"></i></span>
-          <span class="origin">${доля}% суммы потока</span>
-        </div>
-        <div class="grp-body">
-          <div class="grp-actions">
-            ${провос ? `<button type="button" class="btn btn-fuse" data-gy="${esc(String(г["код"]))}" ${busyН === "группа" ? "disabled" : ""} title="Провести все документы группы в 1С — необратимо, с подтверждением перечня">${icon("play")} Провести в 1С ×${esc(String(г["находок"] || 0))}</button>` : ""}
-            <button type="button" class="btn btn-ghost" data-gy="${esc(String(г["код"]))}" ${busyН === "группа" ? "disabled" : ""} title="Признать все находки группы по правилам — способ попадёт в журнал каждой">Признать группу ×${esc(String(г["находок"] || 0))}</button>
-            <span class="actions-note">проведение — необратимо: подтвердите перечнем документов</span>
+        <div class="body14">
+          <small>${esc(орг || "—")} · ${esc(способ || "способ уточняется")}</small>
+          ${(свои[0] && свои[0]["доказательство"]) ? `<p class="quote">${esc(String(свои[0]["доказательство"])).slice(0, 400)}<span class="q-src">${esc(String(г["код"]))} · воспроизводится прогоном</span></p>` : ""}
+          <div class="row wrap">
+            ${провос ? `<button type="button" class="fuse" data-gy="${esc(String(г["код"]))}" ${busyН === "группа" ? "disabled" : ""} title="Провести все документы группы в 1С — необратимо, с подтверждением перечня документов">${icon("play")} Провести в 1С ×${esc(String(г["находок"] || 0))}</button>` : ""}
+            <button type="button" class="outline" data-gy="${esc(String(г["код"]))}" ${busyН === "группа" ? "disabled" : ""} title="Признать все находки группы по правилам — способ попадёт в журнал каждой">Признать группу ×${esc(String(г["находок"] || 0))}</button>
+            <span class="origin">проведение — необратимо: подтвердите перечнем документов</span>
           </div>
-          ${(свои[0] && свои[0]["доказательство"]) ? `<div class="quote">${esc(String(свои[0]["доказательство"])).slice(0, 400)}<span class="q-src">${esc(String(г["код"]))} · воспроизводится прогоном · база ${esc(орг || "—")}</span></div>` : ""}
-          ${видно.map((н) => `<div class="row doc-row row-static">
-              <span class="num-sm dim" style="width:34px;flex:none">${esc(String(г["код"]).split("-")[0])}</span>
-              <span class="doc-name muted">${esc(н["название"] || "")}${н["предмет"] ? " · " + esc(String(н["предмет"]).slice(0, 24)) : ""}</span>
-              ${Number(н["сумма"] || 0) ? `<span class="num">${esc(деньгиП(Number(н["сумма"])))}</span>` : ""}
-              <span class="spacer"></span>
-              <div class="row-actions">
-                ${String(н["способ"] || "").toLowerCase().includes("провести") ? `<button type="button" class="btn btn-fuse btn-sm post1c" data-vf="${esc(н.id)}" ${busyН === н.id ? "disabled" : ""} title="Провести документ в 1С — необратимо: подтвердите перечнем">Провести</button>` : ""}
-                <button type="button" class="btn btn-in btn-sm" data-fy="${esc(н.id)}" data-fsp="${esc(String(н["способ"] || ""))}" ${busyН === н.id ? "disabled" : ""}>Признать</button>
-                <button type="button" class="btn btn-ghost btn-sm" data-fn="${esc(н.id)}" ${busyН === н.id ? "disabled" : ""}>Норма</button>
-              </div>
+          ${видно.map((н) => `<div class="row wrap">
+              <span class="tag">${esc(String(г["код"]).split("-")[0])}</span>
+              <span class="col">${esc(н["название"] || "")}${н["предмет"] ? " · " + esc(н["предмет"].slice(0, 24)) : ""}</span>
+              ${Number(н["сумма"] || 0) ? `<span>${esc(деньгиП(Number(н["сумма"])))}</span>` : ""}
+              <span class="space"></span>
+              ${String(н["способ"] || "").toLowerCase().includes("провести") ? `<button type="button" class="fuse" data-vf="${esc(н.id)}" ${busyН === н.id ? "disabled" : ""} title="Провести документ в 1С — необратимо: подтвердите перечнем">Провести</button>` : ""}
+              <button type="button" class="outline" data-fy="${esc(н.id)}" data-fsp="${esc(String(н["способ"] || ""))}" ${busyН === н.id ? "disabled" : ""}>Признать</button>
+              <button type="button" class="link" data-fn="${esc(н.id)}" ${busyН === н.id ? "disabled" : ""}>Норма</button>
             </div>`).join("")}
-          ${свои.length > 3 && !показыватьВсё ? `<div class="row doc-row row-static" style="min-height:34px">
-              <span class="num-sm dim">и ещё ${свои.length - 3} документов — полный перечень в реестре</span>
-              <span class="spacer"></span>
-              <button type="button" class="btn btn-ghost btn-sm" data-gall="1">Реестр →</button>
+          ${свои.length > 3 && !показыватьВсё ? `<div class="row wrap">
+              <span class="origin">и ещё ${свои.length - 3} документов — полный перечень в реестре</span>
+              <span class="space"></span>
+              <button type="button" class="link" data-gall="1">Реестр →</button>
             </div>` : ""}
         </div>`;
     }
-    return `<div class="grp">
-        <button type="button" class="grp-head" aria-expanded="${раскрыта_г}" data-gx="${esc(String(г["код"]))}">
-          <span class="sev-edge ${sev}"></span>
-          <span class="grp-code">${esc(String(г["код"] || "—"))}</span>
-          <span class="grp-title">${esc(г["название"] || "")}</span>
-          <span class="tag" title="Способ устранения по правилу учёта">${esc(способ || "способ уточняется")}</span>
-          <span class="grp-sum${Number(г["находок"] || 0) > 1 ? " multi" : ""}" title="${esc(String(г["находок"] || 0))} находк(и) с этим кодом правила"><span class="grp-n">×${esc(String(г["находок"] || 0))}</span> · ${esc(деньгиП(сумма))}</span>
-          <span class="grp-chev">${раскрыта_г ? "▾" : "▸"}</span>
+    return `<div class="finding14${раскрыта_г ? " expanded14" : ""}">
+        <button type="button" class="frow14" aria-expanded="${раскрыта_г}" data-gx="${esc(String(г["код"]))}" title="${esc(способ || "способ уточняется")} · ${esc(String(г["код"] || "—"))}">
+          <i${sevКласс ? ` class="${sevКласс}"` : ""}></i>
+          <b>${esc(г["название"] || "")}</b>
+          <small>×${esc(String(г["находок"] || 0))}</small>
+          <span class="space"></span>
+          <span>${esc(деньгиП(сумма))}</span>
+          ${icon(раскрыта_г ? "left" : "right")}
         </button>
         ${раскрыта_г ? разворот : ""}
       </div>`;
@@ -746,17 +746,17 @@ export async function mount(root, ctx) {
     const выбрана = фирма === имя;
     const выключен = String(к["состояние"] || "") === "выключен";
     const подвал = `${esc(к["система"] || "1С")} · граница: ${esc((к["период_с"] || "—") + " → " + (к["период_по"] || "—"))}`;
-    return `<div style="border:1px solid ${выбрана ? "var(--accent)" : "var(--border)"};border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;background:var(--panel);${выключен ? "opacity:.6;" : ""}${выбрана ? "cursor:default;" : "cursor:pointer;"}" ${выбрана ? "" : `data-firm="${esc(к.id)}" role="button" tabindex="0"`}>
-        <div style="display:flex;align-items:center;gap:8px">
-          <span class="card-title" style="min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">${esc(имя)}</span>
-          <span class="spacer"></span>
-          ${выключен ? `<span class="tag tag-danger"><span class="dot dot-danger"></span>доступ</span>` : ждёт ? `<span class="tag tag-warn"><span class="dot dot-warn"></span>ждёт ${ждёт}</span>` : `<span class="tag tag-ok"><span class="dot dot-ok"></span>ок</span>`}
+    return `<div class="client14"${выбрана ? "" : ` data-firm="${esc(к.id)}" role="button" tabindex="0"`}${выключен ? ' style="opacity:.6"' : ""}>
+        <div class="row wrap">
+          <button type="button" class="link" data-firm="${esc(к.id)}" title="Разрез потока по фирме — выбрать">${esc(имя)}</button>
+          <span class="space"></span>
+          ${выключен ? `<small class="warn">доступ отозван</small>` : ждёт ? `<small class="warn">ждёт ${esc(String(ждёт))}</small>` : `<small class="ok">подключён</small>`}
         </div>
-        <div class="origin">схема ${esc(к["схема_учёта"] || "базовая")} · ${подвал}</div>
-        ${выключен ? `<div class="origin" style="color:var(--danger)">доступ отозван${к["выключен_с"] ? " " + esc(фмск(к["выключен_с"])) : ""} — подключить источник в разделе «Клиенты»</div>` : ""}
-        <div style="display:flex;gap:6px;flex-wrap:wrap">
-          <button type="button" class="btn btn-run btn-sm" data-rescan="${esc(к.id)}" ${выключен || сканИдёт ? "disabled" : ""} title="Вычитать базу и поставить прогон сверщика — результат в чате">Пересчитать</button>
-          <button type="button" class="btn btn-out btn-sm rep" data-rep="${esc(к.id)}" ${выключен ? "disabled" : ""} title="Отчёт клиенту: итоги, причины, суммы — печатный документ">Отчёт<span class="addr">бухгалтеру</span></button>
+        <div class="v8text">схема ${esc(к["схема_учёта"] || "базовая")} · ${подвал}</div>
+        ${выключен ? `<div class="v8text">доступ отозван${к["выключен_с"] ? " " + esc(фмск(к["выключен_с"])) : ""} — подключить источник в разделе «Клиенты»</div>` : ""}
+        <div class="row wrap">
+          <button type="button" class="outline" data-rescan="${esc(к.id)}" ${выключен || сканИдёт ? "disabled" : ""} title="Вычитать базу и поставить прогон сверщика — результат в чате">Пересчитать</button>
+          <button type="button" class="outline" data-rep="${esc(к.id)}" ${выключен ? "disabled" : ""} title="Отчёт клиенту: итоги, причины, суммы — печатный документ">Отчёт<span class="addr">бухгалтеру</span></button>
         </div>
       </div>`;
   }
@@ -777,9 +777,10 @@ export async function mount(root, ctx) {
         ${превыш ? `<div class="bad-note">лимит превышен</div>` : ""}
         ${наружу != null ? (наружу ? `<div class="bad-note">наружу ушло: ${наружу} документов в 1С за сутки</div>` : `<div class="delta delta-ok">граница цела: наружу не ушло ничего</div>`) : ""}
       </div>`;
-    return `<section class="insp-sec pad-b0">
+    return `<section class="widget14" id="w14-org" aria-label="Клиенты и фирмы">
+      <div class="wh14">${icon("user")}<h3>Клиенты</h3><span class="space"></span></div>
       ${список.map(фирмаКарта).join("")}
-      ${активных.length ? "" : `<div class="empty"><span class="cap">источники не подключены</span><p>Подключите 1С или ЭДО клиента — реестр в разделе «Клиенты».</p><button type="button" class="btn btn-in btn-sm" id="goClients">Подключить источник</button></div>`}
+      ${активных.length ? "" : `<div class="empty"><span class="cap">источники не подключены</span><p>Подключите 1С или ЭДО клиента — реестр в разделе «Клиенты».</p><button type="button" class="outline" id="goClients">Подключить источник</button></div>`}
       ${бюджетСтр}
     </section>`;
   }
@@ -1103,13 +1104,13 @@ export async function mount(root, ctx) {
         ${д["время"] ? `<span class="num-sm dim" style="width:64px;text-align:right">${esc(фмск(д["время"]))}</span>` : ""}
         <button type="button" class="btn btn-ghost btn-sm" data-edo-open="1">Открыть</button>
       </div>`).join("");
-    return `<section class="insp-sec">
-      <div class="hrow"><span class="cap">входящие · ЭДО из вычитки</span>${эдоДоки.length ? `<span class="tag tag-acc">${эдоДоки.length}</span>` : ""}</div>
+    return `<section class="widget14" id="w14-docs" aria-label="Входящие ЭДО">
+      <div class="wh14">${icon("mail")}<h3>Входящие · ЭДО</h3>${эдоДоки.length ? `<span class="tag warn">${эдоДоки.length}</span>` : ""}<span class="space"></span></div>
       <div style="max-height:220px;overflow-y:auto;display:flex;flex-direction:column">
         ${строки || `<div style="font-size:11.5px;color:var(--ink-3);padding:4px 0">входящих, ждущих проверки полей, нет</div>`}
       </div>
       <div class="origin">Оператор ЭДО не подключён — ключи приложения кабинета Saby (Безопасность → Интеграция → Приложения). Пока входящие видны из вычитки.</div>
-      <button type="button" class="btn btn-in btn-sm" id="sbisBtn" style="align-self:flex-start">Подключить источник</button>
+      <button type="button" class="outline" id="sbisBtn" style="align-self:flex-start">Подключить источник</button>
     </section>`;
   }
 
@@ -1141,22 +1142,32 @@ export async function mount(root, ctx) {
   // внизу списка она терялась за потоком находок.
     function тулбарБлок(f) {
     if (задачи_умеет === false)
-      return `<section class="taskzone" aria-label="Задача агентам">
-        <div class="taskzone-main"><input class="input input-lg" placeholder="Задача агенту: что сделать" disabled/>
+      return `<section class="task14" aria-label="Задача агентам">
+        <div class="taskrow14"><input id="taskText" aria-label="Задача агенту или отделу" placeholder="Задача агенту: что сделать" disabled/>
         <div class="empty" style="padding:0"><p>Постановка задач отделу приедет с релизом 1.0.43 — обновите приложение (Кабинет → Обновление).</p></div></div>
-        <div class="taskzone-agents"><span class="cap">агенты</span><div class="agents-row">${агентЧипы(f)}</div></div>
+        <div class="choices14"><small>Агенты</small><div class="agents-row">${агентЧипы(f)}</div></div>
       </section>`;
-    return `<section class="taskzone" aria-label="Задача агентам">
-      <div class="taskzone-main">
-        <input id="taskText" class="input input-lg" placeholder="Задача агенту: что сделать" aria-label="Задача агенту" value="${esc(задачаТекст)}"/>
-        <button type="button" class="btn btn-primary btn-lg" id="runText" ${busyЗ === "run" ? "disabled" : ""} title="Запустить выбранного агента отдела на этом тексте — прогон в очереди, результат в «Прогонах»">${icon("play")} Запустить<span class="kbd">Enter</span></button>
-        <button type="button" class="btn btn-in btn-lg" id="taskGo" ${busyЗ === "create" ? "disabled" : ""} title="Супервайзер разложит задачу на подзадачи с DoD">${icon("chain")} Отдать отделу</button>
-      </div>
-      <div class="taskzone-agents">
-        <span class="cap">агенты</span>
-        <div class="agents-row">${агентЧипы(f)}${выбран_агент ? "" : `<span class="origin">не выбран — «Запустить» возьмёт первого запущенного</span>`}</div>
-      </div>
-    </section>`;
+    // v11.3: свёрнутый taskbox13 («Поручить задачу»), внутри — taskrow14 с вводом и
+    // лестницей: «Отдать отделу» — primary (главное действие руководителя), «Запустить
+    // агента» — outline. Чипы агентов — choices14, как в мокапе.
+    return `<details class="taskbox13"${задачаТекст || busyЗ ? " open" : ""}>
+      <summary>${icon("plus")} Поручить задачу · ${esc(f.title || f.id)}</summary>
+      <section class="task14">
+        <div class="taskrow14">
+          <input id="taskText" aria-label="Задача агенту или отделу" placeholder="Что поручить агенту или отделу?" value="${esc(задачаТекст)}"/>
+          <button type="button" class="primary" id="taskGo" ${busyЗ === "create" ? "disabled" : ""} title="Супервайзер разложит задачу на подзадачи с DoD">${icon("agents")} Отдать отделу</button>
+          <button type="button" class="outline" id="runText" ${busyЗ === "run" ? "disabled" : ""} title="Запустить выбранного агента отдела на этом тексте — прогон в очереди, результат в «Прогонах»">${icon("play")} Запустить</button>
+        </div>
+        <div class="choices14">
+          <small>Агенты</small>
+          ${агентЧипы(f)}
+          <button type="button" class="link" id="toTabs" title="Каталог агентов: мои и общие">${icon("agents")} Все агенты</button>
+          <span class="space"></span>
+          <button type="button" class="link" id="tplBtn" title="Каталог шаблонов поставки — из них собирают рабочее место отдела">${icon("doc")} Шаблоны</button>
+          ${выбран_агент ? "" : `<span class="origin">не выбран — «Запустить» возьмёт первого запущенного</span>`}
+        </div>
+      </section>
+    </details>`;
   }
 
   function задачаБлок() {
@@ -1204,32 +1215,32 @@ export async function mount(root, ctx) {
           ${карточка}
         </div>`;
     }).join(`<div style="height:8px"></div>`);
-    return `<div style="display:flex;flex-direction:column;gap:8px;min-width:0">
-      <span class="lbl">задачи отдела — супервайзер разложит и поставит исполнителям</span>
+    return `<section class="widget14" id="w14-jobs" aria-label="Задачи отдела">
+      <div class="wh14">${icon("board")}<h3>Задачи отдела</h3><small>супервайзер разложит и поставит исполнителям</small><span class="space"></span></div>
       ${строки}
-    </div>`;
+    </section>`;
   }
 
     function renderОтделы() {
     if (!families.length) return `<div class="empty" style="padding:20px">Ростер семей не загрузился — обновите список.</div>`;
     const f = families.find((x) => x.id === deptSel) || families[0];
-    // Пульт — мокап-dark 1:1: screen-head → zone-state → taskzone → flow-layout
-    // ([flow-head + группы + петля] | [ЭДО, фирмы]). Правило переноса: только реальные
-    // цифры и эндпоинты; нет данных — «подключить источник».
-    return `<div class="screen">
+    // Пульт v11.3 (перенос 13.12 «как есть» + живые данные): desk14 → header14 → чипы
+    // отделов + полоса здоровья → taskbox13 → grid14 ([поток + задачи] | [ЭДО + фирмы]).
+    // Идентификаторы и data-контракты прежние — привязки в привязатьОтделы() не менялись.
+    return `<div class="desk14">
       ${шапкаПульта(f)}
       ${зонаСостояния(f)}
       ${тулбарБлок(f)}
-      <div class="flow-layout">
-        <div class="flow">
+      <div class="grid14">
+        <div>
           ${потокБлок()}
+          ${задачаБлок()}
         </div>
-        <aside class="inspector" aria-label="Инспектор: ЭДО и фирмы">
+        <div>
           ${эдоБлок()}
           ${фирмыБлок()}
-        </aside>
+        </div>
       </div>
-      ${задачаБлок()}
     </div>`;
   }
 
@@ -1264,6 +1275,11 @@ export async function mount(root, ctx) {
     if (tb) tb.onclick = () => { депВид = "шаблоны"; render(); };
     root.querySelectorAll(".dnav").forEach((b) => (b.onclick = async () => {
       if (b.dataset.ds !== deptSel) await выбратьОтдел(b.dataset.ds);
+    }));
+    // Полоса здоровья v11.3: плитки — кнопки; ИКА ведёт в карточку отдела, сводки — в реестр.
+    root.querySelectorAll("[data-metric]").forEach((b) => (b.onclick = () => {
+      if (b.dataset.metric === "card") { const dc = root.querySelector("#deptCard"); if (dc) dc.click(); return; }
+      if (b.dataset.metric === "found") ctx.open("decisions");
     }));
     root.querySelectorAll("[data-fx]").forEach((b) => {
       const откр = () => { раскрыта = b.dataset.fx; render(); };
@@ -1435,14 +1451,11 @@ export async function mount(root, ctx) {
     // вкладках. Ширина полотна — 1320px из мокапа.
     if (tab === "dept") {
       if (депВид === "шаблоны") { renderШаблоны(); return; }
-      // Пульт занимает экран целиком (мокап-dark) — полосы вкладок нет. Кто пришёл по boot-интенту
-      // «dept» или переключил отдел, оказывался заперт в пульте: «Мои агенты»/«Общие агенты»
-      // были недостижимы, пока не переоткроешь модуль. Тонкая кнопка возврата чинит без ломки мокапа.
+      // Пульт v11.3 занимает экран целиком; выход в каталог — ссылка «Все агенты» в
+      // choices14 поручения (id=toTabs, привязка ниже). Кнопка-возврат отдельной
+      // полосой больше не рисуется.
       root.innerHTML = `<div class="mod-scroll">
         <div class="dept-screen">
-          <div class="head-links">
-            <button type="button" class="btn sm" id="toTabs" title="Вкладки «Мои агенты» и «Общие агенты»">${icon("left")} Каталог агентов</button>
-          </div>
           ${errorBlock()}
           ${renderОтделы()}
         </div></div>`;
