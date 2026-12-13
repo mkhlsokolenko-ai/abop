@@ -362,5 +362,8 @@ async def v1_chat(body: dict, request: Request) -> dict:
                      "finish_reason": "stop"}],
         "usage": {"prompt_tokens": int(out.get("input_tokens") or 0),
                   "completion_tokens": int(out.get("output_tokens") or 0),
-                  "total_tokens": int(out.get("input_tokens") or 0) + int(out.get("output_tokens") or 0)},
+                  "total_tokens": int(out.get("input_tokens") or 0) + int(out.get("output_tokens") or 0),
+                  # ₽ рядом с токенами: клиент шлюза (LUDA Д8) показывает «сколько стоило»
+                  # без второго запроса в биллинг; не-OpenAI поля игнорируются клиентами
+                  "cost_rub": round(руб, 4)},
     }

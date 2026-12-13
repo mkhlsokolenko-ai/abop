@@ -175,7 +175,9 @@ def test_эндпоинт_по_имени_пула(monkeypatch):
     assert out["id"].startswith("chatcmpl-")
     assert out["choices"][0]["message"]["content"] == "привет из каскада"
     assert out["choices"][0]["finish_reason"] == "stop"
-    assert out["usage"] == {"prompt_tokens": 3, "completion_tokens": 7, "total_tokens": 10}
+    assert out["usage"] == {"prompt_tokens": 3, "completion_tokens": 7, "total_tokens": 10,
+                            # ₽ в ответе (Д8): клиент шлюза показывает «сколько стоило» без биллинга
+                            "cost_rub": 1.5}
     assert out["model"] == "standard"
 
 

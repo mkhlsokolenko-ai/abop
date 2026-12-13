@@ -37,6 +37,25 @@ def test_graph_nodes_are_announced():
     assert ".sr-only" in THEME, "нужен класс для текста только для диктора"
 
 
+def test_graph_branch_is_executable_and_reports_back():
+    """Д2: развилка на холсте — не разметка. Условие редактируется на ребре, ребро достижимо
+    с клавиатуры, декоративные узлы помечены, а после запуска на холст возвращаются
+    статусы/причины/значения."""
+    # ребро — фокусируемая кнопка с подписью: тот же путь с клавиатуры, что мышью
+    assert 'class="gedge"' in GRAPH and 'tabindex="0"' in GRAPH
+    assert 'data-a=' in GRAPH and "Enter" in GRAPH and "Delete" in GRAPH
+    # редактор условия на ребре: вид предиката, путь, значение — в инспекторе связи
+    assert "paintEdgeInsp" in GRAPH and "wKind" in GRAPH and "whenSummary" in GRAPH
+    assert "buildWhen" in GRAPH and "setWhen" in GRAPH
+    # декоративные узлы помечены на холсте, а не только в проверке
+    assert "разметка" in GRAPH
+    # обратно на холст: опрос задания и статусы шагов на узлах
+    assert "startPoll" in GRAPH and '"/job/"' in GRAPH and "nodeStatus" in GRAPH
+    assert "runMap" in GRAPH, "нет карты узел→шаг из ответа запуска"
+    for w in ("готово", "пропущен", "ошибка"):
+        assert w in GRAPH, f"статус «{w}» не называется словом"
+
+
 def test_ops_zones_are_buttons_with_state_in_words():
     """Участок карты — кнопка (Tab и Enter), а статус назван словом, не только цветом."""
     assert 'class="zone"' in OPS and '<button type="button" class="zone"' in OPS

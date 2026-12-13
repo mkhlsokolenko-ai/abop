@@ -499,6 +499,35 @@ input:focus, textarea:focus, select:focus { border-color: var(--accent-ink-2); b
 .gport { transition: transform .12s ease, background .15s ease, box-shadow .15s ease; }
 .gport.gl:hover, .gport.gr:hover { transform: translateY(-50%) scale(1.4); box-shadow: 0 0 0 4px var(--accent-bg); }
 
+/* граф, Д2: развилка и обратная связь — статусы шагов на узлах, инспектор связи */
+.gnstat { position: absolute; top: -9px; right: -6px; padding: 1px 7px; border-radius: 9999px; font-size: 10.5px; font-weight: 700; background: var(--panel); border: 1px solid var(--ink-3); color: var(--ink-3); }
+.gnstat.ok { border-color: var(--ok-ink); color: var(--ok-ink); }
+.gnstat.warn { border-color: var(--warn-ink); color: var(--warn-ink); }
+.gnstat.danger { border-color: var(--danger-ink); color: var(--danger-ink); }
+.gnstat.go { border-color: var(--accent); color: var(--accent); }
+.gbadge { pointer-events: none; }
+.gndecor { position: absolute; bottom: -8px; left: 8px; padding: 0 6px; border-radius: 9999px; font-size: 9.5px; background: var(--panel); border: 1px dashed var(--line-2); color: var(--ink-3); }
+.fld { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.fld input, .fld select { padding: 8px 10px; border-radius: 9px; border: 1px solid var(--line-field); background: var(--field); color: var(--ink); font-size: 12.5px; }
+.fld select { font-size: 12px; }
+.insp-line { font-size: 12px; color: var(--ink-2); margin: 4px 0 12px; font-weight: 600; }
+.insp-box { margin-top: 14px; border: 1px solid var(--line); border-radius: 10px; padding: 11px; background: var(--panel); box-shadow: var(--shadow-1); }
+.st-note { font-size: 11.5px; color: var(--ink-3); margin-top: 4px; line-height: 1.5; }
+.st-note.w2 { color: var(--warn-ink); }
+.st-note.i2 { color: var(--ink-2); }
+.st-note.mono { font-family: var(--mono); }
+.st-note.mt8 { margin-top: 8px; }
+.st-note.mt10 { margin-top: 10px; }
+.insp-box.flat { margin-top: 0; }
+.fld.first { margin-top: 0; }
+.st-row { margin-top: 4px; font-size: 12px; font-weight: 700; }
+.st-row.ok { color: var(--ok-ink); }
+.st-row.warn { color: var(--warn-ink); }
+.st-row.danger { color: var(--danger-ink); }
+.st-vals { margin-top: 6px; font-size: 11.5px; font-family: var(--mono); color: var(--ink-2); line-height: 1.6; }
+.btn-del { margin-top: 14px; width: 100%; padding: 9px; border: 1px solid rgba(239, 68, 68, .3); border-radius: 9px; background: rgba(239, 68, 68, .1); color: var(--danger-ink); font-size: 12px; font-weight: 600; cursor: pointer; }
+.st-btn { margin-top: 9px; padding: 6px 12px; font-size: 11.5px; }
+
 
 /* ── UX-аудит 25.09: доступность и общие рецепты оверлеев/уведомлений ── */
 /* Кольцо фокуса обязано давать 3:1 к фону (WCAG 1.4.11). --accent-2 проходил только в тёмной

@@ -531,7 +531,7 @@ scope — пул общий.
 | Метод · Путь | Что делает |
 |---|---|
 | `GET /api/llm/v1/models` | список моделей: пулы (`owned_by: abop-pool`) + модели реестра. Гейт как у чата |
-| `POST /api/llm/v1/chat/completions` `{model?, messages[{role, content}], temperature?, max_tokens?, stream?}` | вызов. `401` без ключа при политике `llmAllowNoKey≠true`; `402` ключ исчерпан (до вызова модели); `403` явный чужой пул; `422` пустые сообщения/стрим; `502` каскад недоступен; `503` бюджет пула исчерпан без local-кандидатов |
+| `POST /api/llm/v1/chat/completions` `{model?, messages[{role, content}], temperature?, max_tokens?, stream?}` | вызов. `401` без ключа при политике `llmAllowNoKey≠true`; `402` ключ исчерпан (до вызова модели); `403` явный чужой пул; `422` пустые сообщения/стрим; `502` каскад недоступен; `503` бюджет пула исчерпан без local-кандидатов. Ответ OpenAI-формат, `usage` несёт токены и `cost_rub` (₽ вызова — видно клиенту шлюза без биллинга, Д8) |
 
 Код: `server/routes/llm_pools.py`; сторож — `tests/test_llm_pools.py` (CRUD/права/роутинг/
 ротация-фейловер/политика/атрибция-лимит/пул-ключа/стрим-422/OpenAI-формат; `clients.chat`

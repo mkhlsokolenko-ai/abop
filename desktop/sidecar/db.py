@@ -52,7 +52,7 @@ CREATE TABLE IF NOT EXISTS graphs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,
     nodes TEXT NOT NULL DEFAULT '[]',   -- [{id,kind,label,x,y,agent_id?}]
-    edges TEXT NOT NULL DEFAULT '[]',   -- [[fromId,toId], ...]
+    edges TEXT NOT NULL DEFAULT '[]',   -- [[fromId,toId], ...] или [fromId,toId,условие] (has/empty/min_count/eq)
     updated_at REAL NOT NULL
 );
 -- Пользовательский каталог агентов (конструктор): методика в человекочитаемых полях.
