@@ -148,8 +148,14 @@ async def gateway_delete(gid: str, u: dict = Depends(user), request: Request = N
 
 @router.put("/api/mcp/gateways/{gid}/tools")
 async def gateway_tools(gid: str, body: dict, u: dict = Depends(user), request: Request = None) -> dict:
-    """Привязки тулов к шлюзу (решение владельца 11.12). Пусто — шлюз наследует ВСЕ тулы
-    отдела (дефолт: конверт отдела не сужается сам); задано — витрина точна до тула.
+    """Привязки тулов к шлюзу (решение владельца 11.12) с явными режимами (Д3, фокус-план).
+
+    `tools_mode` не задан — прежняя семантика: непустой список = нарезка (vitрина точна до
+    тула), пустой = сброс к наследованию всего отдела.
+    `tools_mode: "selected"` — «только выбранные»: НОЛЬ выбранных = ноль доступных, не
+    возврат к отделу — снятие галочки не расширяет доступ.
+    `tools_mode: "all"` — «все, включая новые»: привязки стираются, новый тул реестра
+    становится виден шлюзу без правки.
     Привязать можно только тул утверждённого сервера, открытого отделу шлюза: чужой и
     неутверждённый для шлюза не существует. Смена — живой перемонт endpoint без рестарта."""
     require_level(u, "manager")
@@ -160,9 +166,12 @@ async def gateway_tools(gid: str, body: dict, u: dict = Depends(user), request: 
     отдел = str(шлюз.get("department") or "")
     if отдел not in ("", "*", str(u.get("department") or "")) and not уровень_не_ниже(u, "admin"):
         raise HTTPException(403, "инструменты чужого шлюза настраивает admin")
+    режим = str((body or {}).get("tools_mode") or "").strip()
+    if режим not in ("", "all", "selected"):
+        raise HTTPException(422, 'tools_mode: "all" (все, включая новые) или "selected" (только выбранные)')
     сырые = (body or {}).get("tools")
     if сырые is not None and not isinstance(сырые, list):
-        raise HTTPException(422, "tools: список {server, tool}; пустой список = весь отдел")
+        raise HTTPException(422, "tools: список {server, tool}")
     пары: list[dict] = []
     if сырые:
         from .. import mcp_registry
@@ -184,19 +193,35 @@ async def gateway_tools(gid: str, body: dict, u: dict = Depends(user), request: 
                 raise HTTPException(422, f"тула «{т}» нет на сервере «{с}» (список — после discover)")
             пары.append({"server": с, "tool": т})
     шлюз = dict(шлюз)
-    if пары:
+    if режим == "all":
+        шлюз.pop("tools", None)
+        шлюз.pop("tools_mode", None)
+    elif режим == "selected":
+        # осознанный ноль: пустой список в этом режиме — доступ закрыт, а не «весь отдел»
+        шлюз["tools_mode"] = "selected"
         шлюз["tools"] = пары
+    elif пары:
+        # режим не назван, но нарезка задана — это и есть «только выбранные» (совместимость)
+        шлюз["tools"] = пары
+        шлюз["tools_mode"] = "selected"
     else:
-        шлюз.pop("tools", None)   # сброс к наследованию всего отдела
+        шлюз.pop("tools", None)
+        шлюз.pop("tools_mode", None)   # сброс к наследованию всего отдела
     await admin_store.save("mcpGateways", [ш if str(ш.get("id")) != gid else шлюз for ш in все],
                            editor=_кто(u))
     if request and mcp_server.включён():
         await mcp_server.размонтировать_шлюз(request.app, gid)
         await mcp_server.смонтировать_шлюз(request.app, шлюз)
-    await audit_store.record(_кто(u), "mcp.bind" if пары else "mcp.unbind", gid,
-                             {"tools": пары, "department": отдел}, severity="warn")
-    return {"gateway": шлюз, "наследует_отдел": not пары,
-            "note": "пустой список — весь отдел (по умолчанию)" if not пары else ""}
+    выбранный_режим = str(шлюз.get("tools_mode") or "all")
+    await audit_store.record(_кто(u), "mcp.bind" if выбранный_режим == "selected" else "mcp.unbind",
+                             gid, {"tools": пары, "tools_mode": выбранный_режим,
+                                   "department": отдел}, severity="warn")
+    return {"gateway": шлюз, "tools_mode": выбранный_режим,
+            "наследует_отдел": выбранный_режим != "selected",
+            "note": ("" if выбранный_режим == "selected" else
+                     "режим «все, включая новые»: привязок нет, витрина следует отделу")}
+
+
 
 
 @router.get("/api/mcp/gateways/{gid}/journal")

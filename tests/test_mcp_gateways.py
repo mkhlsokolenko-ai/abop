@@ -375,6 +375,55 @@ def test_сброс_к_наследованию_и_аудит(monkeypatch):
     assert "tools" not in в_сторе[0]
 
 
+def test_режим_только_выбранные_ноль_это_ноль(monkeypatch):
+    """Д3: tools_mode=selected с пустым списком — доступ ЗАКРЫТ, а не «весь отдел».
+    Снятие всех галочек не расширяет доступ: витрина пуста, любой вызов — отказ."""
+    _фейковый_кто(МГР, monkeypatch)
+    шлюз = {"id": "gw-21", "name": "закрытый", "department": "audit", "tier": "M",
+            "tools_mode": "selected", "tools": []}
+    витрина = asyncio.run(_тул(шлюз, "mcp_servers", None))
+    assert "erp-tools" not in витрина and "docs" not in витрина
+    отказ = asyncio.run(_тул(шлюз, "mcp_tool", {"сервер": "erp-tools", "тул": "search"}))
+    assert "не привязан" in отказ
+
+
+def test_новый_тул_наследуют_только_режим_все(monkeypatch):
+    """Д3: тул, появившийся в реестре ПОСЛЕ настройки, виден режиму «все» и невидим
+    «только выбранным» — новый инструмент не расширяет чужую витрину молча."""
+    _фейковый_кто(МГР, monkeypatch)
+    нарезка = {"id": "gw-22", "name": "точный", "department": "audit", "tier": "M",
+               "tools_mode": "selected", "tools": [{"server": "erp-tools", "tool": "search"}]}
+    широкий = {"id": "gw-23", "name": "широкий", "department": "audit", "tier": "M"}
+    mcp_registry._MEM["erp-tools"]["tools"].append({"name": "новый-тул"})
+    asyncio.run(mcp_registry.обновить_кэш())
+    try:
+        в_нарезке = asyncio.run(_тул(нарезка, "mcp_servers", None))
+        в_широком = asyncio.run(_тул(широкий, "mcp_servers", None))
+        assert '"новый-тул"' not in в_нарезке and '"search"' in в_нарезке
+        assert '"новый-тул"' in в_широком
+    finally:
+        mcp_registry._MEM["erp-tools"]["tools"] = [dict(t) for t in СЕРВЕРЫ[0]["tools"]]
+        asyncio.run(mcp_registry.обновить_кэш())
+
+
+def test_put_режимы_tools_mode():
+    """PUT с tools_mode: selected сохраняет даже пустой список (осознанный ноль),
+    all стирает привязки; без режима — прежняя семантика 11.12."""
+    ш = _создать(имя="режимы", отдел="audit", тир="M")
+    gid = ш["gateway"]["id"]
+    out = asyncio.run(routes.gateway_tools(
+        gid, {"tools_mode": "selected", "tools": []}, МГР, None))
+    assert out["tools_mode"] == "selected" and out["gateway"]["tools"] == []
+    assert out["наследует_отдел"] is False
+    в_сторе = asyncio.run(routes.gateways(МГР))["gateways"]
+    assert в_сторе[0].get("tools_mode") == "selected" and в_сторе[0].get("tools") == []
+    out2 = asyncio.run(routes.gateway_tools(gid, {"tools_mode": "all", "tools": []}, МГР, None))
+    assert out2["tools_mode"] == "all" and "tools" not in out2["gateway"]
+    out3 = asyncio.run(routes.gateway_tools(
+        gid, {"tools": [{"server": "erp-tools", "tool": "search"}]}, МГР, None))
+    assert out3["tools_mode"] == "selected", "нарезка без режима — это и есть «только выбранные»"
+
+
 def test_журнал_шлюза_ручка_и_гейт(monkeypatch):
     _фейковый_кто(МГР, monkeypatch)
     шлюз = {"id": "gw-11", "name": "ж", "department": "audit", "tier": "M",

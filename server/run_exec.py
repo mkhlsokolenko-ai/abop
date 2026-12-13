@@ -1046,6 +1046,23 @@ def _entity_sig(e: str) -> str:
     return sig
 
 
+def _входы_прогона(agent: dict) -> dict:
+    """Словарь {сущность: сигнатура версии} — видимая часть отпечатка данных (F11).
+
+    В результате прогона он отвечает на «по каким версиям судили»: спор о том, почему вывод
+    другой, решается сравнением снимков, а не памятью. Отпечаток для кэша — sha256 тех же
+    сигнатур (`_data_fingerprint`), так что числа прогона и снимок всегда согласны."""
+    ents = set()
+    for n in (agent.get("graph") or {}).get("nodes") or []:
+        sid = n.get("skill")
+        if not sid:
+            continue
+        for ds in (ape.skill_datasources_resolved(sid) or []):
+            if ds.get("entity"):
+                ents.add(ds["entity"])
+    return {e: _entity_sig(e) for e in sorted(ents)}
+
+
 def _data_fingerprint(agent: dict) -> str:
     """Отпечаток ВЕРСИИ данных, которые читает агент (счёт + max fetched_at по сущностям навыков).
     Меняется при обновлении Data Plane → инвалидирует кэш результатов автоматически."""
@@ -2146,7 +2163,7 @@ async def _material_requests(находки: list, *, агент: str, семь�
 
 
 def _сверка_в_реестр(находки: list, *, организация: str = "", ещё=(), прогон: str = "",
-                     агент: str = "", отдел: str = "") -> None:
+                     агент: str = "", отдел: str = "", вход: str = "") -> None:
     """Расхождения сверки 1С — в реестр находок, чтобы жить МЕЖДУ прогонами.
 
     Диагностика нового клиента ценна не перечнем на один раз, а цепочкой «нашли → признали →
@@ -2202,7 +2219,7 @@ def _сверка_в_реестр(находки: list, *, организаци�
     try:
         реестр.обновить(найденные, проект=(организация or "все организации"),
                         процесс="сверка", организация=организация,
-                        прогон=прогон, агент=агент, отдел=отдел)
+                        прогон=прогон, агент=агент, отдел=отдел, вход=вход)
     except Exception as ex:  # noqa: BLE001 — реестр не должен ронять прогон
         obs.log_event("warning", "findings.sverka_failed", error=f"{type(ex).__name__}: {ex}")
 
@@ -2559,6 +2576,13 @@ async def _execute_agent_run(agent: dict, contract: dict, started_by: str, *, st
         if _cached:
             result = dict(_cached)
             result["cached"] = True
+            # F11: снимок входов и у кэш-попадания — кэш-ключ содержит отпечаток данных, попадание
+            # означает «тот же снимок»: поле честно совпадает с живым прогоном.
+            try:
+                result["входы"] = _входы_прогона(agent)
+                result["fingerprint"] = _data_fingerprint(agent)
+            except Exception:  # noqa: BLE001
+                pass
             result["trace_id"] = _trace
             result["started_by"] = started_by
             _rm = dict(result.get("run_metrics") or {})
@@ -2703,7 +2727,8 @@ async def _execute_agent_run(agent: dict, contract: dict, started_by: str, *, st
                                  ещё=(акты.get("находки") or []) + (первичка.get("находки") or [])
                                  + (банк.get("находки") or []) + (пары.get("находки") or []),
                                  прогон=_ид_прогона, агент=agent.get("id") or "",
-                                 отдел=agent.get("family") or "")
+                                 отдел=agent.get("family") or "",
+                                 вход=_data_fingerprint(agent))
                 # Строки актов ВОЗВРАЩАЕМ, а не пишем в `result`: он создаётся позже, и запись в
                 # него отсюда валила весь расчёт находок с NameError. Прогон при этом считался
                 # успешным, а отчёт уходил без единой посчитанной находки — только с прозой
@@ -2902,6 +2927,12 @@ async def _execute_agent_run(agent: dict, contract: dict, started_by: str, *, st
             kwargs = {**kwargs, "cascade": list(_каскад_маршрута)}
         return await clients.chat(*args, **kwargs)
 
+    # F11: снимок входов прогона — набор версий сущностей, по которым судили. Идёт в
+    # результат: «почему вывод другой» решается сравнением снимков, а не памятью.
+    try:
+        _снимок_входов = _входы_прогона(agent)
+    except Exception:  # noqa: BLE001 — снимок не должен ронять прогон
+        _снимок_входов = {}
     result = await runner.run_live(agent, contract, ape.skill_safety,
                                    data_query=ape.data_query,
                                    skill_sources=ape.skill_datasources_resolved,
@@ -2919,6 +2950,10 @@ async def _execute_agent_run(agent: dict, contract: dict, started_by: str, *, st
                                    board=_board, data_snapshot=data_snapshot, arbiter_ask=_arbiter_ask,
                                    limits=_limits or None, long_boards=_long_boards or None,
                                    parts=_parts)
+    # F11: снимок входов в результате — {сущность: сигнатура версии}; отпечаток тот же, что
+    # инвалидирует кэш, так что числа прогона и снимок согласны всегда.
+    result["входы"] = _снимок_входов
+    result["fingerprint"] = _data_fingerprint(agent)
     if _resume_metrics and job_id:
         # FR-11: экономия возобновления видна в карточке прогона (RunMetrics.resume)
         result.setdefault("run_metrics", {})["resume"] = _resume_metrics["resume"]
