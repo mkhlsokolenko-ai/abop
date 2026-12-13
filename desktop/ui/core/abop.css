@@ -908,6 +908,10 @@ body { background: #060a12; margin: 0; }
 .vst-frame { width: 100%; height: 68vh; border: 1px solid var(--line); border-radius: 10px;
   background: var(--bg); }
 
+/* ── Мокап нового дизайна (v11.3) из палитры/быстрых: тем же приёмом, окно — класс ── */
+.dsn-frame { width: 100%; height: 86vh; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--bg); }
+
 /* ── Возможные иные причины находки (F09): «а точно ли ошибка» — до способа устранения ── */
 .cause-alt { display: flex; flex-direction: column; gap: 4px; }
 .cause-alt ul { margin: 0; padding-left: 18px; font-size: 12.5px; line-height: 1.6; color: var(--ink-2); }

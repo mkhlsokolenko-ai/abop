@@ -845,6 +845,9 @@ function quickActions() {
   // Храним ИМЯ значка, а не его разметку: кнопка рисуется в двух видах (узкий рейл и широкий),
   // и готовая разметка в данных означала бы, что один из видов получит чужой размер.
   MODULES.filter((m) => canSee(m.id)).forEach((m) => a.push({ id: "mod:" + m.id, label: m.title, icon: m.icon, run: () => loadModule(m.id) }));
+  // Мокап нового дизайна (v11.3) — вагон переноса «как есть» (слово владельца 13.12):
+  // файл живёт в бандле, вход — только руководителю, аналитику витрина переноса не нужна.
+  if (levelAtLeast("manager")) a.push({ id: "design", label: "Дизайн v11.3 · мокап", icon: "pencil", run: открытьМокапДизайна });
   return a;
 }
 function getPins() { try { return JSON.parse(localStorage.getItem("ape_quickfns")) || QF_DEFAULT; } catch { return QF_DEFAULT; } }
@@ -1070,7 +1073,18 @@ function buildCommands() {
   if (!ctx.authed) cmds.push({ glyph: "key", label: "Войти в ABOP", note: "вход", run: startLogin });
   if (window.ape && window.ape.updater) cmds.push({ glyph: "download", label: "Проверить обновления", note: "апдейтер", run: () => window.ape.updater.check() });
   cmds.push({ glyph: "refresh", label: "Обновить интерфейс", note: "подтянуть свежий UI с сервера", run: () => проверитьИнтерфейс(true) });
+  if (levelAtLeast("manager")) cmds.push({ glyph: "pencil", label: "Дизайн v11.3 · мокап", note: "перенос · как есть", run: открытьМокапДизайна });
   return cmds;
+}
+
+// Мокап нового дизайна v11.3 — в десктоп «как есть» (слово владельца 13.12): файл едет бандлом
+// (design/v11.html, путь А — git-деплой без пересборки .exe), iframe — тот же приём, что экран
+// Верстака из пульта. Данные постановочные: это витрина врат переноса, экраны пускаются вживую
+// по одному и только после подтверждения владельца.
+function открытьМокапДизайна() {
+  modal("Дизайн · v11.3.2",
+    `<iframe class="dsn-frame" src="${API}/ui/design/v11.html" title="Мокап нового дизайна десктопа"></iframe>`,
+    null, "Закрыть", { kicker: "мокап как есть · данные постановочные", width: "1380px" });
 }
 function openPalette() {
   if (document.getElementById("cmdPalette")) return;
