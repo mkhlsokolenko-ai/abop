@@ -454,3 +454,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-vis
 .basisRow span{text-align:right}
 .basisRow.foreign111{color:var(--warn);border:1px solid color-mix(in srgb,var(--warn) 40%,transparent);border-radius:8px;padding:7px 9px}
 .rt-ok{color:var(--ok)!important}.rt-run{color:var(--accent-ink)!important}.rt-plan{color:var(--text-2)!important}.rt-warn{color:var(--warn)!important}.rt-ext{color:var(--accent-ink)!important}
+
+/* #panel — контейнер экранов живого десктопа в каркасе v11.3 (#page мокапа):
+   ту же роль несёт #panel, идентификатор сохранён ради wiring ядра (loadModule). */
+#panel { flex: 1; overflow: auto; min-width: 0; display: flex; flex-direction: column; }

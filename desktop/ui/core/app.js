@@ -723,16 +723,17 @@ function railBtn(m, on) {
     if (ближнийСрок) {
       const мин = Math.max(0, Math.round((ближнийСрок.getTime() - Date.now()) / 60000));
       const ч = Math.floor(мин / 60);
-      срок = `<span class="rail-due${мин < 60 ? " hot" : ""}" title="Ближайший срок заявки">⏳${мин < 60 ? мин + "м" : Math.round(мин / 60) + "ч" + (ч ? "" : "")}</span>`;
+      срок = `<span style="margin-left:6px;color:var(--warn);font:500 12px var(--font-mono)" title="Ближайший срок заявки">⏳${мин < 60 ? мин + "м" : Math.round(мин / 60) + "ч" + (ч ? "" : "")}</span>`;
     }
-    badge = `<span class="rail-badge hot" title="Ждут вашего решения">${hitlCount > 99 ? "99+" : hitlCount}</span>${срок}`;
+    badge = `<span class="num" title="Ждут вашего решения">${hitlCount > 99 ? "99+" : hitlCount}</span>${срок}`;
     aria = `${label}, ждут решения: ${hitlCount}${ближнийСрок ? ", ближайший срок " + ближнийСрок.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }) : ""}`;
   } else if (m.id === "decisions" && работа) {
-    badge = `<span class="rail-badge" title="${esc(изЧего)}">${работа > 99 ? "99+" : работа}</span>`;
+    badge = `<span class="num" title="${esc(изЧего)}">${работа > 99 ? "99+" : работа}</span>`;
     aria = `${label}, ${изЧего}`;
   }
-  return `<button class="rail-item${on ? " on" : ""}" data-id="${esc(m.id)}" title="${esc(label)}" aria-label="${esc(aria)}" aria-current="${on ? "page" : "false"}">
-    <span class="rail-ico" aria-hidden="true">${icon(m.icon, "lg")}</span><span class="rail-label" style="min-width:0;overflow:hidden;white-space:nowrap">${esc(label)}</span>${badge}</button>`;
+  // v11.3: пункт рейла — кнопка мокапа (nav button + .on с градиент-кромкой); счётчик — .num.
+  return `<button type="button" class="${on ? "on" : ""}" data-id="${esc(m.id)}" title="${esc(label)}" aria-label="${esc(aria)}" aria-current="${on ? "page" : "false"}">
+    ${icon(m.icon)}<span style="flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">${esc(label)}</span>${badge}</button>`;
 }
 function renderNav() {
   const nav = $("railNav"); if (!nav) return;
@@ -742,8 +743,8 @@ function renderNav() {
   // Мокап-dark 21.11 (полное соответствие): рейл = 6 пунктов кольца + «сервис» с примечанием
   // про ABAC и «Свернуть». Отдел живёт в шапке (brandDept) — пульт и есть его экран, а блок
   // отдела в рейле дублировал выбор, который делается один раз.
-  const капса = сервис.length ? `<div class="rail-cap-wrap"><div class="cap">сервис</div></div>
-    <div class="rail-foot-note" style="margin:0 8px 6px">сервис виден только админ-ролям · ABAC</div>` : "";
+  const капса = сервис.length ? `<div class="label">сервис</div>
+    <div class="v8text" style="margin:0 9px 4px">сервис виден только админ-ролям · ABAC</div>` : "";
   // Кнопка «Свернуть» живёт наверху, в строке «маршрут» (index.html) — значком без подписи.
   nav.innerHTML = первый.map((m) => railBtn(m, m.id === active)).join("")
     + капса + сервис.map((m) => railBtn(m, m.id === active)).join("");
@@ -786,7 +787,8 @@ function брендОбновить() {
   const б = $("brandDept"); if (!б) return;
   const м = отдел_места();
   const о = (м && м !== "*" && ОТДЕЛЫ.find((x) => x.id === м)) || null;
-  б.textContent = о ? о.title : "отдел";
+  // v11.3: чип отдела шапки — «{отдел} ⌄» (мокап: headDept, смена места по клику)
+  б.textContent = (о ? о.title : "отдел") + " ⌄";
   б.onclick = () => выбратьОтделОкно();
 }
 function выбратьОтделОкно() {
@@ -829,19 +831,18 @@ function открытьОтдел(id) {
 const LS_RAIL = "ape_rail_min";   // переименован при переносе на abop.css: старый «свёрнутый» не наследуется
 function railNarrow() { try { return localStorage.getItem(LS_RAIL) === "1"; } catch { return false; } }
 function applyRail() {
-  const aside = $("rail");
-  if (!aside) return;
-  const narrow = railNarrow();
-  aside.classList.toggle("min", narrow);   // мокап-dark: .rail.min — 52px, подписи скрыты
-  // Значок в строке «маршрут» следит за состоянием: влево — свернуть, вправо — развернуть.
+  // v11.3: сворот рейла = body.closed (мокап: .closed #app — колонка навигации 0, nav скрыт).
+  document.body.classList.toggle("closed", railNarrow());
   const f = $("railFold");
   if (f) {
-    f.innerHTML = icon(narrow ? "right" : "left");
-    const что = narrow ? "Развернуть рейл" : "Свернуть рейл";
+    f.innerHTML = icon(railNarrow() ? "right" : "left");
+    const что = railNarrow() ? "Развернуть меню" : "Свернуть меню";
     f.title = что; f.setAttribute("aria-label", что);
     f.onclick = toggleRail;
   }
-  renderQuick();
+  // Быстрые кнопки v11.3 — статичны в рейле (мокап): «Новый чат» — главное действие входа.
+  const nc = $("newChat");
+  if (nc) nc.onclick = () => loadModule("chat", { newChat: true });
 }
 function toggleRail() {
   try { localStorage.setItem(LS_RAIL, railNarrow() ? "0" : "1"); } catch { /* приватное окно */ }
@@ -1068,7 +1069,8 @@ async function проверитьИнтерфейс(руками) {
 
 function applyTheme(t) {
   document.documentElement.dataset.theme = t;
-  const корень = document.querySelector(".abop"); if (корень) корень.dataset.theme = t;
+  // v11.3: тему несёт body (слой мокапа: body[data-theme=light] перекрывает токены)
+  document.body.dataset.theme = t;
   const b = $("themeBtn");
   if (b) { b.innerHTML = icon(t === "light" ? "sun" : "moon", "lg"); b.setAttribute("aria-label", t === "light" ? "Тема: светлая. Переключить на тёмную" : "Тема: тёмная. Переключить на светлую"); }
 }

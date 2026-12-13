@@ -7,61 +7,52 @@
   <title>ABOP Desktop</title>
   <link rel="stylesheet" href="core/theme.css" />
   <link rel="stylesheet" href="core/abop.css" />
-  <!-- Дизайн-слой v11.3 — новый дизайн десктопа (перенос мокапа v11.3.2, 13.12); токены
-       и классы новых экранов. Снимается флагом ape_design113=0 (сравнение на время порта). -->
+  <!-- Дизайн-слой v11.3 — каркас и экраны нового дизайна (перенос мокапа v11.3.2, 13.12).
+       Токены и классы мокапа; снимается флагом ape_design113=0 (сравнение на время порта). -->
   <link rel="stylesheet" href="core/design113.css" />
 </head>
-<body>
-  <!-- Оболочка — эталон workspace дизайнера (src/components/abop/shell.tsx), классы 1:1.
-       Старые id (railNav, liveWorkSlot, panel, verChip, cmdBtn…) сохранены — wiring ядра не менялся. -->
-  <div class="abop" data-theme="dark">
-
-    <header class="hdr">
-      <div class="hdr-brand">
-        <span id="apeLogo"></span>
-        <span class="hdr-logo">AB<b>O</b>P</span>
-        <button id="brandDept" class="hdr-dept cap" title="Мой отдел — сменить" style="background:none;border:none;cursor:pointer;padding:0"></button>
-        <span id="verChip" class="hdr-dept cap" style="opacity:.75"></span>
+<body data-theme="dark">
+  <!-- Каркас v11.3 (мокап v11.3.2): #app → nav#nav + main → header#head + #page(#panel).
+       Живые элементы сохранены на своих id: cmdBtn (палитра), brandDept (отдел), linkPill/
+       modelPill/costPill (состояние), authBox (профиль — подвал рейла), liveWorkSlot,
+       updateBar/modelBar, statusbar. Их рендеры — в core/app.js, данные живые. -->
+  <div id="app">
+    <nav id="nav" aria-label="Разделы">
+      <div class="brand"><span id="apeLogo"></span>ABOP
+        <button id="railFold" type="button" title="Свернуть меню" aria-label="Свернуть меню"></button>
       </div>
-      <button id="cmdBtn" type="button" class="btn btn-ghost btn-sm" aria-label="Палитра команд">
-        Палитра <span class="kbd">Ctrl K</span>
-      </button>
-      <div class="hdr-spacer"></div>
-      <button id="linkPill" type="button" class="hdr-pill" aria-live="polite" aria-label="Состояние связи с ABOP"
-              title="Состояние связи · нажмите для подробностей">
-        <span id="linkDot" class="dot dot-neutral"></span><span id="linkText">проверяю связь…</span>
-      </button>
-      <button id="tenantPill" type="button" class="hdr-pill" hidden aria-live="polite"
-              title="Режим вендорского перехода: вы смотрите данные клиента">
-        <span id="tenantText" style="color:var(--warn)"></span>
-      </button>
-      <button id="modelPill" type="button" class="hdr-pill" title="Куда идут прогоны: свой бокс или платный резерв"></button>
-      <span id="costPill" class="hdr-pill" title="Реальный расход (RunMetrics)">
-        <span id="costVal">— ₽</span><span class="sep" aria-hidden="true"></span><span id="quotaVal">квота —</span>
-      </span>
-      <div id="verticalBox" style="display:flex;align-items:center;gap:8px;min-width:0"></div>
-      <button id="themeBtn" class="btn btn-icon" title="Тема" aria-label="Переключить тему"></button>
-      <div id="authBox" style="display:flex;align-items:center;gap:8px;min-width:0"></div>
-    </header>
-
-    <div id="updateBar" style="display:none"></div>
-    <div id="modelBar" style="display:none"></div>
-
-    <div class="abop-main">
-      <nav id="rail" class="rail" aria-label="Разделы">
-        <div class="rail-cap-wrap"><div class="cap">маршрут</div><button id="railFold" class="rail-fold" type="button" title="Свернуть рейл" aria-label="Свернуть рейл"></button></div>
-        <div id="railNav" style="display:flex;flex-direction:column;gap:2px;width:100%"></div>
-        <div class="rail-cap-wrap"><div class="cap">быстрые</div></div>
-        <div id="railQuick" style="display:flex;flex-direction:column;gap:2px;width:100%"></div>
-      </nav>
-      <div style="flex:1;display:flex;flex-direction:column;min-width:0;min-height:0">
-        <!-- Строка живой работы: что идёт, где оно и сколько стоило. Пуста, когда ничего не идёт. -->
-        <div id="liveWorkSlot" aria-live="polite"></div>
-        <main id="panel" style="flex:1;display:flex;min-width:0;min-height:0"></main>
+      <button id="newChat" type="button" class="primary" title="Новый чат — Ctrl N">Новый чат<span class="key">Ctrl N</span></button>
+      <button id="cmdBtn" type="button" title="Палитра команд — Ctrl K">Поиск<span class="key">Ctrl K</span></button>
+      <div class="line"></div>
+      <div id="railNav" style="display:flex;flex-direction:column"></div>
+      <div class="foot col">
+        <div id="railFoot"></div>
+        <div class="line"></div>
+        <div id="authBox"></div>
       </div>
-    </div>
-
-    <footer id="statusbar" class="statusbar" aria-live="polite"></footer>
+    </nav>
+    <main>
+      <header id="head">
+        <span id="verChip" class="demo"></span>
+        <button id="brandDept" type="button" class="headDept" title="Мой отдел — сменить"></button>
+        <span style="flex:1"></span>
+        <button id="linkPill" type="button" aria-live="polite" title="Состояние связи с ABOP"></button>
+        <button id="tenantPill" type="button" aria-live="polite" hidden
+                title="Режим вендорского перехода: вы смотрите данные клиента">
+          <span id="tenantText" style="color:var(--warn)"></span>
+        </button>
+        <button id="modelPill" type="button" title="Куда идут прогоны: свой бокс или платный резерв"></button>
+        <span id="costPill" title="Реальный расход (RunMetrics)"></span>
+        <div id="verticalBox" style="display:flex;align-items:center;gap:8px;min-width:0"></div>
+        <button id="themeBtn" type="button" class="ghost" title="Тема" aria-label="Переключить тему"></button>
+      </header>
+      <div id="updateBar" style="display:none"></div>
+      <div id="modelBar" style="display:none"></div>
+      <!-- Строка живой работы: что идёт, где оно и сколько стоило. Пуста, когда ничего не идёт. -->
+      <div id="liveWorkSlot" aria-live="polite"></div>
+      <div id="panel"></div>
+      <footer id="statusbar" class="statusbar" aria-live="polite"></footer>
+    </main>
   </div>
   <script type="module" src="core/app.js"></script>
 </body>
