@@ -22,7 +22,8 @@
       "primary_doc",
       "doc_type_rule",
       "recon_line",
-      "rank_weight"
+      "rank_weight",
+      "bank_statement"
     ],
     "адаптеры": [
       "json",
@@ -30,7 +31,8 @@
       "inbox",
       "pervichka",
       "ocr",
-      "recon"
+      "recon",
+      "bank"
     ],
     "навыки": [
       "audit1c-checks",
@@ -43,7 +45,9 @@
     "контракт": "contract.json",
     "агент": "agent_body.json",
     "правила": [
-      "pervichka-base"
+      "pervichka-base",
+      "bank-base",
+      "bank-sverka"
     ],
     "рецепты": [
       "finance_fix_rules",
