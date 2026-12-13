@@ -503,3 +503,27 @@ F05 (BACKLOG_AUDIT_2026-12-11.md:22): витрина источников пер
 ## Next steps
 - По слову владельца: коммит → деплой (git archive → scp → ops/deploy-webapi.sh) → прод-миграция: `UPDATE systems SET primary_source=true WHERE id='mailpit'` + коннектор «Почта (mailpit)» (adapter mailpit, system_id mailpit, target http://5.129.192.63:8025/api/v1/messages) через docker cp + docker exec.
 - F08 приёмка (Яна, «Собрать и запустить», один период). abop-77: утром 13.12 проверить автопуш (`docker logs abop-webapi --since 12h | grep -i push`).
+
+## 2026-12-13 14:47 · session-20261213-1447.md
+
+### Решения
+— (без изменений; решения F05 — в session-20261212-1942.md и devlog.md)
+
+### Исправления
+—
+
+### Саммери
+# Session 2026-12-13 14:47 — стык: F05 завершён, очередь F08/abop-77
+
+## Goal
+Подхват после session-20261212-1942 (F05 «витрина источников первички» — код, выкат, миграция прода полностью завершены).
+
+## Done
+— (в этом окне контекста новой работы не было; состояние перенесено из session-20261212-1942.md)
+
+## In progress
+—
+
+## Next steps
+- abop-77: проверить автопуш на проде — `docker logs abop-webapi --since 12h | grep -i push` (проверка была назначена на утро 13.12).
+- F08 приёмка (Яна, «Собрать и запустить», один период).
