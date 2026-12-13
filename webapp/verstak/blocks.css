@@ -254,6 +254,11 @@
 @media (max-width:860px){
   .vk-deskrow{grid-template-columns:1fr}
   .vk-slot{width:100%}
+  /* строки пула сворачиваются как поручения: полоса+текст, суммы уходят под строку */
+  .vk-flow .row, .vk-inbox .row, .vk-cli .row, .vk-reps .row{
+    grid-template-columns:3px minmax(0,1fr) auto
+  }
+  .vk-flow .rub, .vk-reps .num{grid-column:3; justify-self:end}
 }
 @media (prefers-reduced-motion:reduce){
   .vk *{transition:none !important; animation:none !important}
@@ -405,6 +410,45 @@
 .vk-ord .row.late .st{color:var(--vk-bad)}
 .vk-ord .row.stuck .st{color:var(--vk-warn)}
 .vk-ord .row.done .st{color:var(--vk-ok)}
+
+/* ── расчётный вид (пул отдела, мокап v11.3.2): поток находок, входящие ЭДО, клиенты, отчёты ── */
+
+/* поток_находок: группы причин. Серьёзность — полоса слева (как поручения), сумма — моно,
+   стадия петли — слово справа: тяжесть читается до текста, числа не спорят с полосой */
+.vk-flow{display:grid; gap:0}
+.vk-flow .row, .vk-inbox .row, .vk-cli .row, .vk-reps .row{
+  display:grid; grid-template-columns:3px minmax(0,1fr) auto auto;
+  gap:12px; align-items:center; padding:9px 2px;
+  border-bottom:var(--vk-line) solid var(--vk-groove);
+}
+.vk-flow .row:last-child, .vk-inbox .row:last-child,
+.vk-cli .row:last-child, .vk-reps .row:last-child{border-bottom:0}
+.vk-flow .row:hover, .vk-inbox .row:hover,
+.vk-cli .row:hover, .vk-reps .row:hover{background:color-mix(in oklab,var(--vk-bench),var(--vk-desk) 40%)}
+.vk-flow .edge, .vk-inbox .edge, .vk-cli .edge, .vk-reps .edge{
+  width:3px; height:30px; background:var(--vk-ink-3)
+}
+.vk-flow .row.crit .edge{background:var(--vk-bad)}     /* блокирующая */
+.vk-flow .row.bad  .edge{background:var(--vk-bad)}     /* высокая */
+.vk-flow .row.mid  .edge{background:var(--vk-warn)}    /* средняя */
+.vk-flow .what, .vk-inbox .what, .vk-cli .what, .vk-reps .what{min-width:0}
+.vk-flow .what b, .vk-inbox .what b, .vk-cli .what b, .vk-reps .what b{
+  font-size:var(--vk-t-plus); font-weight:600; display:block
+}
+.vk-flow .what span, .vk-inbox .what span,
+.vk-cli .what span, .vk-reps .what span{font-size:var(--vk-t-body); color:var(--vk-ink-3)}
+.vk-flow .rub{
+  font-family:var(--vk-f-mono); font-size:var(--vk-t-body);
+  color:var(--vk-accent-ink); white-space:nowrap
+}
+.vk-reps .num{font-family:var(--vk-f-mono); font-size:var(--vk-t-body); color:var(--vk-ink-2)}
+.vk-flow .st, .vk-inbox .st, .vk-cli .st, .vk-reps .st{
+  font:600 var(--vk-t-micro)/1.2 var(--vk-f-mono); letter-spacing:.04em;
+  text-transform:uppercase; color:var(--vk-ink-3); text-align:right
+}
+.vk-cli .st.ok, .vk-reps .st.ok{color:var(--vk-ok)}
+.vk-cli .row.off .what b{color:var(--vk-ink-2)}
+.vk-cli .row.off .edge{background:var(--vk-groove-2)}
 
 /* график_вех: план/прогноз/резерв/путь; прогноз тоньше плана подсвечен — расхождение и есть вопрос */
 .vk-mile table{width:100%; border-collapse:collapse; font-size:var(--vk-t-body)}
