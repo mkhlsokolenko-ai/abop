@@ -1156,6 +1156,10 @@
     "/api/data/recipes/{name}/run"
   ],
   [
+    "GET",
+    "/api/data/rules/{rid}/dependents"
+  ],
+  [
     "POST",
     "/api/data/rules/{rid}/dryrun"
   ],

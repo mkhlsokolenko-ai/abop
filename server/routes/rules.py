@@ -24,7 +24,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from cli import ape
 
-from .. import audit_store, cachebus, families_store, rules_store
+from .. import agent_store, audit_store, cachebus, families_store, rules_store
 from ..deps import require_level, user, уровень_не_ниже
 
 router = APIRouter()
@@ -230,11 +230,58 @@ async def rule_save(rid: str, body: dict, u: dict = Depends(user)) -> dict:
     return {**_сводка(rid, набор, строка, family=fam, семейная=семейная), "набор": набор}
 
 
-@router.post("/api/data/rules/{rid}/revert")
-async def rule_revert(rid: str, family: str = "", u: dict = Depends(user)) -> dict:
-    """Снять правку разреза: семейный набор возвращается к общему, общий — к версии пакета."""
-    require_level(u, "manager")
+@router.get("/api/data/rules/{rid}/dependents")
+async def rule_dependents(rid: str, family: str = "", u: dict = Depends(user)) -> dict:
+    """Кто применяет набор (П5): до правки методолог обязан видеть зависимых.
+
+    Предмет набора — сущность; зависимые — те, кто её читает: навыки (data-need),
+    агенты (узлы-источники графа) и рецепты, которые кормят сущность данными (с их
+    system_id — чей коннектор). Пустой список — тоже ответ: правило никто не кормит,
+    и это первый вопрос к правке, а не её повод.
+    """
     fam = _разрез(family, u)
+    # тот же каскад, что в rule_get: считаем по ДЕЙСТВУЮЩЕМУ слою разреза
+    пакет = await _asyncio.to_thread(ape.набор_из_пакета, rid)
+    общая = await rules_store.get(rid, "")
+    семейная = await rules_store.get(rid, fam) if fam else None
+    действует = ((семейная or общая) or {}).get("набор") or пакет or {}
+    предмет = str(действует.get("предмет") or "")
+
+    def _навыки() -> list:
+        out = []
+        for sid, м in sorted(ape.SKILLS.items()):
+            if any(str(ds.get("entity") or "") == предмет
+                   for ds in ape.skill_datasources(sid)):
+                # SKILLS — каталог кортежей: (название, подзаголовок, …)
+                название = str((м[0] if isinstance(м, (list, tuple)) else (м or {}).get("title")) or sid)
+                out.append({"id": sid, "название": название})
+        return out
+
+    навыки = await _asyncio.to_thread(_навыки)
+    агенты = []
+    for а in await agent_store.list_for(None, limit=500):
+        nodes = (а.get("graph") or {}).get("nodes") or []
+        if any(str(n.get("entity") or "") == предмет for n in nodes if n.get("kind") == "source"):
+            агенты.append({"id": а.get("id"), "название": а.get("name") or а.get("id"),
+                           "семья": а.get("family") or ""})
+    рецепты = await _asyncio.to_thread(lambda: [
+        {"рецепт": c.get("id"), "адаптер": c.get("adapter"), "system_id": c.get("system_id") or ""}
+        for c in ape.data_recipes_cards() if str(c.get("entity") or "") == предмет])
+    return {"id": rid, "предмет": предмет, "навыки": навыки, "агенты": агенты,
+            "рецепты": рецепты, "итог": len(навыки) + len(агенты)}
+
+
+@router.post("/api/data/rules/{rid}/revert")
+async def rule_revert(rid: str, body: dict | None = None, family: str = "", u: dict = Depends(user)) -> dict:
+    """Снять правку разреза: семейный набор возвращается к общему, общий — к версии пакета.
+
+    Тело: {family, причина}. Основание отката (П5) пишется в аудит — история тел правок
+    не хранится, и причина отката остаётся единственным следом «почему вернулись», который
+    прочтёт следующий методолог. Пустая причина не запрещена (снять можно и молча), но
+    карточка UI её просит."""
+    require_level(u, "manager")
+    fam = _разрез(str(((body or {}) if isinstance(body, dict) else {}).get("family") or family), u)
+    причина = str(((body or {}) if isinstance(body, dict) else {}).get("причина") or "").strip()[:400]
     if fam and fam != str(u.get("department") or "") and not уровень_не_ниже(u, "admin"):
         raise HTTPException(403, "снимать чужой семейный разрез может только admin")
     if not fam:
@@ -247,7 +294,8 @@ async def rule_revert(rid: str, family: str = "", u: dict = Depends(user)) -> di
     await rules_store.refresh()
     await cachebus.notify("rules")
     кто = u.get("name") or u.get("sub") or "dev"
-    await audit_store.record(кто, "data.rules.revert", rid, {"снято": снято, "семья": fam or "общий"})
+    await audit_store.record(кто, "data.rules.revert", rid, {"снято": снято, "семья": fam or "общий",
+                                                             "причина": причина or "не названа"})
     общая = await rules_store.get(rid, "")
     пакет = await _asyncio.to_thread(ape.набор_из_пакета, rid)
     действует = (общая or {}).get("набор") or пакет or {}

@@ -1896,6 +1896,9 @@
                       <span style="display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 220px;">
                         <span style="font-size: 15px; font-weight: 700;">{{ ruleTitle }}</span>
                         <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w45);">предмет: {{ ruleSubject }} · {{ ruleEditedLine }}</span>
+                        <sc-if value="{{ ruleDepsReady }}" hint-placeholder-val="{{ false }}">
+                          <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w55);">{{ ruleDepsLine }}</span>
+                        </sc-if>
                       </span>
                       <span style="margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap;">
                         <button onClick="{{ addRuleRow }}" title="Добавить правило в набор: предикат из библиотеки, параметры и название — в карточке" style="padding: 9px 15px; border: 1px dashed var(--w18); border-radius: 10px; background: transparent; color: var(--w60); font-size: 12.5px; font-weight: 600;">＋ правило в набор</button>
@@ -2064,6 +2067,9 @@
                       <span style="display: flex; flex-direction: column; gap: 2px;">
                         <span style="font-size: 15px; font-weight: 700;">{{ ruleTitle }}</span>
                         <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w45);">предмет: {{ ruleSubject }} · {{ ruleEditedLine }}</span>
+                        <sc-if value="{{ ruleDepsReady }}" hint-placeholder-val="{{ false }}">
+                          <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w55);">{{ ruleDepsLine }}</span>
+                        </sc-if>
                       </span>
                     </sc-if>
                     <span style="margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap;">
@@ -4745,7 +4751,7 @@ class Component extends DCLogic {
   dragging = null;
   dragKind = null;
   state = {
-    screen: this.props.startScreen ?? 'overview', me: null, userMenu: false, tenantView: (function(){ try{ return localStorage.getItem('abop.tenant')||''; }catch(e){ return ''; } })(), loginEmail: '', loginPass: '', loginJwt: '', toasts: [], hitlQueue: [], hitlPreview: null, hitlClients: [], hitlClient: '', pendingDelete: null, planWavesReal: null, dataView: null, adminTab: 'users', adminUsers: [], adminStaff: [], adminLoading: false, adminErr: '', mcpServers: [], mcpDraft: { id: '', title: '', url: '', scope: '' }, mcpTab: 'registry', mcpGateways: [], mcpGwSettings: null, mcpGwNewName: '', mcpGwNewDept: '', mcpGwNewTier: '', gwBindGid: '', gwBindName: '', gwBindSel: {}, gwBindAll: true, gwJournalName: '', gwJournalRows: [], mcpClients: [], mcpClientsErr: '', mcpClientNewName: '', mcpClientSecret: null, mcpToken: null, parallel: null, parallelDraft: '', schedTz: null, schedTzDraft: '', paletteCollapsed: {}, scenPickerOpen: true, runsList: [], runsLoading: false, opsWide: false, settingsTab: 'Модели', dataTab: 'recipes', accessInfo: null, pwCur: '', pwNext: '', verticalsList: [], verticalsLoading: false, vtBusy: false, vtErr: '', vtReport: [], vtReportFor: '', rulesList: [], rulesLoading: false, rulePredicates: [], ruleSel: null, ruleDraft: null, ruleCard: null, ruleDry: null, ruleDirty: false, ruleBusy: false, ruleErr: '', ruleFocus: null, ruleQuery: '', ruleGroup: null, agentsList: [], limboList: [], showLimbo: false, agentDetail: null, agentDrawerName: '', familiesList: [], recipeHeaders: {}, recipeEntity: 'transaction', recipeRoot: '', srcColumns: [], skillSrcDraft: [], lineage: null,
+    screen: this.props.startScreen ?? 'overview', me: null, userMenu: false, tenantView: (function(){ try{ return localStorage.getItem('abop.tenant')||''; }catch(e){ return ''; } })(), loginEmail: '', loginPass: '', loginJwt: '', toasts: [], hitlQueue: [], hitlPreview: null, hitlClients: [], hitlClient: '', ruleDeps: null, pendingDelete: null, planWavesReal: null, dataView: null, adminTab: 'users', adminUsers: [], adminStaff: [], adminLoading: false, adminErr: '', mcpServers: [], mcpDraft: { id: '', title: '', url: '', scope: '' }, mcpTab: 'registry', mcpGateways: [], mcpGwSettings: null, mcpGwNewName: '', mcpGwNewDept: '', mcpGwNewTier: '', gwBindGid: '', gwBindName: '', gwBindSel: {}, gwBindAll: true, gwJournalName: '', gwJournalRows: [], mcpClients: [], mcpClientsErr: '', mcpClientNewName: '', mcpClientSecret: null, mcpToken: null, parallel: null, parallelDraft: '', schedTz: null, schedTzDraft: '', paletteCollapsed: {}, scenPickerOpen: true, runsList: [], runsLoading: false, opsWide: false, settingsTab: 'Модели', dataTab: 'recipes', accessInfo: null, pwCur: '', pwNext: '', verticalsList: [], verticalsLoading: false, vtBusy: false, vtErr: '', vtReport: [], vtReportFor: '', rulesList: [], rulesLoading: false, rulePredicates: [], ruleSel: null, ruleDraft: null, ruleCard: null, ruleDry: null, ruleDirty: false, ruleBusy: false, ruleErr: '', ruleFocus: null, ruleQuery: '', ruleGroup: null, agentsList: [], limboList: [], showLimbo: false, agentDetail: null, agentDrawerName: '', familiesList: [], recipeHeaders: {}, recipeEntity: 'transaction', recipeRoot: '', srcColumns: [], skillSrcDraft: [], lineage: null,
     playing: true, pct: 0, hitlResolved: false, stopped: false,
     modal: null, skillId: null, popNodeId: null, impUrl: '', impMd: '', impPolish: true, impBusy: false, grantsList: [], grantSub: '', grantLevel: 'manager', grantUntil: '', grantErr: '', grantBusy: false,
     modeFilter: 'Все', familyFilter: 'Все', cmdkQuery: '',
@@ -4909,11 +4915,16 @@ class Component extends DCLogic {
       this._canonФокус();
       return;
     }
-    this.setState({ ruleSel: set, ruleFocus: idx, ruleDraft: null, ruleCard: null, ruleDry: null, ruleDirty: false, ruleErr: '' });
+    this.setState({ ruleSel: set, ruleFocus: idx, ruleDraft: null, ruleCard: null, ruleDry: null, ruleDeps: null, ruleDirty: false, ruleErr: '' });
     fetch('/api/data/rules/' + encodeURIComponent(set) + self._ruleFamQ()).then(function (r) { return r.json(); }).then(function (d) {
       self.setState({ ruleDraft: d.набор || null, ruleCard: d });
       self._canonФокус();
     }).catch(function () { self.showToast('Не удалось открыть набор правил'); });
+    // П5: до правки методолог видит зависимых — кто читает предмет набора (навыки/агенты/рецепты).
+    fetch('/api/data/rules/' + encodeURIComponent(set) + '/dependents' + self._ruleFamQ())
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) { if (d && self.state.ruleSel === set) self.setState({ ruleDeps: d }); })
+      .catch(function () {});
   }
 
   // Новый набор заводится тут же, а не «приезжает с пакетом»: предикаты уже в библиотеке, и
@@ -9196,7 +9207,17 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
         var норма_ключ = String(п.норма || '').trim();
         var кан = (s.ruleCanon && String(s.ruleCanon.ключ || '') === норма_ключ) ? s.ruleCanon : null;
         return {
-          ruleFocusReady: true, ruleFocusEmpty: false,
+          ruleDepsReady: !!s.ruleDeps,
+      ruleDepsLine: (function () {
+        var d = s.ruleDeps;
+        if (!d) return '';
+        var ч = [];
+        if ((d.навыки || []).length) ч.push('навыки: ' + (d.навыки || []).map(function (x) { return x.название || x.id; }).slice(0, 3).join(', ') + (d.навыки.length > 3 ? ' +' + (d.навыки.length - 3) : ''));
+        if ((d.агенты || []).length) ч.push('агенты: ' + (d.агенты || []).map(function (x) { return x.название || x.id; }).slice(0, 3).join(', ') + (d.агенты.length > 3 ? ' +' + (d.агенты.length - 3) : ''));
+        if ((d.рецепты || []).length) ч.push('рецепты: ' + (d.рецепты || []).map(function (x) { return x.рецепт; }).slice(0, 3).join(', '));
+        return ч.length ? ('зависимые — ' + ч.join(' · ')) : 'зависимых нет: предмет никто не читает';
+      })(),
+      ruleFocusReady: true, ruleFocusEmpty: false,
           ruleCardCode: п.код || '',
           ruleCardSetCode: (e) => self.setRuleField(i, 'код', e.target.value),
           // Название — короткое имя правила для журнала (10.12, слово владельца): отдельное поле,

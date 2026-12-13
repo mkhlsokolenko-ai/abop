@@ -171,12 +171,12 @@ def test_revert_семейной_возвращает_к_общему():
     сем["правила"] = [п for п in сем["правила"] if п["код"] != "C9"]
     _правка("audit1c-nsi", сем, u=МГР, family="audit")
 
-    r = run(routes.rule_revert("audit1c-nsi", "audit", МГР))
+    r = run(routes.rule_revert("audit1c-nsi", {"family": "audit"}, u=МГР))
     assert r["снято"] is True
     assert "C9" in r["коды"] and r["семейная_правка"] is False, "после снятия действует общий слой"
     assert r["правка"] is True, "общая правка осталась — revert семьи не трогает её"
     # семью покинули, общий слой снимается к пакету — как раньше
-    r2 = run(routes.rule_revert("audit1c-nsi", "", АДМ))
+    r2 = run(routes.rule_revert("audit1c-nsi", {"family": "", "причина": "тест-реверт"}, u=АДМ))
     assert r2["снято"] is True and "C9" not in r2["коды"]
 
 
