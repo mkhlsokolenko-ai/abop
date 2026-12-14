@@ -293,6 +293,11 @@ nav .chHead{width:100%;justify-content:flex-start;min-height:30px;color:var(--te
 nav .chHead:hover,nav .chHead:focus-visible{color:var(--text-1);background:var(--soft)}
 nav .chHead small{margin-left:auto;font:12px var(--font-mono);opacity:.8;transform:rotate(0);transition:transform .25s}
 nav .chBlock.chOpen13 .chHead small{transform:rotate(180deg)}
+/* плюс нового чата в правом углу блока чатов (слово владельца 14.12) */
+nav .chHeadRow13{display:flex;align-items:center;gap:2px;flex:none}
+nav .chHeadRow13 .chHead{flex:1;min-width:0;width:auto}
+nav .chPlus13{flex:none;min-width:26px;min-height:26px;justify-content:center;padding:0;color:var(--text-3)}
+nav .chPlus13:hover,nav .chPlus13:focus-visible{color:var(--text-1);background:var(--soft)}
 nav .chDrop{display:flex;flex-direction:column;max-height:calc(var(--chh)*3);overflow:hidden;transition:max-height .32s cubic-bezier(.22,.74,.25,1)}
 nav .chBlock.chOpen13 .chDrop{max-height:calc(var(--chh)*10 + 44px)}
 nav .chBlock .history{height:var(--chh);min-height:0;flex:none}
