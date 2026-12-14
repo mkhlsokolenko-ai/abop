@@ -136,6 +136,15 @@ async def chat_freeform(body: dict, u: dict = Depends(user)) -> dict:
         resp = await clients.chat(messages=messages, profile=profile, max_tokens=max_tokens)
     except Exception as ex:  # noqa: BLE001
         raise HTTPException(502, f"LLM недоступен: {ex}")
+    # учёт расхода чата (15.12, статистика дней в ЛК): что прислал провайдер — то и записано
+    try:
+        _ti, _to = int(resp.get("input_tokens") or 0), int(resp.get("output_tokens") or 0)
+        if _ti or _to:
+            from .. import pricing as _pr, usage_store as _us
+            await _us.record(_sub(u), "chat", resp.get("model") or "", _ti, _to,
+                             _pr.cost_rub(str(resp.get("model") or ""), _ti, _to))
+    except Exception:  # noqa: BLE001 — учёт не роняет ответ
+        pass
     return {"text": resp.get("text") or "", "model": resp.get("model"),
             "input_tokens": resp.get("input_tokens"), "output_tokens": resp.get("output_tokens")}
 
@@ -170,6 +179,17 @@ async def chat_freeform_stream(body: dict, u: dict = Depends(user)):
     async def gen():
         try:
             async for ev in clients.chat_stream(messages=messages, profile=profile, max_tokens=max_tokens):
+                if ev.get("done") and (ev.get("input_tokens") or ev.get("output_tokens")):
+                    # учёт расхода стрима (15.12): usage приходит в последнем чанке провайдера
+                    try:
+                        from .. import pricing as _pr, usage_store as _us
+                        await _us.record(_sub(u), "chat", str(ev.get("model") or ""),
+                                         int(ev.get("input_tokens") or 0), int(ev.get("output_tokens") or 0),
+                                         _pr.cost_rub(str(ev.get("model") or ""),
+                                                      int(ev.get("input_tokens") or 0),
+                                                      int(ev.get("output_tokens") or 0)))
+                    except Exception:  # noqa: BLE001 — учёт не роняет стрим
+                        pass
                 yield "data: " + _json.dumps(ev, ensure_ascii=False) + "\n\n"
         except Exception as ex:  # noqa: BLE001
             yield "data: " + _json.dumps({"error": f"LLM: {ex}"}, ensure_ascii=False) + "\n\n"

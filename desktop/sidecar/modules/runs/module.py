@@ -140,6 +140,16 @@ def spend():
     except abop.AbopError as e:
         return _err(e)
 
+@router.get("/usage")
+def usage(days: int = 7):
+    """Личный расход по суткам (владелец 15.12): агентные сценарии + запросы чата, токены и ₽.
+    Модалка «Расходы» в ЛК строит из этого столбцы; сервер без events-учёта ответит нулями —
+    оболочка тогда честно показывает только агентную часть от прогонов."""
+    try:
+        return abop._req("GET", f"/api/modules/runs/usage?days={int(max(1, min(90, days or 7)))}")
+    except abop.AbopError as e:
+        return _err(e)
+
 @router.get("/failures")
 def failures():
     """Провалы со стабильными кодами и retriable (FR-7): разбора срывов без чтения логов."""

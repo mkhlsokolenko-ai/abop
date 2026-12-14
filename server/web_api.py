@@ -31,6 +31,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "cli"))
 import ape  # noqa: E402
 
 from . import budget_store
+from . import usage_store
 from . import access, admin_store, agent_store, arbiter, assembly, audit_store, backlog_store, blackboard, canon_store, dept_tasks, planner, cachebus, channel_tokens, charts, clients, compute, contract_store, cost_estimate, dataplane_store, decisions, delivery as delivery_mod, dlq_store, families_store, lexicon, matrix_store, ncr_store, nlu, finding_store, findings, hitl_store, identity_store, ingress, knowledge_store, langfuse_trace, layout_store, observability as obs, bpmn_import, dataplane_records, mcp_server, personal_kb, pipeline_store, process_deploy, process_store, rbac_map, reglament_store, chat_store, orchestrator, report_compose, report_store, choice_store, doclink, rules_store, run_cache_store, run_parts_store, run_store, runner, safety, pipeline_graph, schema_store, skill_contract, skill_store, skill_templates, skill_tools, slava, systems_store, trigger_store, triggers, run_bus, run_queue, supervisor, userdata_store  # noqa: E402
 from .config import settings  # noqa: E402
 from .vectors import cosine as _cosine  # noqa: E402
@@ -739,6 +740,10 @@ async def _startup() -> None:
     await _refresh_skill_ds_cache()  # инжект data-need оверрайдов из PG в ape
     await dataplane_store.init()
     await chat_store.init()   # история чатов пользователя: в БД, а не на машине
+    try:
+        await usage_store.init()   # учёт расхода чат/агенты по событиям (статистика дней)
+    except Exception as _ex:  # noqa: BLE001
+        obs.log_event("warning", "usage_store.init_failed", error=str(_ex)[:200])
     try:
         await dlq_store.init()
     except Exception as _ex:  # noqa: BLE001

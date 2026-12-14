@@ -116,9 +116,13 @@ def test_клиент_доносит_обрыв_по_лимиту(monkeypatch):
     assert события == [{"delta": "При"}, {"delta": "вет"},
                        {"done": True, "model": "local/qwen3-30b-a3b", "finish_reason": "length",
                         # 14.12: стрим доносит и приватность — свой бокс, замен не было
-                        "замены": {"сколько": 0, "по_видам": {}}, "внешняя": False}]
+                        "замены": {"сколько": 0, "по_видам": {}}, "внешняя": False,
+                        # 15.12: usage-чанк провайдера доезжает до done — учёт расхода чата
+                        "input_tokens": 0, "output_tokens": 6}]
     assert отправлено["url"] == "http://box/v1/chat/completions"
     assert отправлено["json"]["max_tokens"] == 8192
+    assert отправлено["json"]["stream_options"] == {"include_usage": True}, \
+        "стрим не просит usage у провайдера (учёт расхода не увидит токенов)"
 
 
 def test_сайдкар_и_чат_доносят_обрыв_до_человека():

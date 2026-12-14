@@ -488,6 +488,12 @@ async def chat_stream(
                 "model": real_model, "messages": _сообщ, "temperature": temperature,
                 "max_tokens": max_tokens, "stream": True,
             }
+            # usage в стриме (15.12, статистика расходов чата): OpenAI-совместимые провайдеры
+            # присылают usage в последнем чанке только по этому флагу. Провайдер, который флага
+            # не знает, ответит 400 — каскад уйдёт к следующей модели (заметно в llm.cascade_fallback).
+            # Выключается ABOP_STREAM_USAGE=0, если основной провайдер внезапно окажется строгим.
+            if os.getenv("ABOP_STREAM_USAGE", "1") != "0":
+                payload["stream_options"] = {"include_usage": True}
             if base_url == settings.local_llm_base_url and settings.local_llm_base_url:
                 payload["chat_template_kwargs"] = {"enable_thinking": False}
             # Потоковое восстановление (карта пуста → нечего восстанавливать, текст как есть)
@@ -495,6 +501,7 @@ async def chat_stream(
             _кусок = _флаш = None
             if _карта:
                 _кусок, _флаш = _восстановитель_потока(_карта)
+            _usage = None
 
             try:
                 async with _admission():
@@ -516,6 +523,8 @@ async def chat_stream(
                                     choice = (d.get("choices") or [{}])[0]
                                     delta = choice.get("delta", {}).get("content") or ""
                                     finish = choice.get("finish_reason") or finish
+                                    if d.get("usage"):
+                                        _usage = d["usage"]
                                 except Exception:  # noqa: BLE001
                                     continue
                                 if delta:
@@ -538,7 +547,10 @@ async def chat_stream(
                         except Exception:  # noqa: BLE001 — метрика не ломает стрим
                             pass
                     yield {"done": True, "model": m, "finish_reason": finish,
-                           "замены": _зам, "внешняя": bool(_внешний)}
+                           "замены": _зам, "внешняя": bool(_внешний),
+                           **({"input_tokens": int(_usage.get("prompt_tokens") or 0),
+                               "output_tokens": int(_usage.get("completion_tokens") or 0)}
+                              if _usage else {})}
                     return
             except Exception as e:  # noqa: BLE001 — каскад: к следующей модели, но НЕ молча
                 # 29.11 (FR-7): стрим глушит причину падения каждой модели каскада — при

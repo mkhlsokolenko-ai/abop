@@ -1306,6 +1306,15 @@ async def run_thread(run_id: str, u: dict = Depends(user)) -> dict:
     return {"найдено": True, "нить": t}
 
 
+@router.get("/api/modules/runs/usage")
+async def runs_usage(days: int = 7, u: dict = Depends(user)) -> dict:
+    """Личный расход по суткам (владелец 15.12): столбцы «агентные сценарии + запросы чата»,
+    в токенах и рублях. Источник — события учёта (usage_store), копятся с релиза сервера:
+    старые чаты токенов не писали, и приписывать их назад нельзя. days: 1..90."""
+    from .. import usage_store as _us
+    return await _us.daily(_sub(u), days=days)
+
+
 @router.get("/api/modules/runs/spend")
 async def runs_spend(u: dict = Depends(user)) -> dict:
     """«Куда ушли» за сутки: свой бокс против платного резерва, по моделям. Новые прогоны

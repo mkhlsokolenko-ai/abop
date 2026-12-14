@@ -3165,6 +3165,18 @@ async def _execute_agent_run(agent: dict, contract: dict, started_by: str, *, st
         except Exception as _kex:  # noqa: BLE001 — атрибуция не важнее прогона
             obs.log_event("warning", "llm.key.charge_failed", run=str(saved["id"]), key=llm_key,
                           error=f"{type(_kex).__name__}: {str(_kex)[:200]}")
+    # личный учёт расхода (15.12, статистика дней в ЛК): агентное событие по started_by_sub.
+    # Кэш-хит выше возвращается раньше — второй раз не списываем (та же политика, что у вирт-ключей).
+    if started_by_sub:
+        try:
+            from . import usage_store as _us
+            _c = (result.get("run_metrics") or {}).get("cost") or {}
+            await _us.record(started_by_sub, "agents", str(saved.get("agent_id") or ""),
+                             int(_c.get("input_tokens") or 0), int(_c.get("output_tokens") or 0),
+                             float(_c.get("rub") or 0.0))
+        except Exception as _uex:  # noqa: BLE001 — учёт не важнее прогона
+            obs.log_event("warning", "usage.record_failed", run=str(saved["id"]),
+                          error=f"{type(_uex).__name__}: {str(_uex)[:200]}")
     if _entries:
         try:
             await blackboard.save("run-" + str(saved["id"]), _entries)

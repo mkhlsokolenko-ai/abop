@@ -549,6 +549,10 @@
   ],
   [
     "GET",
+    "/api/modules/runs/usage"
+  ],
+  [
+    "GET",
     "/api/modules/runs/spend"
   ],
   [
