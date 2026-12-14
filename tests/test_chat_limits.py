@@ -114,7 +114,9 @@ def test_клиент_доносит_обрыв_по_лимиту(monkeypatch):
     finally:
         clients.set_llm_override(было)
     assert события == [{"delta": "При"}, {"delta": "вет"},
-                       {"done": True, "model": "local/qwen3-30b-a3b", "finish_reason": "length"}]
+                       {"done": True, "model": "local/qwen3-30b-a3b", "finish_reason": "length",
+                        # 14.12: стрим доносит и приватность — свой бокс, замен не было
+                        "замены": {"сколько": 0, "по_видам": {}}, "внешняя": False}]
     assert отправлено["url"] == "http://box/v1/chat/completions"
     assert отправлено["json"]["max_tokens"] == 8192
 

@@ -252,11 +252,12 @@ def test_оргс_клиенты_живые_в_строке_контекста()
 def test_быстрый_старт_недавние_и_избранные():
     """Слово владельца 14.12: в «Быстром старте» — агенты, использованные последними,
     или отмеченные звёздочкой. Недавние пишутся при живом запуске (liveRun13), звёзды
-    каталога — тогл 'fav' по agent_id; оба списка в localStorage, карточки лендинга —
-    те же quick-узлы мокапа, клик → scenario111:j → живой choose."""
+    каталога — тогл 'fav' по agent_id; оба списка — localStorage + сервер (14.12, перенос
+    в PG: запись через prefSave13), карточки лендинга — те же quick-узлы мокапа, клик →
+    scenario111:j → живой choose."""
     assert "liveARemember13(agent_id)" in WIRE, "запуск агента не пишется в недавние"
-    assert 'ls13("abop113.arecent"' in WIRE and 'lsSave13("abop113.arecent"' in WIRE, "недавние не персистятся"
-    assert 'ls13("abop113.astars"' in WIRE and 'lsSave13("abop113.astars"' in WIRE, "звёзды агентов не персистятся"
+    assert 'ls13("abop113.arecent"' in WIRE and 'prefSave13("abop113.arecent"' in WIRE, "недавние не персистятся"
+    assert 'ls13("abop113.astars"' in WIRE and 'prefSave13("abop113.astars"' in WIRE, "звёзды агентов не персистятся"
     assert 'a === "fav" && liveAIds13[+n] != null' in WIRE, "звезда каталога не перехвачена живым слоем"
     assert "liveAStars13.delete(id); fav.delete(+n);" in WIRE, "тогл не синхронизирует fav мокапа"
     assert "liveAIds13.forEach((id, j) => { if (id != null && liveAStars13.has(id)) fav.add(j); })" in WIRE, "звёзды не восстанавливаются при загрузке"

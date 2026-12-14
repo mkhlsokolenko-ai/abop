@@ -120,6 +120,83 @@ def last_fallback() -> dict:
     return dict(_LAST_FALLBACK)
 
 
+# ── Замены персональных данных при уходе наружу (P2-5 redaction → общий путь, 14.12) ──────────
+# Мокап «Как обработаны данные» обещает: «применено N замен · прямые идентификаторы не
+# передавались». Правило теперь общее: ЛОКАЛЬНОМУ боксу текст уходит как есть, внешнему
+# провайдеру — обезличенным (redaction.обезличить), а ответ ВОССТАНОВЛИВАЕТСЯ по карте:
+# человек видит свои значения, провайдер — нет. Карта живёт только внутри вызова.
+
+_ПАТТЕРН_ПЛЕЙСХОЛДЕРОВ = None    # компилируется раз, из redaction.ПРАВИЛА
+
+
+def _паттерн_плейсхолдеров():
+    """re-паттерн «[ВИД-N]» по текущим правилам (данные, не хардкод). Общий для
+    _обезличить_сообщения и потокового восстановления в chat_stream."""
+    global _ПАТТЕРН_ПЛЕЙСХОЛДЕРОВ
+    if _ПАТТЕРН_ПЛЕЙСХОЛДЕРОВ is None:
+        import re as _re
+        from . import redaction as _red
+        метки = "|".join(_re.escape(п["метка"]) for п in _red.ПРАВИЛА)
+        _ПАТТЕРН_ПЛЕЙСХОЛДЕРОВ = _re.compile(r"\[(" + метки + r")-\d+\]")
+    return _ПАТТЕРН_ПЛЕЙСХОЛДЕРОВ
+
+
+def _обезличить_сообщения(messages: list[dict]) -> tuple[list[dict], dict[str, str], dict]:
+    """(сообщения с плейсхолдерами, карта «плейсхолдер → оригинал», счёт {сколько, по_видам}).
+    Правила — данные (redaction.ПРАВИЛА), паттерн плейсхолдеров строим из них, а не хардкодом."""
+    from . import redaction as _red
+    паттерн = _паттерн_плейсхолдеров()
+    нов: list[dict] = []
+    карта: dict[str, str] = {}
+    по_видам: dict[str, int] = {}
+    for msg in messages or []:
+        if not isinstance(msg, dict) or not isinstance(msg.get("content"), str):
+            нов.append(msg)
+            continue
+        текст, карта_сообщ = _red.обезличить(msg["content"])
+        карта.update(карта_сообщ)
+        for вид in паттерн.findall(текст):
+            по_видам[вид] = по_видам.get(вид, 0) + 1
+        нов.append({**msg, "content": текст})
+    return нов, карта, {"сколько": sum(по_видам.values()), "по_видам": по_видам}
+
+
+def _восстановить_текст(текст: str, карта: dict[str, str]) -> str:
+    """Плейсхолдеры → оригиналы в ответе модели: человек читает свои значения, провайдер их
+    не видел. Модель может исказить плейсхолдер (снять скобку) — такой останется как есть,
+    честнее догадок."""
+    for пл, ориг in (карта or {}).items():
+        текст = str(текст or "").replace(пл, ориг)
+    return текст
+
+
+def _восстановитель_потока(карта: dict[str, str]):
+    """(кусок, флаш) — восстановление плейсхолдеров в ПОТОКЕ дельт. Плейсхолдер может
+    разрезаться границей чанка («…[ИНН-2» без «]»): полный — заменяем сразу, возможное
+    начало после последней «[» придерживаем до следующей дельты; флаш отдаёт остаток в
+    конце ответа. Лишняя «[» в обычном тексте только задержит кусок на один чанк."""
+    пл = _паттерн_плейсхолдеров()
+    хвост = ""
+
+    def кусок(текст: str) -> str:
+        nonlocal хвост
+        т = хвост + текст
+        т = пл.sub(lambda м: карта.get(м.group(0), м.group(0)), т)
+        поз = т.rfind("[")
+        if поз >= 0 and len(т) - поз <= 24 and not пл.search(т[поз:]):
+            хвост = т[поз:]
+            return т[:поз]    # возможное НАЧАЛО плейсхолдера — не отдаём ещё
+        хвост = ""
+        return т
+
+    def флаш() -> str:
+        nonlocal хвост
+        остаток, хвост = хвост, ""
+        return остаток
+
+    return кусок, флаш
+
+
 async def local_health(ttl: float = 60.0) -> dict:
     """Доступен ли свой LLM-бокс (GET {base}/models). Результат кэшируется на ttl секунд — эндпоинт
     статуса дёргает UI часто, а бокс не должен получать лишние запросы."""
@@ -211,6 +288,10 @@ async def chat(
             пул = _ps.пул_модели(m)
         except Exception:  # noqa: BLE001 — реестра нет/пуст — мир как раньше
             pass
+        # Замены персональных данных (14.12): внешний провайдер получает обезличенный
+        # текст, локальный бокс — исходный. Считаем один раз на модель каскада: если
+        # каскад свалился на внешний резерв после локального, замены применятся к нему.
+        _заменено: tuple | None = None
         пробовали: set[str] = set()
         while True:
             if пул:
@@ -228,9 +309,18 @@ async def chat(
                     break  # не-пул: один ключ на модель, повтора нет
             if api_key:
                 пробовали.add(api_key)
+            # «внешний» = не свой бокс: локальный бокс не сконфигурен → RouteAI/реестр
+            # тоже внешний (замены работают), совпал адрес локального → текст как есть.
+            _внешний = not (settings.local_llm_base_url
+                            and base_url.rstrip("/") == settings.local_llm_base_url.rstrip("/"))
+            _сообщ = messages
+            if _внешний:
+                if _заменено is None:
+                    _заменено = _обезличить_сообщения(messages)
+                _сообщ = _заменено[0]
             payload: dict = {
                 "model": real_model,
-                "messages": messages,
+                "messages": _сообщ,
                 "temperature": temperature,
                 "max_tokens": max_tokens,
             }
@@ -283,6 +373,17 @@ async def chat(
                         _sp.set(**{"abop.empty_content": True})
                         last_err = RuntimeError(f"{m}: пустой content (reasoning исчерпал max_tokens)")
                         break
+                    # Замены: ответ восстанавливается по карте (человек видит свои значения),
+                    # счёт уезжает в run_metrics — экран «Как обработаны данные».
+                    _замены = (_заменено[2] if _заменено else {"сколько": 0, "по_видам": {}})
+                    if _внешний and _заменено:
+                        text = _восстановить_текст(text, _заменено[1])
+                        try:
+                            from . import observability as _obs3
+                            _obs3.inc("abop_redaction_replacements_total",
+                                      int(_замены.get("сколько") or 0))
+                        except Exception:  # noqa: BLE001 — метрика не должна ронять ответ
+                            pass
                     return {
                         "text": text,
                         "model": m,
@@ -290,6 +391,8 @@ async def chat(
                         "output_tokens": _to,
                         "cache_read_tokens": _cache,
                         "finish_reason": choice.get("finish_reason", ""),
+                        "замены": _замены,
+                        "внешняя": bool(_внешний),
                     }
             except Exception as e:  # noqa: BLE001 — каскад: падаем к следующей модели, но НЕ молча
                 last_err = e
@@ -356,6 +459,10 @@ async def chat_stream(
             pass
         пробовали: set[str] = set()
         any_text = False
+        # Замены персональных данных (14.12), как в chat(): обезличиваем раз на весь каскад
+        # (правила детерминированы), восстанавливаем по карте. «Внешний» решается по
+        # base_url внутри цикла — адрес модели известен только там.
+        _заменено = None
         while True:
             if пул:
                 след = next((к for к in пул["ключи"] if к["key"] not in пробовали), None)
@@ -370,12 +477,25 @@ async def chat_stream(
                     break  # local не сконфигурен / ключ уже пробован — к следующей модели
             if api_key:
                 пробовали.add(api_key)
+            _внешний = not (settings.local_llm_base_url
+                            and base_url.rstrip("/") == settings.local_llm_base_url.rstrip("/"))
+            _сообщ = messages
+            if _внешний:
+                if _заменено is None:
+                    _заменено = _обезличить_сообщения(messages)
+                _сообщ = _заменено[0]
             payload: dict = {
-                "model": real_model, "messages": messages, "temperature": temperature,
+                "model": real_model, "messages": _сообщ, "temperature": temperature,
                 "max_tokens": max_tokens, "stream": True,
             }
             if base_url == settings.local_llm_base_url and settings.local_llm_base_url:
                 payload["chat_template_kwargs"] = {"enable_thinking": False}
+            # Потоковое восстановление (карта пуста → нечего восстанавливать, текст как есть)
+            _карта = _заменено[1] if (_заменено and _внешний) else {}
+            _кусок = _флаш = None
+            if _карта:
+                _кусок, _флаш = _восстановитель_потока(_карта)
+
             try:
                 async with _admission():
                     async with httpx.AsyncClient(timeout=_timeout_for(base_url)) as cli:
@@ -400,10 +520,25 @@ async def chat_stream(
                                     continue
                                 if delta:
                                     any_text = True
-                                    yield {"delta": delta}
+                                    кусок = _кусок(delta) if _кусок else delta
+                                    if кусок:
+                                        yield {"delta": кусок}
                 if any_text:
+                    # флаш прижатого хвоста (обрыв ответа без новой дельты не должен его съедать)
+                    if _флаш:
+                        остаток = _флаш()
+                        if остаток:
+                            yield {"delta": остаток}
                     # finish_reason уходит дальше: «length» — ответ оборван по лимиту, а не закончен.
-                    yield {"done": True, "model": m, "finish_reason": finish}
+                    _зам = _заменено[2] if (_заменено and _внешний) else {"сколько": 0, "по_видам": {}}
+                    if _внешний and _зам["сколько"]:
+                        try:
+                            from . import observability as _obs3
+                            _obs3.inc("abop_redaction_replacements_total", _зам["сколько"])
+                        except Exception:  # noqa: BLE001 — метрика не ломает стрим
+                            pass
+                    yield {"done": True, "model": m, "finish_reason": finish,
+                           "замены": _зам, "внешняя": bool(_внешний)}
                     return
             except Exception as e:  # noqa: BLE001 — каскад: к следующей модели, но НЕ молча
                 # 29.11 (FR-7): стрим глушит причину падения каждой модели каскада — при

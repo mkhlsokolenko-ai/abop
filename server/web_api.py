@@ -582,6 +582,8 @@ async def _startup() -> None:
     await admin_store.init()
     await userdata_store.init()
     await personal_kb.init()         # реестр личных документов (личное пространство человека)
+    from . import prefs_store
+    await prefs_store.init()         # личные списки десктопа (localStorage → PG, 14.12)
     await systems_store.init()
     await systems_store.seed_if_empty()  # одноразовый сид реестра из server-inventory (демо-стенд)
     from . import mcp_registry as _mcp_registry

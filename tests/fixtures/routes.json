@@ -509,6 +509,14 @@
   ],
   [
     "GET",
+    "/api/me/prefs"
+  ],
+  [
+    "GET",
+    "/api/me/quota"
+  ],
+  [
+    "GET",
     "/api/me/scenarios"
   ],
   [
@@ -1614,6 +1622,10 @@
   [
     "PUT",
     "/api/llm/runs-route"
+  ],
+  [
+    "PUT",
+    "/api/me/prefs"
   ],
   [
     "PUT",

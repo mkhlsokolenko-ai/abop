@@ -3,7 +3,7 @@
 //
 // Глобальная лексика boot113 (классический скрипт) — объявлена линтеру: модуль её
 // читает и подменяет, ESLint по умолчанию её не видит (sourceType: module).
-/*global A, act, agent13, all, anchor12, automations, b, badge, box, box10, c, cabinet13, cards, chOpen13, chRender13, chatDeep13, choose, client13, clients, d, dayCounts, decisions13, dept, deptNames, display8, doc13, download10, draft8, draft14, empty, entry, esc, fav, filterRows, findings, focusChat, fresh, glyph, group13, health14, help8, ic, id, incoming13, issues, ln, log13, modal, money, note, notify12, nums, orgs, origin12, out, page13, periods, primary, projectNames, ready, refreshChBlock13, render, route12, row10, rows, rquery, rtype, runsList13, saved, sel, send, sort10, source111, sourceSet, sp, status111, systems13, tab, tag, threads, urls13, view, warn, flash13, select*/
+/*global A, act, agent13, all, anchor12, automations, b, badge, box, box10, c, cabinet13, cards, chOpen13, chRender13, chatDeep13, choose, client13, clients, d, dayCounts, decisions13, dept, deptNames, display8, doc13, download10, draft8, draft14, empty, entry, esc, fav, filterRows, findings, focusChat, fresh, glyph, group13, health14, help8, ic, id, incoming13, issues, ln, log13, modal, money, note, notify12, nums, orgs, origin12, out, page13, periods, primary, projectNames, ready, refreshChBlock13, render, reset13, route12, row10, rows, rquery, rtype, runsList13, saved, sel, send, show13, sort10, source111, sourceSet, sp, status111, systems13, tab, tag, threads, urls13, view, warn, flash13, select*/
 // Разделение труда: boot113.js (мокап) — ВСЯ вёрстка, примитивы, состояния, навигация;
 // этот модуль — только данные и действия: вход, чаты, отправка (стрим), агенты, очередь
 // решений, расход. Глобалы мокапа (threads, A, c, act, send, chrome, count) видны отсюда
@@ -51,7 +51,7 @@ let liveARecent13 = ls13("abop113.arecent", []);
 function liveARemember13(agent_id) {
   if (agent_id == null) return;
   liveARecent13 = [agent_id, ...liveARecent13.filter((x) => x !== agent_id)].slice(0, 8);
-  lsSave13("abop113.arecent", liveARecent13);
+  prefSave13("abop113.arecent", liveARecent13);
 }
 const liveMsgRun13 = new Map();     // id сообщения → {run_id, agent_id, agent_name} (карточка прогона)
 const liveJob13 = new Map();        // id сообщения → {job_id, agent_id, thread_id} (идущий прогон)
@@ -421,6 +421,7 @@ async function liveRunCard(id) {
   if (!d || d.error) { notify12("Прогон не читается: " + ((d && d.error) || "сеть")); return; }
   const ok = !!(d.verdict && d.verdict.ok);
   const rm = d.run_metrics || {}, cost = rm.cost || {}, tim = rm.timings || {};
+  const замены = rm["замены"] || null;
   const находки = d.findings || [];
   const сек = tim.total_ms ? Math.round(tim.total_ms / 1000) : null;
   const токены = (cost.input_tokens || 0) + (cost.output_tokens || 0);
@@ -432,6 +433,12 @@ async function liveRunCard(id) {
       ["Токены", токены ? токены.toLocaleString("ru-RU") : "—"],
       ["Время", сек != null ? сек + " с" : "—"],
       ["Находок", String(находки.length)]])
+    // честная строка обработки (14.12): замены были — прямо сколько; не было — и это
+    // правда: наружу идёт только обезличенный текст, значит ноль замен = идентификаторы
+    // наружу не передавались (свой бокс либо их не было во входе)
+    + (замены
+      ? row10('<small class="status11 done">' + "Прямые идентификаторы не передавались · замен " + замены["сколько"] + "</small>")
+      : row10('<small class="status11 done">' + "Прямые идентификаторы наружу не передавались" + "</small>"))
     + (находки.length ? "<b>Находки</b>" + находки.map((f, x) => log13("findingInfo:" + x,
       String(f["проверка"] || f["наблюдение"] || "находка"),
       String(f["правило"] || "") + (f["поле"] ? " · " + f["поле"] : "") + (f["класс"] ? " · " + f["класс"] : ""),
@@ -440,6 +447,7 @@ async function liveRunCard(id) {
       : empty("Находок нет — прогон чистый."))
     + help8("Навыков: " + ((d.skill_outputs || []).length) + " · доставка: "
       + ((d.delivery || []).length) + " шаг(ов)")
+    + entry("privacy13:" + id, "Как обработаны данные", "Замены и адреса моделей", "shield")
     + entry("handover13:" + id, "Передать агенту", "Черновик поручения в чате")
     + entry("linkProject13:" + id, "Проект",
       liveProj13.r[String(id)] != null ? projectNames[liveProj13.r[String(id)]] || "проект" : "Выберите проект")
@@ -455,6 +463,41 @@ async function liveOrigin(id) {
   const j = threads.findIndex((t) => String(liveIds.get(t)) === String(нить["thread_id"]));
   if (j < 0) { notify12("Диалог не в списке — обновите страницу"); return; }
   await openThread(j);
+}
+
+// «Как обработаны данные» прогона (мокаповский экран privacy111, 14.12 — теперь с живыми
+// числами): что заменялось, на каких моделях, что с этим происходит дальше. Место мокапа
+// заменяем честным содержимым: счёт из run_metrics, список моделей из cost, политика —
+// словами о реальном контракте (карта не сохраняется, ответ восстанавливается на сервере).
+async function liveRunPrivacy13(id) {
+  const d = await api("/api/modules/runs/item/" + encodeURIComponent(id)).catch(() => null);
+  if (!d || d.error) { notify12("Прогон не читается: " + ((d && d.error) || "сеть")); return; }
+  const rm = d.run_metrics || {}, замены = rm["замены"] || null, cost = rm.cost || {};
+  const byModel = cost.by_model || {};
+  const внешние = new Set((замены && замены["внешние_модели"]) || []);
+  const виды = (замены && замены["по_видам"]) || {};
+  const агент = liveRuns?.find((m) => String(m.id) === String(id))?.aid || "агент";
+  display8("Как обработаны данные",
+    row10(ic("shield") + "<b>" + esc(агент) + "</b>" + sp
+      + '<small class="status11 done">'
+      + (замены ? "замены применены" : "идентификаторы наружу не шли") + "</small>")
+    + nums([["Замен персональных данных", String(замены ? замены["сколько"] : 0)],
+      ["Внешних моделей", String(внешние.size || 0)],
+      ["Моделей всего", String(Object.keys(byModel).length || 0)]])
+    + (Object.keys(виды).length ? "<b>Что заменялось</b>"
+      + Object.entries(виды).map(([вид, к]) => log13("z" + вид, "Вид " + String(вид), "замен " + к, "green13")).join("") : "")
+    + (Object.keys(byModel).length ? "<b>Модели</b>" + Object.entries(byModel).map(([м, в]) =>
+      row10("<b>" + esc(м) + "</b>" + sp + tag(внешние.has(м) ? "внешний провайдер" : "свой бокс / реестр"))
+      + help8("токены " + ((+в.input_tokens || 0) + (+в.output_tokens || 0)).toLocaleString("ru-RU")
+        + " · " + money(+в.rub || 0))).join("") : "")
+    + "<b>Политика</b><p>Во внешние модели текст уходит с плейсхолдерами вместо прямых "
+    + "идентификаторов (реквизиты, номера счетов и карт, почта, телефоны). Карта "
+    + "соответствий нигде не сохраняется — ответ восстанавливается на сервере до показа: "
+    + "вы видите свои значения, провайдер — нет. Своему боксу текст уходит как есть.</p>"
+    + help8("Счёт v1: внутренние вызовы инструментов навыков (к своим данным) в число замен не входят —"
+      + " наружу идёт только обезличенный текст.")
+    + entry("detail:" + id, "К карточке прогона", "Итог, находки, стоимость"),
+    out("close", "Закрыть"));
 }
 
 // ── результаты: готовые живые прогоны вместо демо-отчётов ──────────────────────────────────────
@@ -476,17 +519,55 @@ filterRows = () => {
 };
 
 // ── расходы: живые числа вместо демо-квоты ─────────────────────────────────────────────────────
-// Квоты на сервере нет (назначает администратор в вебе) — показываем факт за сутки из runs/spend;
-// список списаний — живые прогоны с ценами. Полоса демо-квоты уходит.
+// Личная квота (FR-12, 14.12): лимиты стоимости назначает администратор в вебе (llm_limits,
+// скоупы user/dept/global) — теперь их видно и здесь. Квоты нет → факт за сутки из runs/spend
+// и честная строка «квоту назначает администратор». Полоса демо-квоты не возвращается.
+let liveQuota13 = null;    // {назначено, лимиты: [{скоуп, soft_₽, hard_₽, окно_с, потрачено_₽}], мой_расход_₽}
+async function loadQuota13() {
+  const р = await api("/api/modules/cabinet/quota").catch(() => null);
+  if (р && !р.error) liveQuota13 = р;      // старый сайдкар/отказ — остаёмся на честной строке
+}
+function liveQuotaScope13(вид) {
+  if (!liveQuota13 || !liveQuota13["назначено"]) return null;
+  return (liveQuota13["лимиты"] || []).find((x) => x["скоуп"] === вид) || null;
+}
 function liveSpendRail() {
   const факт = Math.round((spend && spend["всего_руб"]) || 0);
   const уход = Math.round((spend && spend["уход_руб"]) || 0);
+  const л = liveQuotaScope13("user") || liveQuotaScope13("dept");
+  if (л) {
+    // полоса демо-квоты мокапа, но с живыми числами: потрачено берём максимум из
+    // серверного счёта и локального (runs/spend), чтобы полоса не врала в чью-то пользу
+    const лимит = Math.max(+л["hard_₽"] || 0, +л["soft_₽"] || 0);
+    const потрачено = Math.max(факт, Math.round(+л["потрачено_₽"] || 0));
+    const доля = лимит ? Math.min(100, Math.round((потрачено / лимит) * 100)) : 0;
+    const метка = л["скоуп"] === "user" ? "личная квота" : "квота отдела";
+    const жёстко = +л["hard_₽"] && потрачено >= +л["hard_₽"];
+    return '<section class="stack rail11"><div class="row"><b>' + метка + "</b>" + sp
+      + "<small>" + (окно_строкой(л["окно_с"])) + "</small></div><h2>" + потрачено + " ₽ из " + лимит + " ₽</h2>"
+      + '<div class="cost11" role="meter" aria-label="Расход" aria-valuenow="' + потрачено
+      + '" aria-valuemax="' + лимит + '"><i style="width:' + доля + '%"></i></div>'
+      + help8((жёстко ? "ЛИМИТ ДОСТИГНУТ · " : "") + "Свой бокс · " + уход + " ₽"
+        + (+л["soft_₽"] && потрачено >= +л["soft_₽"] ? " · мягкий порог пройден" : "")) + "</section>";
+  }
   return '<section class="stack rail11"><div class="row"><b>Расход за сутки</b>' + sp
     + "<small>" + (spend ? "факт" : "…") + "</small></div><h2>" + факт + " ₽</h2>"
     + help8("Свой бокс · " + уход + " ₽ · квоту назначает администратор в вебе") + "</section>";
 }
+function окно_строкой(с) {
+  const ч = Math.round((+с || 0) / 3600);
+  return ч === 24 ? "сутки" : ч === 168 ? "неделя" : ч === 720 ? "месяц" : ч ? ч + " ч" : "—";
+}
 function liveBudget() {
   display8("Расходы", liveSpendRail()
+    + (liveQuota13 && liveQuota13["назначено"]
+      ? "<b>Лимиты</b>" + (liveQuota13["лимиты"] || []).map((л) =>
+        row10("<b>" + ({ user: "Личный", dept: "Отдел", global: "Вся установка" }[л["скоуп"]] || л["скоуп"]) + "</b>"
+          + tag(окно_строкой(л["окно_с"])))
+        + nums([["Мягкий порог", л["soft_₽"] != null ? money(+л["soft_₽"]) : "—"],
+          ["Жёсткий стоп", л["hard_₽"] != null ? money(+л["hard_₽"]) : "—"],
+          ["Потрачено", л["потрачено_₽"] != null ? money(+л["потрачено_₽"]) : л["пометка"] || "—"]])).join("")
+      : help8("Личные лимиты не назначены — квоту назначает администратор в вебе («Настройки → LLM-лимиты»)."))
     + help8("Списания по вашим прогонам (последние " + liveRuns.length + ")")
     + liveRuns.map((m) => entry("detail:" + m.id, m.aid + " · №" + String(m.id).split("-").at(-1)
       + (дата(m.created) ? " · " + дата(m.created) : ""), money(m.cost), "ruble")).join("")
@@ -494,10 +575,12 @@ function liveBudget() {
     out("csv13", "Экспорт CSV", "download"));
 }
 
-// ── личные списки (localStorage): избранное прогонов, шаблоны, проекты ─────────────────────────
-// Ручек под них на сервере нет — это организация человека в его браузере (как свёрнутый рейл
-// и режим ×3). Вёрстка и места — мокаповские: экран «Проекты», меню «Шаблоны», вкладка
-// «Избранное» в «Результатах», карточка прогона («☆ В избранное», «Передать агенту», «Проект»).
+// ── личные списки: localStorage → PG (слово владельца 14.12) ────────────────────────────────────
+// Организация РАБОТЫ человека (избранное, шаблоны, проекты, фильтр) переезжает на сервер:
+// переустановка браузера/машины их больше не теряет. localStorage остаётся офлайн-кэшем —
+// сервер сильнее локальной копии, пустой сервер миграционно принимает локальную один раз;
+// запись при каждом изменении — fire-and-forget, отказ (старый сайдкар, нет сети) локальную
+// копию не рушит. Вёрстка и места — мокаповские, как и раньше.
 function ls13(ключ, дефолт) { try { const v = JSON.parse(localStorage.getItem(ключ)); return v ?? дефолт; } catch { return дефолт; } }
 function lsSave13(ключ, v) { try { localStorage.setItem(ключ, JSON.stringify(v)); } catch {} }
 const liveStars13 = new Set(ls13("abop113.stars", []));   // run_id → в избранном
@@ -505,6 +588,43 @@ let liveTpl13 = ls13("abop113.tpl", []);                  // [{q, ag, an}] — �
 let liveChFlags13 = ls13("abop113.chflags", {});          // thread_id → {star, pin} — чат в «Недавних»
 let liveProj13 = ls13("abop113.projects", null) || { list: [], t: {}, r: {} };
 //   list — названия проектов (кормят мокаповский projectNames), t — thread_id → проект, r — run_id → проект
+const PREF_KEYS13 = ["abop113.stars", "abop113.tpl", "abop113.chflags", "abop113.projects",
+  "abop113.astars", "abop113.arecent", "abop113.filter", "abop113.urls"];
+function prefApply13() {
+  // in-memory структуры читают localStorage ДО initLive — серверные значения применяем
+  // сюда (после того как loadPrefs13 влил их в localStorage); filter/urls читает сам
+  // initLive ниже по ходу — они подхватят обновлённый localStorage без нас.
+  liveStars13.clear();
+  for (const x of ls13("abop113.stars", [])) liveStars13.add(String(x));
+  liveTpl13 = ls13("abop113.tpl", []);
+  liveChFlags13 = ls13("abop113.chflags", {});
+  liveProj13 = ls13("abop113.projects", null) || { list: [], t: {}, r: {} };
+  liveAStars13.clear();
+  for (const x of ls13("abop113.astars", [])) liveAStars13.add(String(x));
+  liveARecent13 = ls13("abop113.arecent", []);
+}
+function prefSave13(ключ, v) {
+  lsSave13(ключ, v);
+  // fire-and-forget: ответ не ждём, отказ глушим — локальная копия уже записана
+  void api("/api/modules/cabinet/prefs", { method: "PUT", body: JSON.stringify({ key: ключ, value: v }) })
+    .catch(() => {});
+}
+async function loadPrefs13() {
+  try {
+    const d = await api("/api/modules/cabinet/prefs");
+    if (!d || d.error) return;               // старый сайдкар без ручки (до релиза) — живём на localStorage
+    const свои = d.prefs || {};
+    for (const k of PREF_KEYS13) {
+      if (свои[k] != null) lsSave13(k, свои[k]);        // сервер сильнее локальной копии
+      else {
+        const лок = ls13(k, null);
+        if (лок != null) void api("/api/modules/cabinet/prefs",   // миграция: один раз по ключу
+          { method: "PUT", body: JSON.stringify({ key: k, value: лок }) }).catch(() => {});
+      }
+    }
+    prefApply13();
+  } catch { /* нет связи — остаёмся на localStorage, попробуем при следующем старте */ }
+}
 
 // «Шаблоны» из «Возможностей чата»: живой список вместо демо-tpl мокапа
 function liveTemplates13() {
@@ -1704,7 +1824,7 @@ function liveAct(key) {
     const id = liveAIds13[+n];
     if (liveAStars13.has(id)) { liveAStars13.delete(id); fav.delete(+n); }
     else { liveAStars13.add(id); fav.add(+n); }
-    lsSave13("abop113.astars", [...liveAStars13]);
+    prefSave13("abop113.astars", [...liveAStars13]);
     cards();
     return true;
   }
@@ -1809,7 +1929,7 @@ function liveAct(key) {
   if (a === "lstar13") {
     const k = String(n); const был = liveStars13.has(k);
     if (был) liveStars13.delete(k); else liveStars13.add(k);
-    lsSave13("abop113.stars", [...liveStars13]);
+    prefSave13("abop113.stars", [...liveStars13]);
     document.querySelector("#dlg")?.close();
     notify12(был ? "Убрано из избранного" : "В избранном — вкладка «Избранное» в «Результатах»");
     if (view === "results") render("results");
@@ -1830,7 +1950,7 @@ function liveAct(key) {
     if (!m || !инфо) return false;
     if (!liveTpl13.some((r) => r.q === m.q)) {
       liveTpl13.push({ q: m.q, ag: инфо.agent_id, an: инфо.agent_name || "" });
-      lsSave13("abop113.tpl", liveTpl13);
+      prefSave13("abop113.tpl", liveTpl13);
     }
     document.querySelector("#dlg")?.close();
     notify12("Шаблон сохранён — «Возможности чата → Шаблоны»");
@@ -1851,7 +1971,7 @@ function liveAct(key) {
     const т = String((document.querySelector("#pt") || {}).value || "").trim();
     if (!т || projectNames.includes(т)) { notify12("Введите уникальное название."); return true; }
     const п = projectNames.push(т) - 1;
-    liveProj13.list = [...projectNames]; lsSave13("abop113.projects", liveProj13);
+    liveProj13.list = [...projectNames]; prefSave13("abop113.projects", liveProj13);
     document.querySelector("#dlg")?.close();
     const безЦели = !n || n === "0";             // «0» — мокаповский id пустой цели
     if (безЦели && view === "projects") render("projects");
@@ -1865,7 +1985,7 @@ function liveAct(key) {
       if (!liveIds.has(c)) return false;
       liveProj13.t[liveIds.get(c)] = п;
     } else liveProj13.r[цель] = п;
-    lsSave13("abop113.projects", liveProj13);
+    prefSave13("abop113.projects", liveProj13);
     document.querySelector("#dlg")?.close();
     notify12((цель === "c" ? "Диалог" : "Результат") + " в проекте «" + (projectNames[п] || "проект") + "»");
     return true;
@@ -1895,7 +2015,7 @@ function liveAct(key) {
   if ((a === "starCh" || a === "pinCh") && threads[+n] && liveIds.has(threads[+n])) {
     const t = threads[+n]; const f = liveChFlags13[liveIds.get(t)] || (liveChFlags13[liveIds.get(t)] = {});
     if (a === "starCh") t.star = f.star = !f.star; else t.pin = f.pin = !f.pin;
-    lsSave13("abop113.chflags", liveChFlags13);
+    prefSave13("abop113.chflags", liveChFlags13);
     refreshChBlock13(); if (chOpen13) chRender13();
     return true;
   }
@@ -2009,9 +2129,10 @@ function liveAct(key) {
   if (key === "ocr13") { liveOcr13(); return true; }
   // ── права (живой security/me вместо демо-профиля) ──
   if (key === "privacy111" && ME && ME.authed) { void livePrivacy13(); return true; }
+  if (a === "privacy13" && n) { void liveRunPrivacy13(String(n)); return true; }
   // ── фильтры реестра и переходы: персональный выбор переживает перезапуск ──
   if (key === "saveFilter") {
-    lsSave13("abop113.filter", { q: rquery, t: rtype, tab: view === "results" ? tab : 0 });
+    prefSave13("abop113.filter", { q: rquery, t: rtype, tab: view === "results" ? tab : 0 });
     notify12("Фильтр сохранён — кнопка «Применить» появится и после перезапуска");
     return false;                      // мокап сам сделает свой saved и перерисует
   }
@@ -2034,7 +2155,7 @@ function liveAct(key) {
         u[j] = v;
       } catch { warn("Проверьте HTTPS-адрес для " + systems13[j]); return true; }
     }
-    urls13 = u; lsSave13("abop113.urls", u);
+    urls13 = u; prefSave13("abop113.urls", u);
     notify12("Переходы сохранены — переживут перезапуск");
     modal.close(); render(view);
     return true;
@@ -2331,7 +2452,7 @@ async function liveSend() {
       const т = await api(M + "/threads", { method: "POST", body: JSON.stringify({ title: (q || c.files.join(", ")).slice(0, 48) }) });
       liveIds.set(c, т.id);
       if (pendProject13 != null) {               // чат родился внутри проекта — привязываем
-        liveProj13.t[т.id] = pendProject13; lsSave13("abop113.projects", liveProj13);
+        liveProj13.t[т.id] = pendProject13; prefSave13("abop113.projects", liveProj13);
         pendProject13 = null;
       }
     }
@@ -2406,6 +2527,11 @@ async function liveSend() {
 async function initLive() {
   const me = await checkMe();
   if (!me.authed) { patchProfile(); loginModal(); return; }
+  // ЛИЧНЫЕ СПИСКИ — ПЕРВЫМИ (localStorage → PG, 14.12): ниже initLive читает filter/urls
+  // из localStorage и кормит projectNames из liveProj13 — к этому моменту серверные
+  // значения уже должны лежать в localStorage (сервер сильнее, пустой сервер принимает
+  // миграцию). Отказ ручки = живём на локальной копии, как раньше.
+  await loadPrefs13();
   // свёрнутый рейл — выбор человека, переживает перезапуск
   if (localStorage.getItem("abop113.railClosed") === "1") document.body.classList.add("closed");
   // контекст без клиента/периода — ДО загрузки истории: toMessages пишет эти индексы
@@ -2426,7 +2552,7 @@ async function initLive() {
   // не показывать и не отправлять
   c.org = liveNoOrg13; c.per = liveAnyPer13;
   // демо-данные мокапа уходят: оставляем только то, что живое
-  await Promise.all([loadThreads(), loadAgents(), loadQueue(), loadSpend(), loadRuns(), loadSchedules(),
+  await Promise.all([loadThreads(), loadAgents(), loadQueue(), loadSpend(), loadQuota13(), loadRuns(), loadSchedules(),
     loadFindings13(), loadIka13(), loadDeptTasks13(), loadSkills13(), loadPipelines13(), loadKb13(), loadRights13(),
     loadModel13(), loadTools13(), loadNorms13()]);
   render(view || "chat");

@@ -161,6 +161,44 @@ def channel_revoke(binding: str) -> dict:
         return {"ok": False, "error": e.detail or str(e)}
 
 
+@router.get("/quota")
+def quota() -> dict:
+    """Личные лимиты стоимости (FR-12): скоупы user/dept/global из llm_limits ABOP.
+    Отдельная ручка, а не часть /billing: биллинг — факты (токены прогона), квота —
+    назначение администратора; экран «Расходы» рисует их по-разному."""
+    try:
+        return abop._req("GET", "/api/me/quota", timeout=10)
+    except abop.AbopError as e:
+        # «назначено: false» — не ошибка: старый ABOP без ручки (до релиза) или лимитов
+        # просто нет. Десктоп остаётся на честной строке «квоту назначает администратор».
+        return {"назначено": False, "лимиты": [], "error": str(e)}
+
+
+@router.get("/prefs")
+def prefs() -> dict:
+    """Личные списки (localStorage → PG, 14.12): {prefs: {ключ: значение}}. Пусто — не ошибка:
+    свежая установка или миграция не случилась — клиент живёт на локальной копии."""
+    try:
+        return abop._req("GET", "/api/me/prefs", timeout=10)
+    except abop.AbopError as e:
+        return {"prefs": {}, "error": str(e)}
+
+
+class ЗаписьIn(BaseModel):
+    key: str
+    value: object = None
+
+
+@router.put("/prefs")
+def prefs_put(тело: ЗаписьIn) -> dict:
+    """Одна запись личного списка {key, value}. Клиент шлёт fire-and-forget: ответ не ждёт,
+    локальная копия уже обновлена — отказ (старый ABOP, нет сети) её не рушит."""
+    try:
+        return abop._req("PUT", "/api/me/prefs", {"key": тело.key, "value": тело.value}, timeout=10)
+    except abop.AbopError as e:
+        return {"ок": False, "error": str(e)}
+
+
 @router.get("/sources")
 def sources() -> dict:
     """Рабочие источники: подключены в ABOP Data Plane (см. модуль «Источники»); локальные файлы —

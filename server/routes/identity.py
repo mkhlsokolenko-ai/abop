@@ -359,3 +359,95 @@ async def my_kb_remove(doc_id: str, u: dict = Depends(user)) -> dict:
         raise HTTPException(404, "нет такого документа в вашем личном пространстве")
     await audit_store.record(u.get("name") or sub, "me.kb.remove", doc_id, {})
     return {"id": doc_id, "удалён": True}
+
+
+# ── Личные списки десктопа: перенос localStorage → PG (14.12) ────────────────────────────────
+# Избранное/шаблоны/проекты/булавки — организация работы человека. Один ключ — один JSON,
+# ключи из whitelist prefs_store.КЛЮЧИ: десктоп шлёт запись при каждом изменении
+# (fire-and-forget), читает всё на старте; сервер сильнее локальной копии, пустой сервер
+# миграционно принимает локальную (клиент поднимает её сам, один раз).
+
+@router.get("/api/me/prefs")
+async def my_prefs(u: dict = Depends(user)) -> dict:
+    """Мои личные списки одним ответом {prefs: {ключ: значение}}."""
+    from .. import prefs_store
+    return {"prefs": await prefs_store.все(_uid_of(u))}
+
+
+@router.put("/api/me/prefs")
+async def my_prefs_put(body: dict, u: dict = Depends(user)) -> dict:
+    """Положить одну запись: {key, value}. Ключ — из whitelist, объём ≤ 256 КБ."""
+    from .. import prefs_store
+    b = body or {}
+    key = str(b.get("key") or "")
+    if key not in prefs_store.КЛЮЧИ:
+        raise HTTPException(422, f"неизвестный ключ личных списков: {key[:60]}")
+    value = b.get("value")
+    if prefs_store.объём_значения(value) > prefs_store._МАКС_БАЙТ:
+        raise HTTPException(422, "значение больше 256 КБ — личные списки не склад отзывов")
+    await prefs_store.записать(_uid_of(u), key, value)
+    return {"ок": True}
+
+
+@router.get("/api/me/quota")
+async def my_quota(u: dict = Depends(user)) -> dict:
+    """Мои лимиты стоимости (FR-12, ADR-097): скоупы user/dept/global из llm_limits.
+    «Потрачено» — по моим прогонам (RunMetrics.cost) за окно лимита: траты прогона
+    попадают в llm_spend_log только скоупами key/pool, юзер-скоупа там нет — считаем
+    честно из прогонов, как экран «Расходы» веба. Десктоп рисует личную квоту; без
+    лимитов ручка отвечает «назначено: false» — клиент держит честную строку
+    «квоту назначает администратор в вебе»."""
+    from .. import model_pools as _mp
+    sub = _uid_of(u)
+    dept = str(u.get("department") or "")
+    скоупы = [("user", sub)]
+    if dept and dept != "*":
+        скоупы.append(("dept", dept))
+    скоупы.append(("global", "*"))
+    лимиты: list[dict] = []
+    try:
+        for kind, id_ in скоупы:
+            лим = await _mp.лимиты_скоупа(kind, id_)
+            if not лим:
+                continue
+            окно = int(лим.get("window_sec") or 86400)
+            ряд = {"скоуп": kind, "soft_₽": лим.get("soft_rub"), "hard_₽": лим.get("hard_rub"),
+                   "окно_с": окно,
+                   "потрачено_₽": (round(await _потрачено_прогонами(u, окно, разрез=kind), 2)
+                                   if kind != "global" else None)}
+            if kind == "global":
+                ряд["пометка"] = "сумма по установке видна администратору в вебе"
+            лимиты.append(ряд)
+    except Exception:  # noqa: BLE001 — без PG лимитов нет: «назначено: false», не ошибка
+        лимиты = []
+    return {"назначено": bool(лимиты), "лимиты": лимиты,
+            "мой_расход_₽": round(await _потрачено_прогонами(u, 86400, разрез="user"), 2)}
+
+
+async def _потрачено_прогонами(u: dict, окно_сек: int, *, разрез: str = "user") -> float:
+    """Сумма cost.rub прогонов за скользящее окно: своих (user) или видимого отдела (dept).
+    Источник — те же записи прогонов, что читает /api/billing; ABAC соблюдён выборкой видимых."""
+    грань = _dt.datetime.now(_dt.timezone.utc) - _dt.timedelta(seconds=окно_сек)
+    items = await run_store.list_runs(limit=500)
+    _fam: dict = {}
+    итог = 0.0
+    for it in items:
+        if разрез == "user":
+            if str(it.get("started_by") or "") not in (str(u.get("name") or ""), str(u.get("sub") or "")):
+                continue
+        else:  # dept: прогоны агентов моего отдела (видимость — как в биллинге)
+            aid = it.get("agent_id")
+            if aid not in _fam:
+                ag = await agent_store.get(aid) if aid else None
+                _fam[aid] = ag or {}
+            if not can_see_family(u, _fam[aid].get("family")):
+                continue
+        сырьё = (it.get("created_at") or "").replace("Z", "+00:00")
+        try:
+            когда = _dt.datetime.fromisoformat(сырьё) if сырьё else None
+        except ValueError:
+            когда = None
+        if когда is None or когда < грань:
+            continue
+        итог += float((it.get("cost") or {}).get("rub") or 0)
+    return итог

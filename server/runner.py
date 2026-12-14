@@ -871,6 +871,7 @@ async def run_live(agent: dict, contract: dict, safety_of, *, data_query, skill_
             # backoff-ретрай (429/таймаут): рост параллелизма не должен портить вывод скилла —
             # при перегрузе RouteAI ждём и повторяем, а не отдаём «LLM недоступен». Качество без изменений.
             resp = None
+            _resp2 = None
             err = None
             miss = []
             for _attempt in range(int(_lim["retries"]) + 1):
@@ -938,6 +939,14 @@ async def run_live(agent: dict, contract: dict, safety_of, *, data_query, skill_
                     txt = raw or "(пустой ответ модели)"
             else:
                 txt, model, tin, tout, tcache = f"(LLM недоступен: {err})", "", 0, 0, 0
+        # Замены персональных данных (14.12): счёт шага — оба вызова (первичный + повтор схемы).
+        # Вызовы tool_loop не считаем (внутренние — сами к модели не ходят с данными клиента).
+        _зам: dict = {"сколько": 0, "по_видам": {}}
+        for _r in (resp, _resp2):
+            if isinstance(_r, dict) and _r.get("замены"):
+                _зам["сколько"] += int(_r["замены"].get("сколько") or 0)
+                for _вид, _к in (_r["замены"].get("по_видам") or {}).items():
+                    _зам["по_видам"][_вид] = _зам["по_видам"].get(_вид, 0) + int(_к)
         ms = round((time.perf_counter() - _t) * 1000, 1)  # per-skill тайминг (observability)
         for tc in tool_calls:   # токены вызовов инструментов — в биллинг навыка
             tin += int(tc.get("input_tokens") or 0); tout += int(tc.get("output_tokens") or 0)
@@ -960,6 +969,8 @@ async def run_live(agent: dict, contract: dict, safety_of, *, data_query, skill_
                 "cache_read_tokens": tcache, "ms": ms, "error": err,
                 "schema_miss": miss if resp is not None else [],
                 "template_id": (_custom or {}).get("template_id") or "",
+                "замены": _зам,
+                "внешняя": bool((resp and resp.get("внешняя")) or (_resp2 and _resp2.get("внешняя"))),
                 "tool_calls": tool_calls}
 
     # Граф исполняется ПО ВОЛНАМ: внутри волны параллельно (семафор ограничивает вызовы модели),
@@ -1138,6 +1149,23 @@ async def run_live(agent: dict, contract: dict, safety_of, *, data_query, skill_
         "cache_read_tokens": tcache,
         "by_model": by_model,
     }
+    # Замены персональных данных (14.12): счёт прогона из шагов. Ноль — поля нет:
+    # значит, идентификаторы наружу не уходили (свой бокс или пустые входы), и карточка
+    # не должна изображать «защищённость» там, где её не было нужды включать.
+    _зам_ск, _зам_виды = 0, {}
+    for f in findings:
+        _з = f.get("замены") or {}
+        _зам_ск += int(_з.get("сколько") or 0)
+        for _вид, _к in (_з.get("по_видам") or {}).items():
+            _зам_виды[_вид] = _зам_виды.get(_вид, 0) + int(_к)
+    if _зам_ск:
+        base["run_metrics"]["замены"] = {
+            "schema": "abop.run_privacy/1.0",
+            "сколько": _зам_ск, "по_видам": _зам_виды,
+            # какие модели работали по внешним адресам — на карточке видно, что именно
+            # шло наружу с плейсхолдерами, а что считалось на своём боксе
+            "внешние_модели": sorted({f["model"] for f in findings if f.get("внешняя") and f.get("model")}),
+        }
     # per-skill тайминги (observability): где узкое место цепочки; slowest — самый долгий навык
     by_skill = {f["skill"]: f.get("ms") for f in findings if f.get("ms") is not None}
     slowest = max(by_skill.items(), key=lambda kv: kv[1]) if by_skill else None
