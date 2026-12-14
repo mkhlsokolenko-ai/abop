@@ -1390,11 +1390,13 @@ function patchHeader13() {
   if (!ME || !ME.authed) return;
   const п = document.querySelector(".privacy111 span");
   if (п && liveRights13) п.textContent = "Права · " + (liveRights13["level"] || (liveRights13["roles"] || [])[0] || "—");
-  // Кнопка проверки обновлений рядом с «Сейчас» (слово владельца 14.12). Мост есть только в
-  // Electron (window.ape) — в браузере кнопки нет; «on» — обновление уже готово/вышло.
-  const inbox = document.querySelector("#head [data-a=inbox]");
-  if (window.ape && window.ape.updater && inbox && !document.querySelector("#head [data-a=update13]")) {
-    inbox.insertAdjacentHTML("afterend", b("update13", "", "refresh", liveUpd13.ready ? "on" : "", "Проверить обновления"));
+  // Кнопка проверки обновлений в шапке, рядом с «Правами» (слово владельца 14.12). Прежний
+  // анкер «#head [data-a=inbox]» не находил ничего: «Сейчас» (edge14) живёт ВНЕ шапки, кнопка
+  // не вставлялась никогда — отсюда «не вижу проверку обновлений в верхнем рейле». Мост есть
+  // только в Electron (window.ape) — в браузере кнопки нет; «on» — обновление уже готово/вышло.
+  const прайв = document.querySelector("#head [data-a=privacy111]");
+  if (window.ape && window.ape.updater && прайв && !document.querySelector("#head [data-a=update13]")) {
+    прайв.insertAdjacentHTML("afterend", b("update13", "", "refresh", liveUpd13.ready ? "on" : "", "Проверить обновления"));
   }
   const upd = document.querySelector("#head [data-a=update13]");
   if (upd) upd.classList.toggle("on", !!liveUpd13.ready);
@@ -1590,6 +1592,30 @@ async function liveUpdateOpen13() {
   const up = window.ape && window.ape.updater;
   if (up) { try { await up.download(); } catch (e) { /* ссылку скажет состояние */ } }
   document.querySelector("#dlg")?.close();
+}
+
+// ── обновление интерфейса без перезапуска (путь А) ─────────────────────────────────────────────
+// Бандл UI приезжает с сервера, но сайдкар тянет его только при старте, а окно живёт неделями —
+// правки до человека не доезжали. Спрашиваем версию (первая проверка ~20 с, далее раз в 10 минут
+// и при возврате на окно); разошлась — молча подтягиваем бандл в кэш и ПРЕДЛАГАЕМ перезагрузку:
+// в чате может лежать набранный текст, молча ронять окно нельзя. Прежний опрос жил в старом
+// слое app.js (в резерве) — в живую оболочку v11.3 не переехал, вернули.
+let liveUiVer13 = "";
+let liveUiAsked13 = "";
+async function liveUiCheck13() {
+  if (document.querySelector("#dlg[open]")) return;         // открытый диалог важнее — не мешаем
+  let с = null;
+  try { с = await api("/api/ui/version"); } catch { return; }   // офлайн — состояние, не ошибка
+  const кэш = String((с && с["кэш"]) || ""), сервер = String((с && с["сервер"]) || "");
+  if (кэш) liveUiVer13 = кэш;
+  if (!сервер || !кэш || сервер === кэш || сервер === liveUiAsked13) return;
+  liveUiAsked13 = сервер;                                    // одну версию предлагаем один раз
+  try { await api("/api/ui/sync", { method: "POST", body: "{}" }); } catch { /* предложим как есть */ }
+  display8("Обновление интерфейса",
+    "<b>Интерфейс обновился на сервере.</b>"
+    + help8("Новый бандл уже подтянут в кэш (" + esc(сервер.slice(0, 12)) + "). Перезагрузите окно, "
+      + "чтобы увидеть правки — набранный черновик чата при этом пропадёт."),
+    primary("uiReload13", "Перезагрузить окно") + out("close", "Позже"));
 }
 
 // ── панель «Сейчас»: очередь приходит сама (раз в минуту), новые — тостом ───────────────────────
@@ -2035,6 +2061,7 @@ function liveAct(key) {
   if (key === "markGo13") { void liveMarkGo13(); return true; }
   // ── обновления десктопа (мост window.ape — только в Electron) ──
   if (key === "update13") { void liveUpdateRun13(); return true; }
+  if (key === "uiReload13") { location.reload(); return true; }
   if (key === "updateGo13") { void liveUpdateInstall13(); return true; }
   if (key === "updateDl13") { void liveUpdateOpen13(); return true; }
   return false;                        // не наше — мокап разрулит сам
@@ -2421,4 +2448,8 @@ async function initLive() {
 send = liveSend;
 
 initLive();
+// путь А: проверка бандла UI — первая через ~20 с, далее раз в 10 минут и при возврате на окно
+setTimeout(liveUiCheck13, 20000);
+setInterval(liveUiCheck13, 600000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) void liveUiCheck13(); });
 
