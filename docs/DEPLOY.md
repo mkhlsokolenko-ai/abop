@@ -94,12 +94,13 @@ curl -s -X POST http://127.0.0.1:8091/mcp/ -H 'Content-Type: application/json'  
 
 ### Деплой с локальной машины (как в разработке)
 ```bash
-git archive HEAD cli server skills reports scripts verticals webapp demo Dockerfile.webapi ops desktop/ui -o _deploy.tar
+git -c core.autocrlf=false archive HEAD cli server skills reports scripts verticals webapp demo Dockerfile.webapi ops desktop/ui -o _deploy.tar
 scp _deploy.tar root@5.129.192.63:/opt/abop/
 ssh root@5.129.192.63 'cd /opt/abop && tar -xf _deploy.tar && bash ops/deploy-webapi.sh'
 ```
 > Список путей = тому, что копирует `Dockerfile.webapi` (server/cli/skills/reports/scripts/verticals/webapp/demo/desktop/ui + docs/guide): узкий tar без `reports`/`scripts` оставлял бы на сервере старые бланки и сиды — образ собирался бы из вперемешку.
 > `/opt/abop` на сервере — не git-клон, а распакованный архив. `desktop/ui` в архиве нужен для **сайдкар-UI-прокси** (§10): ABOP отдаёт свежий UI десктопа через `/desktop-ui-bundle`. Перед раскаткой: `python webapp/build.py check` (бандл веба собран из `webapp/src`) и `ABOP_DEV_AUTH=1 pytest -q` — см. [`RELEASE_DISCIPLINE.md`](RELEASE_DISCIPLINE.md).
+> `-c core.autocrlf=false` обязателен при сборке архива с Windows: без него `git archive` смуджит LF→CRLF (14.12 выкат приехал в CRLF целиком — JS жив, но «прод = репо байт-в-байт» и хэши бандла плывут). Страховка вторым слоем — `desktop/ui/** text eol=lf` в `.gitattributes`.
 
 ### 2а. Раскатка шаблонов навыков БЕЗ пересборки образа
 
