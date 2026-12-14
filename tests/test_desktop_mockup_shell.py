@@ -287,3 +287,123 @@ def test_доработки_аудита_модалок():
     assert "b('removeKB111:'+i,'Удалить','close','warnBtn13')" in BOOT, "удаление ЛКБ-материала — обычный вес"
     assert 'modal.addEventListener("close"' in WIRE, "фокус не возвращается при закрытии модалки"
     assert "--info: #659df7;" in CSS and "var(--info)" in BOOT, "хардкод цвета глифа не вынесен в токен"
+
+
+# ── волна «делай что осталось» (14.12, вечер): живые экраны остатка бэклога ─────────────────────
+SIDE_FINDINGS = (КОРЕНЬ / "desktop" / "sidecar" / "modules" / "findings" / "module.py").read_text(encoding="utf-8")
+ABOP_CLIENT = (КОРЕНЬ / "desktop" / "sidecar" / "abop_client.py").read_text(encoding="utf-8")
+
+
+def test_итоги_дня_живые():
+    """«Итоги дня» пульта показывали демо-группы «за сеанс». Теперь — живой композит:
+    очередь решений, СЕГОДНИШНИЕ прогоны (по created) и расход за сутки; тишина названа."""
+    assert 'key === "v13:day" && (liveQueue || liveRuns || spend)' in WIRE, "кнопка «Итоги дня» не перехвачена"
+    assert "function liveDay13" in WIRE, "нет живого композита дня"
+    assert "toDateString() === сегодня" in WIRE, "прогоны не фильтруются по сегодняшней дате"
+    assert 'empty("Сегодня тихо — очередь пуста.")' in WIRE, "пустая очередь не названа тихой"
+    assert 'empty("Прогонов сегодня не было.")' in WIRE, "пустой день прогонов не назван"
+
+
+def test_маршрут_модели_витрина():
+    """Модалка «Модель» была демо-переключателем трёх моделей. Маршрут выбирает сервер —
+    экран стал витриной /api/llm-status: активная модель, каскад, тариф, честная подпись."""
+    assert 'key === "model" && ME && ME.authed' in WIRE, "кнопка модели не перехвачена живым слоем"
+    assert 'api("/api/llm-status")' in WIRE, "состояние маршрута не тянется"
+    assert "Маршрут выбирает сервер" in WIRE, "нет честной подписи про сервер"
+    assert "mbtn.innerHTML = '<span class=\"dot\"></span>'" in WIRE, "шапка не показывает живую модель"
+
+
+def test_демопрофиль_из_токена():
+    """«Демопрофиль» предлагал подменить роли локально. Права из токена: экран показывает
+    реального пользователя, подмена выключена и названа."""
+    assert 'key === "role111" && ME && ME.authed' in WIRE, "демопрофиль не перехвачен"
+    assert "function liveRole13" in WIRE, "нет живого экрана профиля"
+    assert "подмена прав в десктопе ничего не меняет" in WIRE, "не сказано, что подмена бессмысленна"
+
+
+def test_ика_403_вслух():
+    """ИКА чужой семьи падала 403 — и пульт молча рисовал демо-ИКА, «не считается» было
+    не отличить от «посчитано». Теперь 403 говорит тостом, один раз на отдел."""
+    assert "liveIkaWarn13" in WIRE, "нет памяти об уже сказанных тостах ИКА"
+    assert "р.status === 403 && !liveIkaWarn13.has(dept)" in WIRE, "403 не проходит в тост"
+    assert "ИКА отдела не считается" in WIRE, "тост не называет причину"
+
+
+def test_панель_сейчас_сам_приходит():
+    """Очередь решений обновлялась только перезапуском. Теперь — поллинг раз в минуту,
+    свёрнутая вкладка пропускает такт, новые пункты всплывают тостом."""
+    assert "setInterval(() => { if (!document.hidden) void livePoll13(); }, 60000)" in WIRE, "нет поллинга очереди"
+    assert "function livePoll13" in WIRE, "нет функции поллинга"
+    assert 'flash13("go:decisions", "Нужны решения · +" + новые.length' in WIRE, "новые решения не всплывают тостом"
+    assert "livePollSeen13" in WIRE, "нет памяти об уже показанных пунктах"
+
+
+def test_инструменты_отдела_живые():
+    """«Инструменты» были демо-списком из 9 тулов с локальной симуляцией. Теперь — живой
+    каталог /abop-tools, запуск в песочнице POST /abop-tools/run, артефакт — в «Загрузки»."""
+    assert '(key === "tools" || key === "toolList") && ME && ME.authed' in WIRE, "каталог не перехвачен"
+    assert 'api(M + "/abop-tools")' in WIRE and 'api(M + "/abop-tools/run"' in WIRE, "нет живых ручек каталога/запуска"
+    assert "toolGo13" in WIRE and "toolSave13" in WIRE, "нет запуска/сохранения артефакта"
+    assert '"/abop-artifact/"' in WIRE, "артефакт не забирается через сайдкар"
+
+
+def test_кнопка_обновлений_в_шапке():
+    """Слово владельца 14.12: «вынеси иконку автопроверки обновлений на верхний реил рядом
+    с „Сейчас“». Кнопка update13 рядом с inbox, живёт только в Electron (window.ape),
+    готовое обновление подсвечивает кнопку само (onStatus)."""
+    assert 'b("update13", "", "refresh"' in WIRE, "нет кнопки проверки обновлений"
+    assert '#head [data-a=inbox]' in WIRE, "кнопка не встала рядом с «Сейчас»"
+    assert "window.ape.updater && window.ape.updater.onStatus" in WIRE, "нет подписки на готовое обновление"
+    assert 'key === "update13"' in WIRE and 'key === "updateGo13"' in WIRE and 'key === "updateDl13"' in WIRE, "нет перехватов check/install/download"
+    assert "Автообновление в этой сборке не поддержано" in WIRE, "неподдержанный канал не назван честно"
+
+
+def test_нормы_канона_живые():
+    """«Нормы · CANON» были демо-коллекцией Outline из трёх карточек. Теперь — витрина
+    /api/data/canon через сайдкар: список, карточка с текстом-срезом и диффом, «В черновик чата»."""
+    assert 'key === "norms" && ME && ME.authed' in WIRE, "нормы не перехвачены"
+    assert 'api("/api/modules/findings/canon"' in WIRE, "UI не зовёт ручку норм"
+    assert "function liveNorm13" in WIRE and "function liveNormDraft13" in WIRE, "нет карточки нормы/черновика"
+    assert "draft8(" in WIRE, "«В черновик чата» не пишет в композер"
+    assert '@router.get("/canon")' in SIDE_FINDINGS, "сайдкар не отдаёт список норм"
+    assert '@router.get("/canon/{key}")' in SIDE_FINDINGS, "сайдкар не отдаёт норму целиком"
+    assert "def canon_list() -> dict:" in ABOP_CLIENT, "клиент не ходит в /api/data/canon"
+
+
+def test_разметка_находок_пакетом():
+    """«Обработать · N» реестра находок говорил «идите в веб». Теперь — форма decide-batch:
+    состояние, причина, обязательная дата для «отложено» (иначе сервер 400), в журнал пишется каждая."""
+    assert '@router.post("/mark")' in SIDE_FINDINGS, "сайдкар не принимает разметку"
+    assert "findings_decide_batch" in SIDE_FINDINGS, "разметка не уходит в decide-batch"
+    assert 'api("/api/modules/findings/mark"' in WIRE, "UI не зовёт ручку разметки"
+    assert 'select("mark13", ["подтверждено", "отклонено", "исправлено", "отложено"]' in WIRE, "нет выбора состояния"
+    assert 'состояние === "отложено" && !до' in WIRE, "«отложено» без даты не остановлено на клиенте"
+    assert "КАЖДАЯ" in SIDE_FINDINGS, "не сказано, что журнал пишет каждую находку"
+
+
+def test_патруль_методолога():
+    """Кнопка «Патруль методолога» в правах: заявки по всей установке (manager+) — сверка,
+    способы, NCR, назначение; применимое расхождение применяется заявкой через человека."""
+    assert 'entry("meth13", "Патруль методолога"' in WIRE, "в «Правах и доступе» нет входа в патруль"
+    assert 'api("/api/modules/agents/methodology/patrol")' in WIRE, "патруль не тянется живым слоем"
+    assert "methApply13" in WIRE, "нет применения применимого расхождения"
+    assert '"/apply"' in WIRE, "применение не уходит в ручку"
+    assert 'out("methRefresh13", "Пересобрать", "refresh")' in WIRE, "нет пересбора заявок"
+
+
+def test_реестр_находок_индексы_не_плывут():
+    """Сортировка реестра «по сумме» открывала чужую находку и размечала чужие id: чекбоксы
+    несли позицию в СОРТИРОВАННОМ списке, а карточка ждала индекс по items. Теперь клики и
+    чекбоксы несут индекс по несортированному items."""
+    assert "liveIdxOf13" in WIRE, "нет карты id → стабильный индекс"
+    assert "xs[mid - 1000]" in WIRE, "разметка не разворачивает выбранные по той же карте"
+
+
+def test_плашка_продолжить_по_ширине_композера():
+    """Жалоба владельца 14.12: «плашка Продолжить работу не по ширине текстового окна
+    чата». Причина: v113.css — склейка style-блоков, и базовое правило .caseBar оказалось
+    приклеено к литералу "</style><style>" — селектор невалиден, rule мёртв, плашка
+    рисовалась автошириной. Маркеры склейки из css убраны, rule живой (width:100%)."""
+    assert "</style>" not in CSS and "<style" not in CSS, "в css остались литералы склейки style-блоков"
+    assert "body .caseBar,body .caseStat{display:flex" in CSS, "базовое правило плашки мертво"
+    assert "width:100%" in CSS.split("body .caseBar,body .caseStat{")[1].split("}")[0], "плашка не тянется на ширину композера"

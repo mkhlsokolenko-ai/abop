@@ -109,3 +109,48 @@ def test_sidecar_proxies_departments_endpoints(sidecar):
         р3 = c.get("/api/modules/decisions/findings?отдел=finance").json()
         assert sent["findings"] == "finance"
         assert "findings" in р3
+
+
+def test_sidecar_findings_canon_and_mark(sidecar):
+    """Волна «делай что осталось»: модуль «Находки» отдаёт нормы канона (список + норма
+    целиком) и принимает разметку пакетом → decide-batch реестра. Ошибка сервера приходит
+    данными с его статусом (403/404), а не молчанием."""
+    sc, abop_client = sidecar
+    from fastapi.testclient import TestClient
+
+    sent = {}
+
+    def _нормы():
+        return {"нормы": [{"ключ": "1[01][001]", "title": "ФСБУ 4/2023", "version": 13,
+                           "fetched_at": "2026-12-14T09:32:00", "ревизий": 2}]}
+
+    def _норма(key):
+        sent["норма"] = key
+        return {"ключ": key, "title": "ФСБУ 4/2023", "version": 13, "текст": "срез",
+                "ревизии": [{"version": 13}, {"version": 12}], "дифф": "- п.1 + п.2"}
+
+    def _разметка(ids, состояние="", почему="", до=""):
+        sent["mark"] = (ids, состояние, почему, до)
+        return {"обновлено": len(ids), "пропущено": 0}
+
+    def _нет_права():
+        raise abop_client.AbopError(403, "нужен уровень менеджера")
+
+    abop_client.canon_list = _нормы
+    abop_client.canon_get = _норма
+    abop_client.findings_decide_batch = _разметка
+
+    with TestClient(sc.app) as c:
+        список = c.get("/api/modules/findings/canon").json()
+        assert список["ok"] is True and список["нормы"][0]["ключ"] == "1[01][001]"
+        норма = c.get("/api/modules/findings/canon/1%5B01%5D%5B001%5D").json()
+        assert sent["норма"] == "1[01][001]" and норма["дифф"] == "- п.1 + п.2"
+        р = c.post("/api/modules/findings/mark", json={"ids": ["f1", "f2"],
+                     "состояние": "подтверждено", "почему": "сверено", "до": ""}).json()
+        assert р["ok"] is True and р["обновлено"] == 2
+        assert sent["mark"] == (["f1", "f2"], "подтверждено", "сверено", "")
+
+        # 403 сервера — данными с его статусом: UI скажет «нет права», а не «пусто»
+        abop_client.canon_list = _нет_права
+        отказ = c.get("/api/modules/findings/canon")
+        assert отказ.status_code == 403 and отказ.json()["ok"] is False

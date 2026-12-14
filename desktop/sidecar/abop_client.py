@@ -738,6 +738,16 @@ def findings_decide_batch(ids: list, состояние: str, почему: str 
     return _req("POST", "/api/registry/findings/decide-batch", тело, timeout=60) or {}
 
 
+def canon_list() -> dict:
+    """Нормы канона (§5.14): ключ, версия, ревизии — витрина норм десктопа. Manager+ решает сервер."""
+    return _req("GET", "/api/data/canon", timeout=30) or {}
+
+
+def canon_get(key: str) -> dict:
+    """Норма целиком: текст-срез, ревизии и дифф двух последних (404 — честно, ключом мимо реестра)."""
+    return _req("GET", "/api/data/canon/" + urllib.request.quote(str(key)), timeout=30) or {}
+
+
 def pervichka_fields(organisation: str = "", limit: int = 200) -> dict:
     """Очередь человека в первичке: поля ниже порога и документы, которые без него не поедут."""
     запрос = ["limit=" + str(int(limit or 200))]

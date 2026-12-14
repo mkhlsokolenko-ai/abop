@@ -3,7 +3,7 @@
 //
 // Глобальная лексика boot113 (классический скрипт) — объявлена линтеру: модуль её
 // читает и подменяет, ESLint по умолчанию её не видит (sourceType: module).
-/*global A, act, agent13, all, anchor12, automations, b, badge, box, box10, c, cabinet13, cards, chOpen13, chRender13, chatDeep13, choose, client13, clients, d, dayCounts, decisions13, dept, deptNames, display8, doc13, download10, draft14, empty, entry, esc, fav, filterRows, findings, focusChat, fresh, glyph, group13, health14, help8, ic, id, incoming13, issues, ln, log13, modal, money, note, notify12, nums, orgs, origin12, out, page13, periods, primary, projectNames, ready, refreshChBlock13, render, route12, row10, rows, rquery, rtype, runsList13, saved, sel, send, sort10, source111, sourceSet, sp, status111, systems13, tab, tag, threads, urls13, view, warn*/
+/*global A, act, agent13, all, anchor12, automations, b, badge, box, box10, c, cabinet13, cards, chOpen13, chRender13, chatDeep13, choose, client13, clients, d, dayCounts, decisions13, dept, deptNames, display8, doc13, download10, draft8, draft14, empty, entry, esc, fav, filterRows, findings, focusChat, fresh, glyph, group13, health14, help8, ic, id, incoming13, issues, ln, log13, modal, money, note, notify12, nums, orgs, origin12, out, page13, periods, primary, projectNames, ready, refreshChBlock13, render, route12, row10, rows, rquery, rtype, runsList13, saved, sel, send, sort10, source111, sourceSet, sp, status111, systems13, tab, tag, threads, urls13, view, warn, flash13, select*/
 // Разделение труда: boot113.js (мокап) — ВСЯ вёрстка, примитивы, состояния, навигация;
 // этот модуль — только данные и действия: вход, чаты, отправка (стрим), агенты, очередь
 // решений, расход. Глобалы мокапа (threads, A, c, act, send, chrome, count) видны отсюда
@@ -649,11 +649,21 @@ async function liveClientSave13() {
 // ── ИКА отдела (показатели пульта): живые слагаемые вместо «74,8» ───────────────────────────────
 let liveIka13 = null;                 // {ика, слагаемые{…{значение,данных,почему}}, факты, почему_пусто}
 let liveIkaDept13 = -1;               // отдел, для которого посчитано
+const liveIkaWarn13 = new Set();      // отделы, где про 403 уже сказали вслух (один тост на отдел)
 async function loadIka13() {
   const fam = ДЕПТ_СЕМЬЯ[dept] || "";
   if (!fam) return;
-  const р = await api("/api/modules/agents/families/ika?family=" + encodeURIComponent(fam)).catch(() => null);
-  if (!р || р.ok === false) return;   // семья чужая/нет права — молча оставляем мокап
+  const р = await api("/api/modules/agents/families/ika?family=" + encodeURIComponent(fam)).catch((e) => e);
+  if (р instanceof Error) {
+    // 403 (семья не ваша / нет права) раньше означал молчаливый откат к демо-ИКА, и «не
+    // считается» было не отличить от «посчитано». Говорим вслух; сеть (status 0) — тихо.
+    if (р.status === 403 && !liveIkaWarn13.has(dept)) {
+      liveIkaWarn13.add(dept);
+      notify12("ИКА отдела не считается — нет права на семью «" + fam + "»");
+    }
+    return;
+  }
+  if (!р || р.ok === false) return;
   liveIka13 = р; liveIkaDept13 = dept;
   if (view === "dept") render("dept");
 }
@@ -780,9 +790,13 @@ findings = () => {
   if (!liveFindings13) return superFindings();
   let xs = liveFindings13.items.slice();
   if (sort10) xs = xs.slice().sort((a, b) => (+b["amount"] || 0) - (+a["amount"] || 0));
+  // чекбоксы/клики несут индекс по items (как их ждут liveFind13Index и карточка), а порядок
+  // строк — сортированный: иначе «по сумме» открывал чужую находку и размечал чужие id
+  const liveIdxOf13 = new Map(liveFindings13.items.map((c, x) => [String(c["id"]), x]));
   return row10(out("sort", sort10 ? "По порядку" : "По сумме", "filter") + sp + ln("bulkAll", "Выбрать все") + primary("bulk", "Обработать · " + sel.size))
-    + '<div class="block10">' + xs.map((c, x) => {
+    + '<div class="block10">' + xs.map((c) => {
       const л = ((c["label"] || {})["состояние"]) || "";
+      const x = liveIdxOf13.get(String(c["id"]));
       const id = 1000 + x;
       return '<div class="strip10"><input type="checkbox" class="issue" aria-label="' + esc(String(c["check"] || "находка")) + '" data-issue="' + id + '" ' + (sel.has(id) ? "checked" : "") + ">"
         + b("find13:" + x, '<span class="col">' + esc(String(c["check"] || "находка")) + "<small>"
@@ -809,10 +823,52 @@ function liveFindingCard13(x) {
     row10((c["run_id"] ? b("origin13:" + c["run_id"], "Прогон", "", "outline", "Основания и карточка прогона") : "") + sp
       + out("close", "Закрыть")));
 }
-// разметка/признание находок — на сервере (реестр веб-платформы), десктоп не решает за человека
+// разметка находок пакетом (слово владельца 14.12 «делай что осталось»): состояние, причина и
+// срок уходят в реестр через decide-batch — в журнале окажется КАЖДАЯ находка, а не клик
+function liveBulkSelect13() {
+  if (!liveFindings13) return [];
+  const xs = liveFindings13.items.slice();
+  if (sort10) xs = xs.slice().sort((a, b) => (+b["amount"] || 0) - (+a["amount"] || 0));
+  const liveIdxOf13 = new Map(liveFindings13.items.map((c, x) => [String(c["id"]), x]));
+  return [...sel].map((mid) => xs[mid - 1000]).filter(Boolean)
+    .map((c) => liveFindings13.items[liveIdxOf13.get(String(c["id"]))]).filter(Boolean);
+}
 function liveBulk13() {
-  const chosen = issues.filter((x) => sel.has(x.id));
-  notify12(chosen.length ? "Разметка находок — в реестре веб-платформы ABOP («Реестр находок»)" : "Сначала отметьте находки в списке");
+  const выбр = liveBulkSelect13();
+  if (!выбр.length) { notify12("Сначала отметьте находки в списке"); return; }
+  liveRoute13("bulk");
+  display8("Разметить находки · " + выбр.length,
+    выбр.slice(0, 12).map((c) => help8(String(c["check"] || "находка") + " · "
+      + (((c["label"] || {})["состояние"]) || "без состояния") + (c["amount_text"] ? " · " + c["amount_text"] : ""))).join("")
+    + (выбр.length > 12 ? help8("…и ещё " + (выбр.length - 12)) : "")
+    + "<label>Состояние" + select("mark13", ["подтверждено", "отклонено", "исправлено", "отложено"], 0) + "</label>"
+    + '<label id="markUntilRow13" hidden>До какой даты ждать<input id="markUntil13" type="date"></label>'
+    + '<label>Почему<textarea id="markWhy13" rows="3" placeholder="Например: подтверждено сверкой с оригиналом в 1С"></textarea></label>'
+    + help8("Разметка пишется в реестр находок ABOP: каждая находка получает запись в журнал — кто, когда и почему. Состояния «отложено» сервер принимает только со сроком."),
+    primary("markGo13", "Разметить · " + выбр.length) + out("close", "Отмена"));
+  const selEl = id("mark13");
+  if (selEl) selEl.addEventListener("change", () => { id("markUntilRow13").hidden = selEl.value !== "3"; });
+}
+async function liveMarkGo13() {
+  const выбр = liveBulkSelect13();
+  const selEl = id("mark13");
+  if (!выбр.length || !selEl) { document.querySelector("#dlg")?.close(); return; }
+  const состояние = ["подтверждено", "отклонено", "исправлено", "отложено"][+selEl.value] || "";
+  const почему = String(id("markWhy13") && id("markWhy13").value || "").trim();
+  const до = String(id("markUntil13") && id("markUntil13").value || "").trim();
+  if (состояние === "отложено" && !до) { warn("Для «отложено» укажите дату — до какого числа находка может ждать"); return; }
+  notify12("Размечаю " + выбр.length + " находок в реестре…");
+  const р = await api("/api/modules/findings/mark", { method: "POST",
+    body: JSON.stringify({ ids: выбр.map((c) => String(c["id"])), состояние, почему, до }) }).catch((e) => e);
+  if (р instanceof Error || !р || р["ok"] === false) {
+    return warn("Не разметилось: " + (р && р.status === 404
+      ? "нужна новая версия приложения — ручка приедет с обновлением" : (р.message || (р && р["error"]) || "сеть")));
+  }
+  document.querySelector("#dlg")?.close();
+  notify12("Размечено: " + (р["обновлено"] != null ? р["обновлено"] : выбр.length) + " · реестр обновлён");
+  sel.clear();
+  await loadFindings13();              // перечитаем список — состояния уехали на сервер
+  render(view);
 }
 function liveExportIssues13() {
   if (!liveFindings13) return;
@@ -821,6 +877,102 @@ function liveExportIssues13() {
   const body = "﻿" + строки.map((r) => r.map((v) => '"' + String(v).replaceAll('"', '""') + '"').join(";")).join("\n");
   download10("abop-находки.csv", body);
 }
+// ── нормы CANON (§5.14, через сайдкар findings/canon): витрина вместо демо-коллекции ───────────
+// Нормы собирает синк БЗ: заголовок документа с ключом НСИ становится нормой. Правило ссылается
+// на норму ключом — здесь видно, не писано ли оно под старую редакцию. Витрина manager+.
+let liveNorms13 = null, liveNormsErr13 = "";
+async function loadNorms13() {
+  const р = await api("/api/modules/findings/canon").catch((e) => e);
+  if (р instanceof Error) {
+    // 404 = сайдкар этой версии ручки не знает: до обновления десктопа честно говорим об этом,
+    // а не «норм недоступны» без причины
+    liveNormsErr13 = р.status === 404 ? "нормы приедут с обновлением приложения — сайдкар этой версии ручки не знает" : р.message;
+    liveNorms13 = []; return;
+  }
+  if (!р || р["ok"] === false) { liveNormsErr13 = (р && р["error"]) || "пустой ответ"; liveNorms13 = []; return; }
+  liveNorms13 = р["нормы"] || []; liveNormsErr13 = "";
+}
+async function liveNormsModal13() {
+  liveRoute13("norms");
+  if (!liveNorms13) await loadNorms13();
+  display8("Нормы · CANON",
+    liveNormsErr13
+      ? help8("Нормы недоступны: " + liveNormsErr13 + " — витрина требует уровня менеджера.") + empty("Показать нечего.")
+      : (liveNorms13 || []).length
+        ? liveNorms13.map((н, i) => entry("norm13:" + i, String(н["title"] || н["ключ"] || "норма"),
+          [н["version"] ? "ред. " + н["version"] : "", н["ревизий"] != null ? "ревизий: " + н["ревизий"] : ""]
+            .filter(Boolean).join(" · "), "doc")).join("")
+        : empty("В каноне норм нет — синк БЗ ещё не видел документов с ключом НСИ в заголовке."),
+    out("close", "Закрыть"));
+}
+async function liveNorm13(i) {
+  const н = liveNorms13 && liveNorms13[i]; if (!н) return;
+  notify12("Открываю норму — тяну текст и ревизии");
+  const р = await api("/api/modules/findings/canon/" + encodeURIComponent(String(н["ключ"]))).catch((e) => e);
+  liveRoute13("norm13");
+  if (р instanceof Error || !р || р["ok"] === false) {
+    return display8("Норма", help8("Не открылась: " + (р.message || (р && р["error"]) || "сеть")), out("close", "Закрыть"));
+  }
+  const текст = String(р["текст"] || "");
+  const рев = р["ревизии"] || [];
+  display8("Норма · " + (р["title"] || н["ключ"]),
+    row10(tag(р["version"] ? "ред. " + р["version"] : "без версии") + sp + tag("ревизий: " + рев.length))
+    + (р["fetched_at"] ? help8("Свежесть: сверено с источником " + String(р["fetched_at"]).slice(0, 16)) : "")
+    + (текст ? "<pre class='v8box'>" + esc(текст.slice(0, 2000)) + "</pre>"
+      + (текст.length > 2000 ? help8("…срез 2000 знаков. Оригинал — в Outline по ключу " + р["ключ"]) : "")
+      : help8("Текста нет — синк сохранил только заголовок."))
+    + (р["дифф"] ? "<b>Изменения против прошлой редакции</b><pre class='v8box'>" + esc(String(р["дифф"]).slice(0, 1500)) + "</pre>" : "")
+    + (рев.length > 1 ? help8("Ревизии: " + рев.map((r) => (r["version"] || "?") + " · " + String(r["fetched_at"] || "").slice(0, 10)).join(" / ")) : ""),
+    out("normDraft13:" + i, "В черновик чата", "", "outline") + out("close", "Закрыть"));
+}
+function liveNormDraft13(i) {
+  const н = liveNorms13 && liveNorms13[i]; if (!н) return;
+  document.querySelector("#dlg")?.close();
+  draft8("Перепроверь находки по норме «" + (н["title"] || н["ключ"]) + "» (ключ " + н["ключ"] + ")"
+    + (н["version"] ? " — редакция " + н["version"] : "") + ": сверь текущие данные с текстом нормы.");
+}
+
+// ── патруль методолога (заявки по всей установке, manager+): сверка/способы/NCR/назначение ──────
+let liveMeth13 = null;                 // {дата, заявки, счёт, всего} — кэш между открытиями
+async function liveMethodology13(пересчитать) {
+  if (!liveMeth13) notify12("Собираю заявки — патруль по всей установке, это до минуты");
+  const р = liveMeth13 && !пересчитать ? liveMeth13
+    : await api("/api/modules/agents/methodology/patrol").catch((e) => e);
+  liveRoute13("meth13");
+  if (р instanceof Error || !р || р["ok"] === false) {
+    return display8("Патруль методолога",
+      help8("Патруль не собрался: " + (р.message || (р && р["error"]) || "сеть") + ". Заявки адресованы тому, кто правит конфигурацию — нужен уровень менеджера."),
+      out("close", "Закрыть"));
+  }
+  liveMeth13 = р;
+  const заявки = р["заявки"] || [];
+  const счёт = Object.entries(р["счёт"] || {}).map(([к, з]) => tag(к + " · " + з)).join("");
+  display8("Патруль методолога · " + (р["всего"] || заявки.length),
+    help8("Расчёт от " + (р["дата"] || "—") + ". Источники: сверка регламента с матрицей, находки без способа, открытые NCR, аудит назначения агентов.")
+    + (счёт ? row10(счёт) : "")
+    + (заявки.map((з, i) => help8("[" + (з["тип"] || "?") + "] " + (з["причина"] || "—")
+      + (з["отдел"] ? " · отдел: " + з["отдел"] : "") + (з["пункт"] ? " · пункт: " + з["пункт"] : "")
+      + (з["агент"] ? " · агент: " + з["агент"] : ""))
+      + (з["применимое"] ? primary("methApply13:" + i, "Применить", "check") : "")).join("")
+      || empty("Заявок нет — установка в порядке.")),
+    out("methRefresh13", "Пересобрать", "refresh") + out("close", "Закрыть"));
+}
+async function liveMethApply13(i) {
+  const з = liveMeth13 && (liveMeth13["заявки"] || [])[i]; if (!з) return;
+  const fid = String(з["отдел"] || "");
+  if (!fid) { warn("В заявке нет отдела — применять некуда"); return; }
+  notify12("Применяю — роль из ростера кода");
+  const р = await api("/api/modules/agents/methodology/" + encodeURIComponent(fid) + "/apply", {
+    method: "POST", body: JSON.stringify({ расхождение: з }),
+  }).catch((e) => e);
+  if (р instanceof Error || !р || р["ok"] === false) {
+    return warn("Не применилось: " + (р.message || (р && р["error"]) || "сеть"));
+  }
+  notify12(р["применено"] ? "Применено: " + [р["роль"], р["значение"]].filter(Boolean).join(" ")
+    : "Не применилось: " + (р["почему"] || "сервер отказал — причина в журнале"));
+  void liveMethodology13(true);        // заявки пересобрать: применённая должна уйти из списка
+}
+
 // панель «Сейчас»: живые записи вместо демо-событий (категории мокапа: 1 прогоны, 2 находки, 4 очередь, 5 отчёты)
 const superGroup13 = group13;
 group13 = (i) => {
@@ -1198,6 +1350,7 @@ async function livePrivacy13() {
     + (роли ? "<b>Роли</b><p>" + esc(роли) + "</p>" : "")
     + (я["department"] ? "<b>Отдел</b><p>" + esc(я["department"]) + "</p>" : "")
     + (периметр ? "<b>Политика доступа</b><p>" + esc(периметр) + "</p>" : "")
+    + entry("meth13", "Патруль методолога", "заявки по всей установке · manager+", "play")
     + help8("Права приходят из токена и проверяются на сервере каждой ручкой. Экран в десктопе — только показывает их."),
     out("close", "Закрыть"));
 }
@@ -1205,6 +1358,207 @@ function patchHeader13() {
   if (!ME || !ME.authed) return;
   const п = document.querySelector(".privacy111 span");
   if (п && liveRights13) п.textContent = "Права · " + (liveRights13["level"] || (liveRights13["roles"] || [])[0] || "—");
+  // Кнопка проверки обновлений рядом с «Сейчас» (слово владельца 14.12). Мост есть только в
+  // Electron (window.ape) — в браузере кнопки нет; «on» — обновление уже готово/вышло.
+  const inbox = document.querySelector("#head [data-a=inbox]");
+  if (window.ape && window.ape.updater && inbox && !document.querySelector("#head [data-a=update13]")) {
+    inbox.insertAdjacentHTML("afterend", b("update13", "", "refresh", liveUpd13.ready ? "on" : "", "Проверить обновления"));
+  }
+  const upd = document.querySelector("#head [data-a=update13]");
+  if (upd) upd.classList.toggle("on", !!liveUpd13.ready);
+  // Маршрут модели в шапке — активная модель с сервера, а не демо-список models[model]
+  const mbtn = document.querySelector("#head [data-a=model]");
+  if (mbtn && liveModelState13 && liveModelState13.active) {
+    mbtn.innerHTML = '<span class="dot"></span>' + esc(String(liveModelState13.active).split("/").pop());
+  }
+}
+
+// ── маршрут модели: витрина живого состояния вместо демо-переключателя ──────────────────────────
+// Мокап рисовал radio из трёх моделей, будто выбор делает клиент. Маршрут выбирает СЕРВЕР
+// (каскад в .env + откат на облако); здесь — активная модель, каскад, тариф и остатки.
+let liveModelState13 = null;
+async function loadModel13() {
+  const р = await api("/api/llm-status").catch((e) => e);
+  if (р instanceof Error) return;      // витрина недоступна — модал честно скажет при клике
+  liveModelState13 = р;
+}
+async function liveModel13() {
+  liveRoute13("model");
+  const р = liveModelState13 || await loadModel13();
+  if (!р) return display8("Маршрут модели",
+    help8("Состояние маршрута недоступно (сайдкар не ответил). Чат продолжает работать — это витрина, а не переключатель."),
+    out("close", "Закрыть"));
+  const fb = р["fallback"] || {};
+  display8("Маршрут модели",
+    "<b>Активная модель</b><p>" + esc(String(р["active"] || "не задан")) + (р["self_hosted"] ? " · свой бокс" : "") + "</p>"
+    + (Array.isArray(р["cascade"]) && р["cascade"].length
+      ? help8("Каскад: " + р["cascade"].join(" → ") + (р["cascade"].length > 1 ? " — при сбое сервер уходит вниз по списку" : ""))
+      : "")
+    + (р["cost_per_1k_rub"] != null ? row10(tag(р["cost_per_1k_rub"] ? "тариф · " + р["cost_per_1k_rub"] + " ₽ / 1k ток." : "тариф · 0 ₽ — бесплатно")) : "")
+    + (fb["total"] ? help8("Откатов на облако всего: " + fb["total"] + (fb["last"] ? " · последний " + fb["last"] : "")) : "")
+    + (р["gpu"] && р["gpu"]["credit"] != null ? row10(tag("GPU · $" + р["gpu"]["credit"])) : "")
+    + help8("Маршрут выбирает сервер: каскад задан в .env у администратора. Переключателя в десктопе нет — экран показывает, чем вы отвечаете."),
+    out("modelRefresh13", "Обновить", "refresh") + out("close", "Закрыть"));
+  patchHeader13();
+}
+
+// ── демопрофиль: кто вы на самом деле (из токена), а не демо-переключатель ролей ────────────────
+function liveRole13() {
+  liveRoute13("role111");
+  const я = liveRights13 || {};
+  const роли = (я["roles"] || []).join(", ");
+  display8("Профиль",
+    row10(tag(я["level"] || "—") + sp + tag(я["department"] || "—"))
+    + "<b>Вы</b><p>" + esc(я["user"] || (ME && (ME.name || ME.user)) || "") + "</p>"
+    + (роли ? "<b>Роли</b><p>" + esc(роли) + "</p>" : "")
+    + (я["department"] ? "<b>Отдел</b><p>" + esc(я["department"]) + "</p>" : "")
+    + help8("Профиль приходит из токена ABOP и проверяется сервером на каждой ручке. Демо-переключатель ролей выключен: подмена прав в десктопе ничего не меняет."),
+    out("close", "Закрыть"));
+}
+
+// ── инструменты отдела (ADR-101): живой каталог и запуск через песочницу ────────────────────────
+let liveTools13 = null;                // [{id,title,desc,контракт}] — тулы, видимые отделу из токена
+async function loadTools13() {
+  const р = await api(M + "/abop-tools").catch((e) => e);
+  if (р instanceof Error || !Array.isArray(р)) return;
+  liveTools13 = р.map((т) => ({ id: String(т["id"] || ""), title: String(т["название"] || т["id"] || "тул"),
+    desc: String(т["описание"] || ""), контракт: String(т["контракт"] || "") }));
+}
+async function liveToolsModal13() {
+  liveRoute13("toolList");
+  if (!liveTools13) await loadTools13();
+  display8("Инструменты отдела",
+    (liveTools13 || []).length
+      ? liveTools13.map((т, i) => entry("tool13:" + i, т.title, (т.desc || "").slice(0, 90) || "тул отдела", "control")).join("")
+      : empty("Каталог пуст: видимость тулов определяет ваш отдел из входа."),
+    help8("Запуск идёт в той же песочнице и с тем же гейтом, что у агентов: тул работает от вашего отдела, артефакт падает в «Загрузки»."),
+    out("close", "Закрыть"));
+}
+async function liveToolCard13(i) {
+  const т = liveTools13 && liveTools13[i]; if (!т) return;
+  liveRoute13("tool13");
+  display8("Тул · " + т.title,
+    (т.desc ? help8(т.desc) : "")
+    + (т.контракт ? "<b>Контракт</b><pre class='v8box'>" + esc(т.контракт) + "</pre>" : "")
+    + "<label>Вход (JSON)<textarea id='toolIn13' rows='3' placeholder='{}'>{}</textarea></label>",
+    primary("toolGo13:" + i, "Пустить") + out("close", "Отмена"));
+}
+async function liveToolRun13(т) {
+  if (!т) return;
+  let вход = {};
+  try { вход = JSON.parse(String(id("toolIn13") && id("toolIn13").value || "{}") || "{}"); }
+  catch { warn('Вход — некорректный JSON, например {"период": "ноябрь"}'); return; }
+  notify12("Пускаю тул — песочница и распознавание могут занять десятки секунд");
+  const р = await api(M + "/abop-tools/run", { method: "POST", body: JSON.stringify({ тул: т.id, вход }) }).catch((e) => e);
+  liveRoute13("toolGo13");
+  if (р instanceof Error || !р || р["ok"] === false) {
+    return display8("Тул · " + т.title, help8("Не пустился: " + (р.message || (р && р["ошибка"]) || "сеть")),
+      out("tool13:" + liveTools13.indexOf(т), "Назад") + out("close", "Закрыть"));
+  }
+  const арты = р["артефакты"] || [];
+  const потеряны = р["потеряны"] || [];
+  display8("Тул · " + т.title + " — результат",
+    "<pre class='v8box'>" + esc(JSON.stringify(р["результат"] ?? {}, null, 1).slice(0, 1600)) + "</pre>"
+    + (арты.length ? "<b>Артефакты</b>" + арты.map((а) => entry("toolSave13:" + а["id"], String(а["имя"] || а["id"]),
+      а["размер"] != null ? Math.round(+а["размер"] / 1024) + " КБ · в «Загрузки»" : "в «Загрузки»", "download")).join("") : "")
+    + (потеряны.length ? help8("Потеряны (превысили кап песочницы): " + потеряны.join(", ")) : ""),
+    out("close", "Закрыть"));
+}
+async function liveToolSave13(art) {
+  const р = await api(M + "/abop-artifact/" + encodeURIComponent(art) + "/save").catch((e) => e);
+  if (р instanceof Error || !р || р["ok"] === false) return warn("Не сохранилось: " + (р.message || (р && р["error"]) || "сеть"));
+  notify12("Артефакт в «Загрузках»: " + р["path"]);
+}
+
+// ── «Итоги дня»: живой композит вместо демо-групп «за сеанс» ─────────────────────────────────────
+// Очередь решений, сегодняшние прогоны и расход за сутки — то, что реально случилось у человека.
+function liveDay13() {
+  liveRoute13("v13:day");
+  const сегодня = new Date().toDateString();
+  const реш = liveQueue || [];
+  const прог = (liveRuns || []).filter((m) => new Date(m.created).toDateString() === сегодня);
+  const факт = Math.round((spend && spend["всего_руб"]) || 0);
+  const но = (id) => { const ч = String(id).split("-"); return ч.length > 2 ? ч.at(-1) : ч[0]; };
+  display8("Итоги дня",
+    row10(tag("живое · за сегодня") + sp + tag("решений · " + реш.length))
+    + box10("Ждут решения · " + реш.length,
+      реш.slice(0, 8).map((з) => log13("open13:" + з.id, з.title || з.channel || "решение",
+        (з.to_addr || "адресат не указан") + (з["не_отправлено"] === false ? " · отправлено" : ""), "gold13")).join("")
+      || empty("Сегодня тихо — очередь пуста."))
+    + box10("Прогоны · " + прог.length,
+      прог.slice(0, 8).map((m) => log13("detail:" + m.id, m.title, "№" + но(m.id) + " · " + m.aid,
+        m.runState === "partial" ? "gold13" : "green13")).join("")
+      || empty("Прогонов сегодня не было."))
+    + box10("Расход за сутки",
+      help8(spend ? "₽ " + факт + " по вашим прогонам, из них в облако — ₽ " + Math.round(spend["уход_руб"] || 0)
+        : "данных о расходе нет — сайдкар не ответил")),
+    out("go:decisions", "Очередь решений", "decisions") + out("close", "Закрыть"));
+}
+
+// ── обновления десктопа (мост Electron window.ape): check/state/install ─────────────────────────
+const liveUpd13 = { ready: false };    // для «on» на кнопке шапки
+async function liveUpdateRun13() {
+  const up = window.ape && window.ape.updater;
+  if (!up) { notify12("Обновления проверяет приложение — в браузере ручки нет"); return; }
+  notify12("Проверяю обновления…");
+  try { await up.check(); } catch (e) { /* состояние скажет само */ }
+  let st = null;
+  for (let i = 0; i < 10; i++) {              // проверка асинхронная — ждём вердикт, до ~8 с
+    await new Promise((ok) => setTimeout(ok, 800));
+    st = await up.state().catch(() => null);
+    if (!st || (st.state && st.state !== "checking")) break;
+  }
+  liveUpd13.ready = !!(st && (st.state === "ready" || st.state === "manual"));
+  patchHeader13();
+  liveUpdateShow13(st);
+}
+function liveUpdateShow13(st) {
+  liveRoute13("update13");
+  const s = (st && st.state) || "";
+  const время = st && st.проверено ? new Date(st.проверено).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }) : "";
+  const текст = !st ? "Состояние недоступно — мост обновлений не ответил."
+    : st.поддержано === false ? "Автообновление в этой сборке не поддержано — ставьте установщик вручную."
+    : {
+      "": "Проверка не дошла — попробуйте ещё раз через минуту.",
+      checking: "Проверка ещё идёт — откройте экран снова.",
+      none: "У вас последняя версия.",
+      available: "Вышло обновление — скачиваю в фоне, кнопка оживёт, когда будет готово.",
+      ready: "Обновление скачано и готово к установке.",
+      manual: "Вышла новая версия — на macOS ставится вручную (откроется ссылка на загрузку).",
+      error: "Проверка не удалась: " + ((st && st.ошибка) || "причина неизвестна"),
+    }[s] || "Состояние: " + s;
+  display8("Обновление десктопа",
+    "<b>" + esc(текст) + "</b>"
+    + (st && st.version ? "<p>Новая версия: " + esc(String(st.version)) + "</p>" : "")
+    + (st && st.версия ? "<p>Установлена: " + esc(String(st.версия)) + "</p>" : "")
+    + (время ? help8("Последняя проверка: сегодня в " + время + (st.канал ? " · канал " + st.канал : "")) : ""),
+    (s === "ready" ? primary("updateGo13", "Установить и перезапустить") : "")
+    + (s === "manual" ? primary("updateDl13", "Открыть загрузку") : "")
+    + out("close", "Закрыть"));
+}
+async function liveUpdateInstall13() {
+  const up = window.ape && window.ape.updater;
+  if (!up) return;
+  notify12("Ставлю обновление — приложение перезапустится");
+  document.querySelector("#dlg")?.close();
+  try { await up.install(); } catch (e) { warn("Не удалось поставить: " + (e && e.message || e)); }
+}
+async function liveUpdateOpen13() {
+  const up = window.ape && window.ape.updater;
+  if (up) { try { await up.download(); } catch (e) { /* ссылку скажет состояние */ } }
+  document.querySelector("#dlg")?.close();
+}
+
+// ── панель «Сейчас»: очередь приходит сама (раз в минуту), новые — тостом ───────────────────────
+let livePollSeen13 = null;             // id очереди, уже показанных человеку
+async function livePoll13() {
+  if (!ME || !ME.authed || liveQueue == null) return;
+  const было = livePollSeen13 || new Set((liveQueue || []).map((з) => String(з.id)));
+  await loadQueue();
+  const новые = (liveQueue || []).filter((з) => !было.has(String(з.id)));
+  livePollSeen13 = new Set((liveQueue || []).map((з) => String(з.id)));
+  if (новые.length) flash13("go:decisions", "Нужны решения · +" + новые.length,
+    (новые[0]["title"] || новые[0]["channel"] || "очередь пополнилась") + (новые.length > 1 ? " и ещё " + (новые.length - 1) : ""), "gold13");
 }
 
 // ── живые действия (перехват роутера мокапа) ────────────────────────────────────────────────────
@@ -1616,6 +1970,28 @@ function liveAct(key) {
     modal.close(); render(view);
     return true;
   }
+  // ── «Итоги дня»: живой композит, если хоть один источник живой (гость — демо-группы) ──
+  if (key === "v13:day" && (liveQueue || liveRuns || spend)) { liveDay13(); return true; }
+  // ── маршрут модели / профиль / инструменты: живые экраны вместо демо-списков ──
+  if (key === "model" && ME && ME.authed) { void liveModel13(); return true; }
+  if (key === "modelRefresh13") { liveModelState13 = null; void liveModel13(); return true; }
+  if (key === "role111" && ME && ME.authed) { liveRole13(); return true; }
+  if ((key === "tools" || key === "toolList") && ME && ME.authed) { void liveToolsModal13(); return true; }
+  if (a === "tool13" && liveTools13 && liveTools13[+n]) { void liveToolCard13(+n); return true; }
+  if (a === "toolGo13" && liveTools13) { void liveToolRun13(liveTools13[+n]); return true; }
+  if (a === "toolSave13") { void liveToolSave13(n); return true; }
+  // ── нормы CANON / разметка / методолог: живые ручки через сайдкар ──
+  if (key === "norms" && ME && ME.authed) { void liveNormsModal13(); return true; }
+  if (a === "norm13" && liveNorms13) { void liveNorm13(+n); return true; }
+  if (a === "normDraft13" && liveNorms13) { liveNormDraft13(+n); return true; }
+  if (a === "meth13" && ME && ME.authed) { void liveMethodology13(); return true; }
+  if (key === "methRefresh13") { void liveMethodology13(true); return true; }
+  if (a === "methApply13") { void liveMethApply13(+n); return true; }
+  if (key === "markGo13") { void liveMarkGo13(); return true; }
+  // ── обновления десктопа (мост window.ape — только в Electron) ──
+  if (key === "update13") { void liveUpdateRun13(); return true; }
+  if (key === "updateGo13") { void liveUpdateInstall13(); return true; }
+  if (key === "updateDl13") { void liveUpdateOpen13(); return true; }
   return false;                        // не наше — мокап разрулит сам
 }
 async function openThread(i) {
@@ -1979,8 +2355,20 @@ async function initLive() {
   c.org = liveNoOrg13; c.per = liveAnyPer13;
   // демо-данные мокапа уходят: оставляем только то, что живое
   await Promise.all([loadThreads(), loadAgents(), loadQueue(), loadSpend(), loadRuns(), loadSchedules(),
-    loadFindings13(), loadIka13(), loadDeptTasks13(), loadSkills13(), loadPipelines13(), loadKb13(), loadRights13()]);
+    loadFindings13(), loadIka13(), loadDeptTasks13(), loadSkills13(), loadPipelines13(), loadKb13(), loadRights13(),
+    loadModel13(), loadTools13(), loadNorms13()]);
   render(view || "chat");
+  // очередь решений приходит сама (раз в минуту, свёрнутая вкладка пропускает такт):
+  // новые пункты всплывают тостом, а не ждут перезапуска
+  livePollSeen13 = new Set((liveQueue || []).map((з) => String(з.id)));
+  setInterval(() => { if (!document.hidden) void livePoll13(); }, 60000);
+  // обновления: готовое/вышедшее подсвечивает кнопку в шапке и без клика
+  try {
+    window.ape && window.ape.updater && window.ape.updater.onStatus((ст) => {
+      liveUpd13.ready = !!(ст && (ст.state === "ready" || ст.state === "manual"));
+      patchHeader13();
+    });
+  } catch (e) { /* моста нет — кнопки тоже нет */ }
 }
 
 // «Новый чат» мокапа кладёт черновик в threads — живой новый чат создаётся при отправке:
