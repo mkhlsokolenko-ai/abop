@@ -57,6 +57,7 @@ class ThreadIn(BaseModel):
 class SendIn(BaseModel):
     prompt: str
     persona: str = ""       # «Персона и постоянные инструкции» из Кабинета — попадает в system (D-H7)
+    deep: bool = False      # тогл «усиленный» в композере: сервер поднимает лимит ответа/рассуждения ×3
 
 
 class NoteIn(BaseModel):
@@ -958,7 +959,7 @@ def send_stream(thread_id: int, body: SendIn) -> StreamingResponse:
         prompt = _build_prompt(thread_id, body.prompt)
         full, meta = "", {}
         try:
-            for ev in abop.chat_stream(prompt=prompt, profile=profile, system=_system_for(skills, body.persona)):
+            for ev in abop.chat_stream(prompt=prompt, profile=profile, system=_system_for(skills, body.persona), deep=body.deep):
                 if ev.get("delta"):
                     full += ev["delta"]
                     yield _sse({"delta": ev["delta"]})

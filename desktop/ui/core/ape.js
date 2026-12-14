@@ -1,6 +1,24 @@
 // Маскот Эйп и лого — 1:1 из дизайн-системы (Ape.dc.html / APE Desktop.dc.html).
 // Состояния из APE_STATES макета. Анимации ab-dot/ab-scan — в theme.css.
 
+// Герой лендинга чата v11.3 (мокап home111, kitAssets.hero): тот же Эйп крупным планом,
+// с антенной, маячком и морганием (ant13/beacon13/eyes13 — анимации в design113.css).
+// Градиенты вписаны в сам SVG: документ живого десктопа не несёт скрытый <defs> мокапа.
+export function apeHero() {
+  return `<svg width="176" height="233" viewBox="0 -6 80 106" fill="none">
+  <defs>
+    <linearGradient id="abBody" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#818cf8"/><stop offset="1" stop-color="#7c3aed"/></linearGradient>
+    <linearGradient id="abVisor" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e0f2fe"/><stop offset="1" stop-color="#a5b4fc"/></linearGradient>
+  </defs>
+  <ellipse cx="40" cy="95" rx="26" ry="4" fill="#0f172a" opacity=".35"/>
+  <rect x="16" y="76" width="18" height="14" rx="6" fill="#4f46e5"/><rect x="46" y="76" width="18" height="14" rx="6" fill="#4f46e5"/>
+  <path d="M8 44a32 32 0 0 1 64 0v26a12 12 0 0 1-12 12H20A12 12 0 0 1 8 70Z" fill="url(#abBody)"/>
+  <path d="M8 44a32 32 0 0 1 32-32v70H20A12 12 0 0 1 8 70Z" fill="#ffffff" opacity=".08"/>
+  <g class="ant13"><rect x="37" y="2" width="6" height="12" rx="3" fill="#4f46e5"/><circle class="beacon13" cx="40" cy="2" r="4.5" fill="#34d399"/></g>
+  <g class="blink"><rect x="18" y="30" width="44" height="24" rx="12" fill="url(#abVisor)"/><g class="eyes13"><circle cx="33" cy="42" r="3.6" fill="#1e1b4b"/><circle cx="47" cy="42" r="3.6" fill="#1e1b4b"/></g></g>
+</svg>`;
+}
+
 const APE_STATES = {
   idle:     { body: "#6366f1", leg: "#4f46e5", visor: "#dbeafe", beacon: "#34d399" },
   thinking: { body: "#6366f1", leg: "#4f46e5", visor: "#dbeafe", beacon: "#34d399" },

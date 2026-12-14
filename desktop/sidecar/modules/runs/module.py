@@ -148,6 +148,44 @@ def failures():
     except abop.AbopError as e:
         return _err(e)
 
+@router.get("/origin/{run_id}")
+def run_origin(run_id: str):
+    """Диалог прогона: нить чата, откуда он ушёл, и исходная задача («К диалогу»/«Пересчитать»).
+
+    Сервер ищет по meta.run_agent.run_id в своей переписке. Гостевой режим (без входа) сервером
+    не владеет — тогда ищем по своей локальной базе сообщений тем же правилом.
+    """
+    try:
+        return abop.run_thread(run_id)
+    except abop.AbopError:
+        pass
+    нить = None
+    try:
+        import json as _json
+        строки = db.q("SELECT thread_id, meta FROM messages WHERE meta LIKE ? ORDER BY id DESC LIMIT 20",
+                      ('%"run_id":"' + str(run_id) + '"%',))
+        for с in строки:
+            try:
+                мета = _json.loads(с["meta"] or "{}")
+            except Exception:  # noqa: BLE001 — битая meta не повод терять связь
+                continue
+            if str((мета.get("run_agent") or {}).get("run_id") or "") == str(run_id):
+                нить = {"thread_id": с["thread_id"], "title": "", "task": ""}
+                break
+    except Exception:  # noqa: BLE001 — локальной базы может не быть вовсе
+        нить = None
+    if нить:
+        try:
+            р = db.q("SELECT title FROM threads WHERE id=?", (нить["thread_id"],))
+            нить["title"] = (р[0]["title"] if р else "") or "Новый чат"
+            т = db.q("SELECT content FROM messages WHERE thread_id=? AND role='user' ORDER BY id DESC LIMIT 1",
+                     (нить["thread_id"],))
+            нить["task"] = (т[0]["content"] if т else "") or ""
+        except Exception:  # noqa: BLE001
+            pass
+    return {"найдено": bool(нить), "нить": нить}
+
+
 @router.get("/live")
 def live():
     """Что сейчас идёт у ЭТОГО человека — для строки живой работы.

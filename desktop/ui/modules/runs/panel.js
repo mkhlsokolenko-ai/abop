@@ -147,6 +147,63 @@ export async function mount(root, ctx) {
     })));
   }
 
+  // ── действия карточки прогона (мокап result/more12): живые ручки + честные «не реализовано» ──
+  // Мокап вешает на результат расписание, доску, передачу, проект и избранное. В живом коде
+  // есть расписание (agents/trigger), доска (board/from-run), возврат к диалогу и повтор
+  // (runs/origin по meta.run_agent) — их даём кнопками; остальное — пометки, чтобы карточка
+  // не обещала несуществующего.
+  function действияПрогона(d) {
+    const кнопка = (id, зн, текст, title) =>
+      `<button type="button" class="btn sm" id="${id}" title="${esc(title)}">${icon(зн)}${текст}</button>`;
+    const заглушка = (текст, title) =>
+      `<span class="tag mid" title="${esc(title)}" style="cursor:help;white-space:nowrap">${текст} · не реализовано</span>`;
+    return `<div style="display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin:10px 0 2px">
+      ${кнопка("oReg", "clock", "Сделать регулярным", "Крон-триггер агента: запуск по расписанию, на сервере ABOP")}
+      ${кнопка("oBoard", "board", "На общую доску", "Вынести итоги навыков на общую доску — их прочитают следующие разговоры")}
+      ${кнопка("oChat", "chat", "К диалогу", "Нить чата, из которой ушёл этот прогон")}
+      ${кнопка("oRerun", "play", "Пересчитать", "Новый чат с той же задачей и тем же агентом")}
+      <span style="flex:1"></span>
+      ${заглушка("★ Избранное", "Ручки нет: избранное результата нигде не хранится")}
+      ${заглушка("Передать агенту", "Ручки нет: передача основания другому агенту")}
+      ${заглушка("В проект", "Раздел «Проекты» — скелет, ждёт супервайзера")}
+    </div>`;
+  }
+
+  // «Основания и исполнение» (мокап detail): агент, навыки, волны, модель, вызовы, стоимость —
+  // одним блоком до вкладок. Все числа живые (run_metrics/skill_outputs), выдуманных нет.
+  function основанияHTML(d) {
+    const rm = d.run_metrics || {}, cst = rm.cost || {};
+    const модели = Object.keys(cst.by_model || {});
+    const навыки = (d.skill_outputs || []).map((o) => o.skill);
+    const волн = (d.waves || []).length;
+    const строки = [
+      `Исполнение · ${d.agent_name || d.agent_id || "агент"}${навыки.length ? " · навыки: " + навыки.join(", ") : ""}${волн ? " · волн: " + волн : ""}`,
+      `Модель · ${модели.join(", ") || "не записана"}${cst.calls != null ? " · вызовов: " + cst.calls : ""}`,
+      `Стоимость · ${fmtCost(rm.cost != null ? rm.cost : d.cost) || "—"}${cst.input_tokens != null ? " · токенов: " + (cst.input_tokens || 0).toLocaleString("ru-RU") + " → " + (cst.output_tokens || 0).toLocaleString("ru-RU") : ""}`,
+    ];
+    return `<div style="${LBL};margin-top:12px">основания и исполнение</div>
+      <div style="font-size:12px;color:var(--ink-3);line-height:1.6">${строки.map(esc).join("<br>")}</div>`;
+  }
+
+  // «Сделать регулярным» (мокап schedule): та же форма, что в чате — человек видит один
+  // инструмент, а не два похожих. Крон + куда доставлять → триггер-узел в графе агента.
+  function регулярныйМодал() {
+    const агент = openData.agent_id, имя = openData.agent_name || openData.agent_id || "агент";
+    let deliver = "chat";
+    const ov = ctx.modal(`🔁 Регулярный запуск «${имя}»`, `<div style="display:flex;flex-direction:column;gap:12px">
+      <label style="display:flex;flex-direction:column;gap:4px"><span style="font-size:11.5px;color:var(--ink-3)">Когда запускать</span>
+        <select id="rcCron" style="width:100%"><option value="09:00">Ежедневно в 09:00</option><option value="18:00">Ежедневно в 18:00</option><option value="*/60">Каждый час</option><option value="*/30">Каждые 30 минут</option><option value="*/15">Каждые 15 минут (тест)</option></select></label>
+      <div><div style="font-size:11.5px;color:var(--ink-3);margin-bottom:4px">Куда результат</div>
+        <div style="display:flex;gap:8px"><button type="button" data-d="chat" class="rcd chip on" style="flex:1;padding:8px;font-size:12px">💬 В чат (уведомить)</button><button type="button" data-d="system" class="rcd chip" style="flex:1;padding:8px;font-size:12px">↗ В систему (почта/трекер)</button></div></div>
+      <div style="font-size:11.5px;color:var(--ink-3);line-height:1.5">Задача станет узлом-расписанием в графе агента (виден на «Строю»), запуск на сервере ABOP. Внешняя доставка — под вашим подтверждением.</div></div>`,
+      async () => {
+        const cron = ov.querySelector("#rcCron").value;
+        await api("/api/modules/agents/trigger", { method: "POST", body: JSON.stringify({ agent_id: агент, cron, deliver, title: имя }) });
+        toast("Расписание создано · «" + имя + "» — " + cron, "ok");
+      }, "Создать расписание", { width: "440px" });
+    ov.querySelectorAll(".rcd").forEach((b) => b.onclick = () => { deliver = b.dataset.d; ov.querySelectorAll(".rcd").forEach((x) => x.classList.toggle("on", x.dataset.d === deliver)); });
+  }
+
   // ── список ──
   function filterBar() {
     const opts = [`<option value="">все агенты</option>`]
@@ -460,6 +517,8 @@ export async function mount(root, ctx) {
       ${числаПрогона(d)}
       ${итогHTML()}
       ${miss.length ? `<div style="font-size:12px;color:var(--warn-ink)">Навыки заполнили схему не полностью: ${esc(miss.map((m) => m.skill).join(", "))}. В отчёте это отмечено.</div>` : ""}
+      ${действияПрогона(d)}
+      ${основанияHTML(d)}
       <div class="tabs">${tabs}</div>
       <div style="max-height:52vh;overflow:auto">${body}</div></div>`;
   }
@@ -520,25 +579,26 @@ export async function mount(root, ctx) {
       <span class="cap">бюджет отдела</span>
       <p>${сто != null ? `За сутки: ${за24} прогон(ов) на ${esc(String(сто))} ₽.` : ""}${уход && уход["за_сутки"] && Number(уход["за_сутки"]["уход_руб"] || 0) > 0 ? ` Из них уход в платный резерв: <b style="color:var(--warn-ink)">${esc(String(уход["за_сутки"]["уход_руб"]))} ₽ (${Math.round((уход["за_сутки"]["доля_ухода"] || 0) * 100)}%)</b>.` : " Ухода в платный резерв нет."} ${бюджет["лимит_руб"] != null ? `Лимит: ${esc(String(бюджет["лимит_руб"]))} ₽${Number(сто) > Number(бюджет["лимит_руб"]) ? " — превышен" : ""}.` : "Лимит не задан — задать его можно на пульте отдела."} ${наружу != null ? (наружу ? `Проведено в 1С за сутки: ${наружу}.` : "Граница цела: наружу не ушло ничего.") : ""}</p>
     </div>`;
-    root.innerHTML = `<div class="screen">
-      <div class="screen-head">
-        <div>
-          <h1 class="title-screen">Прогоны</h1>
-          <div class="origin">журнал расчётов · вся работа агентов: находки, доставка, затраты, отчёт${сто != null ? ` · за сутки: ${esc(String(сто))} ₽` : ""}</div>
-        </div>
+    // v11.3 (мокап runs13/page13): колонка-экран — intro с заголовком и тегом живого,
+    // затем исполняющийся прогон, табы-вердикты, фильтры-пилюли и журнал (.rows — рецепт темы).
+    root.innerHTML = `<div class="page13">
+      <div class="row wrap intro">
+        <h1 class="title-screen">Прогоны</h1>
+        <span class="space"></span>
         <div class="head-links">
           ${живое.length ? `<span class="tag tag-acc"><span class="dot dot-accent beacon" style="display:inline-block"></span>исполняется: ${живое.length}</span>` : ""}
         </div>
       </div>
+      <div class="origin">журнал расчётов · вся работа агентов: находки, доставка, затраты, отчёт${сто != null ? ` · за сутки: ${esc(String(сто))} ₽` : ""}</div>
       ${геройHTML}
       ${open ? `<div class="flow" style="overflow-y:auto"><div style="padding:16px 20px">${openHTML()}</div></div>`
-             : `<div class="flow" style="overflow-y:auto"><div class="flow-head" style="position:static">
-                  <span class="cap">журнал</span><span class="vsep"></span>
-                  ${[["", "все"], ["ok", "пройдены"], ["issues", "замечания"]].map(([v, t]) =>
-                    `<button type="button" class="chip${verdict === v ? " on" : ""}" data-verdict="${v}">${t}</button>`).join("")}
-                  <span class="spacer"></span>
+             : `<div class="flow" style="overflow-y:auto">
+                  <div class="tabs">
+                    ${[["", "все"], ["ok", "пройдены"], ["issues", "замечания"]].map(([v, t]) =>
+                      `<button type="button" class="${verdict === v ? "on" : ""}" data-verdict="${v}">${t}</button>`).join("")}
+                  </div>
                   ${filterBar()}
-                </div>${listHTML()}${бюджетСтр}</div>`}
+                  ${listHTML()}${бюджетСтр}</div>`}
     </div>`;
     wire();
   }
@@ -570,6 +630,36 @@ export async function mount(root, ctx) {
       open = null; openData = null; boardData = null; boardErr = ""; итог = null; render();
     };
     if ($("oRetry")) $("oRetry").onclick = () => openRun(open);
+    // Действия карточки (мокап result): расписание, доска, диалог, повтор.
+    if ($("oReg")) $("oReg").onclick = () => регулярныйМодал();
+    if ($("oBoard")) $("oBoard").onclick = async () => {
+      try {
+        const r = await api("/api/modules/agents/board/from-run/" + encodeURIComponent(open), { method: "POST", body: JSON.stringify({ kind: "user" }) });
+        toast(r && r.note ? r.note : "Итоги вынесены на общую доску", "ok");
+      } catch (e) { toast(humanError(e), "danger"); }
+    };
+    if ($("oChat")) $("oChat").onclick = async () => {
+      const б = $("oChat"); б.disabled = true; б.textContent = "…";
+      try {
+        const d = await api(R + "/origin/" + encodeURIComponent(open));
+        if (d && d["найдено"] && d["нить"]) ctx.open("chat", { thread: d["нить"]["thread_id"] });
+        else toast("Прогон ушёл не из чата этой учётной записи — диалога к нему нет", "warn");
+      } catch (e) { toast(humanError(e), "danger"); }
+      б.disabled = false; б.innerHTML = `${icon("chat")}К диалогу`;
+    };
+    if ($("oRerun")) $("oRerun").onclick = async () => {
+      let задача = "";
+      try {
+        const d = await api(R + "/origin/" + encodeURIComponent(open));
+        задача = d && d["найдено"] ? String((d["нить"] || {})["task"] || "") : "";
+      } catch { /* связи нет — повтор всё равно возможен, задача пустой не будет */ }
+      const имя = openData.agent_name || openData.agent_id || "агент";
+      const текст = задача
+        ? "Новый чат с той же задачей и тем же агентом: «" + задача.slice(0, 200) + (задача.length > 200 ? "…" : "") + "»"
+        : "Исходная задача не найдена — чат откроется пустым, текст напишете сами.";
+      if (!(await ctx.confirm({ title: "Пересчитать «" + имя + "»?", text: текст, okLabel: "Запустить", danger: false }))) return;
+      ctx.open("chat", { runAgent: { id: openData.agent_id, name: имя, task: задача } });
+    };
     root.querySelectorAll(".rtab").forEach((b) => { b.onclick = async () => { openTab = b.dataset.tab; render(); if (openTab === "board" && !boardData && !boardErr) await loadBoard(); }; });
     root.querySelectorAll(".dGo").forEach((b) => { b.onclick = () => решитьДоставку(b.dataset.id, "approve"); });
     root.querySelectorAll(".dNo").forEach((b) => { b.onclick = () => решитьДоставку(b.dataset.id, "reject"); });

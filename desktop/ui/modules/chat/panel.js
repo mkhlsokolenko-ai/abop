@@ -70,6 +70,7 @@ const FIRE_STATUS = { fired: "запущен", pending_hitl: "ждёт подт�
 // Значки — из общего набора ядра (`core/icons.js`): одна линия на всё приложение.
 import { esc } from "../../core/cards.js";
 import { icon } from "../../core/icons.js";
+import { apeHero } from "../../core/ape.js";
 
 // Канал доставки значком из общего набора. Таблица эмодзи («🎫», «📚», «✉») жила здесь
 // с первых дней: в светлой теме они оставались цветными, а рядом с текстом строки
@@ -112,34 +113,30 @@ export async function mount(root, ctx) {
   ]);
 
   root.innerHTML = `
-    <aside id="treadsAside" class="treads" aria-label="Чаты">
-      <div class="treads-cap"><span class="cap">чаты</span><button id="treadsFold" class="rail-fold" type="button" title="Свернуть список чатов" aria-label="Свернуть список чатов"></button></div>
-      <button id="newTh" class="btn primary" style="display:flex;align-items:center;justify-content:center;gap:8px;padding:10px;border-radius:11px;font-size:13px">${icon("plus")}<span class="treads-lbl">Новый чат</span></button>
-      <button id="boardPin" title="Общая доска: факты, которые вы вынесли из прогонов. Их читают следующие разговоры и агенты, объявившие эти ключи." aria-label="Общая доска" style="display:flex;align-items:center;gap:8px;padding:9px 11px;border:1px solid var(--warn-line);border-radius:11px;background:var(--warn-bg);color:var(--warn-ink);font-size:12.5px;font-weight:700;text-align:left">
-        ${icon("board")}<span class="treads-lbl" style="flex:1;min-width:0">Общая доска</span><span id="boardCnt" class="treads-lbl" style="font-family:var(--mono);font-size:11px;font-weight:600;opacity:.8"></span>
-      </button>
-      <div class="treads-hide" style="height:1px;background:var(--line);margin:2px 0"></div>
-      <input id="thSearch" class="treads-hide" placeholder="Поиск по чатам" aria-label="Поиск по чатам" style="padding:9px 12px;border-radius:10px;font-size:12.5px"/>
-      <div id="thList" class="treads-hide treads-list" style="flex:1;overflow-y:auto;flex-direction:column;gap:5px;min-height:0"></div>
-    </aside>
+    <!-- v11.3 (мокап conversation/home111): сайдбар нитей снесён — «Недавние чаты» живут в рейле
+         (#chBlockSlot, chBlock13), полный список — в панели «Все чаты» (#chats13). Экран = поток
+         .thread + .dock9 (липкий низ прокрутки); в пустом разговоре .dock9 переезжает в лендинг. -->
     <section id="chatSec" style="flex:1;display:flex;flex-direction:column;min-width:0;min-height:0;position:relative">
       <div id="dropHint" style="display:none;position:absolute;inset:14px;z-index:8;flex-direction:column;align-items:center;justify-content:center;gap:12px;border:2px dashed var(--accent-2);border-radius:18px;background:var(--accent-bg);backdrop-filter:blur(6px);pointer-events:none">
         ${mascot("scan", 52)}<span style="font-size:15px;font-weight:600;color:var(--accent-ink)">Отпустите файлы — приложу их к сообщению</span>
       </div>
-      <div id="scroll" style="flex:1;overflow-y:auto;padding:22px 26px 8px;min-height:0">
-        <div id="col" role="log" aria-live="polite" class="feed-scroll" style="max-width:820px;margin:0 auto"></div>
-      </div>
-      <div style="flex:none;padding:8px 26px 18px">
-        <div style="max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:9px">
+      <div id="scroll" style="flex:1;overflow-y:auto;min-height:0;display:flex;flex-direction:column">
+        <div id="col" role="log" aria-live="polite" style="flex:1;display:flex;flex-direction:column;min-height:0"></div>
+        <div id="dock9" class="dock9" style="flex:none">
           <div id="hitlBar"></div>
-          <div id="dock" class="dock"></div>
-          <div class="composer">
-            <div id="tools" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"></div>
-            <div id="staged" class="staged-row"></div>
-            <div style="display:flex;align-items:flex-end;gap:10px">
-              <button id="attBtn" class="ico att-btn" title="Прикрепить файлы — уйдут в контекст вместе с сообщением" aria-label="Прикрепить файлы">${icon("clip", "lg")}</button>
-              <textarea id="inp" rows="2" class="composer-input" aria-label="Сообщение" placeholder="Опишите задачу…  (Enter — отправить, Shift+Enter — перенос)" style="flex:1;min-width:0"></textarea>
-              <button id="sendBtn" class="send-btn" title="Отправить · Enter" aria-label="Отправить">${icon("send", "lg")}</button>
+          <div id="dock" style="display:flex;flex-wrap:wrap;gap:6px"></div>
+          <div class="compose">
+            <div class="row wrap" style="gap:6px"><div id="staged" class="staged-row" style="display:flex;flex-wrap:wrap;gap:6px"></div></div>
+            <textarea id="inp" rows="2" aria-label="Сообщение" placeholder="Опишите задачу…  (Enter — отправить, Shift+Enter — перенос)" style="width:100%;min-width:0"></textarea>
+            <div class="row wrap">
+              <button id="attBtn" class="outline" title="Прикрепить файлы — уйдут в контекст вместе с сообщением" aria-label="Прикрепить файлы">${icon("clip")}</button>
+              <div id="tools" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0"></div>
+              <span id="modePair" class="modePair" role="group" aria-label="Режим ответа: обычный или усиленный">
+                <button type="button" id="mode13flash" class="modeBtn13" title="Обычный ответ · встроенный лимит ответа и рассуждения">${icon("flash")}Обычный</button>
+                <button type="button" id="mode13deep" class="modeBtn13" title="Усиленный ответ · лимит ответа и рассуждения втрое больше">${icon("deep")}Усиленный</button>
+              </span>
+              <span class="space"></span>
+              <button id="sendBtn" class="primary" title="Отправить · Enter" aria-label="Отправить">${icon("send")}</button>
             </div>
           </div>
         </div>
@@ -221,25 +218,8 @@ export async function mount(root, ctx) {
     d.inert = false; d.removeAttribute("aria-hidden");
   };
 
-  $("thSearch").oninput = (e) => { search = e.target.value.toLowerCase(); renderThreads(); };
   $("drClose").onclick = closeDrawer;
 
-  // Список чатов сворачивается до полосы значков; выбор переживает перезапуск, как у рейла.
-  const ЧАТЫ_LS = "ape_treads_min";
-  const чатыСвёрнуты = () => { try { return localStorage.getItem(ЧАТЫ_LS) === "1"; } catch { return false; } };
-  function применитьЧаты() {
-    const a = $("treadsAside"); if (!a) return;
-    const min = чатыСвёрнуты();
-    a.classList.toggle("min", min);
-    const f = $("treadsFold");
-    if (f) {
-      f.innerHTML = icon(min ? "right" : "left");
-      const что = min ? "Развернуть список чатов" : "Свернуть список чатов";
-      f.title = что; f.setAttribute("aria-label", что);
-    }
-  }
-  $("treadsFold").onclick = () => { try { localStorage.setItem(ЧАТЫ_LS, чатыСвёрнуты() ? "0" : "1"); } catch { /* приватный режим */ } применитьЧаты(); };
-  применитьЧаты();
   const sec = $("chatSec");
   sec.addEventListener("dragover", (e) => { e.preventDefault(); $("dropHint").style.display = "flex"; });
   sec.addEventListener("dragleave", (e) => { if (!sec.contains(e.relatedTarget)) $("dropHint").style.display = "none"; });
@@ -254,7 +234,7 @@ export async function mount(root, ctx) {
   if (window.__apeChatKey) document.removeEventListener("keydown", window.__apeChatKey);
   window.__apeChatKey = (e) => {
     if (!root.isConnected || root.hidden) return;
-    if (e.key === "Escape") { if (drawerOpen()) closeDrawer(); else if (curAbort) curAbort.abort(); }
+    if (e.key === "Escape") { if (чатыПанельОткрыта()) чатыПанель(false); else if (drawerOpen()) closeDrawer(); else if (curAbort) curAbort.abort(); }
   };
   document.addEventListener("keydown", window.__apeChatKey);
 
@@ -262,38 +242,108 @@ export async function mount(root, ctx) {
   function nearBottom() { const s = $("scroll"); return s.scrollHeight - s.scrollTop - s.clientHeight < 90; }
   function scrollDown(force) { const s = $("scroll"); if (force || nearBottom()) s.scrollTop = s.scrollHeight; }
 
-  // ── чаты ──
-  function renderThreads() {
-    const pin = $("boardPin");
-    if (pin) pin.style.boxShadow = boardMode ? "0 0 0 2px var(--warn-line)" : "none";
-    const list = threads.filter((t) => !search || (t.title || "").toLowerCase().includes(search));
-    const fav = list.filter((t) => t.favorite), rest = list.filter((t) => !t.favorite);
-    const row = (t) => { const on = cur && t.id === cur.id; return `<div class="tread${on ? " on" : ""}" data-id="${t.id}">
-        <button class="thopen" data-id="${t.id}" style="flex:1;min-width:0;padding:2px 0;border:none;background:transparent;text-align:left;display:flex;flex-direction:column;gap:2px;color:inherit">
-          <span style="font-size:12.5px;font-weight:600;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%">${esc(t.title)}</span>
-          <span style="font-size:11px;color:var(--ink-3)">${esc((PROFILES.find((p) => p[0] === t.profile) || [0, t.profile])[1])}${t.skills && t.skills.length ? " · навыков: " + t.skills.length : ""}</span>
-        </button>
-        <button class="ico ghost thren" data-id="${t.id}" title="Переименовать" aria-label="Переименовать чат" style="width:26px;height:26px">${icon("pencil")}</button>
-        <button class="ico ghost thfav" data-id="${t.id}" title="${t.favorite ? "Убрать из избранного" : "В избранное"}" aria-label="Избранное" style="width:26px;height:26px;color:${t.favorite ? "var(--warn-ink)" : "var(--ink-3)"}">${icon("star")}</button>
-        <button class="ico ghost danger thdel" data-id="${t.id}" title="Удалить чат" aria-label="Удалить чат" style="width:26px;height:26px;font-size:11px">${icon("close")}</button>
-      </div>`; };
-    const group = (folder, arr) => arr.length ? `<div style="display:flex;flex-direction:column;gap:5px"><span class="lbl" style="padding:0 4px">${folder}</span>${arr.map(row).join("")}</div>` : "";
-    const emptyHTML = threadsError
-      ? `<div style="padding:18px 10px;text-align:center;font-size:12px;color:var(--ink-3);line-height:1.6">Список чатов не загрузился.<br><span style="color:var(--danger-ink)">${esc(threadsError)}</span><br><button type="button" class="btn sm thRetry" style="margin-top:10px">Повторить</button></div>`
-      : `<div style="padding:20px 10px;text-align:center;font-size:12px;color:var(--ink-3);line-height:1.5">${search ? "Ничего не нашлось по «" + esc(search) + "»" : "Чатов пока нет.<br>Напишите задачу справа — чат создастся сам."}</div>`;
-    $("thList").innerHTML = (group("избранное", fav) + group("чаты", rest)) || emptyHTML;
-    const _thRetry = $("thList").querySelector(".thRetry"); if (_thRetry) _thRetry.onclick = () => loadThreads();
-    $("thList").querySelectorAll(".thopen").forEach((b) => { b.onclick = () => openThread(threads.find((x) => x.id == b.dataset.id)); b.ondblclick = () => renameThread(threads.find((x) => x.id == b.dataset.id)); });
-    $("thList").querySelectorAll(".thren").forEach((b) => b.onclick = () => renameThread(threads.find((x) => x.id == b.dataset.id)));
-    $("thList").querySelectorAll(".thfav").forEach((b) => b.onclick = async () => { const t = threads.find((x) => x.id == b.dataset.id); t.favorite = t.favorite ? 0 : 1; await saveThread(t); await loadThreads(); });
-    $("thList").querySelectorAll(".thdel").forEach((b) => b.onclick = async () => {
-      const t = threads.find((x) => x.id == b.dataset.id);
-      if (!(await confirmDialog({ title: "Удалить чат?", text: `«${esc(t ? t.title : "")}» — история, вложения и карточки прогонов будут удалены безвозвратно.`, okLabel: "Удалить чат" }))) return;
-      try { await api(M + "/threads/" + b.dataset.id, { method: "DELETE" }); } catch (e) { toast(humanError(e), "danger"); return; }
-      if (cur && cur.id == b.dataset.id) { cur = null; messages = []; }
-      await loadThreads(); render(); renderTools(); renderDock();
-    });
+  // ── чаты v11.3: «Недавние чаты» в рейле (chBlock13 мокапа) + панель «Все чаты» (#chats13) ──
+  // Сайдбар нитей внутри экрана снесён: список виден из любого раздела, как в мокапе. Ряды те же
+  // данные и контракты — открыть (клик), переименовать (двойной клик / значок), отметить, удалить.
+  const чатСлот = () => document.getElementById("chBlockSlot");
+  let чатыРаскрыты = false, чатыПанельОткр = false, чатыЗапрос = "";
+  const чатыРанжир = () => [...threads].sort((a, b) => (b.favorite ? 1 : 0) - (a.favorite ? 1 : 0));
+  const чатМетка = (t) => {
+    const п = PROFILES.find((p) => p[0] === t.profile);
+    return esc((п || [0, t.profile])[1]) + (t.skills && t.skills.length ? " · навыков: " + t.skills.length : "");
+  };
+  function чатРяд(t) {
+    const on = cur && t.id === cur.id;
+    return `<div class="history${on ? " on" : ""}" data-id="${t.id}" title="${esc(титулПанели(t))}">
+      <button type="button" class="chOpen" data-id="${t.id}" style="flex:1;min-width:0;border:none;background:transparent;text-align:left;padding:0;color:inherit;display:flex;align-items:center;gap:0">
+        <span class="col">${esc(t.title)}</span>
+      </button>
+      <span class="mark">
+        <button type="button" data-star="${t.id}" class="star13${t.favorite ? " on" : ""}" title="${t.favorite ? "Снять отметку" : "Отметить чат"}" aria-label="${t.favorite ? "Снять отметку" : "Отметить чат"}">${icon("star")}</button>
+        <button type="button" data-ren="${t.id}" title="Переименовать чат" aria-label="Переименовать чат">${icon("pencil")}</button>
+        <button type="button" data-del="${t.id}" title="Удалить чат" aria-label="Удалить чат">${icon("close")}</button>
+      </span>
+    </div>`;
   }
+  const титулПанели = (t) => чатМетка(t);
+  function навеситьЧатРяды(конт) {
+    конт.querySelectorAll(".chOpen").forEach((b) => {
+      const т = () => threads.find((x) => x.id == b.dataset.id);
+      b.onclick = () => { const t = т(); if (t) { чатыПанель(false); openThread(t); } };
+      b.ondblclick = () => renameThread(т());
+    });
+    конт.querySelectorAll("[data-star]").forEach((b) => b.onclick = async (e) => {
+      e.stopPropagation();
+      const t = threads.find((x) => x.id == b.dataset.star); if (!t) return;
+      t.favorite = t.favorite ? 0 : 1; await saveThread(t); await loadThreads();
+    });
+    конт.querySelectorAll("[data-ren]").forEach((b) => b.onclick = (e) => { e.stopPropagation(); renameThread(threads.find((x) => x.id == b.dataset.ren)); });
+    конт.querySelectorAll("[data-del]").forEach((b) => b.onclick = async (e) => { e.stopPropagation(); await удалитьЧат(b.dataset.del); });
+  }
+  async function удалитьЧат(id) {
+    const t = threads.find((x) => x.id == id);
+    if (!(await confirmDialog({ title: "Удалить чат?", text: `«${esc(t ? t.title : "")}» — история, вложения и карточки прогонов будут удалены безвозвратно.`, okLabel: "Удалить чат" }))) return;
+    try { await api(M + "/threads/" + id, { method: "DELETE" }); } catch (e) { toast(humanError(e), "danger"); return; }
+    if (cur && cur.id == id) { cur = null; messages = []; }
+    await loadThreads(); render(); renderTools(); renderDock();
+  }
+  function renderThreads() {
+    const слот = чатСлот(); if (!слот) return;
+    const ряды = чатыРанжир();
+    const head = `<button type="button" id="chToggle" class="chHead" title="${чатыРаскрыты ? "Свернуть" : "Развернуть"} список чатов" aria-expanded="${чатыРаскрыты}">Недавние чаты${чатыРаскрыты ? "" : " · " + threads.length}<small>⌄</small></button>`;
+    слот.innerHTML = threadsError
+      ? `<div class="chLine"></div><div class="chBlock"><div class="label" style="color:var(--warn)">чаты не загрузились</div>
+         <button type="button" class="chMore thRetry">Повторить</button></div>`
+      : `<div class="chLine"></div><div class="chBlock${чатыРаскрыты ? " chOpen13" : ""}">${head}
+         <div class="chDrop">${ряды.slice(0, 10).map(чатРяд).join("")}${threads.length > 3 ? `<button type="button" class="chMore" id="chPanel">Показать ещё</button>` : ""}</div></div>`;
+    const тог = слот.querySelector("#chToggle");
+    if (тог) тог.onclick = () => { чатыРаскрыты = !чатыРаскрыты; renderThreads(); };
+    const ртр = слот.querySelector(".thRetry"); if (ртр) ртр.onclick = () => loadThreads();
+    const пнл = слот.querySelector("#chPanel"); if (пнл) пнл.onclick = () => чатыПанель(true);
+    навеситьЧатРяды(слот);
+    if (чатыПанельОткр) чатыПанельРисовать();
+  }
+  // Панель «Все чаты» (мокап #chats13): поиск по названию и текстам, отмеченные сверху.
+  const чатыПанельОткрыта = () => чатыПанельОткр;
+  let чаты13 = null;
+  function чатыПанельРисовать() {
+    if (!чаты13) return;
+    const q = чатыЗапрос.trim().toLowerCase();
+    const годен = (t) => !q || String(t.title || "").toLowerCase().includes(q) || (t.draft || "").toLowerCase().includes(q);
+    const всё = чатыРанжир().filter(годен);
+    const секция = (имя, список) => список.length ? `<div class="label">${имя} · ${список.length}</div>${список.map(чатРяд).join("")}` : "";
+    чаты13.querySelector("#chList13").innerHTML = секция("Отмеченные", всё.filter((t) => t.favorite))
+      + секция("Другие", всё.filter((t) => !t.favorite))
+      || `<div style="padding:14px 6px;font-size:12px;color:var(--ink-3)">${q ? "Совпадений нет. Измените запрос." : "Чатов пока нет — напишите задачу, чат создастся сам."}</div>`;
+    навеситьЧатРяды(чаты13.querySelector("#chList13"));
+  }
+  function чатыПанель(on) {
+    чатыПанельОткр = !!on;
+    if (!чаты13) return;
+    чаты13.inert = !on;
+    чаты13.classList.toggle("shown14", on);
+    if (on) { чатыЗапрос = ""; чатыПанельРисовать(); const f = чаты13.querySelector("#chFind"); if (f) f.focus(); }
+  }
+  function чатыПанельСоздать() {
+    // Пересборка раздела (reloadModule) не должна плодить вторую панель на body.
+    const есть = document.getElementById("chats13");
+    if (есть) { чаты13 = есть; return; }
+    чаты13 = document.createElement("aside");
+    чаты13.id = "chats13"; чаты13.inert = true;
+    чаты13.setAttribute("aria-label", "Все чаты");
+    чаты13.innerHTML = `<div class="liveTop row"><h3>Все чаты</h3><span class="space"></span>
+      <button type="button" id="chHide13" class="ico" title="Закрыть панель" aria-label="Закрыть панель">${icon("close")}</button></div>
+      <div class="find13"><input id="chFind" aria-label="Поиск по чатам" placeholder="Текст или название"></div>
+      <div id="chList13" style="flex:1;overflow-y:auto;padding:6px 9px 12px"></div>`;
+    document.body.appendChild(чаты13);
+    чаты13.querySelector("#chHide13").onclick = () => чатыПанель(false);
+    чаты13.querySelector("#chFind").oninput = (e) => {
+      const p = e.target.selectionStart;
+      чатыЗапрос = e.target.value; чатыПанельРисовать();
+      const f = чаты13.querySelector("#chFind"); f.focus(); f.setSelectionRange(p, p);
+    };
+  }
+  чатыПанельСоздать();
   function renameThread(t) {
     if (!t) return;
     const ov = modal("Название чата", `<input id="tt" value="${esc(t.title)}" style="width:100%" autofocus/>
@@ -466,11 +516,24 @@ export async function mount(root, ctx) {
   }
 
   // ── сообщения ──
+  // v11.3 (мокап chatCard): реплика человека — пузырь справа (.reply), ответ — карточка
+  // (.report10) с лицом Эйпа и подписью. Внутри карточки прежние живые карточки
+  // (прогон/решение/уточнение) без изменений: data-контракты сохранены, стриминг ищет
+  // .msg-text.bub как раньше (класс стоит только на простом тексте — цель однозначна).
+  const лицо = (meta) => {
+    if (meta.notice) return "done";
+    const r = meta.run_agent;
+    if (!r) return "idle";
+    if ((r.delivery || []).some((d) => d.mode === "awaiting_hitl")) return "hitl";
+    if ((r.findings || []).length || (r.summary || []).length) return "done";
+    return "scan";
+  };
   function bubble(m, idx) {
     const mine = m.role === "user";
     const meta = m.meta || {};
-    const inner = mine ? `<span style="font-size:13.5px;line-height:1.6;white-space:pre-wrap">${esc(m.content)}</span>`
-      : (meta.cancelled ? cancelledHTML(meta.cancelled)
+    if (mine) return `<div class="msg12"><div class="reply"><span>${esc(m.content)}</span>
+      <button type="button" data-edit="${idx}" class="msgact" title="Вернуть текст в поле ввода">${icon("pencil")}изменить</button></div></div>`;
+    const inner = meta.cancelled ? cancelledHTML(meta.cancelled)
         : (meta.run_agent ? runCard(meta.run_agent)
         : (meta.pipeline_result ? pipelineHTML(meta.pipeline_result)
           : (meta.assemble ? assembleHTML(meta.assemble)
@@ -482,23 +545,21 @@ export async function mount(root, ctx) {
             : (meta.slot_ask ? slotCardHTML(meta.slot_ask)
             : (meta.slot_picked ? slotPickedHTML(meta.slot_picked)
             : (meta.work_hint ? workHintHTML(meta.work_hint, m.content, idx)
-            : (meta.notice ? noticeHTML(meta.notice, m.content) : md(m.content))))))))))))));
-    const cost = meta.model ? `<span style="margin-left:4px;font-family:var(--mono);font-size:11px;color:var(--ink-3)">${esc(meta.model)} · ${meta.cost_rub ?? 0} ₽</span>` : "";
-    const isCard = !!(meta.run_agent || meta.pipeline_result || meta.chain_suggest || meta.assemble || meta.decision || meta.clarify || meta.notice || meta.cancelled || meta.work_hint || meta.slot_fail || meta.noexec);
-    const acts = mine
-      ? `<button type="button" data-edit="${idx}" class="msgact">${icon("pencil")} изменить</button>`
-      : `<button type="button" data-copy="${idx}" class="msgact">${icon("copy")} копировать</button>${meta.decision || meta.chain_suggest || meta.assemble || meta.notice || meta.cancelled || meta.work_hint || meta.slot_fail ? "" : `<button type="button" data-regen="${idx}" class="msgact">${icon("refresh")} ещё раз</button>`}${cost}`;
-    // Мокап chat.tsx: плоская msg-сетка (роль · тело · мета), без пузырей. Карточки
-    // (run/decision/hitl/цепочки) живут внутри msg-body без изменений.
-    return `<div class="msg">
-      <span class="msg-role${mine ? "" : " agent"}">${mine ? "вы" : esc((meta.model || "ABOP").split("/").pop())}</span>
-      <div class="msg-body">
-        <div class="msg-text bub"${isCard ? "" : ` style="white-space:pre-wrap"`}>${inner}</div>
-        ${cost ? `<div class="msg-meta">${esc(meta.model || "")} · ${esc(String(meta.cost_rub ?? 0))} ₽</div>` : ""}
+            : (meta.notice ? noticeHTML(meta.notice, m.content) : md(m.content)))))))))))));
+    const isCard = !!(meta.cancelled || meta.run_agent || meta.pipeline_result || meta.chain_suggest || meta.assemble || meta.decision || meta.clarify || meta.notice || meta.work_hint || meta.slot_fail || meta.slot_ask || meta.slot_picked || meta.noexec);
+    const подпись = esc((meta.model || "ABOP").split("/").pop());
+    const строка0 = meta.model ? `<small>${esc(meta.model)}${meta.cost_rub != null ? " · " + esc(String(meta.cost_rub)) + " ₽" : ""}</small>` : "";
+    const acts = `<button type="button" data-copy="${idx}" class="link">${icon("copy")}копировать</button>`
+      + (meta.decision || meta.chain_suggest || meta.assemble || meta.notice || meta.cancelled || meta.work_hint || meta.slot_fail ? "" : `<button type="button" data-regen="${idx}" class="link">${icon("refresh")}ещё раз</button>`);
+    return `<div class="msg12"><div class="stack">
+      <div class="row wrap"><span class="apeFace" role="img" aria-label="Эйп">${mascot(лицо(meta), 31)}</span><b>${подпись}</b></div>
+      <div class="report10 stack">
+        ${строка0}
+        <div class="msg-text${isCard ? "" : " bub"}"${isCard ? "" : ` style="white-space:pre-wrap"`}>${inner}</div>
         ${meta.cut ? `<div class="msg-meta" style="color:var(--warn)">ответ оборван по лимиту длины — попросите продолжить с места обрыва</div>` : ""}
-        <div style="display:flex;align-items:center;gap:6px">${acts}</div>
+        <div class="row wrap" style="gap:5px">${acts}</div>
       </div>
-    </div>`;
+    </div></div>`;
   }
   // Отказ от запуска: предложение остаётся в истории отметкой, а не исчезает и не предлагается
   // заново при перечитывании чата. Текст задачи возвращается в поле ввода — он не должен теряться
@@ -594,35 +655,68 @@ export async function mount(root, ctx) {
   }
   function myTilesHTML() {
     if (!myTiles.length) return "";
-    return `<div style="display:flex;flex-direction:column;gap:9px">
-      <span class="lbl">ваши цепочки — запускались раньше</span>
-      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(214px,1fr));gap:12px">
-        ${myTiles.map((t, i) => `<button type="button" data-mine="${i}" class="lift" style="display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:14px;border:1px solid var(--line);border-radius:var(--r-lg);background-color:var(--panel);background-image:var(--panel-grad);box-shadow:var(--shadow-1),var(--edge);text-align:left;color:inherit">
-          <span style="font-size:13px;font-weight:600;color:var(--ink)">${esc(t.name)}</span>
-          <span style="font-size:11.5px;color:var(--ink-3)">запустить ещё раз</span></button>`).join("")}
-      </div></div>`;
+    // Плитки v11.3 (мокап scenarios111): та же сетка, что у шаблонов, — одна система карточек.
+    return `<div class="row under"><b>Ваши цепочки · запускались раньше</b></div>
+      <div class="grid scenarios111">${myTiles.map((t, i) => `<button type="button" data-mine="${i}" class="quick">
+        <span class="row">${icon("play")}<span class="space"></span>${icon("send")}</span><b>${esc(t.name)}</b><small>запустить ещё раз по вашей задаче</small></button>`).join("")}
+      </div>`;
   }
 
+  // Лендинг v11.3 (мокап home111): герой → «С чем помочь?» → композер (переезжает сюда из дока)
+  // → ярлыки действий → свои цепочки → «Быстрый старт» (шаблоны). Данные живые: шаблоны и цепочки
+  // прежние (data-tpl / data-mine), вход подсказан, если человек ещё не вошёл.
+  const ЯРЛЫКИ = [
+    ["skills", "Навыки", "play"],
+    ["agents", "Агенты", "agents"],
+    ["board", "Доска", "board"],
+    ["sched", "Расписания", "repeat"],
+    ["pipes", "Цепочки", "chain"],
+  ];
   function emptyState() {
-    const steps = [ctx.authed ? null : ["1", "войдите в ABOP (кнопка вверху справа)"], [ctx.authed ? "1" : "2", "выберите шаблон или опишите задачу"], [ctx.authed ? "2" : "3", "перетащите файл — он попадёт в контекст"]].filter(Boolean);
-    return `<div style="display:flex;flex-direction:column;gap:22px;padding:26px 0;animation:ape-in .4s ease-out">
-      <div style="display:flex;align-items:center;gap:18px">${mascot("idle", 66)}
-        <div style="display:flex;flex-direction:column;gap:6px">
-          <h1 class="scr-title">С чего начнём?</h1>
-          <p style="margin:0;max-width:460px;font-size:13.5px;line-height:1.55;color:var(--ink-2)">Опишите задачу словами или возьмите готовый шаблон — чат создастся сам. Файлы можно просто перетащить в окно.</p></div></div>
+    const имя = (ctx.userName || "").split(/\s+/)[0] || "";
+    return `<div class="landing start111">
+      <div class="hero"><div class="apeHero" role="img" aria-label="Эйп готов к работе">${apeHero()}</div></div>
+      <h1>С чем помочь${имя ? ", " + esc(имя) : ""}?</h1>
+      <p>Опишите задачу словами — исполнитель подберётся сам${ctx.authed ? "" : ", а вход в ABOP — плашка профиля внизу рейла"}. Файлы можно просто перетащить в окно.</p>
+      <div id="dockSlot"></div>
+      <div class="actions111">${ЯРЛЫКИ.map(([k, t, g]) => `<button type="button" data-act="${k}"><span>${t}</span>${icon(g)}</button>`).join("")}</div>
       ${myTilesHTML()}
-      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(214px,1fr));gap:12px">
-        ${TEMPLATES.map((t, i) => `<button type="button" data-tpl="${i}" class="lift" style="display:flex;flex-direction:column;align-items:flex-start;gap:7px;padding:16px;border:1px solid var(--line);border-radius:var(--r-lg);background-color:var(--panel);background-image:var(--panel-grad);backdrop-filter:blur(16px);box-shadow:var(--shadow-1),var(--edge);text-align:left;color:inherit">
-          <span style="color:var(--accent-ink)" aria-hidden="true">${icon(t[0], "lg")}</span><span style="font-size:13.5px;font-weight:600;color:var(--ink)">${t[1]}</span><span style="font-size:11.5px;line-height:1.45;color:var(--ink-3)">${t[2]}</span></button>`).join("")}
+      <div class="row under"><b>Быстрый старт</b><span class="space"></span><button type="button" data-act="agents" class="link">Все агенты</button></div>
+      <div class="grid scenarios111">${TEMPLATES.map((t, i) => `<button type="button" data-tpl="${i}" class="quick">
+        <span class="row">${icon(t[0])}<span class="space"></span>${icon("send")}</span><b>${t[1]}</b><small>${t[2]}</small></button>`).join("")}
       </div>
-      <div style="display:flex;align-items:center;gap:16px;padding:14px 18px;border-radius:var(--r-lg);background-color:var(--panel);background-image:var(--panel-grad);border:1px solid var(--line);box-shadow:var(--edge);flex-wrap:wrap">
-        <span class="lbl">${ctx.authed ? "как это работает" : "первый запуск"}</span>
-        ${steps.map((o) => `<span style="display:inline-flex;align-items:center;gap:8px;font-size:12.5px;color:var(--ink-2)"><span style="width:20px;height:20px;border-radius:7px;background:var(--hover);color:var(--accent-ink);font-family:var(--mono);font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center">${o[0]}</span>${o[1]}</span>`).join("")}
-      </div></div>`;
+    </div>`;
   }
   function render() {
+    // Композер — один живой узел (.dock9): в разговоре он липнет к низу прокрутки (мокап
+    // conversation), в лендинге переезжает внутрь (мокап home111). Вынуть его надо ДО любой
+    // перезаписи col — лендинг и доска пишут в col целиком, вместе с ним погибнут привязки поля.
+    const док = $("dock9"), скролл = $("scroll");
+    if (док && док.parentElement !== скролл) скролл.appendChild(док);
     if (boardMode) { renderBoard(); return; }
-    $("col").innerHTML = messages.length ? messages.map(bubble).join("") : emptyState();
+    if (messages.length) {
+      $("col").innerHTML = `<div class="thread stack">
+        <div class="row wrap"><h2>${esc((cur && cur.title) || "Разговор")}</h2>
+          <button type="button" id="boardBtn" class="link" title="Общая доска: факты, которые вы вынесли из прогонов. Их читают следующие разговоры и агенты, объявившие эти ключи.">${icon("board")}Доска<span id="boardCnt" style="margin-left:4px"></span></button>
+          <span class="space"></span>
+          <button type="button" id="thNew" class="link">${icon("plus")}Новый чат</button>
+        </div>${messages.map(bubble).join("")}</div>`;
+      const бб = $("boardBtn"); if (бб) бб.onclick = () => openBoard();
+      const нч = $("thNew"); if (нч) нч.onclick = () => newChat();
+      const сч = $("boardCnt"); if (сч) сч.textContent = boardErr ? "—" : String(boardRows.length || "");
+    } else {
+      $("col").innerHTML = emptyState();
+      const слот = $("dockSlot"); if (слот) слот.appendChild($("dock9"));
+    }
+    // Ярлыки лендинга (мокап actions111): живые двери — каталоги и память, а не декор.
+    $("col").querySelectorAll("[data-act]").forEach((e) => e.onclick = () => {
+      const k = e.dataset.act;
+      if (k === "skills") openSkillPicker();
+      else if (k === "agents") openAgents("agents");
+      else if (k === "board") openBoard();
+      else if (k === "sched") openSchedules();
+      else if (k === "pipes") openPipelines();
+    });
     $("col").querySelectorAll("[data-mine]").forEach((e) => e.onclick = () => {
       const t = myTiles[+e.dataset.mine]; if (!t) return;
       const task = ($("inp").value || "").trim();
@@ -914,8 +1008,9 @@ export async function mount(root, ctx) {
       await loadBoard();
     });
   }
-  function openBoard() { boardMode = true; renderThreads(); renderBoard(); loadBoard(); $("scroll").scrollTop = 0; }
-  function closeBoard() { boardMode = false; renderThreads(); render(); }
+  // v11.3: кнопка доски живёт в шапке разговора (render), а не в сайдбаре нитей.
+  function openBoard() { boardMode = true; render(); loadBoard(); $("scroll").scrollTop = 0; }
+  function closeBoard() { boardMode = false; render(); }
 
   function _decisionOf(btn) { const idx = +btn.closest("[data-di]").dataset.di; const m = messages[idx]; return m && m.meta && m.meta.decision; }
 
@@ -1476,13 +1571,13 @@ export async function mount(root, ctx) {
   function setBusy(on, what) {
     busy = !!on;
     const b = $("sendBtn"), inp = $("inp");
+    b.removeAttribute("style");   // вид кнопки решает дизайн-слой v11.3 (.compose .primary)
     if (on) {
-      if (curAbort) { b.textContent = "⏹"; b.title = "Остановить"; b.setAttribute("aria-label", "Остановить"); b.className = "btn danger"; b.onclick = () => curAbort && curAbort.abort(); }
-      else if (curJob) { b.textContent = "⏹"; b.title = "Отменить прогон"; b.setAttribute("aria-label", "Отменить прогон"); b.className = "btn danger"; b.disabled = false; b.onclick = async () => { const j = curJob; if (!j) return; try { await api(M + "/threads/" + cur.id + "/run-job/" + encodeURIComponent(j.id) + "/cancel", { method: "POST" }); toast("Запросил отмену прогона", "warn"); } catch (e) { toast(humanError(e), "danger"); } }; }
-      else { b.textContent = "…"; b.title = (what || "агент") + " работает"; b.className = "btn"; b.disabled = true; }
+      if (curAbort) { b.innerHTML = icon("close"); b.title = "Остановить"; b.setAttribute("aria-label", "Остановить"); b.className = "outline"; b.style.color = "var(--danger)"; b.onclick = () => curAbort && curAbort.abort(); }
+      else if (curJob) { b.innerHTML = icon("close"); b.title = "Отменить прогон"; b.setAttribute("aria-label", "Отменить прогон"); b.className = "outline"; b.style.color = "var(--danger)"; b.disabled = false; b.onclick = async () => { const j = curJob; if (!j) return; try { await api(M + "/threads/" + cur.id + "/run-job/" + encodeURIComponent(j.id) + "/cancel", { method: "POST" }); toast("Запросил отмену прогона", "warn"); } catch (e) { toast(humanError(e), "danger"); } }; }
+      else { b.textContent = "…"; b.title = (what || "агент") + " работает"; b.className = "outline"; b.disabled = true; }
       inp.placeholder = what ? `${what} работает… Enter отправит сообщение после завершения` : "Ответ печатается… Esc — остановить";
-    } else { b.disabled = false; b.textContent = "↑"; b.title = "Отправить · Enter"; b.setAttribute("aria-label", "Отправить"); b.className = "btn primary"; b.onclick = sendFromInput; inp.placeholder = "Опишите задачу…  (Enter — отправить, Shift+Enter — перенос)"; }
-    b.style.cssText = "width:44px;height:44px;flex:none;padding:0;border-radius:12px;font-size:16px";
+    } else { b.disabled = false; b.innerHTML = icon("send"); b.title = "Отправить · Enter"; b.setAttribute("aria-label", "Отправить"); b.className = "primary"; b.onclick = sendFromInput; inp.placeholder = "Опишите задачу…  (Enter — отправить, Shift+Enter — перенос)"; }
   }
   async function sendFromInput() {
     if (busy) { toast(curAbort ? "Ответ ещё печатается — дождитесь или остановите (Esc)" : "Дождитесь завершения запуска", "warn"); return; }
@@ -2082,7 +2177,7 @@ export async function mount(root, ctx) {
     if (el) el.innerHTML = `<span style="display:inline-flex;gap:12px;align-items:center">${mascot("thinking", 26)}<span style="color:var(--ink-2)">думает…</span></span>`;
     curAbort = new AbortController(); setBusy(true);
     try {
-      const resp = await fetch(ctx.base + M + "/threads/" + cur.id + "/send-stream", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt: text, persona: persona() }), signal: curAbort.signal });
+      const resp = await fetch(ctx.base + M + "/threads/" + cur.id + "/send-stream", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt: text, persona: persona(), deep: усиленный }), signal: curAbort.signal });
       if (!resp.ok || !resp.body) throw Object.assign(new Error("HTTP " + resp.status), { status: resp.status });
       const reader = resp.body.getReader(); const dec = new TextDecoder(); let buf = "";
       const caret = `<span style="display:inline-block;width:7px;height:15px;background:var(--accent-2);animation:ape-caret 1s steps(1) infinite;vertical-align:text-bottom"></span>`;
@@ -2402,8 +2497,8 @@ export async function mount(root, ctx) {
     } catch (e) { toast("Не удалось: " + humanError(e), "danger"); }
   }
 
-  $("newTh").onclick = newChat;
-  $("boardPin").onclick = () => (boardMode ? closeBoard() : openBoard());
+  // v11.3: «Новый чат» — кнопка рейла (ядро, #newChat), доска — ссылка в шапке разговора (render).
+  // Поле ввода растёт с текстом, как в мокапе (resize): капает 2 строки, максимум задан слоем.
   // Намерения от ядра/других модулей: новый чат, анализ выделенного (Ctrl+Shift+A), текст из
   // «Источников»/«Распознать», запуск агента из «Моих агентов» (D-H6, D-H8).
   async function handleIntent(it) {
@@ -2417,6 +2512,16 @@ export async function mount(root, ctx) {
       inp.value = "Проанализируй этот фрагмент:\n\n" + clip; inp.focus(); inp.scrollTop = inp.scrollHeight; renderAgentSuggest(inp.value); return;
     }
     if (it.attach) { await attachText(it.attach.name, it.attach.text); return; }
+    // Запуск цепочки из «Автоматизаций»: визуальная механика прогона живёт здесь (шаги,
+    // очередь, подтверждения) — раздел только передаёт цепочку и задачу.
+    if (it.pipeline) { runPipeline(String(it.pipeline), String(it.task || "")); return; }
+    // Общая доска (мокап board13): витрина фактов из карточки прогона и разделов — приводим
+    // в тот экран, где доска живёт, не открывая пустой разговор. Пульт зовёт область отдела.
+    if (it.board) {
+      if (it.board === "family" || it.board === "user") { boardKind = it.board; boardRows = []; }
+      openBoard();
+      return;
+    }
     // Открыть НАЗВАННЫЙ чат: присмотр за папкой ведёт свой чат и обязан уметь привести в него.
     // Чат мог ещё не попасть в загруженный список — тогда перечитываем список и ищем снова.
     if (it.thread) {
@@ -2457,7 +2562,25 @@ export async function mount(root, ctx) {
   // Подсказка там, где человек печатает: поток нативный, команда для подбора не нужна — о ней и не говорим.
   // оно выглядит как «подбор перестал работать».
   try { $("inp").placeholder = "Опишите задачу или спросите · агент подберётся сам · /report — отчёт прогона"; } catch { /* не критично */ }
-  $("inp").oninput = () => { clearTimeout(_sugTimer); _sugTimer = setTimeout(() => { renderAgentSuggest($("inp").value); remember(LS_DRAFT, $("inp").value); }, 280); };
+  // Тогл режима ответа (возврат из ТЗ v11, modeBtn13): «обычный» — встроенный лимит ответа и
+  // рассуждения, «усиленный» — втрое больше. Выбор переживает перезапуск и уходит с каждым
+  // сообщением; лимит поднимает сервер (ABOP_CHAT_MAX_TOKENS × 3).
+  const DEEP_LS = "ape_chat_deep";
+  let усиленный = false;
+  try { усиленный = localStorage.getItem(DEEP_LS) === "1"; } catch { /* приватное окно */ }
+  const modeUI = () => {
+    const f = $("mode13flash"), d = $("mode13deep");
+    if (f) f.classList.toggle("on", !усиленный);
+    if (d) d.classList.toggle("on", усиленный);
+  };
+  $("mode13flash").onclick = () => { усиленный = false; try { localStorage.setItem(DEEP_LS, "0"); } catch { /* приватное окно */ } modeUI(); };
+  $("mode13deep").onclick = () => { усиленный = true; try { localStorage.setItem(DEEP_LS, "1"); } catch { /* приватное окно */ } modeUI(); };
+  modeUI();
+  $("inp").oninput = () => {
+    // рост поля с текстом (мокап resize): высота по содержимому, потолок задаёт дизайн-слой
+    const t = $("inp"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 168) + "px";
+    clearTimeout(_sugTimer); _sugTimer = setTimeout(() => { renderAgentSuggest($("inp").value); remember(LS_DRAFT, $("inp").value); }, 280);
+  };
   setBusy(false);
   render(); renderTools();            // первый экран сразу: шаблоны + живой композер
   применитьЯщик();                    // ящик инструментов: колонка на широком окне, шторка на узком

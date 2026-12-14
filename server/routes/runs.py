@@ -31,7 +31,7 @@ from cli import ape
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse
 
-from .. import admin_store, agent_store, arbiter, assembly, audit_store, blackboard, channel_tokens, contract_store, finding_store
+from .. import admin_store, agent_store, arbiter, assembly, audit_store, blackboard, channel_tokens, chat_store, contract_store, finding_store
 from .. import findings, hitl_store, identity_store, levels, llm_keys
 from .. import observability as obs
 from .. import pipeline_graph, report_store, resume_store, run_bus, run_explain, run_queue, run_store, runner, schema_store
@@ -1292,6 +1292,20 @@ async def run_stream(run_id: str, u: dict = Depends(user)):
 
 
 # ── FR-7 (ADR-088): цена уходов и провалы с кодами ──────────────────────────────────────────
+@router.get("/api/runs/{run_id}/thread")
+async def run_thread(run_id: str, u: dict = Depends(user)) -> dict:
+    """Диалог прогона (десктоп, «К диалогу»): нить чата, откуда он ушёл, и исходная задача.
+
+    Ищется по `meta.run_agent.run_id` в сообщениях чата — её пишет запуск из чата. Прогон
+    без чата (расписание, цепочка) отвечает `найдено: false` — карточка тогда честно
+    прячет кнопку, а не ведёт в пустоту.
+    """
+    t = await chat_store.thread_of_run(_sub(u), run_id)
+    if not t:
+        return {"найдено": False}
+    return {"найдено": True, "нить": t}
+
+
 @router.get("/api/modules/runs/spend")
 async def runs_spend(u: dict = Depends(user)) -> dict:
     """«Куда ушли» за сутки: свой бокс против платного резерва, по моделям. Новые прогоны

@@ -98,7 +98,7 @@ def test_плитки_из_своих_цепочек():
     они ничего не говорят."""
     chat = (ROOT / "desktop" / "ui" / "modules" / "chat" / "panel.js").read_text(encoding="utf-8")
     assert "function myTilesHTML" in chat and "loadMyTiles" in chat, "нет плиток из своих цепочек"
-    assert "ваши цепочки" in chat, "плитки не подписаны"
+    assert "Ваши цепочки" in chat, "плитки не подписаны"   # v11.3: заголовок мокапа с заглавной
     assert "TEMPLATES.map" in chat, "общие шаблоны должны остаться — они для первого дня"
 
 

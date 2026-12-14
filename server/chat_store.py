@@ -189,6 +189,40 @@ async def messages(user_sub: str, thread_id: int, limit: int = 400) -> list[dict
                  "created_at": r[4].isoformat() if r[4] else None} for r in await cur.fetchall()]
 
 
+async def thread_of_run(user_sub: str, run_id: str) -> dict | None:
+    """Диалог, из которого ушёл прогон: карточка прогона в журнале десктопа ведёт к переписке.
+
+    Запуск из чата пишет сообщению `meta.run_agent.run_id` — по нему и ищем. Чужие нити не
+    отдаются: отбор по владельцу и арендатору, как везде. `task` — последний вопрос человека
+    в той нити: он нужен кнопке «Пересчитать» (повтор с той же задачей).
+    """
+    if not _has_pg():
+        for tid, msgs in _MEM_MSGS.items():
+            for m in reversed(msgs):
+                if str(((m.get("meta") or {}).get("run_agent") or {}).get("run_id") or "") != str(run_id):
+                    continue
+                t = _MEM_THREADS.get(int(tid))
+                if not (t and t["user_sub"] == user_sub and not _чужой(t)):
+                    continue
+                задача = next((u.get("content") for u in reversed(msgs) if u.get("role") == "user"), "")
+                return {"thread_id": int(tid), "title": t.get("title") or "Новый чат", "task": задача or ""}
+        return None
+    from .db import _conn
+    async with _conn() as conn:
+        cur = await conn.execute(
+            "SELECT m.thread_id, t.title, "
+            "(SELECT u.content FROM chat_messages u WHERE u.thread_id=m.thread_id AND u.role='user' "
+            " ORDER BY u.id DESC LIMIT 1) AS задача "
+            "FROM chat_messages m JOIN chat_threads t ON t.id=m.thread_id "
+            "WHERE m.meta->'run_agent'->>'run_id'=%s AND t.user_sub=%s AND t.tenant=%s "
+            "ORDER BY m.id DESC LIMIT 1",
+            (str(run_id), user_sub, tenancy.текущий()))
+        r = await cur.fetchone()
+    if not r:
+        return None
+    return {"thread_id": int(r[0]), "title": r[1] or "Новый чат", "task": r[2] or ""}
+
+
 async def add(user_sub: str, thread_id: int, role: str, content: str,
               meta: dict | None = None) -> dict | None:
     """Сообщение в переписку. `meta` сохраняется целиком: из него история берёт факты прогонов."""

@@ -184,11 +184,16 @@ export async function mount(root, ctx) {
 
   function render() {
     const активных = реестр.filter((к) => String(к["состояние"] || "") !== "выключен").length;
-    root.innerHTML = `<div style="flex:1;min-width:0;overflow-y:auto;padding:26px 30px">
-      <div style="max-width:1020px;margin:0 auto;display:flex;flex-direction:column;gap:20px;animation:ape-in .35s ease-out">
-        ${head({ "глаз": "реестр", "что": "Клиенты",
-                 "действия": [`<span class="chip${активных ? " on" : ""}">обслуживаем ${активных}</span>`],
-                 "подпись": "Обслуживаемые компании: где база каждой, в каких границах считаем и по какому устройству учёта. Подключение — одно решение: карточка, вычитка базы и первичный скан одной кнопкой." })}
+    // v11.3 (мокап page13): intro с заголовком и счётчиком обслуживаемых, содержимое —
+    // реестр клиентов и форма подключения (живые карточки).
+    root.innerHTML = `<div class="page13">
+      <div class="row wrap intro">
+        <h1 class="title-screen">Клиенты</h1>
+        <span class="space"></span>
+        <div class="head-links"><span class="tag${активных ? " ok" : ""}">обслуживаем ${активных}</span></div>
+      </div>
+      <div class="origin">Обслуживаемые компании: где база каждой, в каких границах считаем и по какому устройству учёта. Подключение — одно решение: карточка, вычитка базы и первичный скан одной кнопкой.</div>
+      <div class="stack">
 
         <span style="${LBL}">кого обслуживаем</span>
         ${реестр.length
@@ -233,7 +238,8 @@ export async function mount(root, ctx) {
         </div>
         ${пробаБлок()}
         <div style="font-size:12px;color:var(--ink-3)">Пароль служебного пользователя OData ABOP кладёт в файл-секрет своей установки: наружу не отдаётся ни значение, ни путь. В учётную базу ABOP не пишет — все запросы только на чтение.</div>
-      </div></div>`;
+      </div>
+    </div>`;
     привязать();
   }
 

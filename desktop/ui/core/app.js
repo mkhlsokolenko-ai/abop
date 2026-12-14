@@ -532,6 +532,7 @@ async function renderAuth() {
   try { me = await api("/api/auth/me"); } catch { me = { authed: false }; }
   const was = ctx.authed;
   ctx.user = me.user || null; ctx.roles = me.roles || []; ctx.email = me.email || null; ctx.authed = !!me.authed;
+  ctx.userName = String(me.name || me.user || "").trim();   // приветствие лендинга чата (v11.3)
   ctx.level = me.level || "analyst"; ctx.canApprove = me.can_approve !== false;
   ctx.tenant = me.tenant || ""; ctx.tenantOwn = me.tenant_own || "";
   ctx.tenantKnown = !!me.tenant_known; ctx.tenantCanSwitch = !!me.tenant_can_switch;
@@ -580,7 +581,7 @@ function visibleModules() { return MODULES.filter((m) => !HIDDEN_MODULES.has(m.i
 // Инженерное — под капсой «сервис», для тех, кому ABAC его показывает. Каталог шаблонов поставки
 // (бывшие вертикали) живёт во вкладке «Отделы», представление меняется из шапки (vertBtn) —
 // рейл не расходует на это первый класс.
-const RAIL_ORDER = ["agents", "chat", "decisions", "runs", "clients", "cabinet",
+const RAIL_ORDER = ["agents", "chat", "decisions", "runs", "results", "auto", "projects", "clients", "cabinet",
                     "graphlens", "control", "watch"];
 const РАЙЛ_СЕРВИС = new Set(["graphlens", "control", "watch"]);
 const RAIL_TITLE = { agents: "Пульт отдела" };
@@ -649,11 +650,284 @@ async function tickЖивое() {
   узел.innerHTML = живаяСтрокаHTML(список);
   const b = $("liveOpen");
   if (b) b.onclick = () => loadModule(b.dataset.go);
+  if (список.length !== _идут) { _идут = список.length; отрисоватьМаршрутЧип(); }
   _живоеПусто = список.length ? 0 : Math.min(_живоеПусто + 1, 6);
   clearTimeout(_живоеTimer);
   _живоеTimer = setTimeout(tickЖивое, список.length ? 5000 : 5000 + _живоеПусто * 5000);
 }
 export function startЖивое() { clearTimeout(_живоеTimer); tickЖивое(); }
+
+// ── «Сейчас» (v11.3, мокап #live13/edge14): живая панель событий ────────────────────────────
+// Раскладка и поведение — мокап (категории-значки, пин, автоскрытие 10 с без закрепления);
+// строки — живые источники: выполняющиеся прогоны, свежие находки, очередь первички,
+// готовые отчёты, заявки на внешние действия. Клик по строке ведёт в раздел с предметом.
+const ПИН_ЗНАЧОК = '<svg class="i" viewBox="0 0 24 24"><path d="M7 3h10l-2 2v5l4 4v1H5v-1l4-4V5ZM12 15v7"/></svg>';
+let _сейчас = { открыто: false, закреплено: false, категория: 0, таймер: null, до: 0, тик: null, данные: null };
+const СЕЙЧАС_КАТ = [
+  { имя: "Все события", иконка: "board", инд: 0 },
+  { имя: "Прогоны", иконка: "runs", инд: 1 },
+  { имя: "Находки", иконка: "filter", инд: 2 },
+  { имя: "Входящие ЭДО", иконка: "mail", инд: 3 },
+  { имя: "Отчёты", иконка: "doc", инд: 4 },
+  { имя: "Решения", иконка: "decisions", инд: 5 },
+];
+// порядок групп на панели — мокап: [прогоны, отчёты, находки, ЭДО, решения]
+const СЕЙЧАС_ПОРЯДОК = [1, 4, 2, 3, 5];
+const fmtДату = (s) => { try { return new Date(s).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }); } catch { return String(s || ""); } };
+
+async function данныеСейчас() {
+  const [live, findings, fields, runs, hitl] = await Promise.all([
+    api("/api/modules/runs/live").catch(() => ({})),
+    api("/api/modules/decisions/findings").catch(() => ({})),
+    api("/api/modules/decisions/fields").catch(() => ({})),
+    api("/api/modules/runs/list?limit=8").catch(() => ({})),
+    api("/api/modules/agents/hitl").catch(() => []),
+  ]);
+  const строка = (куда, title, sub, тон, право = "") =>
+    `<div class="log13 ${тон}"><div class="stream13"><button type="button" class="jump13" data-live-go="${esc(куда)}"><span>${esc(title)}</span><small>${esc(sub)}</small></button></div>${право}</div>`;
+  const прогонны = ((live || {})["живое"] || []).map((x) =>
+    строка("runs", String(x["что"] || x.agent_id || "Прогон"), `${String(x.agent_id || "агент")}${x["шаг"] ? " · ступень: " + x["шаг"] : ""}`, "purple13"));
+  const находки = ((findings || {})["findings"] || []).slice(0, 8).map((н) =>
+    строка("decisions", String(н["название"] || н["код"] || "находка"), [н["организация"], н["серьёзность"], н["предмет"]].filter(Boolean).join(" · "), "gold13"));
+  const доки = ((fields || {})["документы"] || []).slice(0, 8).map((д) =>
+    строка("edo", String(д["файл"] || "документ"), [д["тип"], (д["поля"] || []).length ? `${д["поля"].length} полей к проверке` : String(д["состояние"] || "")].filter(Boolean).join(" · "), "blue13"));
+  const отчёты = ((runs || {})["runs"] || []).slice(0, 6).map((r) =>
+    строка("runs:" + String(r.id || ""), String(r.agent_name || r.agent_id || "Прогон"), `№${String(r.id || "")} · ${fmtДату(r.created_at)}${r.cost != null ? " · " + Math.round(Number(r.cost)) + " ₽" : ""} · ${r.verdict_ok ? "пройден" : "замечания"}`, "green13"));
+  const решения = (Array.isArray(hitl) ? hitl : []).slice(0, 8).map((h) =>
+    строка("decisions", String(h.title || h.channel || "Внешнее действие"), [h.agent_id, h.channel, h.to_addr].filter(Boolean).join(" · "), "gold13"));
+  return { 1: прогонны, 2: находки, 3: доки, 4: отчёты, 5: решения };
+}
+
+function renderСейчас() {
+  const aside = $("live13"), edge = $("edge14");
+  if (!aside) return;
+  aside.inert = !_сейчас.открыто;
+  aside.classList.toggle("shown14", _сейчас.открыто);
+  if (edge) edge.hidden = _сейчас.открыто;
+  if (!_сейчас.открыто) return;
+  const д = _сейчас.данные || { 1: [], 2: [], 3: [], 4: [], 5: [] };
+  const имяПо = (i) => (СЕЙЧАС_КАТ.find((к) => к.инд === i) || {})["имя"];
+  const группы = _сейчас.категория ? [_сейчас.категория] : СЕЙЧАС_ПОРЯДОК;
+  const тело = группы.map((i) => {
+    const строки = д[i] || [];
+    return `<div class="label">${имяПо(i)} · ${строки.length}</div>`
+      + (строки.slice(0, _сейчас.категория ? 100 : i === 1 ? 3 : 2).join("") || `<div class="thin" style="padding:6px 19px">Пока нет событий</div>`);
+  }).join("");
+  aside.innerHTML = `<div class="liveTop row"><span class="dot"></span><h3>Сейчас</h3>
+    <button type="button" id="livePin" class="${_сейчас.закреплено ? "on" : ""}" title="${_сейчас.закреплено ? "Открепить панель" : "Закрепить панель"}" aria-pressed="${_сейчас.закреплено}">${ПИН_ЗНАЧОК}</button>
+    <button type="button" id="liveHide" class="ico" title="Закрыть панель" aria-label="Закрыть панель">${icon("close")}</button></div>
+    <div class="row icons13">${СЕЙЧАС_КАТ.map((к) => `<button type="button" class="${_сейчас.категория === к.инд ? "on" : ""}" data-кат="${к.инд}" title="${к.имя}">${icon(к.иконка)}</button>`).join("")}</div>
+    <div id="events13">${тело}</div>
+    <footer class="row"><small id="count13"></small><span class="space"></span>
+    <button type="button" class="link" id="liveSys" title="Системы и коннекторы, доступные агентам">${icon("link")}Системы</button></footer>`;
+  aside.querySelector("#livePin").onclick = () => { _сейчас.закреплено = !_сейчас.закреплено; перезапуститьСейчас(); };
+  aside.querySelector("#liveHide").onclick = () => показатьСейчас(false);
+  aside.querySelectorAll("[data-кат]").forEach((б) => б.onclick = () => { _сейчас.категория = +б.dataset.кат; renderСейчас(); });
+  aside.querySelector("#liveSys").onclick = модалСистем;
+  aside.querySelectorAll("[data-live-go]").forEach((б) => б.onclick = () => {
+    const [куда, инт] = String(б.dataset.liveGo || "").split(":");
+    if (куда === "edo") { openЭДО(); return; }   // мокап: строка ЭДО открывает карточку документа, не раздел
+    loadModule(куда, инт ? { run: инт } : null);
+  });
+  тикСейчас();
+}
+
+function тикСейчас() {
+  const с = $("count13");
+  if (с) с.textContent = _сейчас.закреплено
+    ? "Закреплено · живые события"
+    : "Скроется через " + Math.max(0, Math.ceil((_сейчас.до - Date.now()) / 1000)) + " с";
+}
+
+function перезапуститьСейчас() {
+  clearTimeout(_сейчас.таймер); clearInterval(_сейчас.тик);
+  if (_сейчас.открыто && !_сейчас.закреплено) {
+    _сейчас.до = Date.now() + 10000;
+    _сейчас.таймер = setTimeout(() => показатьСейчас(false), 10000);
+    _сейчас.тик = setInterval(() => { if (!_сейчас.открыто) { clearInterval(_сейчас.тик); return; } тикСейчас(); }, 500);
+  } else тикСейчас();
+  renderСейчас();
+}
+
+async function показатьСейчас(on) {
+  _сейчас.открыто = !!on;
+  const кнопка = $("nowBtn");
+  if (кнопка) кнопка.classList.toggle("on", _сейчас.открыто);
+  if (on) {
+    _сейчас.данные = await данныеСейчас();
+    перезапуститьСейчас();
+  } else {
+    _сейчас.закреплено = false;
+    clearTimeout(_сейчас.таймер); clearInterval(_сейчас.тик);
+    renderСейчас();
+  }
+}
+
+// Мокап ведёт «Системы» в переходы 1С/ЭДО/Redmine — живых переходов нет, поэтому честный
+// список: коннекторы Data Plane из реестра ABOP (что реально видит агент) с состоянием.
+async function модалСистем() {
+  let список = [];
+  try { список = ((await api("/api/modules/connectors/list")) || {})["connectors"] || []; }
+  catch { список = []; }
+  const строки = список.slice(0, 12).map((c) => `<div class="entry" style="cursor:default">${icon("link")}
+    <span class="col"><b>${esc(String(c.title || c.id || "коннектор"))}</b><small>${esc(String(c.note || ""))}</small></span>
+    <span class="tag${c.status === "blocked" ? " mid" : " ok"}">${c.status === "blocked" ? "нет доступа" : "агент видит"}</span></div>`).join("");
+  modal("Системы", строки || `<div class="empty"><p>Коннекторов нет: подключение источников — работа администратора в вебе ABOP.</p></div>`, null, "Закрыть", { width: "460px" });
+}
+
+// ── «Входящие ЭДО» (мокап case 'edo' + document13): живая очередь первички конвейера ────────
+// Мокап открывает ящик выгрузки из клиентов/отдела/решений. Живой аналог ящика — очередь
+// первички (decisions/fields): документы ниже порога распознавания с полями к проверке.
+// Импорт выгрузки — работа администратора в вебе ABOP; десктоп читает готовую очередь
+// и честно говорит об этом. Экран доступен из «Сейчас» (категория ЭДО) и пульта отдела.
+async function openЭДО() {
+  let д = {};
+  try { д = await api("/api/modules/decisions/fields") || {}; } catch { д = {}; }
+  const доки = д["документы"] || [];
+  const строки = доки.map((д, i) => `<div class="entry" data-эдо="${i}" style="cursor:pointer" title="Карточка документа — поля к проверке">
+    ${icon("mail")}
+    <span class="col"><b>${esc(д["файл"] || "документ")}</b><small>${[д["название_типа"] || д["тип"], д["сумма"] ? д["сумма"] + " ₽" : "", д["организация"], д["на_проверку"] ? "полей к проверке: " + д["на_проверку"] : ""].filter(Boolean).join(" · ")}</small></span>
+    ${Number(д["на_проверку"] || 0) ? `<span class="tag mid">ждёт полей</span>` : `<span class="tag ok">проверен</span>`}
+    ${icon("right")}
+  </div>`).join("");
+  const тело = `<div style="font-size:12px;color:var(--ink-3);margin-bottom:10px">Живая очередь конвейера первички: документы ниже порога распознавания ждут вашего слова по полям. Загрузка выгрузки ящика — администратор в вебе ABOP.</div>`
+    + (строки || `<div class="empty"><p>Входящих, ждущих проверки полей, нет. Очередь появится, когда распознавание встретит поле ниже порога.</p></div>`);
+  const ov = modal("Входящие ЭДО", `<div style="display:flex;flex-direction:column;gap:6px">${тело}</div>`, null, "Закрыть", { width: "620px" });
+  ov.querySelectorAll("[data-эдо]").forEach((стр) => стр.onclick = () => карточкаЭДО(доки[+стр.dataset.эдо]));
+}
+
+// Карточка входящего документа (мокап document13): поля с уверенностью, порогом и способом;
+// действие — к проверке в «Решениях». Значения живые; «Ссылки на системы» мокапа живых
+// адресов не имеют — честная пометка в подвале карточки.
+function карточкаЭДО(д) {
+  const поля = (д && д["поля"]) || [];
+  const строкаПоля = (п) => `<div class="entry" style="cursor:default">
+    ${icon("doc")}
+    <span class="col"><b>${esc(п["имя"] || "поле")} · ${esc(п["текст"] || String(п["значение"] ?? ""))}</b>
+    <small>уверенность ${Math.round(Number(п["уверенность"] || 0) * 100)}% · порог ${Math.round(Number(п["порог"] || 0) * 100)}%${п["способ"] ? " · " + esc(п["способ"]) : ""}</small></span>
+    ${п["подтверждено"] === "да" ? `<span class="tag ok">подтверждено</span>` : п["отклонено"] === "да" ? `<span class="tag mid">отклонено</span>` : `<span class="tag mid">ждёт</span>`}
+  </div>`;
+  const почему = String((д && д["почему"]) || "");
+  modal("Входящий документ", `
+    <h3 style="margin:2px 0 6px;font-size:15px">${esc((д && (д["название_типа"] || д["файл"])) || "документ")}</h3>
+    <div style="font-size:12px;color:var(--ink-3);margin-bottom:8px">${esc((д && д["файл"]) || "")}${д && д["сумма"] ? " · " + esc(д["сумма"]) + " ₽" : ""}${д && д["организация"] ? " · " + esc(д["организация"]) : ""}</div>
+    ${почему ? `<div style="font-size:12.5px;color:var(--warn-ink);margin-bottom:10px">${esc(почему)}</div>` : ""}
+    ${поля.map(строкаПоля).join("") || '<div class="empty"><p>Полей к проверке нет — документ прошёл порог.</p></div>'}
+    <div class="dcard-note" style="margin-top:10px">Проверка и подтверждение полей — в «Решениях», вкладка «Первичка»: решение пишется в журнал. Переходы в системы (мокап «Ссылки на системы») живых адресов пока не имеют.</div>`,
+    null, "Закрыть", { width: "560px" });
+}
+window.__apeЭДО = openЭДО;   // вход из модулей: пульт и «Сейчас» зовут экран одним именем
+
+export function initСейчас() {
+  const кнопка = $("nowBtn"), край = $("edge14");
+  if (кнопка) {
+    кнопка.innerHTML = icon("watch");
+    кнопка.onclick = () => показатьСейчас(!_сейчас.открыто);
+  }
+  if (край) {
+    край.innerHTML = `<svg class="i"><use href="#ape-i-left"/></svg>`;
+    край.onclick = () => показатьСейчас(true);
+  }
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    if (_сейчас.открыто && !_сейчас.закреплено) показатьСейчас(false);
+  });
+  initРасходМодал();
+}
+
+// Мокап «Расходы» (budget): клик по чипу расхода в шапке — живая сводка: квота и расход
+// из биллинга (тот же источник, что чип), плюс сутки по журналам (runs/spend).
+function initРасходМодал() {
+  const pill = $("costPill"); if (!pill || pill.onclick) return;
+  pill.setAttribute("role", "button"); pill.tabIndex = 0;
+  const открыть = async () => {
+    const [b, s] = await Promise.all([
+      api("/api/modules/cabinet/billing").catch(() => null),
+      api("/api/modules/runs/spend").catch(() => null),
+    ]);
+    const fmt = (n) => (n >= 1e6 ? (n / 1e6).toFixed(2) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(n));
+    const токены = b && !b.error && b.tokens != null ? b : null;
+    // spend живой: за_сутки{всего_руб, уход_руб, доля_ухода} + по_моделям + источник.
+    const за24 = s && s["за_сутки"] ? s : null;
+    const тело = `
+      <h2 style="font-size:18px;margin:2px 0 8px">${токены ? (Math.round(Number(токены.spent_rub || 0) * 100) / 100) + " ₽ списано" : "расход —"}</h2>
+      ${токены ? `<progress max="${Number(токены.token_quota || 100)}" value="${Math.min(Number(токены.tokens || 0), Number(токены.token_quota || 100))}" style="width:100%;accent-color:var(--accent)"></progress>
+      <div style="font-size:12px;color:var(--ink-3);margin-top:6px">Токены: ${fmt(токены.tokens)} из ${fmt(токены.token_quota)} (${Math.round(токены.tokens_pct || 0)}%) · остаток ${fmt(токены.tokens_remaining)}</div>` : ""}
+      ${за24 ? `<div style="font-size:12.5px;color:var(--ink-2);margin-top:10px">За сутки по прогонам: ${за24["за_сутки"]["всего_руб"] ?? 0} ₽, из них наружу — ${за24["за_сутки"]["уход_руб"] ?? 0} ₽${(за24["по_моделям"] || []).length ? " · модели: " + за24["по_моделям"].map((м) => esc(String(м["модель"] || ""))).slice(0, 3).join(", ") : " · прогонов не было"}</div>` : ""}
+      <div class="dcard-note" style="margin-top:10px">Счётчик — реальные токены прогонов и чата (RunMetrics). Прогоны на своей модели стоят ≈0 ₽; платный резерв включается только при отказе своего бокса.</div>`;
+    modal("Расходы", тело, null, "Закрыть", { width: "420px" });
+  };
+  pill.onclick = открыть;
+  pill.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); открыть(); } };
+}
+
+// ── privacy-чип шапки (v11.3, мокап privacy111/rt-*) — маршрут данных: локально или наружу ──
+// Мокап выводит состояние из последнего сообщения чата; здесь честная замена на живые ручки:
+// runs/live (что идёт сейчас — из тика живой строки), llm-fallback (свой бокс или резерв),
+// runs/spend (что было за сутки). Пять состояний мокапа сохранены: run/warn/ext/ok/plan.
+let _маршрутBase = null;   // null = ручки нет на старом сайдкаре — чип молчит (hidden)
+let _идут = 0;             // число идущих прогонов из tickЖивое: чип переключается с живой строкой в такт
+async function зарядитьМаршрутBase() {
+  const [fb, sp] = await Promise.all([
+    api("/api/modules/agents/llm-fallback").catch(() => null),
+    api("/api/modules/runs/spend").catch(() => null),
+  ]);
+  if (!fb) { _маршрутBase = null; отрисоватьМаршрутЧип(); return; }
+  _маршрутBase = {
+    база: fb.base_url || "", модель: fb.model || "", уход: Number(fb.total || 0),
+    // spend отдаёт за_сутки{всего_руб, уход_руб} + по_моделям: числа «были ли прогоны» нет,
+    // но список моделей за сутки — живой сигнал (пустой = прогонов не было).
+    сутки: sp && !sp.error && sp["за_сутки"] ? {
+      было: (sp["по_моделям"] || []).length > 0,
+      наружу_руб: Number(sp["за_сутки"]["уход_руб"] || 0),
+    } : null,
+  };
+  отрисоватьМаршрутЧип();
+}
+function отрисоватьМаршрутЧип() {
+  const чип = $("routePill");
+  if (!чип) return;
+  const б = _маршрутBase;
+  if (!б) { чип.hidden = true; return; }
+  const с = б.сутки || { было: false, наружу_руб: 0 };
+  let t = "План · локально", k = "plan",
+    d = "Следующее поручение выполнится на своём боксе · внешних вызовов не будет.";
+  if (_идут) {
+    t = "Проверяем данные"; k = "run";
+    d = `Идёт прогонов: ${_идут}. Фактический маршрут — в карточке прогона: «Затраты» и «Доставка».`;
+  } else if (б.уход) {
+    t = "Уходит в резерв"; k = "warn";
+    d = `Свой бокс недоступен · прогоны уходят через платный RouteAI (откатов: ${б.уход}).`;
+  } else if (с.наружу_руб > 0) {
+    t = "Внешняя модель · сутки"; k = "ext";
+    d = `За сутки наружу ушло ${Math.round(с.наружу_руб)} ₽ — платный резерв, а не свой бокс.`;
+  } else if (с.было) {
+    t = "Выполнено локально"; k = "ok";
+    d = "За сутки прогоны шли на своём боксе · наружу 0 ₽.";
+  }
+  чип.hidden = false;
+  чип.className = "privacy111 rt-" + k;
+  чип.innerHTML = `${icon("shield")}<span>${esc(t)}</span>`;
+  чип.title = d;
+}
+function модалМаршрут() {
+  const б = _маршрутBase;
+  if (!б) return;
+  const с = б.сутки;
+  modal("Маршрут данных", `
+    <h2 style="font-size:18px;margin:2px 0 8px">${б.уход ? "резерв · данные уходят наружу" : "свой бокс · локально"}</h2>
+    <div style="font-size:12.5px;color:var(--ink-2)">Прогоны идут: <span style="font-family:var(--mono)">${esc(б.база || "адрес не задан")}</span> · модель ${esc(б.модель || "?")}</div>
+    ${с ? `<div style="font-size:12.5px;color:var(--ink-2);margin-top:8px">За сутки: ${с.было ? "прогоны были" : "прогонов не было"}, наружу — ${Math.round(с.наружу_руб)} ₽</div>` : ""}
+    <div class="dcard-note" style="margin-top:10px">Маршрут каждого прогона — в его карточке: «Затраты» (модель и вызовы) и «Доставка» (что и куда передавалось). Свой бокс — данные не покидают ваш сервер; резерв — внешняя модель.</div>`,
+    null, "Закрыть", { width: "420px" });
+}
+export function initМаршрутЧип() {
+  const чип = $("routePill");
+  if (!чип || чип.onclick) return;
+  чип.onclick = модалМаршрут;
+  зарядитьМаршрутBase();
+  setInterval(зарядитьМаршрутBase, 300000);
+}
 
 export function setHitlCount(n) {
   const v = Math.max(0, Number(n) || 0);
@@ -748,6 +1022,18 @@ function renderNav() {
   // Кнопка «Свернуть» живёт наверху, в строке «маршрут» (index.html) — значком без подписи.
   nav.innerHTML = первый.map((m) => railBtn(m, m.id === active)).join("")
     + капса + сервис.map((m) => railBtn(m, m.id === active)).join("");
+  // v11.3 (мокап-рейл): «Агенты» — каталог, второй пункт того же модуля рядом с пультом.
+  const пульт = nav.querySelector('[data-id="agents"]');
+  if (пульт) {
+    const кат = document.createElement("button");
+    кат.type = "button";
+    кат.dataset.id = "agents-catalog";
+    кат.className = active === "agents-catalog" ? "on" : "";
+    кат.title = "Каталог агентов: мои, общие, отделы, архив";
+    кат.setAttribute("aria-current", active === "agents-catalog" ? "page" : "false");
+    кат.innerHTML = `${icon("agents")}<span style="flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">Агенты</span>`;
+    пульт.after(кат);
+  }
   nav.querySelectorAll("[data-id]").forEach((b) => { b.onclick = () => loadModule(b.dataset.id); });
 }
 
@@ -893,7 +1179,35 @@ function openQuickManage() {
 }
 
 // ── модули: кэш вместо пересоздания (D-H11), намерения при переходе (D-H6/D-H8) ─────────────────
-async function loadModule(id, intent) {
+// back13 (мокап): «Назад · Alt + ←» в шапке. История — стек разделов; глубина 30, повторный
+// вход в тот же раздел стек не растит. Внутренние экраны раздела (карточка прогона, вкладка)
+// в стек не идут — назад возвращает к разделу, как в мокапе возвращало к виду.
+let _история = [];
+function записатьИсторию(id) {
+  if (_история[_история.length - 1] === id) return;
+  _история.push(id);
+  if (_история.length > 30) _история.shift();
+  const к = $("backBtn");
+  if (к) к.hidden = _история.length <= 1;
+}
+function назадРаздел() {
+  _история.pop();                      // текущий раздел
+  const пред = _история.pop();
+  if (пред) loadModule(пред);
+  const к = $("backBtn");
+  if (к) к.hidden = _история.length <= 1;
+}
+
+async function loadModule(id, intent, _без_истории = false) {
+  if (!_без_истории) записатьИсторию(id);
+  // v11.3: «Агенты» (каталог) — навигационный псевдораздел: тот же модуль, вход во вкладку.
+  // Подсветка в рейле остаётся у каталога: после монтирования модуля возвращаем active.
+  if (id === "agents-catalog") {
+    const инт = Object.assign({ catalog: true }, intent || {});
+    await loadModule("agents", инт, true);
+    active = "agents-catalog"; renderNav();
+    return;
+  }
   const m = MODULES.find((x) => x.id === id);
   if (!m) { toast("Модуль «" + id + "» недоступен", "warn"); return; }
   active = id; renderNav();
@@ -1403,9 +1717,15 @@ async function boot() {
   // ветки if/else — первая попытка воткнула вызов между `if` и `else`, и модуль перестал
   // разбираться вовсе. Поймал тест на разбор ES-модуля (`node --check`).
   startЖивое();
+  initСейчас();
+  initМаршрутЧип();
+  // «Назад» (back13 мокапа): иконка в шапке + Alt+←.
+  const назадКнопка = $("backBtn");
+  if (назадКнопка) { назадКнопка.innerHTML = icon("left"); назадКнопка.onclick = () => назадРаздел(); }
   document.addEventListener("keydown", (e) => {
     if (e.ctrlKey && (e.key === "k" || e.key === "K")) { e.preventDefault(); openPalette(); }
     else if (e.ctrlKey && (e.key === "n" || e.key === "N")) { e.preventDefault(); loadModule("chat", { newChat: true }); }
+    else if (e.altKey && e.key === "ArrowLeft") { e.preventDefault(); назадРаздел(); }
   });
   const pb = $("cmdBtn"); if (pb) pb.onclick = openPalette;
   const lp = $("linkPill"); if (lp) lp.onclick = () => linkDetails();

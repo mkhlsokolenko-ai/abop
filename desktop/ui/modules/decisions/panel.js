@@ -530,29 +530,30 @@ export async function mount(root, ctx) {
   function карточка(з) {
     const ждёт = busy === з.id;
     const что = з["черновик"] ? з["черновик"] + " готов" : (з.title || з.channel || "решение");
-    const кому = з.to_addr ? `уйдёт ${esc(з.to_addr)}` : "адресат не указан";
     // Команда в систему и письмо наружу подтверждаются одинаково, но называются по-разному:
     // «отправить» про задачу в трекере — неправда, она не уходит адресату, а исполняется.
     const команда = String(з.channel || "") === "command";
     // Слово на кнопке — «подтвердить», потому что именно его человек ищет глазами, когда у него
     // спрашивают разрешение на внешнее действие. Второе слово говорит, ЧТО он подтверждает.
     const дa = команда ? "Подтвердить действие" : "Подтвердить отправку";
-    const действия = [
-      `<button data-go="${esc(з.id)}" class="btn ok" ${ждёт ? "disabled" : ""}>${ждёт ? "…" : icon("shield") + дa}</button>`,
-      `<button data-open="${esc(з.id)}" class="btn">${открыт === з.id ? "Свернуть" : "Показать целиком"}</button>`,
-      `<button data-no="${esc(з.id)}" class="btn ghost" ${ждёт ? "disabled" : ""}>Оставить черновиком</button>`,
-      з["срок_истёк"] ? `<span class="tag mid">срок прошёл</span>` : "",
-    ];
-    return card({
-      "тон": "ждёт",
-      "что": что,
-      "класс": "У" + (з["уровень"] || 2),
-      "состояние": з["не_отправлено"] === false ? "отправлено" : "не отправлено",
-      "справа": з["addressed_to"] ? "ждёт: " + з["addressed_to"] : "",
-      "суть": кому + ". " + (з["основание"] || "решение в рамках ваших обязанностей"),
-      "происхождение": срок(з) + (з["requested_by"] ? ` · прогон запросил ${з["requested_by"]}` : ""),
-      "действия": действия,
-    }) + предметHTML(з);
+    // v11.3 (мокап reviewCard13/gate13): карточка решения — «ворота»: тип и уровень, тема,
+    // черновик письма, подтверждение и обратимый отказ. Полный текст — по «Показать целиком»
+    // (контракт прежний: data-go / data-no / data-open, предметHTML живёт под карточкой).
+    return `<article class="gate12" id="r13-${esc(String(з.id))}">
+      <div class="row wrap">${icon(команда ? "control" : "mail")}<b>${команда ? "Команда в систему" : "Письмо наружу"} · У${esc(String(з["уровень"] || 2))}</b>
+        <span class="space"></span>
+        <span class="chip10">${з["не_отправлено"] === false ? "отправлено" : "не отправлено"}</span>
+        ${з["срок_истёк"] ? `<span class="chip10" style="color:var(--warn)">срок прошёл</span>` : ""}</div>
+      <h3>${esc(что)}</h3>
+      <div class="quiet10">${esc(з.to_addr ? `уйдёт ${з.to_addr}` : "адресат не указан")}. ${esc(з["основание"] || "решение в рамках ваших обязанностей")}</div>
+      <div class="thin">${esc(срок(з))}${з["requested_by"] ? ` · прогон запросил ${esc(з["requested_by"])}` : ""}${з["addressed_to"] ? ` · ждёт: ${esc(з["addressed_to"])}` : ""}</div>
+      ${открыт === з.id ? предметHTML(з) : `<div class="mail12"><p>${esc(з.to_addr ? `Кому: ${з.to_addr}` : "")}</p><small>${команда ? "команда исполняется — адресату не уходит" : "текст письма — по «Показать целиком»"}</small></div>`}
+      <div class="row wrap">
+        <button data-go="${esc(з.id)}" class="primary" ${ждёт ? "disabled" : ""}>${icon("check")}${ждёт ? "…" : дa}</button>
+        <button data-open="${esc(з.id)}" class="link">${открыт === з.id ? "Свернуть" : "Показать целиком"}</button>
+        <button data-no="${esc(з.id)}" class="outline" ${ждёт ? "disabled" : ""}>Оставить черновиком</button>
+      </div>
+    </article>`;
   }
 
   function разделПолей() {
@@ -627,25 +628,30 @@ export async function mount(root, ctx) {
     if (!вкладка) вкладка = q.length ? "внешние" : "реестр";
     const решённых = Number((сводка || {})["подтверждено"] || 0) + Number((сводка || {})["отклонено"] || 0);
     const с = сводка || {};
-    const чипВклад = (ид, имя, n) => `<button type="button" class="chip${вкладка === ид ? " on" : ""}" data-vt="${ид}">${имя} · ${n}</button>`;
+    // v11.3 (мокап decisions13/page13): колонка-экран без инспектора — intro с h1 и тегами
+    // состояния, плитки, вкладки-табы мокапа, контент. Сводка инспектора не пропала: её числа
+    // рассказывают плитки и строка «польза» внизу реестра; порядок важности — строкой в реестре.
+    const чипВклад = (ид, имя, n) => `<button type="button" class="${вкладка === ид ? "on" : ""}" data-vt="${ид}">${имя} · ${n}</button>`;
     const разрезыЧипы = разрезыHTML();
+    const порядокСтрока = () => origin("Порядок важности: " + (порядок || почемуБезПорядка
+      || "не объявлен — находки идут по состоянию и тяжести.")
+      + (незнакомыеФакторы.length ? " Не учтены факторы: " + незнакомыеФакторы.join(", ") + " — правило методолога не сработало." : ""));
     const показ_вкладки = вкладка === "внешние"
       ? (q.map(карточка).join("") || `<div class="empty"><span class="cap">решений нет</span><p>Решений нет — ничего не ждёт вас. Письмо наружу и необратимое действие попадут сюда сами: цепочка при этом дойдёт до конца, а наружу ничего не уйдёт без вашего слова.</p></div>`)
       : вкладка === "реестр"
-        ? `${верхНаходок()}${разделГрупп()}${!находки.length && !группы.length ? пустойРеестр() : ""}`
+        ? `${верхНаходок()}${разделГрупп()}${порядокСтрока()}${!находки.length && !группы.length ? пустойРеестр() : ""}`
         : `${разделПолей()}${поля.length ? "" : `<div class="empty"><span class="cap">порог первички</span><p>Документы ниже порога не попадают в сверку — им нужен пакетный признак или правило методолога, чтобы не возвращаться ежедневно.</p></div>`}`;
-    root.innerHTML = `<div class="screen">
-      <div class="screen-head">
-        <div>
-          <h1 class="title-screen">Решения</h1>
-          <div class="origin">журнал за всё время · решённых: ${esc(String(решённых))}${организация ? " · " + esc(организация) : ""}${процесс ? " · " + esc(процесс) : ""}${отдел && сайдкарУмеет ? " · мой отдел включён" : ""}</div>
-        </div>
+    root.innerHTML = `<div class="page13">
+      <div class="row wrap intro">
+        <h1 class="title-screen">Решения</h1>
+        <span class="space"></span>
         <div class="head-links">
           ${q.length ? `<span class="tag tag-acc"><span class="dot dot-accent"></span>в работе ${q.length}</span>` : ""}
           ${поля.length ? `<span class="tag tag-warn"><span class="dot dot-warn"></span>первичка ${поля.length}</span>` : ""}
           ${с["отсрочка_истекла"] ? `<span class="tag tag-danger"><span class="dot dot-danger"></span>отсрочка истекла: ${esc(String(с["отсрочка_истекла"]))}</span>` : ""}
         </div>
       </div>
+      <div class="origin">журнал за всё время · решённых: ${esc(String(решённых))}${организация ? " · " + esc(организация) : ""}${процесс ? " · " + esc(процесс) : ""}${отдел && сайдкарУмеет ? " · мой отдел включён" : ""}</div>
       ${плитки()}
       ${err ? `<div class="empty"><p style="color:var(--danger)">${esc(err)}</p></div>` : ""}
       ${loading && !данные ? `<div class="skel" style="height:44px;margin:14px 20px"></div>` : ""}
@@ -656,38 +662,14 @@ export async function mount(root, ctx) {
           `<span class="chip" title="Ждут человека в отделе ${esc(отд)}">${esc(отд)} · ${n}</span>`).join("")}
         <span class="origin">счётчики видны без клика · источник — статусная доска</span>
       </div>` : ""}
-      <div class="flow-layout">
-        <div class="flow">
-          <div class="flow-head">
-            ${чипВклад("внешние", "внешние действия", q.length)}
-            ${чипВклад("реестр", "реестр находок", (сводка || {})["найдено"] ?? группы.length)}
-            ${чипВклад("первичка", "очередь первички", поля.length)}
-            <span class="vsep"></span>
-            ${разрезыЧипы}
-          </div>
-          ${!loading && !err ? показ_вкладки : ""}
-          ${вкладка === "реестр" ? польза() : ""}
-        </div>
-        <aside class="inspector" aria-label="Сводка реестра">
-          <section class="insp-sec">
-            <span class="cap">реестр за всё время</span>
-            <div class="kv"><span class="k cap">найдено</span><span class="v num">${esc(String((с)["всего"] ?? "—"))}</span></div>
-            <div class="kv"><span class="k cap">признано</span><span class="v num">${esc(String((с)["подтверждено"] ?? "—"))}</span></div>
-            <div class="kv"><span class="k cap">норма</span><span class="v num">${esc(String((с)["отклонено"] ?? "—"))}</span></div>
-            <div class="kv"><span class="k cap">исправлено</span><span class="v num">${esc(String((с)["исправлено"] ?? "—"))}</span></div>
-            <div class="kv"><span class="k cap">не воспроизводится</span><span class="v num">${esc(String((с)["не_воспроизводится"] ?? "—"))}</span></div>
-            <div class="kv"><span class="k cap">отложено</span><span class="v num">${esc(String((с)["отложено"] ?? "—"))}</span></div>
-          </section>
-          <section class="insp-sec">
-            <span class="cap">порядок важности</span>
-            <div class="origin">${esc(порядок || почемуБезПорядка || "не объявлен — находки идут по состоянию и тяжести.")}${незнакомыеФакторы.length ? " Не учтены факторы: " + esc(незнакомыеФакторы.join(", ")) + " — правило методолога не сработало." : ""}</div>
-          </section>
-          <section class="insp-sec pad-b0">
-            <span class="cap">польза отдела</span>
-            <div class="origin">${esc((польза() || "").replace(/<[^>]+>/g, "")).slice(0, 600)}</div>
-          </section>
-        </aside>
+      <div class="tabs">
+        ${чипВклад("внешние", "Внешние действия", q.length)}
+        ${чипВклад("реестр", "Реестр находок", (сводка || {})["найдено"] ?? группы.length)}
+        ${чипВклад("первичка", "Первичка", поля.length)}
       </div>
+      ${разрезыЧипы}
+      ${!loading && !err ? показ_вкладки : ""}
+      ${вкладка === "реестр" ? польза() : ""}
     </div>`;
     // Правка живёт в памяти раздела, а не в DOM: перерисовка карточек не должна терять то, что
     // человек уже набрал в соседнем поле.

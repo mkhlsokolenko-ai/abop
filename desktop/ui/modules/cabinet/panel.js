@@ -86,7 +86,8 @@ export async function mount(root, ctx) {
       <span style="color:var(--ink-3)">${esc(g.about || "")}</span>
     </div>`).join("");
   if (loadError && !(u && u.ok)) {
-    root.innerHTML = `<div style="flex:1;min-width:0;overflow-y:auto;padding:30px;display:flex;flex-direction:column;gap:10px;max-width:560px;margin:0 auto">
+    root.innerHTML = `<div class="page13">
+      <div class="row wrap intro"><h1 class="title-screen">Личный кабинет</h1></div>
       <div style="font-size:16px;font-weight:700">Кабинет не загрузился</div>
       <div style="font-size:12.5px;color:var(--ink-2);line-height:1.6">${esc(loadError)}</div>
       <button class="btn" id="cabRetry" style="align-self:flex-start;margin-top:6px">Повторить</button></div>`;
@@ -237,18 +238,21 @@ export async function mount(root, ctx) {
       <div class="origin">Токены реальные, из прогонов агентов и чата.</div></div>`;
   };
 
-  root.innerHTML = `<div style="flex:1;min-width:0;overflow-y:auto;padding:26px 30px">
-    <div style="max-width:1020px;margin:0 auto;display:flex;flex-direction:column;gap:22px;animation:ape-in .35s ease-out">
-      ${head({
-        "глаз": "рабочее место",
-        "что": "Личный кабинет",
-        "подпись": "Мой доступ, мои агенты и источники, настройки ответа и горячие клавиши.",
-        "действия": [enforced
-          ? '<span class="tag ok">права проверяются на шлюзе ABOP</span>'
-          : (authed
-            ? '<span class="tag">права из учётной записи ABOP</span>'
-            : `<button class="btn primary sm" id="cabLogin">${icon("key")} Войти в ABOP</button>`)],
-      })}
+  // v11.3 (мокап cabinet13/page13): intro с заголовком и тегом прав, содержимое — живые
+  // карточки (обновление, связь, расход, доступ, настройки) в .stack мокапа.
+  root.innerHTML = `<div class="page13">
+    <div class="row wrap intro">
+      <h1 class="title-screen">Личный кабинет</h1>
+      <span class="space"></span>
+      <div class="head-links">${enforced
+        ? '<span class="tag ok">права проверяются на шлюзе ABOP</span>'
+        : (authed
+          ? '<span class="tag">права из учётной записи ABOP</span>'
+          : `<button class="btn primary sm" id="cabLogin">${icon("key")} Войти в ABOP</button>`)}
+      </div>
+    </div>
+    <div class="origin">Мой доступ, мои агенты и источники, настройки ответа и горячие клавиши.</div>
+    <div class="stack">
       <div style="display:flex;flex-direction:column;gap:14px">
         <div style="display:flex;flex-direction:column;gap:10px">
           ${карточкаОбновления()}
@@ -304,7 +308,8 @@ export async function mount(root, ctx) {
           ${SHORTCUTS.concat([analyzeKey]).map((s) => `<span style="display:flex;align-items:center;gap:10px;font-size:12px;color:var(--ink-2)"><span style="font-family:var(--mono);font-size:11px;padding:3px 8px;border-radius:7px;background:var(--hover);border:1px solid var(--line);white-space:nowrap">${esc(s[0])}</span>${esc(s[1])}</span>`).join("")}
         </div>
       </div>
-    </div></div>`;
+    </div>
+  </div>`;
 
   // ── связь с ABOP: живое состояние, а не снимок на момент открытия раздела ──────────────────
   // Карточка брала состояние один раз, при монтировании: короткая перезагрузка сервера (деплой

@@ -40,6 +40,7 @@ export async function mount(root, ctx) {
   // ЭДО-окно (мокап 20.11, блок 3): входящие показываем из вычитки/OCR, пока СБИС не подключен —
   // ярлык говорит «первичка из вычитки», а не выдаёт их за документы от оператора ЭДО.
   let эдоДоки = [];
+  let доскаФакты = [];   // общая доска отдела: живые факты (block14 'board' мокап-пульта)
   // Уровень автономии отдела (ADR-085) — подпись под ИКА, как в мокапе. Ручка едет с новым
   // сайдкаром; на старом её нет (404) — подпись просто короче, ничего не ломаем.
   let автономия = null;
@@ -354,7 +355,7 @@ export async function mount(root, ctx) {
         : (families.some((f) => f.id === сохран) ? сохран : ((families[0] || {}).id || ""));
     }
     render();
-    await Promise.all([загрузитьИКАвсех(), загрузитьИКА7(deptSel), загрузитьОчередь(), загрузитьNCR(), загрузитьМеморандум(), загрузитьКлиентов(), загрузитьЗадачи(), загрузитьПринятые(), загрузитьПоля(), загрузитьМетодолога(), загрузитьАвтономию(), загрузитьБюджет()]);
+    await Promise.all([загрузитьИКАвсех(), загрузитьИКА7(deptSel), загрузитьОчередь(), загрузитьNCR(), загрузитьМеморандум(), загрузитьКлиентов(), загрузитьЗадачи(), загрузитьПринятые(), загрузитьПоля(), загрузитьМетодолога(), загрузитьАвтономию(), загрузитьБюджет(), загрузитьДоску()]);
     render();
   }
 
@@ -363,7 +364,7 @@ export async function mount(root, ctx) {
     развернутаГруппа = ""; показыватьВсё = false;
     try { localStorage.setItem("ape_dept_sel", id); } catch { /* приватное окно */ }
     render();
-    await Promise.all([загрузитьОчередь(), загрузитьИКА7(deptSel), загрузитьNCR(), загрузитьЗадачи(), загрузитьПринятые(), загрузитьПоля(), загрузитьАвтономию(), загрузитьБюджет()]);
+    await Promise.all([загрузитьОчередь(), загрузитьИКА7(deptSel), загрузитьNCR(), загрузитьЗадачи(), загрузитьПринятые(), загрузитьПоля(), загрузитьАвтономию(), загрузитьБюджет(), загрузитьДоску()]);
     render();
   }
 
@@ -883,6 +884,15 @@ export async function mount(root, ctx) {
     catch (e) { бюджет = null; }
   }
 
+  // Общая доска отдела (мокап-пульт, блок board): живые факты той же ручки, что читает чат.
+  // Витрина целиком — в чате («Открыть»); здесь — счёт и первые факты, как в мокапе.
+  async function загрузитьДоску() {
+    try {
+      const р = await api("/api/modules/agents/board?kind=family" + (deptSel ? "&family=" + encodeURIComponent(deptSel) : ""));
+      доскаФакты = (р && р["facts"]) || [];
+    } catch (e) { доскаФакты = []; }
+  }
+
   const фмск = (ts) => {
     const s = String(ts || "");
     if (!s) return "";
@@ -1114,6 +1124,24 @@ export async function mount(root, ctx) {
     </section>`;
   }
 
+  // Общая доска (мокап-пульт, блок board): факты отдела с той же живой ручки, что и в чате.
+  // Витрина целиком — экран доски в чате; кнопка «Открыть» ведёт туда интентом {board}.
+    function доскаБлок() {
+    const строки = доскаФакты.slice(0, 3).map((ф) => `<div class="row doc-row row-static" style="min-height:36px">
+        <span class="doc-name"><span class="grp-code">${esc(String(ф.key || "факт"))}</span> <span class="dim">· ${esc(ф.author || "—")}${ф.at ? " · " + esc(String(ф.at).slice(0, 10)) : ""}</span></span>
+        <span class="spacer"></span>
+        ${ф.run_id ? `<button type="button" class="btn btn-ghost btn-sm" data-board-run="${esc(ф.run_id)}" title="Прогон, из которого взят факт">Прогон</button>` : ""}
+      </div>`).join("");
+    return `<section class="widget14" id="w14-board" aria-label="Общая доска">
+      <div class="wh14">${icon("board")}<h3>Общая доска</h3>${доскаФакты.length ? `<span class="tag">${доскаФакты.length}</span>` : ""}<span class="space"></span>
+        <button type="button" class="btn btn-ghost btn-sm" data-board-open="1" title="Экран доски в чате: факты, снятие, работа по факту">Открыть</button></div>
+      <div style="max-height:160px;overflow-y:auto;display:flex;flex-direction:column">
+        ${строки || `<div style="font-size:11.5px;color:var(--ink-3);padding:4px 0">фактов нет — вынесите итог прогона кнопкой «На общую доску» в его карточке</div>`}
+      </div>
+      <div class="origin">Долгая память отдела: факты читают следующие разговоры и агенты, объявившие эти ключи.</div>
+    </section>`;
+  }
+
   // Инструкция подключения — окно, а не молчание: человек должен знать, ЧТО ждёт система.
   function показатьСБИС() {
     ctx.modal("Подключение СБИС (Saby)",
@@ -1239,6 +1267,7 @@ export async function mount(root, ctx) {
         <div>
           ${эдоБлок()}
           ${фирмыБлок()}
+          ${доскаБлок()}
         </div>
       </div>
     </div>`;
@@ -1333,7 +1362,9 @@ export async function mount(root, ctx) {
     const rt = root.querySelector("#runText");
     if (rt) rt.onclick = запуститьТекст;
     const sb = root.querySelector("#sbisBtn"); if (sb) sb.onclick = показатьСБИС;
-    root.querySelectorAll("[data-edo-open]").forEach((b) => (b.onclick = () => ctx.open("decisions")));
+    root.querySelectorAll("[data-edo-open]").forEach((b) => (b.onclick = () => (window.__apeЭДО ? window.__apeЭДО() : ctx.open("decisions"))));
+    root.querySelectorAll("[data-board-open]").forEach((b) => (b.onclick = () => ctx.open("chat", { board: "family" })));
+    root.querySelectorAll("[data-board-run]").forEach((b) => (b.onclick = () => ctx.open("runs", { run: b.dataset.boardRun })));
     root.querySelectorAll("[data-firm]").forEach((b) => {
       const выбор = () => { const id = b.dataset.firm; if ((id || "") !== фирмаИд()) выбратьФирму(id); };
       b.onclick = выбор;
@@ -1442,10 +1473,9 @@ export async function mount(root, ctx) {
       ${a.owner ? ico("arch", "exit", "В архив — перестанет запускаться, расписания остановятся", a) : ""}
       ${a.owner ? ico("danger del", "trash", "Удалить навсегда — все версии", a) : ""}
     </div>`;
-    // Вкладка — тот же рецепт, что в «Прогонах»: кнопка ядра со счётчиком. Своя вкладка с
-    // инлайновыми цветами была шестым способом нарисовать одно и то же.
+    // Вкладка — рецепт табов v11.3 (мокап): .tabs button с .on; счётчик в подписи.
     const tabBtn = (id, label, n) =>
-      `<button type="button" class="tabBtn btn sm${tab === id ? " primary" : ""}" data-tab="${id}" aria-pressed="${tab === id}">${esc(label)} · ${n}</button>`;
+      `<button type="button" class="tabBtn${tab === id ? " on" : ""}" data-tab="${id}" aria-pressed="${tab === id}">${esc(label)} · ${n}</button>`;
     // Мокап-dark 21.11 (полное соответствие): вкладка «Отделы» = пульт целиком, без шапки
     // каталога и табов — переключение отделов живёт в шапке (brandDept), каталог — в соседних
     // вкладках. Ширина полотна — 1320px из мокапа.
@@ -1462,19 +1492,19 @@ export async function mount(root, ctx) {
       if (назад) назад.onclick = () => { tab = "mine"; депВид = "пульт"; render(); };
       return;
     }
-    root.innerHTML = `<div class="mod-scroll">
-      <div style="display:flex;flex-direction:column;gap:18px;padding:22px 26px;max-width:960px;margin:0 auto;animation:ape-in .35s ease-out">
-        ${head({
-          "глаз": "рантайм ABOP",
-          "что": "Мои агенты",
-          "подпись": "Запуск идёт в чате: там результат, подтверждение внешних действий и «сделать регулярной».",
-          "действия": [
-            tab === "mine" ? `<button id="build" class="btn primary">${icon("plus")} Собрать агента</button>` : "",
-            `<button id="refresh" class="ico" title="Обновить" aria-label="Обновить данные раздела">${icon("refresh")}</button>`,
-          ],
-        })}
+    // v11.3 (мокап catalog/page13): каталог агентов — intro с заголовком и «Собрать агента»,
+    // вкладки-табы, сетка карточек. Содержимое и контракты прежние (tab, build, refresh, .pass).
+    root.innerHTML = `<div class="page13">
+      <div style="display:flex;flex-direction:column;gap:18px;padding:22px 26px;max-width:1020px;margin:0 auto;animation:ape-in .35s ease-out">
+        <div class="row wrap intro">
+          <h1 class="title-screen">Агенты</h1>
+          <span class="space"></span>
+          ${tab === "mine" ? `<button id="build" class="primary">${icon("plus")} Собрать агента</button>` : ""}
+          <button id="refresh" class="ico" title="Обновить" aria-label="Обновить данные раздела">${icon("refresh")}</button>
+        </div>
+        <div class="origin">Запуск идёт в чате: там результат, подтверждение внешних действий и «сделать регулярной».</div>
         ${errorBlock()}
-        <div style="display:flex;gap:8px">${tabBtn("mine", "Мои агенты", mine.length)}${tabBtn("common", "Общие агенты", common.length)}${tabBtn("dept", "Отделы", families.length)}${tabBtn("arch", "Архив", archived.length)}</div>
+        <div class="tabs">${tabBtn("mine", "Мои агенты", mine.length)}${tabBtn("common", "Общие агенты", common.length)}${tabBtn("dept", "Отделы", families.length)}${tabBtn("arch", "Архив", archived.length)}</div>
         <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px">
           ${shown.length ? shown.map((a) => `<div class="lift" style="${CARD}">
             <div style="min-width:0">
@@ -1503,7 +1533,7 @@ export async function mount(root, ctx) {
     }));
     root.querySelector("#refresh").onclick = async () => {
       await loadAgents();
-      if (tab === "dept") await Promise.all([загрузитьИКАвсех(), загрузитьИКА7(deptSel), загрузитьОчередь(), загрузитьNCR(), загрузитьМеморандум(), загрузитьКлиентов(), загрузитьЗадачи(), загрузитьПринятые(), загрузитьПоля(), загрузитьМетодолога(), загрузитьАвтономию(), загрузитьБюджет()]);
+      if (tab === "dept") await Promise.all([загрузитьИКАвсех(), загрузитьИКА7(deptSel), загрузитьОчередь(), загрузитьNCR(), загрузитьМеморандум(), загрузитьКлиентов(), загрузитьЗадачи(), загрузитьПринятые(), загрузитьПоля(), загрузитьМетодолога(), загрузитьАвтономию(), загрузитьБюджет(), загрузитьДоску()]);
       render();
     };
     const bb = root.querySelector("#build"); if (bb) bb.onclick = async () => { if (!families.length) await loadFamilies(); bFamily = ""; bSkills = new Set(); bName = ""; editingId = null; bOutput = ""; mode = "builder"; render(); };
@@ -1657,16 +1687,19 @@ export async function mount(root, ctx) {
   // Интенты оболочки: клик по отделу в рейле (первое открытие — через takeIntent, повторное —
   // событием ape:intent на уже смонтированном разделе).
   const открытьИнтент = async (инт) => {
-    if (!инт || !инт.dept) return;
+    if (!инт) return;
+    // v11.3: пункт «Агенты» в рейле — каталог (мокап), пульт остаётся «Моим отделом».
+    if (инт.catalog) { tab = "mine"; депВид = "пульт"; render(); return; }
+    if (!инт.dept) return;
     tab = "dept"; deptSel = инт.dept; deptГотово = true; депВид = "пульт";
     render();
     // Набор загрузок отдела неделим (см. тест test_desktop_pult_wiring): здесь его копия жила
     // без бюджета и автономии — строка бюджета не появлялась на пульте при первом входе вовсе,
     // initDept с полным списком достижим был только вкладкой, которой на пульте нет (24.11).
-    await Promise.all([загрузитьИКАвсех(), загрузитьИКА7(deptSel), загрузитьОчередь(), загрузитьNCR(), загрузитьМеморандум(), загрузитьКлиентов(), загрузитьЗадачи(), загрузитьПринятые(), загрузитьПоля(), загрузитьМетодолога(), загрузитьАвтономию(), загрузитьБюджет()]);
+    await Promise.all([загрузитьИКАвсех(), загрузитьИКА7(deptSel), загрузитьОчередь(), загрузитьNCR(), загрузитьМеморандум(), загрузитьКлиентов(), загрузитьЗадачи(), загрузитьПринятые(), загрузитьПоля(), загрузитьМетодолога(), загрузитьАвтономию(), загрузитьБюджет(), загрузитьДоску()]);
     render();
   };
   const инт0 = (typeof ctx.takeIntent === "function" ? ctx.takeIntent() : null) || (root.intent || null);
   root.addEventListener("ape:intent", (e) => { открытьИнтент((e || {}).detail); });
-  if (инт0 && инт0.dept) await открытьИнтент(инт0);
+  if (инт0) await открытьИнтент(инт0);   // dept → пульт отдела, catalog → каталог агентов (v11.3)
 }

@@ -458,3 +458,33 @@ button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-vis
 /* #panel — контейнер экранов живого десктопа в каркасе v11.3 (#page мокапа):
    ту же роль несёт #panel, идентификатор сохранён ради wiring ядра (loadModule). */
 #panel { flex: 1; overflow: auto; min-width: 0; display: flex; flex-direction: column; }
+
+/* ── Чат v11.3 (перенос 13.12) ──────────────────────────────────────────────────────────────
+   Композер — один узел (.dock9): в разговоре он липнет к низу прокрутки (мокап conversation),
+   в лендинге переезжает внутрь .landing (мокап home111) — стили дока там снимаются. */
+.landing .dock9 { position: static; width: auto; max-height: none; overflow: visible;
+  margin: 0 0 18px; padding: 0; background: transparent; }
+.landing .dock9 .compose textarea { min-height: 62px; }
+/* Реплика человека: действие «изменить» не спорит с макетным пузырём — тихая подпись */
+.reply .msgact { font-size: 12px; min-height: 28px; padding: 2px 6px; color: var(--text-2); opacity: .75; }
+.reply .msgact:hover, .reply .msgact:focus-visible { opacity: 1; color: var(--text-1); }
+/* Пустой ряд чипов композера не занимает место */
+.dock9 .row:empty, .compose .row:empty { display: none; }
+/* Тогл режима ответа (возврат из ТЗ v11, modeBtn13): сегмент из двух кнопок у поля ввода.
+   Обычный — встроенный лимит, усиленный — втрое больше (решает сервер). */
+.compose .modePair { display: inline-flex; align-items: center; gap: 2px; padding: 2px;
+  border: 1px solid var(--border-strong); border-radius: 9999px; background: var(--panel); flex: none; }
+.compose .modePair .modeBtn13 { border: none; background: transparent; border-radius: 9999px;
+  font: 600 12px var(--font-sans); color: var(--text-2); display: inline-flex; align-items: center;
+  gap: 6px; padding: 6px 10px; min-height: 28px; }
+.compose .modePair .modeBtn13 .i { width: 14px; height: 14px; }
+.compose .modePair .modeBtn13:hover { color: var(--text-1); background: var(--soft); }
+.compose .modePair .modeBtn13.on { background: var(--accent-dim); color: var(--text-1); }
+/* Ряды «Недавних чатов»/«Всех чатов»: знаки-действия без data-a (живые кнопки, не мокапные спаны) */
+nav .history .mark button, #chats13 .history .mark button { display: inline-flex; align-items: center;
+  padding: 2px 4px; min-height: 22px; color: var(--text-3); font-size: 12px; line-height: 1;
+  border-radius: 6px; cursor: pointer; border: none; background: none; }
+nav .history .mark button:hover, #chats13 .history .mark button:hover { color: var(--text-1); background: var(--soft); }
+nav .history .mark button.on, #chats13 .history .mark button.on { color: var(--accent-ink); }
+nav .history .mark button svg, #chats13 .history .mark button svg { width: 12px; height: 12px; }
+nav .history .col { display: block; }

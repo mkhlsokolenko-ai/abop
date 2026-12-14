@@ -78,7 +78,9 @@ def test_заголовки_разделов_из_ядра():
     for имя in ("решения", "прогоны"):
         живое = _живое(ЭКРАНЫ[имя].read_text(encoding="utf-8"))
         if имя == "решения":
-            assert 'class="screen-head"' in живое, "раздел «Решения» потерял каркасную шапку (мокап decisions.tsx)"
+            # v11.3: каркасная шапка decisions.tsx → intro мокапа (page13)
+            assert 'class="page13"' in живое and 'class="row wrap intro"' in живое, \
+                "раздел «Решения» потерял каркасную шапку (мокап decisions13/page13)"
 
 
 def test_панель_вертикали_говорит_тем_же_языком():
@@ -133,6 +135,10 @@ def test_шапка_раздела_везде_из_ядра():
     Исключение одно и оно про другое: приветственный экран чата («С чего начнём?» рядом с
     маскотом) — это не шапка раздела, а первый кадр пустого чата. Узнаём его по соседству с
     `mascot(`, а не по имени панели: имя в списке исключений протухает молча.
+
+    v11.3 добавил вторую половину того же случая: лендинг чата узнаётся по герою (apeHero),
+    а заголовок открытого разговора (`<h2>` в .thread) — часть потока, не шапка: каркас
+    мокапа v11.3 строит заголовок внутри экрана разговора.
     """
     промахи = []
     for путь in (КОРЕНЬ / "desktop" / "ui" / "modules").rglob("panel.js"):
@@ -143,7 +149,8 @@ def test_шапка_раздела_везде_из_ядра():
                 continue
             if "<html" in с:
                 continue  # это не экран, а документ на выгрузку (экспорт чата в файл)
-            приветствие = any("mascot(" in x for x in строки[max(0, n - 3):n + 2])
+            приветствие = any("mascot(" in x or "apeHero" in x or 'class="thread' in x
+                              for x in строки[max(0, n - 3):n + 2])
             if приветствие or есть_ядро or 'class="title-screen"' in с:
                 continue
             промахи.append(f"{путь.parent.name}: собирает заголовок сам — {с.strip()[:70]}")
@@ -172,8 +179,8 @@ def test_четыре_экрана_зовут_рецепты_а_не_рисую�
     экраны не могут разойтись ни между собой, ни с макетом.
     """
     ждём = {
-        "decisions": ['class="screen"', 'class="screen-head"', 'class="zone-state"', 'class="grp"'],
-        "runs": ['class="rows"', 'class="row head rl"', 'class="row row-static rl"', "kpis(", 'class="tabs"'],
+        "decisions": ['class="page13"', 'class="row wrap intro"', 'class="zone-state"', 'class="grp"'],
+        "runs": ['class="page13"', 'class="rows"', 'class="row head rl"', 'class="row row-static rl"', "kpis(", 'class="tabs"'],
         "verticals": ['class="market"', 'class="vcard', 'class="vstat '],
         "cabinet": ['class="tile"'],
     }

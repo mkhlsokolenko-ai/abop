@@ -653,34 +653,10 @@ body { background: #060a12; margin: 0; }
 
 /* ---------- чат ---------- */
 
-.chat-grid { flex: 1; display: grid; grid-template-columns: 202px minmax(0, 1fr); min-height: 0; }
-.chat-grid.with-tools { grid-template-columns: 202px minmax(0, 1fr) 386px; }
-.treads { width: 404px; max-width: 42vw; flex: none; border-right: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0; background: color-mix(in oklab, var(--bg), var(--panel) 18%); }
-.treads-cap { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 12px 10px 4px; }
-.treads.min { width: 52px; }
-.treads.min .treads-hide, .treads.min .treads-cap .cap, .treads.min .treads-lbl { display: none; }
-.treads.min .treads-cap { padding: 12px 4px 4px; justify-content: center; }
-.treads.min #newTh, .treads.min #boardPin { padding-left: 0; padding-right: 0; justify-content: center; }
-.treads .treads-list { display: flex; }
-.treads-search { padding: 10px 10px 6px; }
-.tread {
-  width: 100%; display: flex; align-items: center; gap: 8px;
-  min-height: 40px; padding: 6px 12px;
-  background: transparent; border: none; border-bottom: 1px solid var(--border-soft);
-  font: inherit; color: inherit; text-align: left; cursor: pointer;
-}
-.tread:hover { background: color-mix(in oklab, var(--panel), var(--bg) 40%); }
-.tread.on { background: var(--panel); }
-.tread.on::before { content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: 2px; background: var(--accent); border-radius: 1px; }
-.tread { position: relative; }
-.tread-name { font-size: 12.5px; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.tread-last { font-family: var(--font-mono); font-size: 10px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+/* Чат v11.3: колонка нитей и композер прошлой раскладки сняты — разговор строит дизайн-слой
+   (design113.css: .thread/.msg12/.reply/.report10/.dock9/.compose), список чатов живёт в рейле. */
 .feed { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 .feed-scroll { flex: 1; overflow-y: auto; padding: 16px 20px; display: flex; flex-direction: column; gap: 16px; }
-.msg { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; }
-.msg-role { font-family: var(--font-mono); font-size: 9.5px; letter-spacing: 0.13em; text-transform: uppercase; color: var(--text-3); padding-top: 3px; }
-.msg-role.agent { color: var(--accent-ink); }
-.msg-body { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .msg-text { font-size: 13px; color: var(--text); max-width: 760px; }
 .msg-meta { font-family: var(--font-mono); font-size: 10px; color: var(--text-3); font-variant-numeric: tabular-nums; }
 .chain { display: flex; flex-direction: column; gap: 4px; border-left: 2px solid var(--border); padding-left: 12px; margin: 2px 0; }
@@ -697,25 +673,7 @@ body { background: #060a12; margin: 0; }
 .hitl-list { display: flex; flex-direction: column; }
 .hitl-list .doc-line { display: flex; align-items: center; gap: 10px; min-height: 30px; font-family: var(--font-mono); font-size: 11px; color: var(--text-2); border-bottom: 1px dashed var(--border-soft); font-variant-numeric: tabular-nums; }
 .staged-row { display: flex; flex-wrap: wrap; gap: 6px; }
-.att-btn { width: 44px; height: 44px; flex: none; }
-.composer { border-top: 1px solid var(--border); padding: 10px 14px 12px; display: flex; flex-direction: column; gap: 8px; background: color-mix(in oklab, var(--bg), var(--panel) 24%); }
 .dock { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.composer-input {
-  width: 100%;
-  background: var(--field); border: 1px solid var(--border); border-radius: var(--r3);
-  color: var(--text); font-family: var(--font-sans); font-size: 13px; line-height: 1.5;
-  padding: 10px 12px; outline: none; resize: none;
-}
-.composer-input:focus { border-color: var(--accent-ink); }
-.send-btn {
-  width: 44px; height: 44px; flex: none;
-  border: none; border-radius: 10px;
-  background: var(--accent); color: #fff;
-  display: grid; place-items: center; cursor: pointer;
-  transition: background 0.12s;
-}
-.send-btn:hover { background: color-mix(in oklab, var(--accent) 86%, #000); }
-.send-btn:disabled { opacity: 0.45; cursor: default; }
 .tools-drawer { border-left: 1px solid var(--border); overflow-y: auto; background: color-mix(in oklab, var(--bg), var(--panel) 26%); }
 .tool-row { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 6px 14px; border-bottom: 1px solid var(--border-soft); }
 
@@ -814,17 +772,12 @@ body { background: #060a12; margin: 0; }
 /* адаптив: окно 1280–1920, минимум 900 */
 @media (max-width: 1360px) {
   .flow-layout { grid-template-columns: minmax(0, 1fr) 320px; }
-  .chat-grid.with-tools { grid-template-columns: 202px minmax(0, 1fr) 320px; }
 }
 @media (max-width: 1120px) {
   .flow-layout { grid-template-columns: minmax(0, 1fr); }
   .flow-layout .inspector { display: none; }
-  .chat-grid.with-tools { grid-template-columns: 202px minmax(0, 1fr); }
-  .chat-grid.with-tools .tools-drawer { display: none; }
 }
 @media (max-width: 980px) {
-  .chat-grid, .chat-grid.with-tools { grid-template-columns: minmax(0, 1fr); }
-  .treads { display: none; }
   .rail { width: 52px; }
   .rail .rail-label, .rail .rail-cap-wrap .cap, .rail .rail-badge, .rail .rail-foot-note { display: none; }
   .rail .rail-item { justify-content: center; padding: 0; }

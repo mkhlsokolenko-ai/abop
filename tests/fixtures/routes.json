@@ -721,6 +721,10 @@
   ],
   [
     "GET",
+    "/api/runs/{run_id}/thread"
+  ],
+  [
+    "GET",
     "/api/runs/{run_id}/stream"
   ],
   [

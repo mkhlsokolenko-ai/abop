@@ -158,7 +158,10 @@ async def chat_freeform_stream(body: dict, u: dict = Depends(user)):
     profile = str((body or {}).get("profile") or "standard").strip() or "standard"
     # Длина свободного ответа — настройка сервера (ABOP_CHAT_MAX_TOKENS), а не клиента: сайдкар
     # присылал 1500 «по умолчанию», и длинный ответ обрывался на полуслове без признака обрыва.
-    max_tokens = settings.chat_max_tokens
+    # «Усиленный» (deep: true, тогл в композере чата) поднимает лимит ответа и рассуждения втрое:
+    # встроенный потолок душит разбор длинной задачи, и человек платит за это пересказом по частям.
+    deep = bool((body or {}).get("deep"))
+    max_tokens = settings.chat_max_tokens * (3 if deep else 1)
     messages: list[dict] = [{"role": "system", "content": CHAT_GUARD}]
     if system:
         messages.append({"role": "system", "content": system})

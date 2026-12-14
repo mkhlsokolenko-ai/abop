@@ -84,13 +84,14 @@ def _req(method: str, path: str, body: dict | None = None, timeout: int = 120) -
         raise AbopError(0, f"{type(e).__name__}: {e}") from None
 
 
-def chat_stream(prompt: str, system: str = "", profile: str = "standard"):
+def chat_stream(prompt: str, system: str = "", profile: str = "standard", deep: bool = False):
     """Проксирует SSE-стрим ABOP /api/chat/stream: генератор yield-ит события как есть (`data: {...}`).
     Настоящий стрим токенов (не псевдо-нарезка). Bearer из auth.token(). Длину ответа решает сервер
-    (ABOP_CHAT_MAX_TOKENS): прежде здесь запрашивали 1500 токенов, и длинный ответ обрывался."""
+    (ABOP_CHAT_MAX_TOKENS): прежде здесь запрашивали 1500 токенов, и длинный ответ обрывался.
+    deep: «усиленный» режим из композера — сервер поднимает лимит ответа и рассуждения втрое."""
     url = config.ABOP.rstrip("/") + "/api/chat/stream"
     headers = _заголовки()
-    payload = {"prompt": prompt, "profile": profile}
+    payload = {"prompt": prompt, "profile": profile, "deep": bool(deep)}
     if system:
         payload["system"] = system
     req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
@@ -881,6 +882,12 @@ def run_board(run_id: str) -> dict:
 def run_diff(run_id: str) -> dict:
     """Сравнение с предыдущим прогоном агента: появилось / ушло / изменилось."""
     return _req("GET", "/api/runs/" + urllib.request.quote(run_id) + "/diff", timeout=60)
+
+
+def run_thread(run_id: str) -> dict:
+    """Нить чата прогона и исходная задача: «К диалогу»/«Пересчитать» в карточке журнала."""
+    r = _req("GET", "/api/runs/" + urllib.request.quote(run_id) + "/thread", timeout=30)
+    return r if isinstance(r, dict) else {"найдено": False}
 
 
 def run_metrics(run_id: str) -> dict:

@@ -61,10 +61,18 @@ def test_hitl_полоса_сворачивается_до_одной_строк
     assert "hqOk" not in свёрнуто.split('id="hqFold"')[0], "кнопки заявок торчат в свёрнутой голове"
 
 
-def test_перечень_чатов_вдвое_шире():
+def test_перечень_чатов_живёт_в_рейле():
+    """v11.3: колонка чатов внутри экрана снесена — «Недавние чаты» (chBlock13 мокапа)
+    живут в рейле каркаса, полный список — в панели «Все чаты» (#chats13). Слоты на месте,
+    классы мокапа использует модуль, старой колонки в CSS больше нет."""
+    index = (КОРЕНЬ / "desktop" / "ui" / "index.html").read_text(encoding="utf-8")
+    assert 'id="chBlockSlot"' in index, "в рейле нет слота под «Недавние чаты»"
+    js = ПАНЕЛЬ.read_text(encoding="utf-8")
+    assert "chBlockSlot" in js and "chBlock" in js, "модуль не строит блок чатов в рейле"
+    assert "chats13" in js, "нет панели «Все чаты»"
+    assert "chOpen13" in js, "нет раскрытия списка"
     css = CSS.read_text(encoding="utf-8")
-    м = re.search(r"\.treads \{ width: (\d+)px", css)
-    assert м and int(м.group(1)) == 404, "ширина колонки чатов не удвоена (202 → 404)"
+    assert ".treads" not in css, "мёртвая колонка чатов осталась в CSS"
 
 
 def test_кнопка_открытия_файла_одета_и_жива():
