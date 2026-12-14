@@ -112,7 +112,7 @@ def test_вертикали_убраны_из_рейла_витрина_живё
     раздела «Вертикали» нет — каталог шаблонов доступен из вкладки «Отделы» пульта."""
     hidden = next(с for с in ОБОЛОЧКА.splitlines() if "HIDDEN_MODULES = new Set" in с)
     assert "verticals" in hidden, "раздел «Вертикали» вернулся в рейл"
-    rail = ОБОЛОЧКА[ОБОЛОЧКА.index("const RAIL_ORDER"):]
+    rail = ОБОЛОЧКА[ОБОЛОЧКА.index("const РЕЙЛ_КОЛЬЦО"):]
     rail = rail[:rail.index("];")]
     assert "verticals" not in rail, "вертикали снова стоят в порядке рейла"
     assert 'import("../verticals/panel.js")' in ПУЛЬТ and "tplBtn" in ПУЛЬТ, (
@@ -284,7 +284,9 @@ def test_включение_представления_живёт_в_ядре():
     assert "export async function включитьПредставление(" in ОБОЛОЧКА, (
         "включение представления снова у каждого своё — копии разойдутся")
     фн = ОБОЛОЧКА[ОБОЛОЧКА.index("export async function включитьПредставление("):][:1400]
-    for что in ("renderNav()", "renderQuick()", "renderVertical()"):
+    # v11.3 (14.12): renderVertical убран вместе с вертикальной плашкой шапки — рейл
+    # перерисовывают renderNav/renderQuick.
+    for что in ("renderNav()", "renderQuick()"):
         assert что in фн, f"после включения не перерисовывается {что} — экран останется прежним"
     assert "начальный_экран" in фн, "не открывается начальный экран вертикали"
 

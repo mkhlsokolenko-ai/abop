@@ -21,8 +21,8 @@
       <div class="brand"><span id="apeLogo"></span>ABOP
         <button id="railFold" type="button" title="Свернуть меню" aria-label="Свернуть меню"></button>
       </div>
-      <button id="newChat" type="button" class="primary" title="Новый чат — Ctrl N">Новый чат<span class="key">Ctrl N</span></button>
-      <button id="cmdBtn" type="button" title="Палитра команд — Ctrl K">Поиск<span class="key">Ctrl K</span></button>
+      <button id="newChat" type="button" class="primary" title="Новый чат — Alt N">Новый чат<span class="key">Alt N</span></button>
+      <button id="cmdBtn" type="button" title="Палитра команд — Ctrl K"><svg class="i"><use href="#ape-i-search"/></svg>Поиск<span class="key">Ctrl K</span></button>
       <div class="line"></div>
       <div id="railNav" style="display:flex;flex-direction:column"></div>
       <!-- v11.3: «Недавние чаты» в рейле (chBlock13 мокапа). Наполняет модуль чата —
@@ -51,7 +51,6 @@
              runs/live + llm-fallback + runs/spend; клик — сводка «Маршрут данных». -->
         <button id="routePill" type="button" class="privacy111" hidden title="Маршрут данных"></button>
         <span id="costPill" title="Реальный расход (RunMetrics)"></span>
-        <div id="verticalBox" style="display:flex;align-items:center;gap:8px;min-width:0"></div>
         <button id="nowBtn" type="button" title="Сейчас — события" aria-label="Панель событий «Сейчас»"></button>
         <button id="themeBtn" type="button" class="ghost" title="Тема" aria-label="Переключить тему"></button>
       </header>

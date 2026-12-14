@@ -6,6 +6,7 @@
 // журнала, и действие первое — «Отчёт PDF», а не «открыть прогон».
 import { icon } from "../../core/icons.js";
 import { esc } from "../../core/cards.js";
+import { звёзды } from "../../core/store.js";
 
 const R = "/api/modules/runs";
 
@@ -17,12 +18,14 @@ export async function mount(root, ctx) {
     loading = true; err = ""; render();
     const p = new URLSearchParams();
     if (q) p.set("q", q);
-    if (verdict) p.set("verdict", verdict);
+    // «Избранное» — локальный фильтр (звёзды на этой машине), на сервер не уходит
+    if (verdict && verdict !== "star") p.set("verdict", verdict);
     p.set("limit", "60");
     try {
       const r = await api(R + "/list?" + p.toString());
       runs = r.runs || []; total = r.total || 0;
     } catch (e) { err = humanError(e); runs = []; }
+    if (verdict === "star") runs = runs.filter((r) => звёзды.есть(r.id));
     loading = false; render();
   }
 
@@ -55,9 +58,11 @@ export async function mount(root, ctx) {
 
   function render() {
     const таб = (v, t) => `<button type="button" class="${verdict === v ? "on" : ""}" data-verdict="${v}">${t}</button>`;
-    const пусто = `<div class="note10">${q || verdict
-      ? "По этим условиям готовых результатов нет — всего в журнале: " + total + "."
-      : "Готовых результатов пока нет. Запустите агента в чате — итог появится здесь и в журнале прогонов."}</div>`;
+    const пусто = `<div class="note10">${verdict === "star"
+      ? "Избранного нет: звезда — на карточке прогона в журнале (кнопка «В избранное»)."
+      : q || verdict
+        ? "По этим условиям готовых результатов нет — всего в журнале: " + total + "."
+        : "Готовых результатов пока нет. Запустите агента в чате — итог появится здесь и в журнале прогонов."}</div>`;
     root.innerHTML = `<div class="page13">
       <div class="row wrap intro">
         <h1 class="title-screen">Результаты</h1>
@@ -70,6 +75,7 @@ export async function mount(root, ctx) {
         ${таб("", "Все")}
         ${таб("issues", "С замечаниями")}
         ${таб("ok", "Чисто")}
+        ${таб("star", "Избранное")}
       </div>
       <div class="pills row wrap">
         <input id="rq" value="${esc(q)}" placeholder="Поиск: агент, отдел, прогон" aria-label="Поиск результатов" style="flex:1;min-width:220px;max-width:340px"/>

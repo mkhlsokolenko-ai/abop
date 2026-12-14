@@ -2,6 +2,7 @@
 // Примитивы карточки живут отдельным модулем (`core/cards.js`): там они чистые функции,
 // и правило числа проверяется их ВЫЗОВОМ, а не поиском имени переменной в этом файле.
 import { card, tile, kpi, kpis, head, origin, esc } from "./cards.js";
+import { ящик, ссылки } from "./store.js";
 // Модули НЕ хардкодятся: берём список из /api/modules и динамически импортируем панель.
 // Добавить фичу = новый backend-модуль + ui/modules/<id>/panel.js. Ядро не меняется.
 //
@@ -419,7 +420,7 @@ async function startLogin(запомнить) {
 export async function включитьПредставление(id) {
   ПРОФИЛЬ = await api("/api/vertical/activate",
                       { method: "POST", body: JSON.stringify({ id: id || "" }) }) || ПРОФИЛЬ;
-  renderNav(); renderQuick(); renderVertical();
+  renderNav(); renderQuick();
   const имя = (вертикаль() || {})["название"] || "широкий режим";
   // Разделы вертикали могли смениться целиком: открытый раздел мог исчезнуть из маршрута.
   // Поэтому уходим на начальный экран вертикали, а если его нет — на первый доступный.
@@ -431,40 +432,6 @@ export async function включитьПредставление(id) {
   return имя;
 }
 
-function renderVertical() {
-  const box = $("verticalBox");
-  if (!box) return;
-  const поставленные = (ПРОФИЛЬ.доступные || []).filter((в) => в["установлена"]);
-  const текущая = вертикаль();
-  // Нет ни одной поставленной вертикали — приложение и есть широкий продукт: кнопка выбора была
-  // бы обещанием выбора, которого нет. Как только вертикаль появилась, кнопка нужна ВСЕГДА —
-  // даже если вертикаль одна: иначе из неё нет пути назад в широкий режим.
-  if (!поставленные.length && !ПРОФИЛЬ["почему"]) { box.innerHTML = ""; return; }
-  // «Широкий режим» — это выбор, а не отсутствие настройки. Так его и называем: десктоп с
-  // конструктором агентов и всеми разделами — отдельный продукт, а не состояние «вертикаль не
-  // настроена».
-  const подпись = текущая ? (текущая["название"] || текущая.id) : "Широкий режим";
-  box.innerHTML = `<button id="vertBtn" class="btn sm" title="Представление: какие разделы и какими словами. Нажмите, чтобы переключить" aria-label="Переключить представление, сейчас: ${esc(подпись)}">
-      ${icon("abop")}${esc(подпись)}</button>`;
-  $("vertBtn").onclick = () => {
-    const строки = [["", "Широкий режим — все разделы и конструктор агентов"]].concat(
-      поставленные.map((в) => [в.id, в["название"] || в.id]));
-    const ov = modal("Представление",
-      `<div style="display:flex;flex-direction:column;gap:8px">
-        ${ПРОФИЛЬ["почему"] ? `<div style="font-size:12px;color:var(--warn-ink,var(--warn,#92400e))">${esc(ПРОФИЛЬ["почему"])}</div>` : ""}
-        ${строки.map(([id, имя]) => `<button data-v="${esc(id)}" class="btn${(текущая ? текущая.id : "") === id ? " primary" : ""}" style="justify-content:flex-start">${esc(имя)}</button>`).join("")}
-        <div class="dcard-note">Представление меняет только то, что видно: разделы, слова и начальный экран. Данные, агенты и права остаются те же. Широкий режим — полное приложение: чат, конструктор агентов, флот, все источники.</div>
-      </div>`, null, "Закрыть", { width: "420px" });
-    ov.querySelectorAll("[data-v]").forEach((b) => b.onclick = async () => {
-      try {
-        const имя = await включитьПредставление(b.dataset.v);
-        ov.close(true);
-        toast("Представление: " + имя, "ok");
-      } catch (e) { toast(humanError(e), "danger"); }
-    });
-  };
-}
-
 function renderAuthBox(me) {
   const box = $("authBox"); if (!box) return;
   if (me.authed) {
@@ -473,10 +440,13 @@ function renderAuthBox(me) {
     // кто вошёл. Почта остаётся видимой в подсказке — под ней действуют агенты.
     const nm = String(me.name || me.user || "").trim();
     const ini = (nm.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("") || "·").toUpperCase();
+    // v11.3 (мокап foot): профиль — аватар-инициалы, имя и роль/отдел строкой ниже; сама
+    // плашка плоская (сведение). Имя-почта-выход — по нажатию, как раньше.
+    const роль = String(me.department || (ctx.roles || [])[0] || ctx.level || "");
     box.innerHTML = `<button id="meBtn" title="${esc(nm + (me.email ? " · " + me.email : ""))}" aria-label="Учётная запись: ${esc(nm)}"
-        style="display:flex;align-items:center;gap:9px;padding:4px 11px 4px 4px;border:1px solid var(--line);border-radius:9999px;background-color:var(--panel);background-image:var(--panel-grad);box-shadow:var(--edge);color:var(--ink-2)">
-        <span aria-hidden="true" style="width:28px;height:28px;flex:none;border-radius:9999px;background-image:var(--grad);color:#fff;font-family:var(--mono);font-size:11.5px;font-weight:700;display:flex;align-items:center;justify-content:center;box-shadow:var(--edge-strong)">${esc(ini)}</span>
-        <span style="font-size:12.5px;font-weight:600;color:var(--ink);max-width:132px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(nm)}</span></button>`;
+        style="display:flex;align-items:center;gap:9px;width:100%;padding:6px 9px;border:1px solid transparent;border-radius:9px;background:transparent;color:var(--text-2)">
+        <span class="avatar" aria-hidden="true" style="width:28px;height:28px;flex:none;border-radius:9999px;background:var(--accent-dim);color:var(--accent-ink);font-family:var(--font-mono);font-size:11.5px;font-weight:700;display:flex;align-items:center;justify-content:center">${esc(ini)}</span>
+        <span class="col" style="min-width:0;overflow:hidden;text-align:left"><span style="display:block;font-size:12.5px;font-weight:600;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(nm)}</span>${роль ? `<small style="display:block;font-size:11px;color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(роль)}</small>` : ""}</span></button>`;
     $("meBtn").onclick = () => {
       const rows = [["имя", nm], ["почта", me.email || "—"], ["отдел", me.department || "—"],
                     ["сессия", me["запомнили"] ? "запомнена (действует до выхода)" : "до суток"],
@@ -579,16 +549,23 @@ function visibleModules() { return MODULES.filter((m) => !HIDDEN_MODULES.has(m.i
 // Рейл = кольцо работы (дизайн-допрос 21.11, STYLE_APP_DESKTOP §4): первый класс — 6 разделов,
 // каждый — этап кольца «открыл пульт → разобрал → запустил → прогон → реестр → кабинет».
 // Инженерное — под капсой «сервис», для тех, кому ABAC его показывает. Каталог шаблонов поставки
-// (бывшие вертикали) живёт во вкладке «Отделы», представление меняется из шапки (vertBtn) —
-// рейл не расходует на это первый класс.
-const RAIL_ORDER = ["agents", "chat", "decisions", "runs", "results", "auto", "projects", "clients", "cabinet",
-                    "graphlens", "control", "watch"];
-const РАЙЛ_СЕРВИС = new Set(["graphlens", "control", "watch"]);
-const RAIL_TITLE = { agents: "Пульт отдела" };
-function railModules() {
-  const rank = (id) => { const i = RAIL_ORDER.indexOf(id); return i < 0 ? RAIL_ORDER.length : i; };
-  return разделыПрофиля(visibleModules()).slice().sort((a, b) => rank(a.id) - rank(b.id));
-}
+// (бывшие вертикали) живёт во вкладке «Отделы», представление меняется его витриной
+// (включитьПредставление) — рейл не расходует на это первый класс.
+// v11.3 (14.12, слово владельца: «состав меню как в мокапе»): кольцо рейла — восемь пунктов
+// мокапа в его порядке (Чат первым, «Мой отдел» — пульт, Агенты — каталог); имена и значки —
+// мокаповские. Клиенты и Настройки — подвал рейла (мокап foot); вертикальные и служебные
+// разделы (Сверка, OCR, коннекторы, контроль…) в рейл не входят — путь к ним палитра Ctrl K.
+const РЕЙЛ_КОЛЬЦО = [
+  { "id": "chat", "title": "Чат", "icon": "chat" },
+  { "id": "agents-catalog", "title": "Агенты", "icon": "agents" },
+  { "id": "agents", "title": "Мой отдел", "icon": "board" },
+  { "id": "decisions", "title": "Решения", "icon": "decisions" },
+  { "id": "runs", "title": "Прогоны", "icon": "runs" },
+  { "id": "results", "title": "Результаты", "icon": "doc" },
+  { "id": "auto", "title": "Автоматизации", "icon": "repeat" },
+  { "id": "cabinet", "title": "Кабинет", "icon": "user" },
+];
+function railModules() { return РЕЙЛ_КОЛЬЦО.filter((m) => m["id"] === "agents-catalog" || visibleModules().some((в) => в["id"] === m["id"])); }
 // Разделы вертикали: лишний раздел не ломает работу, но мешает — руководителю разработки не
 // нужны портфель и график. Кабинет и чат остаются всегда: без первого человек не выйдет и не
 // увидит, чьи данные на экране, без второго не сможет ничего попросить.
@@ -596,7 +573,9 @@ function railModules() {
 // вертикали ушли в «Отделы» (ADR-099): в узком профиле это единственный путь к витрине шаблонов
 // и смене представления. Представление меняет слова и порядок, но не может спрятать базу
 // клиентов: без неё нет границы расчёта.
-const РАЗДЕЛЫ_ВСЕГДА = new Set(["chat", "cabinet", "agents", "clients"]);
+// v11.3 (14.12, «весь UI мокапа обязателен к показу»): кольцо мокапа — база, вертикаль не
+// вправе его прятать: результаты/автоматизации/проекты — витрины чужих живых реестров.
+const РАЗДЕЛЫ_ВСЕГДА = new Set(["chat", "cabinet", "agents", "clients", "results", "auto", "projects"]);
 export function разделыПрофиля(модули, профиль) {
   const в = профиль === undefined ? вертикаль() : профиль;
   const нужные = (в && в.разделы) || [];
@@ -775,11 +754,11 @@ async function модалСистем() {
   modal("Системы", строки || `<div class="empty"><p>Коннекторов нет: подключение источников — работа администратора в вебе ABOP.</p></div>`, null, "Закрыть", { width: "460px" });
 }
 
-// ── «Входящие ЭДО» (мокап case 'edo' + document13): живая очередь первички конвейера ────────
+// ── «Входящие ЭДО» (мокап case 'edo' + document13): живая очередь + локальный ящик ──────────
 // Мокап открывает ящик выгрузки из клиентов/отдела/решений. Живой аналог ящика — очередь
 // первички (decisions/fields): документы ниже порога распознавания с полями к проверке.
-// Импорт выгрузки — работа администратора в вебе ABOP; десктоп читает готовую очередь
-// и честно говорит об этом. Экран доступен из «Сейчас» (категория ЭДО) и пульта отдела.
+// Импорт JSON-выгрузки (мокаповский input file) — локальный ящик store.js: документы
+// видны здесь и уходят в чат названием. Экран доступен из «Сейчас» и пульта отдела.
 async function openЭДО() {
   let д = {};
   try { д = await api("/api/modules/decisions/fields") || {}; } catch { д = {}; }
@@ -790,15 +769,80 @@ async function openЭДО() {
     ${Number(д["на_проверку"] || 0) ? `<span class="tag mid">ждёт полей</span>` : `<span class="tag ok">проверен</span>`}
     ${icon("right")}
   </div>`).join("");
-  const тело = `<div style="font-size:12px;color:var(--ink-3);margin-bottom:10px">Живая очередь конвейера первички: документы ниже порога распознавания ждут вашего слова по полям. Загрузка выгрузки ящика — администратор в вебе ABOP.</div>`
-    + (строки || `<div class="empty"><p>Входящих, ждущих проверки полей, нет. Очередь появится, когда распознавание встретит поле ниже порога.</p></div>`);
+  const ящикСтроки = ящик.все().map((д, i) => `<div class="entry" style="cursor:default">
+    ${icon("doc")}
+    <span class="col"><b>${esc(д["title"])}</b><small>из выгрузки · локально на этой машине</small></span>
+    <span style="display:flex;gap:6px">
+      ${ссылкиНаСистемы(д["id"])}
+      <button type="button" class="btn sm" data-ящик-чат="${i}" title="Новый чат с этим документом">${icon("chat")}В чат</button>
+      <button type="button" class="ico danger" data-ящик-дел="${i}" title="Убрать из ящика" aria-label="Убрать">${icon("close")}</button>
+    </span>
+  </div>`).join("");
+  const тело = `<div style="font-size:12px;color:var(--ink-3);margin-bottom:10px">Живая очередь конвейера первички: документы ниже порога распознавания ждут вашего слова по полям.</div>`
+    + (строки || `<div class="empty"><p>Входящих, ждущих проверки полей, нет. Очередь появится, когда распознавание встретит поле ниже порога.</p></div>`)
+    + `<div style="display:flex;align-items:center;gap:10px;margin:14px 0 6px">
+        <b style="font-size:13px">Ящик выгрузки · ${ящик.все().length}</b>
+        <label class="btn sm" style="cursor:pointer" title="JSON со списком документов (title/name — как в мокапе)">${icon("clip")}Импортировать<input id="эдоИмпорт" type="file" accept=".json,application/json" hidden aria-label="Импорт выгрузки"></label>
+        <span class="space"></span>
+        <button type="button" class="link" id="эдоСсылки" title="HTTPS-адреса ваших систем; {id} подставит номер документа">${icon("ext")}Ссылки на системы</button>
+      </div>`
+    + (ящикСтроки || `<div class="note10">Ящик пуст: импортируйте JSON-выгрузку (title/name) — документы лягут сюда и уйдут в чат одним кликом.</div>`);
   const ov = modal("Входящие ЭДО", `<div style="display:flex;flex-direction:column;gap:6px">${тело}</div>`, null, "Закрыть", { width: "620px" });
   ov.querySelectorAll("[data-эдо]").forEach((стр) => стр.onclick = () => карточкаЭДО(доки[+стр.dataset.эдо]));
+  ov.querySelectorAll("[data-ящик-чат]").forEach((б) => б.onclick = () => {
+    const д = ящик.все()[+б.dataset.ящикЧат];
+    loadModule("chat", { newTask: { text: д ? "Разбери документ из ЭДО-выгрузки: «" + д["title"] + "»." : "" } });
+  });
+  ov.querySelectorAll("[data-ящик-дел]").forEach((б) => б.onclick = () => { ящик.убрать(+б.dataset.ящикДел); openЭДО(); });
+  const имп = ov.querySelector("#эдоИмпорт");
+  if (имп) имп.onchange = async () => {
+    const ф = (имп.files || [])[0];
+    if (!ф) return;
+    try {
+      const список = JSON.parse(await ф.text());
+      const докиСписок = Array.isArray(список) ? список : ((список || {})["documents"] || (список || {})["документы"] || []);
+      const н = ящик.добавить(докиСписок);
+      toast(н ? "В ящик добавлено: " + н : "В файле не нашлось документов (нужны title или name)", н ? "ok" : "warn");
+    } catch (e) { toast("JSON не прочитался: " + (e && e.message || e), "danger"); }
+    openЭДО();
+  };
+  const сс = ov.querySelector("#эдоСсылки"); if (сс) сс.onclick = модалСсылки;
+}
+
+// Значки-переходы в системы (мокап ext13): адрес с {id} подставляет идентификатор записи.
+// Адресов нет — значок ведёт в настройки (модал), а не в пустоту.
+function ссылкиНаСистемы(id) {
+  return ссылки.все().map((з) => {
+    const урл = String(з.url || "").replaceAll("{id}", encodeURIComponent(String(id || "")));
+    return `<a class="chip" href="${esc(урл)}" target="_blank" rel="noopener noreferrer" title="Открыть в ${esc(з.имя || з.id)}" aria-label="Открыть в ${esc(з.имя || з.id)}">${icon("ext")}</a>`;
+  }).join("");
+}
+
+// «Ссылки на системы» (мокап links13): HTTPS-адреса 1С/ЭДО/Redmine, {id} — номер записи.
+// Хранение локальное (мокап: «до перезагрузки»; живём дольше — localStorage).
+function модалСсылки() {
+  const системы = [["1c", "1С"], ["edo", "ЭДО"], ["redmine", "Redmine"]];
+  const значения = Object.fromEntries(ссылки.все().map((з) => [String(з.id), з]));
+  const поля = системы.map(([id, имя]) => `<label style="display:flex;flex-direction:column;gap:4px">
+      <span style="font-size:11.5px;color:var(--ink-3)">${esc(имя)} — адрес страницы или записи ({id} подставит номер)</span>
+      <input data-ссылка="${id}" type="url" placeholder="https://" value="${esc((значения[id] || {}).url || "")}" style="padding:10px 12px;border-radius:9px;border:1px solid var(--border);background:var(--field);color:var(--text);font-size:13px">
+    </label>`).join("");
+  const ov = modal("Ссылки на системы", `<div style="display:flex;flex-direction:column;gap:10px">
+      ${поля}
+      <div class="dcard-note">Действуют на этой машине. Значок перехода появится у документов ящика и в карточке документа; без адреса — не появляется.</div>
+    </div>`, async () => {
+    const массив = [...ov.querySelectorAll("[data-ссылка]")].map((и) => ({
+      "id": и.dataset.ссылка, "имя": (системы.find((с) => с[0] === и.dataset.ссылка) || [])[1] || "",
+      "url": (и.value || "").trim(),
+    }));
+    ссылки.сохранить(массив);
+    toast("Ссылки сохранены", "ok");
+  }, "Сохранить", { width: "480px" });
 }
 
 // Карточка входящего документа (мокап document13): поля с уверенностью, порогом и способом;
-// действие — к проверке в «Решениях». Значения живые; «Ссылки на системы» мокапа живых
-// адресов не имеют — честная пометка в подвале карточки.
+// действие — к проверке в «Решениях». Значения живые; переходы в системы — по настроенным
+// ссылкам ({id} — идентификатор документа).
 function карточкаЭДО(д) {
   const поля = (д && д["поля"]) || [];
   const строкаПоля = (п) => `<div class="entry" style="cursor:default">
@@ -810,10 +854,13 @@ function карточкаЭДО(д) {
   const почему = String((д && д["почему"]) || "");
   modal("Входящий документ", `
     <h3 style="margin:2px 0 6px;font-size:15px">${esc((д && (д["название_типа"] || д["файл"])) || "документ")}</h3>
-    <div style="font-size:12px;color:var(--ink-3);margin-bottom:8px">${esc((д && д["файл"]) || "")}${д && д["сумма"] ? " · " + esc(д["сумма"]) + " ₽" : ""}${д && д["организация"] ? " · " + esc(д["организация"]) : ""}</div>
+    <div style="display:flex;align-items:center;gap:10px;font-size:12px;color:var(--ink-3);margin-bottom:8px">
+      <span>${esc((д && д["файл"]) || "")}${д && д["сумма"] ? " · " + esc(д["сумма"]) + " ₽" : ""}${д && д["организация"] ? " · " + esc(д["организация"]) : ""}</span>
+      <span style="display:flex;gap:6px">${ссылкиНаСистемы((д && д["документ"]) || "")}</span>
+    </div>
     ${почему ? `<div style="font-size:12.5px;color:var(--warn-ink);margin-bottom:10px">${esc(почему)}</div>` : ""}
     ${поля.map(строкаПоля).join("") || '<div class="empty"><p>Полей к проверке нет — документ прошёл порог.</p></div>'}
-    <div class="dcard-note" style="margin-top:10px">Проверка и подтверждение полей — в «Решениях», вкладка «Первичка»: решение пишется в журнал. Переходы в системы (мокап «Ссылки на системы») живых адресов пока не имеют.</div>`,
+    <div class="dcard-note" style="margin-top:10px">Проверка и подтверждение полей — в «Решениях», вкладка «Первичка»: решение пишется в журнал. Переходы в системы — кнопка «Ссылки на системы» в списке ЭДО.</div>`,
     null, "Закрыть", { width: "560px" });
 }
 window.__apeЭДО = openЭДО;   // вход из модулей: пульт и «Сейчас» зовут экран одним именем
@@ -1006,7 +1053,7 @@ export function извещение({ title, body, куда, ключ }) {
 // Форма и цвет живут в теме (.navitem), здесь только данные: иначе вид расходился между рейлом
 // десктопа и навигацией веба при каждой правке.
 function railBtn(m, on) {
-  const label = RAIL_TITLE[m.id] || m.title;
+  const label = m.title;
   const работа = работаCount.находки + работаCount.поля;
   // Подсказка расшифровывает число: одно «7» на кнопке не говорит, что именно ждёт человека, а
   // вопросы разные — признать находку или проверить значение в документе.
@@ -1020,8 +1067,7 @@ function railBtn(m, on) {
     let срок = "";
     if (ближнийСрок) {
       const мин = Math.max(0, Math.round((ближнийСрок.getTime() - Date.now()) / 60000));
-      const ч = Math.floor(мин / 60);
-      срок = `<span style="margin-left:6px;color:var(--warn);font:500 12px var(--font-mono)" title="Ближайший срок заявки">⏳${мин < 60 ? мин + "м" : Math.round(мин / 60) + "ч" + (ч ? "" : "")}</span>`;
+      срок = `<span style="margin-left:6px;color:var(--warn);font:500 12px var(--font-mono)" title="Ближайший срок заявки">⏳${мин < 60 ? мин + "м" : Math.round(мин / 60) + "ч"}</span>`;
     }
     badge = `<span class="num" title="Ждут вашего решения">${hitlCount > 99 ? "99+" : hitlCount}</span>${срок}`;
     aria = `${label}, ждут решения: ${hitlCount}${ближнийСрок ? ", ближайший срок " + ближнийСрок.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }) : ""}`;
@@ -1029,36 +1075,53 @@ function railBtn(m, on) {
     badge = `<span class="num" title="${esc(изЧего)}">${работа > 99 ? "99+" : работа}</span>`;
     aria = `${label}, ${изЧего}`;
   }
-  // v11.3: пункт рейла — кнопка мокапа (nav button + .on с градиент-кромкой); счётчик — .num.
+  // v11.3: пункт рейла — кнопка мокапа (nav button + .on); счётчик — .num.
   return `<button type="button" class="${on ? "on" : ""}" data-id="${esc(m.id)}" title="${esc(label)}" aria-label="${esc(aria)}" aria-current="${on ? "page" : "false"}">
     ${icon(m.icon)}<span style="flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">${esc(label)}</span>${badge}</button>`;
 }
 function renderNav() {
   const nav = $("railNav"); if (!nav) return;
-  const модули = railModules();
-  const первый = модули.filter((m) => !РАЙЛ_СЕРВИС.has(m.id));
-  const сервис = модули.filter((m) => РАЙЛ_СЕРВИС.has(m.id));
-  // Мокап-dark 21.11 (полное соответствие): рейл = 6 пунктов кольца + «сервис» с примечанием
-  // про ABAC и «Свернуть». Отдел живёт в шапке (brandDept) — пульт и есть его экран, а блок
-  // отдела в рейле дублировал выбор, который делается один раз.
-  const капса = сервис.length ? `<div class="label">сервис</div>
-    <div class="v8text" style="margin:0 9px 4px">сервис виден только админ-ролям · ABAC</div>` : "";
-  // Кнопка «Свернуть» живёт наверху, в строке «маршрут» (index.html) — значком без подписи.
-  nav.innerHTML = первый.map((m) => railBtn(m, m.id === active)).join("")
-    + капса + сервис.map((m) => railBtn(m, m.id === active)).join("");
-  // v11.3 (мокап-рейл): «Агенты» — каталог, второй пункт того же модуля рядом с пультом.
-  const пульт = nav.querySelector('[data-id="agents"]');
-  if (пульт) {
-    const кат = document.createElement("button");
-    кат.type = "button";
-    кат.dataset.id = "agents-catalog";
-    кат.className = active === "agents-catalog" ? "on" : "";
-    кат.title = "Каталог агентов: мои, общие, отделы, архив";
-    кат.setAttribute("aria-current", active === "agents-catalog" ? "page" : "false");
-    кат.innerHTML = `${icon("agents")}<span style="flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">Агенты</span>`;
-    пульт.after(кат);
+  // Кольцо мокапа (РЕЙЛ_КОЛЬЦО): «Агенты» — каталог (псевдораздел), «Мой отдел» — пульт.
+  // Прочие модули (клиенты, вертикали, служебные) в рейл не входят: клиенты и настройки —
+  // подвал (renderRailFoot), остальное — палитра Ctrl K.
+  const по = new Map(visibleModules().map((m) => [m.id, m]));
+  nav.innerHTML = РЕЙЛ_КОЛЬЦО
+    .filter((m) => m["id"] === "agents-catalog" || по.has(m["id"]))
+    .map((m) => railBtn(m, m["id"] === active)).join("");
+  // Подвал рейла — мокап foot: Клиенты (link) и Настройки (gear). «Настройки» — не модуль,
+  // а живой модал инструментов, поэтому фильтр по модулям его не трогает.
+  const под = $("railFoot");
+  if (под) {
+    под.innerHTML = [
+      по.has("clients") ? { "id": "clients", "title": "Клиенты", "icon": "link" } : null,
+      { "id": "settings", "title": "Настройки", "icon": "gear" },
+    ].filter(Boolean).map((м) => railBtn(м, false)).join("");
+    под.querySelectorAll("[data-id]").forEach((b) => { b.onclick = () => (b.dataset.id === "settings" ? модалНастройки() : loadModule(b.dataset.id)); });
   }
   nav.querySelectorAll("[data-id]").forEach((b) => { b.onclick = () => loadModule(b.dataset.id); });
+}
+
+// «Настройки» (мокап foot): живые инструменты в одном месте — ссылки на системы, тема,
+// расходы, клиенты, учётная запись. Модель — состоянием (смена на сервере).
+function модалНастройки() {
+  modal("Настройки", `<div style="display:flex;flex-direction:column;gap:6px">
+      <div class="entry" style="cursor:pointer" id="stLinks">${icon("link")}
+        <span class="col"><b>Ссылки на системы</b><small>1С, ЭДО, Redmine — переходы из карточек документов</small></span>${icon("right")}</div>
+      <div class="entry" style="cursor:pointer" id="stTheme">${icon("moon")}
+        <span class="col"><b>Сменить тему</b><small>светлая / тёмная</small></span>${icon("right")}</div>
+      <div class="entry" style="cursor:pointer" id="stBudget">${icon("ticket")}
+        <span class="col"><b>Расходы</b><small>квота и расход за сутки</small></span>${icon("right")}</div>
+      <div class="entry" style="cursor:pointer" id="stClients">${icon("user")}
+        <span class="col"><b>Клиенты</b><small>источники и ЭДО</small></span>${icon("right")}</div>
+      <div class="entry" style="cursor:pointer" id="stMe">${icon("key")}
+        <span class="col"><b>Учётная запись</b><small>имя, отдел, выход</small></span>${icon("right")}</div>
+    </div>`, null, "Закрыть", { width: "460px" });
+  const к = (id) => document.querySelector("#" + id);
+  if (к("stLinks")) к("stLinks").onclick = (e) => { e.stopPropagation(); модалСсылки(); };
+  if (к("stTheme")) к("stTheme").onclick = () => { const т = $("themeBtn"); if (т) т.click(); };
+  if (к("stBudget")) к("stBudget").onclick = () => { const р = $("costPill"); if (р) р.click(); };
+  if (к("stClients")) к("stClients").onclick = () => { loadModule("clients"); };
+  if (к("stMe")) к("stMe").onclick = () => { const м = $("meBtn"); if (м) м.click(); };
 }
 
 // ── Отделы в рейле (оболочка v5): отделы — навигация первого класса, не вкладка внутри агентов ──
@@ -1420,10 +1483,10 @@ function buildCommands() {
   // Палитра знает про ВСЕ разделы, включая убранные из маршрута («Находки», «Источники»): кнопку
   // убрали, раздел остался — иначе это не уборка интерфейса, а потеря функции.
   const cmds = MODULES.filter((m) => canSee(m.id)).map((m) => ({
-    glyph: m.icon, label: "Открыть: " + (RAIL_TITLE[m.id] || m.title),
+    glyph: m.icon, label: "Открыть: " + m.title,
     note: HIDDEN_MODULES.has(m.id) ? "раздел · не в маршруте" : "раздел",
     run: () => loadModule(m.id) }));
-  cmds.push({ glyph: "plus", label: "Новый чат", note: "чат", keys: "Ctrl N", run: () => loadModule("chat", { newChat: true }) });
+  cmds.push({ glyph: "plus", label: "Новый чат", note: "чат", keys: "Alt N", run: () => loadModule("chat", { newChat: true }) });
   cmds.push({ glyph: "moon", label: "Переключить тему", note: "светлая / тёмная", run: toggleTheme });
   if (!ctx.authed) cmds.push({ glyph: "key", label: "Войти в ABOP", note: "вход", run: startLogin });
   if (window.ape && window.ape.updater) cmds.push({ glyph: "download", label: "Проверить обновления", note: "апдейтер", run: () => window.ape.updater.check() });
@@ -1476,20 +1539,24 @@ function openPalette() {
 }
 
 // ── расход в шапке: реальный биллинг из RunMetrics (тот же источник, что чип в чате) ─────────────
+// v11.3 (мокап budget): «₽» + списано + тонкая полоска квоты + токены. Прежняя версия писала
+// в #costVal/#quotaVal, которых никто не создавал, — индикатор молча не рисовался вовсе.
 async function refreshCost() {
   try {
     const b = await api("/api/modules/cabinet/billing");
-    const cv = $("costVal"), qv = $("quotaVal");
+    const pill = $("costPill");
+    if (!pill) return;
     if (b && !b.error && b.tokens != null) {
       const fmt = (n) => (n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(n));
-      if (cv) cv.textContent = (b.spent_rub ? (Math.round(Number(b.spent_rub) * 100) / 100) + " ₽" : "≈0 ₽");
-      if (qv) {
-        const pct = Math.round(b.tokens_pct || 0);
-        qv.textContent = "токены " + fmt(b.tokens) + " / " + fmt(b.token_quota);
-        qv.title = "остаток " + fmt(b.tokens_remaining) + " · " + (100 - pct) + "% квоты";
-        qv.style.color = pct >= 90 ? "var(--danger-ink)" : pct >= 70 ? "var(--warn-ink)" : "var(--ink-2)";
-      }
-    } else { if (cv) cv.textContent = "— ₽"; if (qv) { qv.textContent = ctx.authed ? "квота —" : "войдите"; qv.style.color = "var(--ink-3)"; } }
+      const pct = Math.min(100, Math.round(b.tokens_pct || 0));
+      const тон = pct >= 90 ? "var(--danger)" : pct >= 70 ? "var(--warn)" : "var(--accent)";
+      const цифра = pct >= 90 ? "var(--danger-ink)" : pct >= 70 ? "var(--warn-ink)" : "var(--text-3)";
+      pill.innerHTML = `<span style="font-family:var(--font-mono);font-size:11.5px;color:var(--text-2)">₽ ${b.spent_rub ? Math.round(Number(b.spent_rub) * 100) / 100 : "≈0"}</span>
+        <span style="display:block;width:64px;height:3px;border-radius:12px;background:var(--border);overflow:hidden" aria-hidden="true"><i style="display:block;height:100%;width:${pct}%;background:${тон}"></i></span>
+        <span id="quotaVal" style="font-family:var(--font-mono);font-size:10.5px;color:${цифра}" title="остаток ${fmt(b.tokens_remaining)} токенов · ${100 - pct}% квоты">${fmt(b.tokens)}/${fmt(b.token_quota)}</span>`;
+    } else if (ctx.authed) {
+      pill.innerHTML = `<span style="font-family:var(--font-mono);font-size:11.5px;color:var(--text-3)">квота —</span>`;
+    } else { pill.innerHTML = ""; }
   } catch { /* шапка не критична */ }
 }
 window.__apeRefreshCost = refreshCost;   // модули дёргают после платных прогонов (два счётчика — один источник)
@@ -1718,7 +1785,7 @@ async function boot() {
   // Профиль читаем ДО первой отрисовки рейла: иначе человек видит полный список разделов, и он
   // схлопывается у него на глазах — хуже, чем если бы профиля не было вовсе.
   try { ПРОФИЛЬ = await api("/api/vertical") || ПРОФИЛЬ; } catch { /* офлайн: оболочка полная */ }
-  renderNav(); renderQuick(); renderVertical();
+  renderNav(); renderQuick();
   $("panel").innerHTML = "";
   // Первый экран v5: свой отдел — сразу к делу. Загрузка отделов ДО выбора экрана: рейл рисуется
   // полным, человек не видит схлопывающуюся навигацию (тот же принцип, что с профилем вертикали).
@@ -1749,7 +1816,7 @@ async function boot() {
   if (назадКнопка) { назадКнопка.innerHTML = icon("left"); назадКнопка.onclick = () => назадРаздел(); }
   document.addEventListener("keydown", (e) => {
     if (e.ctrlKey && (e.key === "k" || e.key === "K")) { e.preventDefault(); openPalette(); }
-    else if (e.ctrlKey && (e.key === "n" || e.key === "N")) { e.preventDefault(); loadModule("chat", { newChat: true }); }
+    else if (e.altKey && (e.key === "n" || e.key === "N")) { e.preventDefault(); loadModule("chat", { newChat: true }); }
     else if (e.altKey && e.key === "ArrowLeft") { e.preventDefault(); назадРаздел(); }
   });
   const pb = $("cmdBtn"); if (pb) pb.onclick = openPalette;

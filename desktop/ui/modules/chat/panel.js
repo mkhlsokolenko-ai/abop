@@ -71,6 +71,7 @@ const FIRE_STATUS = { fired: "запущен", pending_hitl: "ждёт подт�
 import { esc } from "../../core/cards.js";
 import { icon } from "../../core/icons.js";
 import { apeHero } from "../../core/ape.js";
+import { шаблоны } from "../../core/store.js";
 
 // Канал доставки значком из общего набора. Таблица эмодзи («🎫», «📚», «✉») жила здесь
 // с первых дней: в светлой теме они оставались цветными, а рядом с текстом строки
@@ -668,6 +669,7 @@ export async function mount(root, ctx) {
   const ЯРЛЫКИ = [
     ["skills", "Навыки", "play"],
     ["agents", "Агенты", "agents"],
+    ["tpls", "Шаблоны", "doc"],
     ["board", "Доска", "board"],
     ["sched", "Расписания", "repeat"],
     ["pipes", "Цепочки", "chain"],
@@ -713,6 +715,7 @@ export async function mount(root, ctx) {
       const k = e.dataset.act;
       if (k === "skills") openSkillPicker();
       else if (k === "agents") openAgents("agents");
+      else if (k === "tpls") openМоиШаблоны();
       else if (k === "board") openBoard();
       else if (k === "sched") openSchedules();
       else if (k === "pipes") openPipelines();
@@ -1065,6 +1068,35 @@ export async function mount(root, ctx) {
     const qq = d.querySelector("#dkQuota"); if (qq) qq.onclick = () => modal("Токены и квота", `<div style="font-size:13px;line-height:1.7;color:var(--ink-2)">Использовано: <b style="color:var(--ink)">${fmtK(quota.tokens)}</b> из ${fmtK(quota.token_quota)} (${Math.round(quota.tokens_pct || 0)}%)<br>Остаток: <b style="color:var(--ink)">${fmtK(quota.tokens_remaining)}</b><br>Стоимость: ${quota.spent_rub ? quota.spent_rub + " ₽" : "≈0 ₽ (собственная модель)"}<br><span style="font-size:12px;color:var(--ink-3)">Токены — реальные из прогонов агентов и чата. Тот же счётчик в шапке.</span></div>`, null, null, { width: "420px" });
     d.querySelectorAll(".kbrm").forEach((x) => x.onclick = async () => { if (!cur) return; try { await api(M + "/threads/" + cur.id + "/files/" + x.dataset.id, { method: "DELETE" }); } catch (e) { toast(humanError(e), "danger"); } loadKb(); });
   }
+  // «Мои шаблоны» (мокап saveTpl → ярлык «Шаблоны» лендинга): сохранённые задачи прогонов —
+  // клик кладёт задачу в поле ввода, агент подберётся сам. Хранение на машине (store.js).
+  function openМоиШаблоны() {
+    const строки = шаблоны.все().map((ш, i) => `<div class="hitl-row" style="background:var(--field)">
+      <span style="font-size:15px">${icon("doc")}</span>
+      <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;cursor:pointer" data-tpl-go="${i}" title="Положить задачу в поле ввода">
+        <span style="font-size:12.5px;font-weight:600">${esc(ш["имя"])}</span>
+        <span style="font-size:11.5px;color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(String(ш["задача"] || "").slice(0, 90))}</span>
+      </span>
+      <button type="button" class="ico danger" data-tpl-del="${i}" title="Убрать шаблон" aria-label="Убрать шаблон">${icon("close")}</button>
+    </div>`).join("");
+    const ov = modal("Мои шаблоны", `<div style="display:flex;flex-direction:column;gap:6px">${строки
+      || '<span style="font-size:12.5px;color:var(--ink-3)">Шаблонов нет: «Сохранить шаблон» есть на карточке прогона в журнале — сохранит его исходную задачу.</span>'}</div>`, null, null, { width: "560px" });
+    ov.querySelectorAll("[data-tpl-go]").forEach((б) => б.onclick = () => {
+      const ш = шаблоны.все()[+б.dataset.tplGo]; if (!ш) return;
+      ov.close();
+      const inp = $("inp");
+      inp.value = String(ш["задача"] || "");
+      renderAgentSuggest(inp.value);
+      remember(LS_DRAFT, inp.value);
+      inp.focus();
+    });
+    ov.querySelectorAll("[data-tpl-del]").forEach((б) => б.onclick = () => {
+      шаблоны.убрать(+б.dataset.tplDel);
+      ov.close();
+      openМоиШаблоны();
+    });
+  }
+
   function openSchedules() {
     const rows = schedules.map((s) => `<div class="hitl-row" style="background:var(--field)"><span style="font-size:15px">🔁</span><span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><span style="font-size:12.5px;font-weight:600">${esc(s.agent)}</span><span style="font-size:11.5px;color:var(--ink-3)">${esc(s.cron)}${s.tz ? " · " + esc(s.tz) : ""} · ${DELIVER_LABEL[s.deliver] || esc(s.deliver)}${s.enabled === false ? " · выключено" : ""}${s.last_run && s.last_run.at ? ` · последний фаер: ${esc(String(s.last_run.at).slice(0, 16).replace("T", " "))}${s.last_run.status ? " · " + (FIRE_STATUS[s.last_run.status] || esc(s.last_run.status)) : ""}${s.last_run.findings != null ? " (" + s.last_run.findings + " нах.)" : ""}` : ""}</span></span>
       <button type="button" class="ico danger schDel" data-a="${esc(s.agent_id)}" data-t="${esc(s.trigger_id)}" data-n="${esc(s.agent)}" title="Убрать расписание" aria-label="Убрать расписание">${icon("close")}</button></div>`).join("");
@@ -2515,6 +2547,18 @@ export async function mount(root, ctx) {
     // Запуск цепочки из «Автоматизаций»: визуальная механика прогона живёт здесь (шаги,
     // очередь, подтверждения) — раздел только передаёт цепочку и задачу.
     if (it.pipeline) { runPipeline(String(it.pipeline), String(it.task || "")); return; }
+    // Новая задача с готовым текстом (мокап handover/projectChat): «передать агенту» из
+    // карточки прогона приносит основание, «начать диалог» проекта — заготовку. Чат
+    // открывается чистым, текст — в поле: человек видит, что уйдёт агенту, до отправки.
+    if (it.newTask) {
+      await newChat();
+      const inp = $("inp");
+      inp.value = String(it.newTask.text || "");
+      renderAgentSuggest(inp.value);
+      remember(LS_DRAFT, inp.value);
+      inp.focus();
+      return;
+    }
     // Общая доска (мокап board13): витрина фактов из карточки прогона и разделов — приводим
     // в тот экран, где доска живёт, не открывая пустой разговор. Пульт зовёт область отдела.
     if (it.board) {
@@ -2586,7 +2630,7 @@ export async function mount(root, ctx) {
   применитьЯщик();                    // ящик инструментов: колонка на широком окне, шторка на узком
   await loadThreads();
   const intent = ctx.takeIntent ? ctx.takeIntent() : null;
-  if (!(intent && (intent.newChat || intent.runAgent))) {
+  if (!(intent && (intent.newChat || intent.runAgent || intent.newTask))) {
     // Куда вернуться: в тот чат, что был открыт. Пометка «новый» означает, что человек начинал
     // новый чат и ещё ничего не отправил — его и оставляем пустым, а не подменяем свежим из списка.
     const last = recall(LS_OPEN);

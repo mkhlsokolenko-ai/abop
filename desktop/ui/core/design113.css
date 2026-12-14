@@ -526,3 +526,5 @@ body .chip.on{background:var(--accent-dim);border-color:var(--accent);color:var(
 ::-webkit-scrollbar-thumb{background:var(--border);border-radius:8px}
 ::-webkit-scrollbar-thumb:hover{background:var(--border-strong)}
 ::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:transparent}
+/* сетка карточек проектов (мокап projects: grid box stack) */
+.gridP{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}

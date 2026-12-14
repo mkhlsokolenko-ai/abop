@@ -5,6 +5,7 @@
 //
 // Выборка и фильтры считаются на сервере (Postgres — источник истины), панель ничего не хранит.
 import { BTN, BTN_OK, CARD, INP, LBL, esc, kpis } from "../../core/cards.js";
+import { звёзды, проекты, шаблоны } from "../../core/store.js";
 // Значок — из общего набора ядра: панель не заводит своих символов.
 import { icon } from "../../core/icons.js";
 // Печать отчёта — без всплывающих окон: окно в оболочке блокируется (репорт Димы 01.12).
@@ -77,9 +78,22 @@ export async function mount(root, ctx) {
   загрузитьБюджет();
   загрузитьУход();
 
+  // Происхождение прогона (нить + исходная задача) — нужно «К диалогу», «Пересчитать»,
+  // «Передать агенту» и «Шаблону». Спрашивается лениво и кэшируется до смены карточки.
+  let происхождение = null;
+  async function спроситьПроисхождение() {
+    if (происхождение !== null) return происхождение;
+    try {
+      const р = await api(R + "/origin/" + encodeURIComponent(open));
+      происхождение = р && р["найдено"] ? (р["нить"] || {}) : {};
+    } catch { происхождение = {}; }   // связи нет — честные тексты без задачи
+    return происхождение;
+  }
+
   async function openRun(id) {
     await отметить();                 // уходим с прошлой карточки — её время не теряем
     open = id; openData = null; openErr = ""; openTab = "findings"; итог = null;
+    происхождение = null;
     _сИтога = Date.now();
     render();
     try { openData = await api(R + "/item/" + encodeURIComponent(id)); }
@@ -147,25 +161,25 @@ export async function mount(root, ctx) {
     })));
   }
 
-  // ── действия карточки прогона (мокап result/more12): живые ручки + честные «не реализовано» ──
-  // Мокап вешает на результат расписание, доску, передачу, проект и избранное. В живом коде
-  // есть расписание (agents/trigger), доска (board/from-run), возврат к диалогу и повтор
-  // (runs/origin по meta.run_agent) — их даём кнопками; остальное — пометки, чтобы карточка
-  // не обещала несуществующего.
+  // ── действия карточки прогона (мокап result/more12): всё живое ──────────────────────────────
+  // Мокап вешает на результат расписание, доску, передачу, проект, шаблон и избранное.
+  // Расписание/доска/диалог/повтор — ручки сервера; передача — новый чат с основанием;
+  // проект/шаблон/избранное — локальные сущности store.js (на этой машине, как в мокапе).
   function действияПрогона(d) {
     const кнопка = (id, зн, текст, title) =>
       `<button type="button" class="btn sm" id="${id}" title="${esc(title)}">${icon(зн)}${текст}</button>`;
-    const заглушка = (текст, title) =>
-      `<span class="tag mid" title="${esc(title)}" style="cursor:help;white-space:nowrap">${текст} · не реализовано</span>`;
+    const pid = проекты.кого("run:" + open);
+    const вПроекте = pid ? проекты.имя(pid) : "";
     return `<div style="display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin:10px 0 2px">
       ${кнопка("oReg", "clock", "Сделать регулярным", "Крон-триггер агента: запуск по расписанию, на сервере ABOP")}
       ${кнопка("oBoard", "board", "На общую доску", "Вынести итоги навыков на общую доску — их прочитают следующие разговоры")}
       ${кнопка("oChat", "chat", "К диалогу", "Нить чата, из которой ушёл этот прогон")}
       ${кнопка("oRerun", "play", "Пересчитать", "Новый чат с той же задачей и тем же агентом")}
+      ${кнопка("oHand", "agents", "Передать агенту", "Новый чат с основанием: исходной задачей этого прогона")}
+      ${кнопка("oProject", "cabinet", вПроекте ? "Проект: " + вПроекте : "В проект", "Группа чатов и прогонов: «Проекты» в рейле")}
+      ${кнопка("oTpl", "doc", "Шаблон задачи", "Сохранить исходную задачу прогона — ярлык «Шаблоны» на лендинге чата")}
       <span style="flex:1"></span>
-      ${заглушка("★ Избранное", "Ручки нет: избранное результата нигде не хранится")}
-      ${заглушка("Передать агенту", "Ручки нет: передача основания другому агенту")}
-      ${заглушка("В проект", "Раздел «Проекты» — скелет, ждёт супервайзера")}
+      <button type="button" id="oStar" class="chip${звёзды.есть(open) ? " on" : ""}" title="Избранное: таб «Избранное» в «Результатах»${звёзды.есть(open) ? " — убрать" : ""}">${icon("star")}${звёзды.есть(open) ? "В избранном" : "В избранное"}</button>
     </div>`;
   }
 
@@ -641,24 +655,86 @@ export async function mount(root, ctx) {
     if ($("oChat")) $("oChat").onclick = async () => {
       const б = $("oChat"); б.disabled = true; б.textContent = "…";
       try {
-        const d = await api(R + "/origin/" + encodeURIComponent(open));
-        if (d && d["найдено"] && d["нить"]) ctx.open("chat", { thread: d["нить"]["thread_id"] });
+        const н = await спроситьПроисхождение();
+        if (н["thread_id"]) ctx.open("chat", { thread: н["thread_id"] });
         else toast("Прогон ушёл не из чата этой учётной записи — диалога к нему нет", "warn");
       } catch (e) { toast(humanError(e), "danger"); }
       б.disabled = false; б.innerHTML = `${icon("chat")}К диалогу`;
     };
-    if ($("oRerun")) $("oRerun").onclick = async () => {
-      let задача = "";
-      try {
-        const d = await api(R + "/origin/" + encodeURIComponent(open));
-        задача = d && d["найдено"] ? String((d["нить"] || {})["task"] || "") : "";
-      } catch { /* связи нет — повтор всё равно возможен, задача пустой не будет */ }
+    if ($("oRerun")) $("oRerun") .onclick = async () => {
+      const н = await спроситьПроисхождение();
+      const задача = String(н["task"] || "");
       const имя = openData.agent_name || openData.agent_id || "агент";
       const текст = задача
         ? "Новый чат с той же задачей и тем же агентом: «" + задача.slice(0, 200) + (задача.length > 200 ? "…" : "") + "»"
         : "Исходная задача не найдена — чат откроется пустым, текст напишете сами.";
       if (!(await ctx.confirm({ title: "Пересчитать «" + имя + "»?", text: текст, okLabel: "Запустить", danger: false }))) return;
       ctx.open("chat", { runAgent: { id: openData.agent_id, name: имя, task: задача } });
+    };
+    // «Передать агенту» (мокап handover: «Сохранить ссылку на основание»): новый чат с
+    // основанием — исходной задачей и указанием на карточку прогона. Человек читает текст
+    // до отправки и сам решает, кому отдать.
+    if ($("oHand")) $("oHand").onclick = async () => {
+      const н = await спроситьПроисхождение();
+      const задача = String(н["task"] || "");
+      const имя = openData.agent_name || openData.agent_id || "агент";
+      const короткий = String(open).slice(0, 18);
+      ctx.open("chat", { newTask: { text:
+        `Продолжи работу по прогону №${короткий} (агент «${имя}»).\n`
+        + `Исходная задача была: ${задача ? "«" + задача.slice(0, 300) + "»" : "не записана — спроси меня"}.\n`
+        + `Основание — карточка прогона в журнале (Прогоны → №${короткий}): находки, доставка и затраты там.` } });
+    };
+    // «В проект» (мокап linkProject): локальная группа; кнопка показывает текущий проект.
+    if ($("oProject")) $("oProject").onclick = () => {
+      const текущий = проекты.кого("run:" + open);
+      const строки = проекты.все().map((п) => `<label style="display:flex;align-items:center;gap:10px;padding:8px 12px;border:1px solid ${п["id"] === текущий ? "var(--accent)" : "var(--line)"};border-radius:10px;cursor:pointer">
+        <input type="radio" name="pSel" value="${esc(п["id"])}" ${п["id"] === текущий ? "checked" : ""}>
+        <span style="font-size:13px">${esc(п["имя"])}</span></label>`).join("");
+      const ov = ctx.modal("Проект прогона", `<div style="display:flex;flex-direction:column;gap:8px">
+          ${строки || '<div class="empty"><p>Проектов пока нет — создайте первый ниже.</p></div>'}
+          ${текущий ? `<button type="button" class="outline" id="pOff" style="align-self:flex-start">Убрать из проекта</button>` : ""}
+          <div style="display:flex;gap:8px;margin-top:6px">
+            <input id="pNew" placeholder="Новый проект: имя" style="${INP}flex:1">
+            <button type="button" class="btn sm" id="pAdd">Создать и привязать</button>
+          </div>
+          <div class="dcard-note">Проекты — локальная группа чатов и прогонов (эта машина, как в мокапе); раздел «Проекты» в рейле показывает их вместе.</div>
+        </div>`, null, "Закрыть", { width: "440px" });
+      const выбрать = (pid) => {
+        проекты.связь("run:" + open, pid);
+        toast("Прогон в проекте «" + проекты.имя(pid) + "»", "ok");
+        ov.close(); render();
+      };
+      ov.querySelectorAll("input[name=pSel]").forEach((р) => (р.onchange = () => выбрать(р.value)));
+      const выкл = ov.querySelector("#pOff"); if (выкл) выкл.onclick = () => { проекты.связь("run:" + open, ""); ov.close(); toast("Прогон без проекта"); render(); };
+      const доб = ov.querySelector("#pAdd"); if (доб) доб.onclick = () => {
+        const п = проекты.создать(ov.querySelector("#pNew").value);
+        if (!п) { toast("Дайте проекту имя", "warn"); return; }
+        выбрать(п["id"]);
+      };
+    };
+    // «Шаблон задачи» (мокап saveTpl): имя + задача прогона → ярлык «Шаблоны» на лендинге чата.
+    if ($("oTpl")) $("oTpl").onclick = async () => {
+      const н = await спроситьПроисхождение();
+      const агент = openData.agent_name || openData.agent_id || "агент";
+      const задача = String(н["task"] || "");
+      const ov = ctx.modal("Сохранить шаблон задачи", `<div style="display:flex;flex-direction:column;gap:8px">
+          <input id="tName" value="${esc(агент + " · " + (задача ? задача.slice(0, 40) : "задача"))}" style="${INP}" aria-label="Имя шаблона">
+          <div style="font-size:12.5px;color:var(--ink-2)">Задача (можно поправить):</div>
+          <textarea id="tTask" rows="4" style="${INP}" aria-label="Текст задачи">${esc(задача)}</textarea>
+          <div class="dcard-note">Хранится на этой машине. Ярлык «Шаблоны» — на лендинге чата: клик кладёт задачу в поле ввода.</div>
+        </div>`, async () => {
+        const имя = (ov.querySelector("#tName").value || "").trim();
+        const текст = (ov.querySelector("#tTask").value || "").trim();
+        if (!имя || !текст) { toast("Заполните имя и задачу", "warn"); return false; }
+        if (!шаблоны.сохранить({ "имя": имя, "агент": openData.agent_id || "", "задача": текст })) { toast("Шаблон не сохранился", "danger"); return false; }
+        toast("Шаблон сохранён — ярлык «Шаблоны» на лендинге чата", "ok");
+      }, "Сохранить", { width: "480px" });
+    };
+    // Избранное (мокап star): таб «Избранное» в «Результатах»; хранение локальное.
+    if ($("oStar")) $("oStar").onclick = () => {
+      const вкл = звёзды.переключить(open);
+      toast(вкл ? "В избранном — таб в «Результатах»" : "Снято с избранного");
+      render();
     };
     root.querySelectorAll(".rtab").forEach((b) => { b.onclick = async () => { openTab = b.dataset.tab; render(); if (openTab === "board" && !boardData && !boardErr) await loadBoard(); }; });
     root.querySelectorAll(".dGo").forEach((b) => { b.onclick = () => решитьДоставку(b.dataset.id, "approve"); });

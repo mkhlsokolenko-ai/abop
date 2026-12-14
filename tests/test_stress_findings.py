@@ -76,7 +76,8 @@ def test_лишние_разделы_убраны_из_маршрута_но_н�
     i = app.index("const HIDDEN_MODULES")
     строка = app[i:i + 200]
     assert '"findings"' in строка and '"connectors"' in строка, "разделы всё ещё в маршруте"
-    assert '"connectors"' not in app[app.index("const RAIL_ORDER"):app.index("const RAIL_ORDER") + 160], \
+    # v11.3 (14.12): порядок рейла — кольцо мокапа (РЕЙЛ_КОЛЬЦО), а не RAIL_ORDER.
+    assert '"connectors"' not in app[app.index("const РЕЙЛ_КОЛЬЦО"):app.index("const РЕЙЛ_КОЛЬЦО") + 160], \
         "источники остались в порядке маршрута"
     cmds = app[app.index("function buildCommands"):app.index("function openPalette")]
     assert "MODULES.filter" in cmds and "HIDDEN_MODULES.has" in cmds, \
@@ -106,7 +107,7 @@ def test_распознать_убрано_из_маршрута():
     app = (ROOT / "desktop" / "ui" / "core" / "app.js").read_text(encoding="utf-8")
     i = app.index("const HIDDEN_MODULES")
     assert '"ocr"' in app[i:i + 220], "«Распознать» всё ещё в маршруте"
-    j = app.index("const RAIL_ORDER")
+    j = app.index("const РЕЙЛ_КОЛЬЦО")
     assert '"ocr"' not in app[j:j + 160], "«Распознать» осталось в порядке маршрута"
 
 
