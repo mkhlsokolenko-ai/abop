@@ -1753,7 +1753,9 @@ async function livePoll13() {
 // ── живые действия (перехват роутера мокапа) ────────────────────────────────────────────────────
 const superAct = act;
 let liveFocus13 = null;                 // элемент под ручкой: модалка вернёт ему фокус
+let actSeq13 = 0;                       // тик действий человека: поздний async не затирает позднейшую навигацию
 act = (key) => {
+  actSeq13++;
   // источник — только ВНЕ #dlg: клики внутри модалки не затирают его, иначе
   // кнопка «Закрыть» (она умрёт вместе с вёрсткой) отменит возврат фокуса
   if (document.activeElement instanceof HTMLElement && !document.activeElement.closest("#dlg")) {
@@ -2191,12 +2193,17 @@ async function openThread(i) {
   const t = threads[i];
   if (!t) return;
   const id = liveIds.get(t);
+  // переход, начавший открытие: пока нить грузится по сети, человек может уйти в другой
+  // экран/чат — поздний render не должен перетирать его выбор (жалоба 14.12 «не всегда
+  // открывается то, на что кликнул»)
+  const тик = actSeq13;
   // догнать прогоны, чей опрос оборвался (вкладку закрыли до ответа) — карточки доедут в историю
   const дог = await api(M + "/threads/" + id + "/catchup").catch(() => null);
   const [история, файлы] = await Promise.all([
     api(M + "/threads/" + id + "/messages").catch(() => []),
     api(M + "/threads/" + id + "/files").catch(() => []),
   ]);
+  if (actSeq13 !== тик) return;         // человек уже щёлкнул дальше — не затираем его экран
   t.messages = toMessages(история);
   // вложения нити = то, что сейчас в контексте разговора (чипы в композере)
   t.files = (файлы || []).map((f) => f.name);
@@ -2466,7 +2473,7 @@ async function liveSend() {
     if (c.messages.length === 1) c.title = m.title;
     threads = [c, ...threads.filter((t) => t !== c)];
     c.draft = "";                       // чипы файлов НЕ чистим: они показывают контекст диалога
-    render("chat");
+    if (view === "chat") render("chat");   // человек мог уйти с экрана за время создания нити — не тянем назад
     refreshChBlock13();
 
     const контекст = [liveCtx13(), m.q].filter(Boolean).join("\n\n");   // клиент/период — в промпт прогона
@@ -2512,14 +2519,14 @@ async function liveSend() {
     }
     if (таймер) { clearTimeout(таймер); таймер = null; }
     m.status = "done";
-    render("chat");
+    if (view === "chat") render("chat");
   } catch (e) {
     const последний = c.messages.at(-1);
     if (последний && последний.status === "running") {
       последний.status = "done";
       последний.answer = "Не вышло: " + (e && e.message || "сеть");
     }
-    render("chat");
+    if (view === "chat") render("chat");
   } finally { c["живойОтправка"] = false; }
 }
 
@@ -2537,6 +2544,10 @@ async function initLive() {
   // контекст без клиента/периода — ДО загрузки истории: toMessages пишет эти индексы
   if (orgs.length < 3) { orgs.push("Без клиента"); liveNoOrg13 = orgs.length - 1; }
   if (periods.length < 4) { periods.push("Любой"); liveAnyPer13 = periods.length - 1; }
+  // инвариант «clients[] той же длины, что orgs» (его держит loadClients13): в деградации
+  // без реестра «Без клиента» попадает только в orgs — и clients[m.org] в route111state
+  // читал undefined, роняя весь render (экран не открывается). Держим и здесь.
+  while (clients.length < orgs.length) clients.push({ live: false, stamp: "", rev: 0, pause: null, pauseWho: "" });
   // проекты — личный список: мокаповский экран «Проекты» рисует те же имена
   projectNames.length = 0; projectNames.push(...liveProj13.list);
   // переходы в системы и сохранённый фильтр реестра — личный выбор, переживает перезапуск
