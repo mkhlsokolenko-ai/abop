@@ -845,8 +845,8 @@ function dispatch111(key){
  case 'addClient':case 'connection111':case 'test111':case 'commit111':case 'wizTest111':case 'wizNext111':case 'wizBack111':case 'wizStep111':case 'claim111':case 'claimSend111':case 'claimApp111':return connect111(a,i,k)
  case 'org':legacy('new');c.org=i;return focusChat()
  case 'audit':legacy('new');c.org=i;return act('scenario111:0')
- case 'context':return display8('Контекст чата','<label>Клиент'+select('org',orgs,c.org)+'</label><label>Период'+select('per',periods,c.per)+'</label><b>Источники</b>'+checks(source111())+help8('Контекст применяется к следующему поручению.'),primary('ctx','Применить к чату'))
- case 'ctx':if(!checked().length&&!c.files.length&&!c.step?.file)return warn('Выберите источник или приложите файл в чате.');break
+ case 'context':return display8('Контекст чата',entry('pick',name(c.agent),'Исполнитель','agents')+'<label>Клиент'+select('org',orgs,c.org)+'</label><label>Период'+select('per',periods,c.per)+'</label><b>Источники</b>'+checks(source111())+help8('Контекст применяется к следующему поручению.'),primary('ctx','Применить к чату'))
+ case 'ctx':break
  case 'sync':if(!clients[i].live)return toggle111(i,'open');break
  case 'new':if(view==='dept'){legacy('new');c.org=deskOrg111;c.per=deskPer111;return focusChat()}break
  }
