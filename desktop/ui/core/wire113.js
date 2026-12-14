@@ -23,6 +23,16 @@ export async function api(path, opts = {}) {
   let data = null;
   try { data = txt ? JSON.parse(txt) : null; } catch { data = null; }
   if (!r.ok) {
+    // 401 посреди работы = сессия умерла: тихо перепроверяем и возвращаем экран входа,
+    // не молотя модалкой на каждый запрос (флажок + «/api/auth/» не трогаем — там сам вход)
+    if (r.status === 401 && !path.startsWith("/api/auth/") && !auth40113) {
+      auth40113 = true;
+      setTimeout(async () => {
+        await checkMe();
+        if (ME && !ME.authed && !document.querySelector("#dlg[open]")) loginModal();
+        auth40113 = false;
+      }, 400);
+    }
     const detail = (data && (data.error || data.detail || data.message)) || txt.slice(0, 200) || r.statusText;
     throw Object.assign(new Error(String(detail)), { status: r.status });
   }
@@ -31,6 +41,7 @@ export async function api(path, opts = {}) {
 
 // ── состояние живого слоя ────────────────────────────────────────────────────────────────────────
 let ME = null;
+let auth40113 = false;                 // 401-восстановление входа уже взведено
 const liveIds = new WeakMap();      // мокаповский тред → живой id
 const liveAIds13 = [];              // A[j] → agent_id (живые агенты; для запуска из чата)
 // Быстрый старт чата (слово владельца 14.12): недавние агенты + избранные звёздочкой.
@@ -188,10 +199,15 @@ let liveCount = 0;
 // (count — локальная переменная shell(), снаружи её не подменить) — поэтому обёртка.
 const superRender = render;
 render = (v) => { superRender(v); patchCounts(); patchProfile(); patchLanding13(); patchContextRow13(); patchDept13(); patchHeader13(); };
-// Профиль в рейле мокапа захардкожен («Михаил Соколенко · Менеджмент») — вставляем живое имя
+// Профиль в рейле мокапа захардкожен («Михаил Соколенко · Менеджмент») — вставляем живое имя;
+// гостю вместо демо-имени — чип «Войти» (клик открывает экран входа, не демо-«Настройки»)
 function patchProfile() {
   const btn = document.querySelector('#nav [data-a="profile"]');
-  if (!btn || !ME || !ME.authed) return;
+  if (!btn || !ME) return;
+  if (!ME.authed) {
+    btn.innerHTML = '<span class="avatar">AB</span><span class="col">Войти<small>учётная запись ABOP</small></span>';
+    return;
+  }
   const имя = ME.name || ME.user || "Вы";
   const инициалы = имя.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
   const подпись = ME.department || ME.roles?.[0] || "";
@@ -973,14 +989,30 @@ async function liveMethApply13(i) {
   void liveMethodology13(true);        // заявки пересобрать: применённая должна уйти из списка
 }
 
-// панель «Сейчас»: живые записи вместо демо-событий (категории мокапа: 1 прогоны, 2 находки, 4 очередь, 5 отчёты)
+// панель «Сейчас»: живые записи вместо демо-событий. Категории мокапа (kinds13):
+// 1 прогоны, 2 находки, 3 ЭДО, 4 отчёты, 5 решения — очередь ждёт человека в «Решениях».
+// ФОРМАТ — массив строк: sync13 мокапа делает rows.slice(...).join(''); прежняя версия
+// возвращала уже склеенную строку, .join падал TypeError ПРИСЕРЕДИНЕ рендера — панель
+// получала класс shown14 (выкатилась), но innerHTML оставался пустым, reset13() не вызывался,
+// и шторка висела: без содержимого, без кнопки «Закрыть» и без автоскладывания.
 const superGroup13 = group13;
 group13 = (i) => {
-  if (i === 1 && liveRuns) return liveRuns.slice(0, 8).map((m) => log13("detail:" + m.id, m.title, "№" + String(m.id).split("-").at(-1) + " · " + m.aid, m.runState === "partial" ? "gold13" : "green13")).join("");
-  if (i === 2 && liveFindings13) return liveFindings13.items.slice(0, 8).map((c, x) => log13("find13:" + x, String(c["check"] || "находка"), [c["cls"], c["severity"]].filter(Boolean).join(" · "), c["severity"] === "высокая" ? "gold13" : "green13")).join("");
-  if (i === 4 && liveQueue) return liveQueue.slice(0, 8).map((з) => gateCard(з)).join("");
-  if (i === 5 && liveRuns) return liveRuns.filter((m) => m.runState !== "partial").slice(0, 8).map((m) => log13("result:" + m.id, m.title, m.aid + " · №" + String(m.id).split("-").at(-1), "green13")).join("");
+  if (i === 1 && liveRuns) return liveRuns.slice(0, 8).map((m) => log13("detail:" + m.id, m.title, "№" + String(m.id).split("-").at(-1) + " · " + m.aid, m.runState === "partial" ? "gold13" : "green13"));
+  if (i === 2 && liveFindings13) return liveFindings13.items.slice(0, 8).map((c, x) => log13("find13:" + x, String(c["check"] || "находка"), [c["cls"], c["severity"]].filter(Boolean).join(" · "), c["severity"] === "высокая" ? "gold13" : "green13"));
+  if (i === 5 && liveQueue) return liveQueue.slice(0, 8).map((з) => gateCard(з));
+  if (i === 4 && liveRuns) return liveRuns.filter((m) => m.runState !== "partial").slice(0, 8).map((m) => log13("result:" + m.id, m.title, m.aid + " · №" + String(m.id).split("-").at(-1), "green13"));
   return superGroup13(i);
+};
+// Страховка складывания: даже если будущая правка снова уронит рендер панели, show13 не
+// должен умирать до reset13() — иначе автоскладывание (10 с) не взведётся и шторка
+// останется висеть единственной непустой коробкой на экране.
+const superShow13 = show13;
+show13 = (on) => {
+  try { superShow13(on); }
+  catch (e) {
+    console.warn("Сейчас: рендер упал, панель сложится таймером", e);
+    try { reset13(); } catch (е) { /* уже ничего — панель закроет клик по «Сейчас» */ }
+  }
 };
 
 // ── навыки чата: живой каталог + личный состав нити (PATCH /threads/{id} {skills}) ──────────────
@@ -1413,7 +1445,18 @@ function liveRole13() {
     + (роли ? "<b>Роли</b><p>" + esc(роли) + "</p>" : "")
     + (я["department"] ? "<b>Отдел</b><p>" + esc(я["department"]) + "</p>" : "")
     + help8("Профиль приходит из токена ABOP и проверяется сервером на каждой ручке. Демо-переключатель ролей выключен: подмена прав в десктопе ничего не меняет."),
-    out("close", "Закрыть"));
+    out("close", "Закрыть")
+    + b("logout13", "Выйти из ABOP", "ext", "warnBtn13"));
+}
+// Выход: сайдкар отзывает локальный токен (и сессию на сервере — насколько может). Перезагрузка
+// возвращает оболочку к чистому старту: гостевой чип «Войти» + экран входа, без мёртвых данных.
+async function liveLogout13() {
+  const р = await api("/api/auth/logout", { method: "POST" }).catch((e) => e);
+  if (р && р["отозван"] === false) {
+    notify12("Сессию на сервере закрыть не удалось — локальный вход всё равно закрыт" + (р["почему"] ? ": " + р["почему"] : ""));
+    await new Promise((ok) => setTimeout(ok, 1500));
+  }
+  location.reload();
 }
 
 // ── инструменты отдела (ADR-101): живой каталог и запуск через песочницу ────────────────────────
@@ -1976,6 +2019,8 @@ function liveAct(key) {
   if (key === "model" && ME && ME.authed) { void liveModel13(); return true; }
   if (key === "modelRefresh13") { liveModelState13 = null; void liveModel13(); return true; }
   if (key === "role111" && ME && ME.authed) { liveRole13(); return true; }
+  if (key === "profile" && ME && !ME.authed) { loginModal(); return true; }   // гость: чип рейла = вход, не демо-«Настройки»
+  if (key === "logout13") { void liveLogout13(); return true; }
   if ((key === "tools" || key === "toolList") && ME && ME.authed) { void liveToolsModal13(); return true; }
   if (a === "tool13" && liveTools13 && liveTools13[+n]) { void liveToolCard13(+n); return true; }
   if (a === "toolGo13" && liveTools13) { void liveToolRun13(liveTools13[+n]); return true; }
@@ -2333,7 +2378,7 @@ async function liveSend() {
 // ── старт живого слоя ────────────────────────────────────────────────────────────────────────────
 async function initLive() {
   const me = await checkMe();
-  if (!me.authed) { loginModal(); return; }
+  if (!me.authed) { patchProfile(); loginModal(); return; }
   // свёрнутый рейл — выбор человека, переживает перезапуск
   if (localStorage.getItem("abop113.railClosed") === "1") document.body.classList.add("closed");
   // контекст без клиента/периода — ДО загрузки истории: toMessages пишет эти индексы
