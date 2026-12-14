@@ -488,3 +488,41 @@ nav .history .mark button:hover, #chats13 .history .mark button:hover { color: v
 nav .history .mark button.on, #chats13 .history .mark button.on { color: var(--accent-ink); }
 nav .history .mark button svg, #chats13 .history .mark button svg { width: 12px; height: 12px; }
 nav .history .col { display: block; }
+
+/* ── Сведение старых примитивов к виду v11.3 (слово владельца 14.12: «полная идентичность») ──
+   Каркас и новые экраны уже на классах мокапа; старые экраны рисуют темой (.card/.kpi/.tag) и
+   константами ядра (S_CARD/INP/BTN). Их форма сводится здесь к рецептам v11.3: без теней,
+   градиентов и кромок; тонкая кромка var(--line), фон soft, радиус 15; числа — stats10
+   (26px/-0.05em в сетке auto-fit); метка — chip10; кнопка/инпут — базовые рецепты мокапа.
+   Токен-ссылки в коде примитивов сохранены (сторож «стекло» смотрит на них), значения
+   токенов обнулены здесь — рендер плоский, как в мокапе. */
+
+:root{--panel-grad:linear-gradient(transparent,transparent);--edge:0 0 0 #0000;--shadow-1:0 0 0 #0000;
+      --r-md:15px;--pad-card:15px;--pad-card-2:17px;--row-h:40px}
+body .card{border:1px solid var(--line);background:var(--soft);box-shadow:none;background-image:none}
+/* плитки чисел → stats10 мокапа: плотная сетка, крупное число, лёгкая подпись */
+body .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(126px,1fr));gap:10px}
+body .kpi{border:1px solid var(--line);border-radius:12px;background:var(--field);box-shadow:none;background-image:none;padding:12px 14px;min-height:0}
+body .kpi b{font-size:26px;font-weight:700;letter-spacing:-.05em}
+body .kpi .cap{font-size:11px;letter-spacing:.045em}
+/* метка → chip10 мокапа: 12px, поле, радиус 8 — без моно-капса и пилюли */
+body .tag{display:inline-flex;align-items:center;gap:5px;padding:5px 10px;color:var(--text-2);background:var(--field);border-radius:8px;font-size:12px;font-weight:600;letter-spacing:0;text-transform:none;font-family:inherit;border:1px solid transparent;white-space:nowrap}
+/* модал — плоский, кромка line, фон soft, радиус 15 */
+body .modal{border:1px solid var(--line);border-radius:15px;background:var(--soft);box-shadow:none}
+/* шапка: одна форма чипов — высота 30, радиус 9, один кегль */
+#head button,#head span{display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:0 10px;border-radius:9px;font-size:12.5px;font-weight:500}
+#head .demo{min-height:24px;font-family:var(--font-mono);font-size:11px}
+/* плитки .tile/.tiles (abop.css, «Решения») → stats10: та же сетка и число, что у .kpi */
+body .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(126px,1fr));gap:10px}
+body .tile{border:1px solid var(--line);border-radius:12px;background:var(--field);padding:12px 14px;box-shadow:none;background-image:none}
+body .tile .num-tile{font-size:26px;font-weight:700;letter-spacing:-.05em}
+body .tile .delta{font-size:11px;color:var(--text-2)}
+/* чипы фильтров .chip: рецепт мокапа — рамка border, поле, 12.5px; активный — accent-dim без свечения */
+body .chip{border:1px solid var(--border);font-size:12.5px;border-radius:9px;padding:5px 10px;box-shadow:none}
+body .chip.on{background:var(--accent-dim);border-color:var(--accent);color:var(--accent-ink);box-shadow:none}
+/* скроллбары — тонкие, под кромку системы (мокап: scrollbar-width:thin; Chromium — webkit) */
+*{scrollbar-width:thin;scrollbar-color:var(--border) transparent}
+::-webkit-scrollbar{width:9px;height:9px}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:8px}
+::-webkit-scrollbar-thumb:hover{background:var(--border-strong)}
+::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:transparent}

@@ -818,6 +818,30 @@ function карточкаЭДО(д) {
 }
 window.__apeЭДО = openЭДО;   // вход из модулей: пульт и «Сейчас» зовут экран одним именем
 
+// «Недавние чаты» в рейле (мокап chBlock13): когда чат смонтирован, блок рисует он сам —
+// с живым состоянием нитей. Вне чата слот пустовал и рейл «ничего не показывал» (слово
+// владельца 14.12) — оболочка рисует компактный список сама, чат при монтировании заберёт
+// слот себе. Запуск с задержкой: первый модуль грузится асинхронно, и если это чат —
+// он успевает заполнить слот раньше, и оболочка не мешает.
+export function initНедавние() {
+  const слот = $("chBlockSlot");
+  if (!слот) return;
+  setTimeout(async () => {
+    if (слот.children.length) return;      // чат уже владеет слотом
+    let нити = [];
+    try {
+      const р = await api("/api/modules/chat/threads");
+      // ручка отдаёт список напрямую; {threads} — запасная форма на случай обёртки
+      нити = Array.isArray(р) ? р : ((р || {})["threads"] || []);
+    } catch { return; }                        // ручки нет/офлайн — рейл просто без блока
+    if (слот.children.length || !нити.length) return;
+    слот.innerHTML = `<div class="label">Недавние чаты</div>`
+      + нити.slice(0, 6).map((н) =>
+        `<button type="button" class="history" data-нить="${esc(String(н.id))}" title="${esc(н.title || "Новый чат")}">${icon("chat", "sm")}<span style="flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">${esc(н.title || "Новый чат")}</span></button>`).join("");
+    слот.querySelectorAll("[data-нить]").forEach((б) => б.onclick = () => loadModule("chat", { thread: б.dataset.нить }));
+  }, 2500);
+}
+
 export function initСейчас() {
   const кнопка = $("nowBtn"), край = $("edge14");
   if (кнопка) {
@@ -1719,6 +1743,7 @@ async function boot() {
   startЖивое();
   initСейчас();
   initМаршрутЧип();
+  initНедавние();
   // «Назад» (back13 мокапа): иконка в шапке + Alt+←.
   const назадКнопка = $("backBtn");
   if (назадКнопка) { назадКнопка.innerHTML = icon("left"); назадКнопка.onclick = () => назадРаздел(); }

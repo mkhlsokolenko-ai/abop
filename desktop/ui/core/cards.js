@@ -27,9 +27,10 @@ export const S_LBL = "font-family:var(--mono);font-size:11px;letter-spacing:.07e
 export const S_EYE = "display:block;font-family:var(--mono);font-size:11px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--accent-2)";
 export const S_NUM = "font-family:var(--mono);font-size:17px;font-weight:700;line-height:1.1";
 export const S_ORIGIN = "font-size:11px;color:var(--ink-3);line-height:1.45";
-// Метка: тот же рецепт, что класс `.tag` в теме — панели вставляют её инлайном, и вид обязан
+// Метка: тот же рецепт, что класс `.tag` — панели вставляют её инлайном, и вид обязан
 // совпадать до пикселя, иначе одна и та же метка в двух разделах будет разной.
-export const S_TAG = "display:inline-flex;align-items:center;gap:5px;font-family:var(--mono);font-size:10.5px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;padding:4px 8px;border-radius:999px;border:1px solid var(--line);color:var(--ink-3);white-space:nowrap";
+// v11.3 (14.12, «полная идентичность»): рецепт chip10 мокапа — 12px, поле, радиус 8.
+export const S_TAG = "display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;padding:5px 10px;border-radius:8px;color:var(--text-2);background:var(--field);border:1px solid transparent;white-space:nowrap";
 
 // ── общие стили панелей: ОДИН источник на приложение ───────────────────────────────────────────
 //
@@ -44,11 +45,13 @@ export const S_TAG = "display:inline-flex;align-items:center;gap:5px;font-family
 export const CARD = S_CARD;
 export const LBL = S_LBL;
 export const EYE = S_EYE;
-export const INP = "padding:7px 10px;border-radius:9px;border:1px solid var(--line);background:var(--field);color:var(--ink);font-size:12.5px";
-export const BTN = "display:inline-flex;align-items:center;gap:7px;padding:7px 13px;border-radius:9px;border:1px solid var(--line-2);background:var(--panel-2);color:var(--ink);font-size:12.5px;font-weight:600;cursor:pointer";
+// v11.3 (14.12): инпут и кнопки — базовые рецепты мокапа (input{padding:10px 12px;radius 9;
+// border var(--border)}; button{padding:8px 11px;radius 9;font-weight:600}).
+export const INP = "padding:10px 12px;border-radius:9px;border:1px solid var(--border);background:var(--field);color:var(--text);font-size:13px";
+export const BTN = "display:inline-flex;align-items:center;gap:9px;padding:8px 11px;border-radius:9px;border:1px solid var(--border);background:none;color:var(--text);font-size:13px;font-weight:600;cursor:pointer";
 // Тихая кнопка: отказ, отмена, «потом». Отличается от обычной тем, что не спорит за внимание —
 // до этого отказ выглядел ровно как согласие, и выбирать приходилось чтением подписи.
-export const BTN_GHOST = "display:inline-flex;align-items:center;gap:7px;padding:7px 13px;border-radius:9px;border:1px solid var(--line);background:transparent;color:var(--ink-2);font-size:12.5px;font-weight:600;cursor:pointer";
+export const BTN_GHOST = "display:inline-flex;align-items:center;gap:9px;padding:8px 11px;border-radius:9px;border:1px solid var(--line);background:transparent;color:var(--text-2);font-size:13px;font-weight:600;cursor:pointer";
 // Утвердительное действие — заливка, а не подкрашенная рамка.
 //
 // `BTN_OK` отличался от обычной кнопки ОДНИМ оттенком рамки, и на тёмном фоне «Отправить» в
@@ -56,7 +59,7 @@ export const BTN_GHOST = "display:inline-flex;align-items:center;gap:7px;padding
 // Необратимое действие обязано быть самым заметным элементом карточки — иначе человек либо не
 // найдёт его, либо нажмёт соседнее. Цвет берётся из токенов темы (`--ok-solid`), а не литералом:
 // в светлой теме это тёмно-зелёный с белым текстом, и оба проходят AA (tests/test_desktop_contrast).
-export const BTN_OK = "display:inline-flex;align-items:center;gap:7px;padding:7px 13px;border-radius:9px;border:1px solid transparent;background:var(--ok-solid);color:var(--ok-solid-ink);font-size:12.5px;font-weight:700;cursor:pointer;box-shadow:0 10px 26px var(--ok-glow)";
+export const BTN_OK = "display:inline-flex;align-items:center;gap:9px;padding:8px 11px;border-radius:9px;border:1px solid transparent;background:var(--ok-solid);color:var(--ok-solid-ink);font-size:13px;font-weight:700;cursor:pointer";
 // Строка списка: высота из токена, а не из воздуха вокруг текста. Двенадцать строк на экране
 // 1366×768 вместо восьми — критерий из раздела 9 того же документа.
 export const ROW = "display:flex;align-items:center;gap:10px;min-height:var(--row-h);padding:0 var(--pad-card);font-size:12.5px;border-bottom:1px solid var(--line)";
