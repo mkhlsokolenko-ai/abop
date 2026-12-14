@@ -24,6 +24,8 @@ UI = КОРЕНЬ / "desktop" / "ui"
 INDEX = (UI / "index.html").read_text(encoding="utf-8")
 WIRE = (UI / "core" / "wire113.js").read_text(encoding="utf-8")
 BOOT = (UI / "core" / "boot113.js").read_text(encoding="utf-8")
+CSS = (UI / "core" / "v113.css").read_text(encoding="utf-8")
+CHAT = (КОРЕНЬ / "desktop" / "sidecar" / "modules" / "chat" / "module.py").read_text(encoding="utf-8")
 
 
 def test_оболочка_мокапа_подключена_целиком():
@@ -114,7 +116,7 @@ def test_меню_исполнителя_по_семье_и_сброс_конт�
     assert "a.family" in WIRE, "семья агента не доезжает до меню исполнителя"
     assert "ctxReset13" in WIRE, "нет сброса контекста прямо в меню"
     assert "Спросить без агента" in WIRE, "нет вопроса без агента"
-    assert "'Без агента'" in BOOT, "кнопка композера не называет состояние «Без агента»"
+    assert "'Автовыбор'" in BOOT, "кнопка композера не называет состояние «Автовыбор»"
 
 
 def test_плюс_нового_чата_у_блока_чатов():
@@ -188,3 +190,100 @@ def test_чистый_ллм_вызов_без_контекста():
     assert "org: liveNoOrg13, per: liveAnyPer13" in WIRE, "база истории рисует подключённого клиента"
     assert "c.agent = 0; c.org = liveNoOrg13" in WIRE, "«Спросить без агента» не сбрасывает контекст"
     assert "scenario111" in WIRE and "patchLanding13" in WIRE, "лендинг живых агентов демо-текстом"
+
+
+def test_автовыбор_живой_подбор_агента():
+    """«Автовыбор» мокапа был демо-регулярками по тексту; теперь — серверная ручка
+    /api/agents/match (лексика nlu + семантика, ABAC) через прокси сайдкара:
+    уверенный матч (score ≥ 0.3) → прогон подобранного агента, мало слов или неуверенно —
+    честный ответ модели. «Спросить без агента» остаётся гарантированно чистым LLM."""
+    assert "agents-match" in WIRE and "liveMatch13" in WIRE and "auto13" in WIRE, \
+        "«Автовыбор» не ходит в живой подбор"
+    assert '"/api/agents/match"' in CHAT, "сайдкар не проксирует подбор"
+    assert "score || 0) >= 0.3" in WIRE, "нет порога уверенного подбора"
+    assert "need_more" in WIRE, "мало слов для подбора не объясняется"
+
+
+def test_подключено_что_не_было_подключено():
+    """Аудит 14.12 (разрез А): нарисованное, что не было живым, получает ручки. Клиенты —
+    реестр/проба/сохранение/перечитка/вкл-выкл; ИКА отдела; задачи отдела супервайзером;
+    реестр находок; навыки чата; сборка агента (author); личная база (/api/me/kb); ЭДО
+    (коннекторы+ingest+OCR); права (security/me); доска отдела; фильтры и переходы —
+    в localStorage. Живые модалки получают мокаповский облик через route12 (liveRoute13)."""
+    for кусок in (
+        "liveRoute13",                       # облик живой модалки = мокаповский (критично аудита)
+        "loadClients13", "clients/registry", "clients/probe", "clients/save",
+        "clRef13", "clState13", "addClient13",
+        "families/ika", "liveStats13", "stats13",
+        "departments/", "teamGo13", "liveDeptTask13", "dtask13",
+        "loadFindings13", "find13", "liveFind13Index", "exportIssues",
+        "loadSkills13", "skill13", "skills",
+        "liveBuild13", "auth13", "agents/author",
+        "liveKbModal13", "kb13", "kbAdd13", "kbFile13", "kbDel13", "kbMsg13",
+        "newSched13", "scGo13", "sched13", "schedDel13", "pipe13", "pipeRun13", "loadPipelines13",
+        "board13", "bRun13", "bdel13", "board/from-run",
+        "liveEdoModal13", "cfile13", "ocr13", "connectors/ingest", "ocr/recognize",
+        "privacy111", "security/me",
+        "abop113.filter", "abop113.urls",
+    ):
+        assert кусок in WIRE, "разрез А не подключён: " + кусок
+
+
+def test_контекст_чата_уходит_в_вызовы():
+    """Жалоба владельца 14.12: «кнопки сброса не реагируют — контекст не собирается».
+    Строка контекста (клиент/период из композера) уходит и в прогон (run-agent context),
+    и в стрим ответа (send-stream context → сайдкар SendIn.context → _build_prompt)."""
+    assert "liveCtx13" in WIRE, "нет сборки контекста поручения"
+    assert "context: контекст" in WIRE, "контекст не уходит в запуск агента"
+    assert "context: liveCtx13()" in WIRE, "контекст не уходит в стрим ответа"
+    assert 'context: str = ""' in CHAT, "сайдкар не принимает контекст поручения"
+    assert "_build_prompt(thread_id, body.prompt, body.context)" in CHAT, "контекст не попадает в промпт"
+
+
+def test_оргс_клиенты_живые_в_строке_контекста():
+    """Решение владельца 14.12: клиенты «полностью живые». Названия живых клиентов
+    подменяют демо-строки orgs (строка контекста чата и пульт отдела), «Без клиента»
+    держится последним; clients[] пульта — той же длины, что orgs."""
+    assert "orgs.splice(0, orgs.length," in WIRE, "живые клиенты не подменяют orgs"
+    assert 'к["состояние"] !== "выключен"' in WIRE, "выключенные клиенты лезут в контекст"
+    assert "clients.splice(0, clients.length," in WIRE, "пульт отдела рисует демо-статусы клиентов"
+    assert "liveClIdx13" in WIRE, "нет карты id → индекс для контекста"
+
+def test_быстрый_старт_недавние_и_избранные():
+    """Слово владельца 14.12: в «Быстром старте» — агенты, использованные последними,
+    или отмеченные звёздочкой. Недавние пишутся при живом запуске (liveRun13), звёзды
+    каталога — тогл 'fav' по agent_id; оба списка в localStorage, карточки лендинга —
+    те же quick-узлы мокапа, клик → scenario111:j → живой choose."""
+    assert "liveARemember13(agent_id)" in WIRE, "запуск агента не пишется в недавние"
+    assert 'ls13("abop113.arecent"' in WIRE and 'lsSave13("abop113.arecent"' in WIRE, "недавние не персистятся"
+    assert 'ls13("abop113.astars"' in WIRE and 'lsSave13("abop113.astars"' in WIRE, "звёзды агентов не персистятся"
+    assert 'a === "fav" && liveAIds13[+n] != null' in WIRE, "звезда каталога не перехвачена живым слоем"
+    assert "liveAStars13.delete(id); fav.delete(+n);" in WIRE, "тогл не синхронизирует fav мокапа"
+    assert "liveAIds13.forEach((id, j) => { if (id != null && liveAStars13.has(id)) fav.add(j); })" in WIRE, "звёзды не восстанавливаются при загрузке"
+    assert "for (const id of liveARecent13)" in WIRE, "лендинг не начинает с недавних"
+    assert 'el.setAttribute("data-a", "scenario111:" + j)' in WIRE, "quick-карточка не ведёт на живого агента"
+
+
+def test_строка_контекста_скрыта_когда_не_выбрана():
+    """Жалоба владельца 14.12: «даже при сбросе контекста остаётся Ромашка · Ноябрь 2026».
+    Стартовый чат и открытые нити — контекст «Без клиента · Любой», строка контекста
+    композера скрывается, пока контекст реально не выбран (иначе мокап врёт демо-именем)."""
+    assert "c.org = liveNoOrg13; c.per = liveAnyPer13;" in WIRE, "стартовый чат держит демо-контекст"
+    assert "org: liveNoOrg13, per: liveAnyPer13, title:" in WIRE, "открытая нить без контекста падает в демо-индекс 0"
+    assert "function patchContextRow13" in WIRE, "нет патча строки контекста"
+    assert 'row.style.display = пусто ? "none" : ""' in WIRE, "строка не скрывается при пустом контексте"
+    assert "patchContextRow13(); patchDept13()" in WIRE, "патч строки не вызывается на рендере"
+
+
+def test_доработки_аудита_модалок():
+    """Аудит модалок (17 хвостов): булавка/звезда в таб-порядке + Enter/Space; sticky-футер
+    не только sheet13; деструктивные confirm — warn-кнопка, не primary; фокус возвращается
+    на источник при закрытии; хардкод цвета глифа — css-токен."""
+    assert 'role="button" tabindex="0"' in BOOT, "span role=button вне таб-порядка"
+    assert 'tabindex="-1"' not in BOOT, "остались выключенные из таба ручки"
+    assert 'e.key !== "Enter" && e.key !== " "' in WIRE, "нет клавиатурной активации span-ручек"
+    assert "#dlg.center12>.stack>.row:last-child,#dlg.pop12>.stack>.row:last-child{position:sticky" in CSS, "sticky-футер только у sheet13"
+    assert "b('deleteRule111:'+i,'Удалить','close','warnBtn13')" in BOOT, "primary на деструктивном подтверждении"
+    assert "b('removeKB111:'+i,'Удалить','close','warnBtn13')" in BOOT, "удаление ЛКБ-материала — обычный вес"
+    assert 'modal.addEventListener("close"' in WIRE, "фокус не возвращается при закрытии модалки"
+    assert "--info: #659df7;" in CSS and "var(--info)" in BOOT, "хардкод цвета глифа не вынесен в токен"

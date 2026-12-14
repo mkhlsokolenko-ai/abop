@@ -66,6 +66,9 @@ body #dlg.sheet13{padding:0;overflow:hidden;background:var(--panel);width:min(61
 #dlg.sheet13>.stack>*{flex-shrink:0}
 #dlg.sheet13>.stack>.modalHead111,#dlg.sheet13>.stack>.row:last-child{position:sticky;z-index:2;background:var(--panel);margin-inline:-22px;padding:14px 22px;top:0;border-bottom:1px solid var(--border)}
 #dlg.sheet13>.stack>.row:last-child{bottom:0;top:auto;border-top:1px solid var(--border);border-bottom:0;gap:8px}
+#dlg.center12>.stack>.row:last-child,#dlg.pop12>.stack>.row:last-child{position:sticky;z-index:2;bottom:0;top:auto;background:var(--panel);border-top:1px solid var(--border);border-bottom:0;gap:8px}
+#dlg.center12>.stack>.row:last-child{margin-inline:-22px;padding:12px 22px}
+#dlg.pop12>.stack>.row:last-child{margin-inline:-14px;padding:10px 14px}
 #dlg.sheet13 #err8:empty{display:none}
 #dlg textarea#sndBody{min-height:96px}
 body .sim13{display:flex;align-items:center;gap:10px;flex-direction:row}body .sim13 input{width:18px;height:18px}
@@ -136,6 +139,7 @@ body #dlg.sheet13:not(.rail111):not(.pop12){max-height:98dvh;border-radius:16px 
   --accent: #8b5cf6;
   --accent-ink: #c4b5fd;
   --accent-dim: rgba(139, 92, 246, 0.13);
+  --info: #659df7;
 
   /* статусы */
   --ok: #34d399;

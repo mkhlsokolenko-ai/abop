@@ -790,6 +790,24 @@ def billing() -> dict:
     return r if isinstance(r, dict) else {}
 
 
+# ── Личная база знаний (/api/me/kb): карточки без текста, добавление, поиск, удаление ──
+def kb_list() -> dict:
+    return _req("GET", "/api/me/kb", timeout=30)
+
+
+def kb_add(name: str, text: str, kind: str = "note", source: str = "desktop") -> dict:
+    return _req("POST", "/api/me/kb", {"name": name, "text": text, "kind": kind, "source": source},
+                timeout=60)
+
+
+def kb_search(q: str, top_k: int = 4) -> dict:
+    return _req("POST", "/api/me/kb/search", {"q": q, "top_k": top_k}, timeout=60)
+
+
+def kb_remove(doc_id: str) -> dict:
+    return _req("DELETE", f"/api/me/kb/{doc_id}", timeout=30)
+
+
 # ── Цепочки агентов (pipelines): линейный конвейер выход→контекст ──
 def pipelines() -> list:
     r = _req("GET", "/api/pipelines", timeout=30)

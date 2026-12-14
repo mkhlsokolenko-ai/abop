@@ -58,6 +58,7 @@ class SendIn(BaseModel):
     prompt: str
     persona: str = ""       # «Персона и постоянные инструкции» из Кабинета — попадает в system (D-H7)
     deep: bool = False      # тогл «усиленный» в композере: сервер поднимает лимит ответа/рассуждения ×3
+    context: str = ""       # контекст поручения из композера (клиент/период) — префикс промпта
 
 
 class NoteIn(BaseModel):
@@ -296,6 +297,17 @@ def _agent_card(a: dict) -> dict:
     return {"id": a.get("id"), "name": a.get("name"), "family": a.get("family"), "role": a.get("role"),
             "autonomy_max": a.get("autonomy_max"), "outward": bool(a.get("outward")),
             "description": desc, "owner": bool(a.get("owner")), "systems": sorted(set(systems))}
+
+
+@router.post("/agents-match")
+def agents_match(body: dict) -> dict:
+    """Живой подбор ABOP (/api/agents/match: лексика + семантика + ABAC) для «Автовыбора»
+    в чате: сервер ранжирует агентов по тексту поручения. need_more/пусто — честные ответы;
+    что с ними делать (агент или ответ модели), решает оболочка."""
+    try:
+        return abop._req("POST", "/api/agents/match", {"q": str((body or {}).get("q") or "")}, timeout=30)
+    except abop.AbopError as e:
+        raise HTTPException(502, e.detail)
 
 
 @router.get("/abop-agents")
@@ -873,7 +885,7 @@ def send(thread_id: int, body: SendIn) -> dict:
     store.add(thread_id, "user", body.prompt)
 
     # контекст из вложений: полный текст файла (модель ВИДИТ файл) + история + вопрос
-    prompt = _build_prompt(thread_id, body.prompt)
+    prompt = _build_prompt(thread_id, body.prompt, body.context)
     try:
         res = abop.chat(prompt=prompt, profile=profile, system=_system_for(skills, body.persona), max_tokens=1500)
     except abop.AbopError as e:
@@ -927,11 +939,13 @@ def _attach_context(thread_id: int, user_prompt: str) -> str:
     return ("ПРИЛОЖЕННЫЕ ДОКУМЕНТЫ (используй их при ответе):\n" + "\n\n".join(parts) + "\n\n") if parts else ""
 
 
-def _build_prompt(thread_id: int, user_prompt: str) -> str:
+def _build_prompt(thread_id: int, user_prompt: str, context: str = "") -> str:
     """Контекст из вложений (полный текст/фрагменты+RAG) + история + текущий вопрос."""
     ctx = _attach_context(thread_id, user_prompt)
     hist = _history(thread_id)
-    return ctx + (f"История:\n{hist}\n\n" if hist else "") + f"Ты: {user_prompt}"
+    # контекст поручения (клиент/период из композера) — первым: определяет предмет разговора
+    pre = f"Контекст поручения:\n{context.strip()}\n\n" if context and context.strip() else ""
+    return pre + ctx + (f"История:\n{hist}\n\n" if hist else "") + f"Ты: {user_prompt}"
 
 
 # ── НАСТОЯЩИЙ стриминг: проксируем SSE-дельты от ABOP /api/chat/stream (токены по мере генерации).
@@ -956,7 +970,7 @@ def send_stream(thread_id: int, body: SendIn) -> StreamingResponse:
         profile = th.get("profile") or "standard"
         skills = list(th.get("skills") or [])
         store.add(thread_id, "user", body.prompt)
-        prompt = _build_prompt(thread_id, body.prompt)
+        prompt = _build_prompt(thread_id, body.prompt, body.context)
         full, meta = "", {}
         try:
             for ev in abop.chat_stream(prompt=prompt, profile=profile, system=_system_for(skills, body.persona), deep=body.deep):
