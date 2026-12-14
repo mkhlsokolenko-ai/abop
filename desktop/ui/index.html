@@ -2,70 +2,73 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy"
         content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src http://127.0.0.1:*; img-src 'self' data:; font-src 'self';" />
   <title>ABOP Desktop</title>
-  <link rel="stylesheet" href="core/theme.css" />
-  <link rel="stylesheet" href="core/abop.css" />
-  <!-- Дизайн-слой v11.3 — каркас и экраны нового дизайна (перенос мокапа v11.3.2, 13.12).
-       Токены и классы мокапа; снимается флагом ape_design113=0 (сравнение на время порта). -->
-  <link rel="stylesheet" href="core/design113.css" />
+  <!-- v11.3 (14.12, разворот «мокап = оболочка»): вся вёрстка и примитивы — мокап v11.3.2.
+       boot113.js рисует каркас и экраны мокапа; wire113.js (модуль ниже) подменяет данные
+       мокапа живыми ручками сайдкара (вход, чаты, прогоны, решения, расписания, расход).
+       Прежний каркас core/app.js и modules/*/panel.js ушли в запас (палитра/расширение). -->
+  <link rel="stylesheet" href="core/v113.css" />
 </head>
-<body data-theme="dark">
-  <!-- Каркас v11.3 (мокап v11.3.2): #app → nav#nav + main → header#head + #page(#panel).
-       Живые элементы сохранены на своих id: cmdBtn (палитра), brandDept (отдел), linkPill/
-       modelPill/costPill (состояние), authBox (профиль — подвал рейла), liveWorkSlot,
-       updateBar/modelBar, statusbar. Их рендеры — в core/app.js, данные живые. -->
-  <div id="app">
-    <nav id="nav" aria-label="Разделы">
-      <div class="brand"><span id="apeLogo"></span>ABOP
-        <button id="railFold" type="button" title="Свернуть меню" aria-label="Свернуть меню"></button>
-      </div>
-      <button id="newChat" type="button" class="primary" title="Новый чат — Alt N">Новый чат<span class="key">Alt N</span></button>
-      <button id="cmdBtn" type="button" title="Палитра команд — Ctrl K"><svg class="i"><use href="#ape-i-search"/></svg>Поиск<span class="key">Ctrl K</span></button>
-      <div class="line"></div>
-      <div id="railNav" style="display:flex;flex-direction:column"></div>
-      <!-- v11.3: «Недавние чаты» в рейле (chBlock13 мокапа). Наполняет модуль чата —
-           блок живёт, пока модуль смонтирован, как в мокапе. -->
-      <div id="chBlockSlot"></div>
-      <div class="foot col">
-        <div id="railFoot"></div>
-        <div class="line"></div>
-        <div id="authBox"></div>
-      </div>
-    </nav>
-    <main>
-      <header id="head">
-        <span id="verChip" class="demo"></span>
-        <button id="brandDept" type="button" class="headDept" title="Мой отдел — сменить"></button>
-        <span style="flex:1"></span>
-        <button id="linkPill" type="button" aria-live="polite" title="Состояние связи с ABOP"></button>
-        <button id="tenantPill" type="button" aria-live="polite" hidden
-                title="Режим вендорского перехода: вы смотрите данные клиента">
-          <span id="tenantText" style="color:var(--warn)"></span>
-        </button>
-        <!-- back13 (мокап): «Назад · Alt + ←» — скрыт, пока истории переходов нет. -->
-        <button id="backBtn" type="button" class="ghost" hidden title="Назад · Alt + ←" aria-label="Назад"></button>
-        <button id="modelPill" type="button" title="Куда идут прогоны: свой бокс или платный резерв"></button>
-        <!-- v11.3 (мокап privacy111): маршрут данных — локально или наружу. Состояние живое:
-             runs/live + llm-fallback + runs/spend; клик — сводка «Маршрут данных». -->
-        <button id="routePill" type="button" class="privacy111" hidden title="Маршрут данных"></button>
-        <span id="costPill" title="Реальный расход (RunMetrics)"></span>
-        <button id="nowBtn" type="button" title="Сейчас — события" aria-label="Панель событий «Сейчас»"></button>
-        <button id="themeBtn" type="button" class="ghost" title="Тема" aria-label="Переключить тему"></button>
-      </header>
-      <div id="updateBar" style="display:none"></div>
-      <div id="modelBar" style="display:none"></div>
-      <!-- Строка живой работы: что идёт, где оно и сколько стоило. Пуста, когда ничего не идёт. -->
-      <div id="liveWorkSlot" aria-live="polite"></div>
-      <div id="panel"></div>
-      <footer id="statusbar" class="statusbar" aria-live="polite"></footer>
-    </main>
-  </div>
-  <!-- v11.3 (мокап): панель событий «Сейчас» (#live13) и язычок правого края (#edge14).
-       Данные живые: выполняющиеся прогоны, находки, очередь первички, готовые отчёты, HITL. -->
-  <button id="edge14" type="button" title="Сейчас · наведите на правый край" aria-label="Открыть панель событий"></button>
+<body class="abop" data-theme="dark">
+  <svg id="apeIconSprite" aria-hidden="true" width="0" height="0" style="position:absolute">
+  <symbol id="ape-i-chat" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+  <symbol id="ape-i-decisions" viewBox="0 0 24 24"><path d="M12 3v18M5 7h14M5 7l-3 7h6zM19 7l3 7h-6zM8 21h8"/></symbol>
+  <symbol id="ape-i-runs" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></symbol>
+  <symbol id="ape-i-agents" viewBox="0 0 24 24"><rect x="3" y="10" width="18" height="11" rx="2"/><path d="M12 6v4"/><circle cx="12" cy="4" r="2"/><path d="M8 15h.01M16 15h.01"/></symbol>
+  <symbol id="ape-i-cabinet" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></symbol>
+  <symbol id="ape-i-control" viewBox="0 0 24 24"><path d="M4 20h16M7 20v-7M12 20V6M17 20v-10"/></symbol>
+  <symbol id="ape-i-watch" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="ape-i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="ape-i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="ape-i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></symbol>
+  <symbol id="ape-i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="ape-i-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="ape-i-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="ape-i-play" viewBox="0 0 24 24"><path d="M6 4l13 8-13 8z"/></symbol>
+  <symbol id="ape-i-chain" viewBox="0 0 24 24"><rect x="2" y="9" width="7" height="6" rx="3"/><rect x="15" y="9" width="7" height="6" rx="3"/><path d="M9 12h6"/></symbol>
+  <symbol id="ape-i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="ape-i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="ape-i-repeat" viewBox="0 0 24 24"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></symbol>
+  <symbol id="ape-i-board" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></symbol>
+  <symbol id="ape-i-ticket" viewBox="0 0 24 24"><path d="M3 9a2 2 0 0 0 0 6v3a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3a2 2 0 0 1 0-6V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2z"/><path d="M13 5v2M13 11v2M13 17v2"/></symbol>
+  <symbol id="ape-i-clip" viewBox="0 0 24 24"><path d="M21 12.5 12.3 21a5.5 5.5 0 0 1-7.8-7.8l8.8-8.7a3.7 3.7 0 1 1 5.2 5.2l-8.7 8.8a1.8 1.8 0 0 1-2.6-2.6l8-8"/></symbol>
+  <symbol id="ape-i-close" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="ape-i-check" viewBox="0 0 24 24"><path d="m20 6-11 11-5-5"/></symbol>
+  <symbol id="ape-i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2 2 2 0 1 1-4 0 1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15a2 2 0 1 1 0-4 1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10 4.1a2 2 0 1 1 4 0 1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 21 11a2 2 0 1 1 0 4 1.7 1.7 0 0 0-1.6 1z"/></symbol>
+  <symbol id="ape-i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 6.5 8.5 6 8.5-6"/></symbol>
+  <symbol id="ape-i-send" viewBox="0 0 24 24"><path d="M5 12h13M12 5l7 7-7 7"/></symbol>
+  <symbol id="ape-i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></symbol>
+  <symbol id="ape-i-export" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 8l5-5 5 5M12 3v12"/></symbol>
+  <symbol id="ape-i-refresh" viewBox="0 0 24 24"><path d="M21 4v6h-6"/><path d="M20.5 14a8.5 8.5 0 1 1-2-8.9L21 7"/></symbol>
+  <symbol id="ape-i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m10.8 12.2 8.2-8.2M17 6l2 2M14 9l2 2"/></symbol>
+  <symbol id="ape-i-user" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></symbol>
+  <symbol id="ape-i-doc" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></symbol>
+  <symbol id="ape-i-ext" viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><path d="M15 3h6v6M10 14 21 3"/></symbol>
+  <symbol id="ape-i-alert" viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></symbol>
+  <symbol id="ape-i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></symbol>
+  <symbol id="ape-i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></symbol>
+  <symbol id="ape-i-filter" viewBox="0 0 24 24"><path d="M22 4H2l8 9v6l4 2v-8z"/></symbol>
+  <symbol id="ape-i-ruble" viewBox="0 0 24 24"><path d="M9 21V3h5a4 4 0 0 1 0 8H9"/><path d="M6 15h10M6 18h10"/></symbol>
+  <symbol id="ape-i-dot" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="ape-i-flash" viewBox="0 0 24 24"><path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"/></symbol>
+<symbol id="ape-i-deep" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.5"/><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="10"/></symbol></svg>
+  <svg aria-hidden="true" width="0" height="0" style="position:absolute"><defs>
+  <linearGradient id="abBody" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#818cf8"/><stop offset="1" stop-color="#7c3aed"/></linearGradient>
+  <linearGradient id="abVisor" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e0f2fe"/><stop offset="1" stop-color="#a5b4fc"/></linearGradient>
+  </defs></svg>
+  <div id="app"><nav id="nav"></nav><main><header id="head"></header><div id="page"></div></main></div>
+  <button id="edge14" data-a="inbox" title="Сейчас · наведите на правый край" aria-label="Открыть панель событий"><svg class="i"><use href="#ape-i-left"/></svg></button>
   <aside id="live13" inert aria-label="Сейчас"></aside>
-  <script type="module" src="core/app.js"></script>
+  <aside id="chats13" inert aria-label="Все чаты"></aside>
+  <div id="toasts13" aria-live="polite"></div>
+  <dialog aria-labelledby="heading" id="dlg"></dialog>
+  <input type="file" id="upload" multiple hidden>
+  <div id="note12" hidden role="status"></div>
+  <script src="core/vendor/pdf.js"></script>
+  <script src="core/boot113.js"></script>
+  <script type="module" src="core/wire113.js"></script>
 </body>
 </html>

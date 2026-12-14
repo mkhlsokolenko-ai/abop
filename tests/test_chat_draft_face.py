@@ -62,17 +62,19 @@ def test_hitl_полоса_сворачивается_до_одной_строк
 
 
 def test_перечень_чатов_живёт_в_рейле():
-    """v11.3: колонка чатов внутри экрана снесена — «Недавние чаты» (chBlock13 мокапа)
-    живут в рейле каркаса, полный список — в панели «Все чаты» (#chats13). Слоты на месте,
-    классы мокапа использует модуль, старой колонки в CSS больше нет."""
+    """v11.3, разворот 14.12 («мокап = оболочка»): каркас рисует сам boot113.js — «Недавние
+    чаты» (chBlock13) в рейле и панель «Все чаты» (#chats13) принадлежат мокапу, app.js-каркас
+    и его слоты ушли. Живой слой (wire113) наполняет список живыми тредами (loadThreads)."""
     index = (КОРЕНЬ / "desktop" / "ui" / "index.html").read_text(encoding="utf-8")
-    assert 'id="chBlockSlot"' in index, "в рейле нет слота под «Недавние чаты»"
-    js = ПАНЕЛЬ.read_text(encoding="utf-8")
-    assert "chBlockSlot" in js and "chBlock" in js, "модуль не строит блок чатов в рейле"
-    assert "chats13" in js, "нет панели «Все чаты»"
-    assert "chOpen13" in js, "нет раскрытия списка"
-    css = CSS.read_text(encoding="utf-8")
-    assert ".treads" not in css, "мёртвая колонка чатов осталась в CSS"
+    assert 'id="chats13"' in index, "нет панели «Все чаты»"
+    assert 'src="core/boot113.js"' in index and 'src="core/wire113.js"' in index, \
+        "мокап-каркас или живой слой не подключены"
+    assert 'src="core/app.js"' not in index, "старый app.js-каркас всё ещё грузится"
+    boot = (КОРЕНЬ / "desktop" / "ui" / "core" / "boot113.js").read_text(encoding="utf-8")
+    assert "chBlock13" in boot and "chOpen13" in boot, "мокап не строит блок чатов в рейле"
+    wire = (КОРЕНЬ / "desktop" / "ui" / "core" / "wire113.js").read_text(encoding="utf-8")
+    assert "refreshChBlock13" in wire, "живой слой не наполняет «Недавние чаты»"
+    assert "loadThreads" in wire, "живые треды не грузятся"
 
 
 def test_кнопка_открытия_файла_одета_и_жива():

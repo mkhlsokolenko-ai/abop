@@ -162,13 +162,13 @@ def test_область_чата_учитывает_переход(сайдка�
 # ── интерфейс ────────────────────────────────────────────────────────────────────────────────────
 
 def test_плашка_видна_только_на_чужих_данных():
-    """Плашка у всех — шум; плашка никогда — та самая незаметность, из-за которой это и опасно."""
-    assert 'id="tenantPill"' in INDEX and "hidden" in INDEX[INDEX.index('id="tenantPill"'):][:200]
-    тело = APP_JS[APP_JS.index("function renderTenant"):APP_JS.index("function tenantDetails")]
-    assert "ctx.tenant !== ctx.tenantOwn" in тело, "плашка не отличает чужие данные от своих"
-    assert "pill.hidden = !чужое" in тело
-    assert "ctx.tenantKnown" in тело, (
-        "при неизвестном арендаторе плашка молчит — а молчание читается как «данные свои»")
+    """14.12, разворот «мокап = оболочка»: app.js-каркас (tenantPill/renderTenant) не грузится.
+    Арендатора знает сайдкар: /api/auth/me отдаёт tenant/tenant_own, живой слой читает ME и
+    молчит на своих данных. Переключение арендатора — функция веб-платформы, не десктопа."""
+    wire = (КОРЕНЬ / "desktop" / "ui" / "core" / "wire113.js").read_text(encoding="utf-8")
+    assert "api/auth/me" in wire, "живой слой не узнаёт, кто пришёл"
+    assert "ME.authed" in wire, "гостя и вошедшего не различают"
+    assert 'id="tenantPill"' not in INDEX, "мёртвая плашка app.js-каркаса вернулась в index.html"
 
 
 def test_карточка_связи_называет_арендатора():

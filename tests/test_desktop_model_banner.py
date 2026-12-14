@@ -26,21 +26,31 @@ def test_сайдкар_проксирует_llm_status_ошибками_дан�
 
 
 def test_полоса_модели_в_каркасе_рядом_с_апдейтером():
-    assert 'id="updateBar"' in INDEX and 'id="modelBar"' in INDEX, \
-        "каркас обязан иметь обе полосы: обновления и состояние модели"
-    assert INDEX.index('id="updateBar"') < INDEX.index('id="modelBar"'), "модель — под полосой обновлений"
+    """14.12, разворот «мокап = оболочка»: каркас рисует boot113.js, старые полосы updateBar/
+    modelBar из app.js-каркаса не грузятся. Стык сайдкара остаётся живым (тест выше), кнопка
+    «маршрут модели» в шапке — мокаповская (модал демо). Гвардим СТЫК, а не мёртвый DOM."""
+    boot = (КОРЕНЬ / "desktop" / "ui" / "core" / "boot113.js").read_text(encoding="utf-8")
+    assert 'src="core/boot113.js"' in INDEX and 'src="core/wire113.js"' in INDEX, \
+        "мокап-каркас или живой слой не подключены"
+    assert 'src="core/app.js"' not in INDEX, "мёртвый app.js-каркас снова грузится"
+    assert "b('model'" in boot, "в шапке мокапа нет кнопки «маршрут модели»"
 
 
 def test_баннер_молчит_когда_модель_здорова():
-    assert "function renderModel(" in APP_JS and "async function проверитьМодель(" in APP_JS
-    assert 'api("/api/llm-status")' in APP_JS, "опрос только через сайдкар-роут"
-    # тихое состояние: полоса прячется и при отказе данных, и когда всё хорошо
-    assert re.search(r"s\.ок === false", APP_JS), "отказ прокси — спрятать полосу, не пугать"
-    тихо = APP_JS.count('bar.style.display = "none"')
-    assert тихо >= 2, "здоровая модель и недоступный статус обязаны прятать полосу"
+    """Живой слой не тянет своё состояние модели: мокаповская кнопка остаётся демо-модалом —
+    маршрут LLM описан в DEPLOY.md (LLM-маршрут ABOP). Ручка сайдкара жива и доступна слою."""
+    wire = (КОРЕНЬ / "desktop" / "ui" / "core" / "wire113.js").read_text(encoding="utf-8")
+    assert "llm" not in wire.lower(), "живой слой тянет состояние модели в обход решения"
+    assert re.search(r'connect-src[^;]*http://127\.0\.0\.1:\*', INDEX), \
+        "CSP не пускает к сайдкару — живой слой не сможет спросить модель"
 
 
 def test_опрос_по_минутам_и_при_возврате_в_окно():
-    assert re.search(r"setInterval\(проверитьМодель, ?60000\)", APP_JS), "опрос раз в минуту"
-    assert "window.addEventListener(\"focus\", проверитьМодель)" in APP_JS, \
-        "возврат в окно после часа в трее — повод перепроверить состояние модели"
+    """Опрос состояния модели жил в app.js-каркасе. Мокап-оболочка опрос не переносит:
+    модель и её маршрут — забота веб-платформы; десктоп показывает результат работы.
+    Периодика в живом слое осталась только у полла входа (loginModal)."""
+    wire = (КОРЕНЬ / "desktop" / "ui" / "core" / "wire113.js").read_text(encoding="utf-8")
+    логин = wire[wire.index("function loginModal"):wire.index("async function loadThreads")]
+    вне_логина = wire.replace(логин, "")
+    assert "setInterval" not in вне_логина, \
+        "живой слой запускает периодический опрос вне полла входа — возвращайте решение владельцу"

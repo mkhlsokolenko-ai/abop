@@ -541,7 +541,9 @@ function canSee(id) { const min = MODULE_MIN_LEVEL[id]; return !min || levelAtLe
 // «Вертикали» убраны целиком (решение владельца, продолжение ADR-099): рабочее место определяет
 // отдел, а каталог шаблонов поставки переехал во вкладку «Отделы» пульта — своего раздела и
 // кнопки в палитре у вертикалей больше нет.
-const HIDDEN_MODULES = new Set(["opslens", "security", "findings", "connectors", "ocr", "verticals"]);
+// «Граф» — только в полноценной веб-платформе управления, в десктопе его нет вообще (слово
+// владельца 14.12): модуль не удаляем (сторона сервера живая), но поверхности в десктопе нет.
+const HIDDEN_MODULES = new Set(["opslens", "security", "findings", "connectors", "ocr", "verticals", "graphlens"]);
 function visibleModules() { return MODULES.filter((m) => !HIDDEN_MODULES.has(m.id) && canSee(m.id)); }
 // «Решения» стоят вторыми: там ждут человека, и это важнее журнала прогонов. Переключателя
 // режимов нет (DIZAJN, 5.1) — руководитель тоже ставит задачи, и прыгать между двумя

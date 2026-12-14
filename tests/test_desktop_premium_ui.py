@@ -53,15 +53,15 @@ def test_раздел_рейла_повторяет_маршрут_веба():
 
 
 def test_свёрнутый_рейл_запоминается():
-    assert '"ape_rail_min"' in APP, "состояние рейла не хранится (ключ мигрирован при переносе на abop.css)"
-    # v11.3: сворот рейла = body.closed (каркас мокапа: .closed #app — колонка навигации 0)
-    СЛОЙ = (ROOT / "desktop" / "ui" / "core" / "design113.css").read_text(encoding="utf-8")
-    assert ".closed #app" in СЛОЙ and "classList.toggle(\"closed\"" in APP, \
-        "нет свёрнутого вида рейла v11.3 (body.closed + .closed #app)"
-    # 22.11: переключатель — значок без подписи; состояние — aria-label кнопки из applyRail.
-    индекс = (ROOT / "desktop" / "ui" / "index.html").read_text(encoding="utf-8")
-    assert 'id="railFold"' in индекс, "в бренд-строке нет переключателя меню"
-    assert 'id="railFold"' not in APP and "Свернуть меню" in APP, "переключатель дублируется или не ведётся"
+    """14.12, разворот «мокап = оболочка»: сворот рейла делает сам мокап (boot113: fold →
+    body.closed), а живой слой сохраняет выбор человека (abop113.railClosed) и применяет
+    его при старте. Старые railFold/ape_rail_min из app.js-каркаса не грузятся."""
+    boot = (ROOT / "desktop" / "ui" / "core" / "boot113.js").read_text(encoding="utf-8")
+    assert "case 'fold'" in boot and "classList.toggle" in boot, "мокап не сворачивает рейл"
+    wire = (ROOT / "desktop" / "ui" / "core" / "wire113.js").read_text(encoding="utf-8")
+    assert "abop113.railClosed" in wire, "выбор человека не сохраняется"
+    assert wire.count("abop113.railClosed") >= 2, "состояние не применяется при старте"
+    assert 'id="railFold"' not in SHELL, "мёртвый переключатель app.js-каркаса вернулся в index.html"
 
 
 def test_знак_совпадает_с_вебом():
