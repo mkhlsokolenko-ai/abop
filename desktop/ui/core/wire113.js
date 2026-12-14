@@ -1,6 +1,9 @@
 // core/wire113.js — живой слой мокап-оболочки v11.3 (разворот 14.12, слово владельца:
 // «взять мокап полностью и прикрутить ручки там, где они есть»).
 //
+// Глобальная лексика boot113 (классический скрипт) — объявлена линтеру: модуль её
+// читает и подменяет, ESLint по умолчанию её не видит (sourceType: module).
+/*global A, act, agent13, all, anchor12, automations, b, badge, box, box10, c, cabinet13, cards, chOpen13, chRender13, chatDeep13, choose, client13, clients, d, dayCounts, decisions13, dept, deptNames, display8, doc13, download10, draft14, empty, entry, esc, fav, filterRows, findings, focusChat, fresh, glyph, group13, health14, help8, ic, id, incoming13, issues, ln, log13, modal, money, note, notify12, nums, orgs, origin12, out, page13, periods, primary, projectNames, ready, refreshChBlock13, render, route12, row10, rows, rquery, rtype, runsList13, saved, sel, send, sort10, source111, sourceSet, sp, status111, systems13, tab, tag, threads, urls13, view, warn*/
 // Разделение труда: boot113.js (мокап) — ВСЯ вёрстка, примитивы, состояния, навигация;
 // этот модуль — только данные и действия: вход, чаты, отправка (стрим), агенты, очередь
 // решений, расход. Глобалы мокапа (threads, A, c, act, send, chrome, count) видны отсюда
@@ -1985,3 +1988,4 @@ async function initLive() {
 send = liveSend;
 
 initLive();
+
