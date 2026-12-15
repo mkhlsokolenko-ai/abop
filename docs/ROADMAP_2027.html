@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ABOP · Roadmap 2027 — заключение и пошаговый план</title>
+<style>
+:root{
+  --bg:#0e1116; --bg2:#12161f; --card:#161c27; --card2:#1a2130;
+  --line:#242c3c; --line2:#2d3648;
+  --tx:#e8ecf4; --mut:#8c96a8; --dim:#5d6678;
+  --acc:#8b7cff; --acc-soft:rgba(139,124,255,.14);
+  --ok:#4cc38a; --ok-soft:rgba(76,195,138,.12);
+  --warn:#e5b85c; --warn-soft:rgba(229,184,92,.12);
+  --bad:#e5636e; --bad-soft:rgba(229,99,110,.12);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--tx);
+  font:13px/1.6 "Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
+  -webkit-font-smoothing:antialiased}
+.wrap{max-width:1120px;margin:0 auto;padding:0 28px 80px}
+a{color:var(--acc);text-decoration:none} a:hover{text-decoration:underline}
+
+/* ---------- hero ---------- */
+.hero{padding:52px 0 30px;border-bottom:1px solid var(--line);
+  background:radial-gradient(1200px 340px at 15% -60px,rgba(139,124,255,.16),transparent 70%)}
+.brand{font-size:11px;letter-spacing:.22em;color:var(--acc);font-weight:600;text-transform:uppercase}
+.hero h1{margin:10px 0 8px;font-size:27px;line-height:1.25;font-weight:650;letter-spacing:-.01em}
+.meta{color:var(--mut);font-size:12px}
+.meta b{color:var(--tx);font-weight:600}
+
+/* ---------- nav ---------- */
+nav{position:sticky;top:0;z-index:5;background:rgba(14,17,22,.92);backdrop-filter:blur(8px);
+  border-bottom:1px solid var(--line);padding:9px 0;margin-bottom:34px}
+nav .wrap{padding-bottom:0}
+nav a{display:inline-block;margin-right:18px;font-size:11.5px;color:var(--mut);letter-spacing:.04em}
+nav a:hover{color:var(--acc);text-decoration:none}
+
+/* ---------- sections ---------- */
+section{margin:38px 0}
+h2{font-size:18px;font-weight:650;letter-spacing:-.005em;margin:0 0 14px;padding-left:12px;
+  border-left:3px solid var(--acc)}
+h2 .sub{display:block;font-size:11.5px;color:var(--mut);font-weight:400;margin-top:3px;letter-spacing:0}
+h3{font-size:13.5px;font-weight:650;margin:0}
+
+/* ---------- chips ---------- */
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:7px;padding:5px 11px;border:1px solid var(--line2);
+  border-radius:999px;font-size:11.5px;color:var(--tx);background:var(--card)}
+.chip .n{color:var(--acc);font-weight:700}
+
+/* ---------- stat blocks ---------- */
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:16px 0}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:13px 15px}
+.stat .v{font-size:24px;font-weight:700;letter-spacing:-.02em}
+.stat .l{font-size:10.5px;color:var(--mut);text-transform:uppercase;letter-spacing:.08em;margin-top:2px}
+.v.ok{color:var(--ok)} .v.mid{color:var(--warn)} .v.zero{color:var(--bad)} .v.acc{color:var(--acc)}
+
+/* ---------- verdict card ---------- */
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin:14px 0}
+.card.acc{border-color:rgba(139,124,255,.4);background:linear-gradient(180deg,var(--acc-soft),transparent 55%),var(--card)}
+.card h4{margin:0 0 8px;font-size:13px;color:var(--acc);letter-spacing:.03em;text-transform:uppercase}
+.card p{margin:6px 0;color:var(--tx)}
+.card .muted{color:var(--mut)}
+ul.tight{margin:8px 0;padding-left:18px} ul.tight li{margin:4px 0}
+ul.tight li b{color:var(--tx)} ul.tight li span{color:var(--mut)}
+code{font:11.5px/1.5 Consolas,"Cascadia Mono",monospace;background:var(--bg2);
+  border:1px solid var(--line);border-radius:4px;padding:1px 5px;color:#c9d4e8}
+
+/* ---------- tables ---------- */
+table{width:100%;border-collapse:collapse;margin:12px 0;font-size:12.5px}
+th{text-align:left;font-size:10px;text-transform:uppercase;letter-spacing:.09em;color:var(--mut);
+  padding:8px 10px;border-bottom:1px solid var(--line2);font-weight:600}
+td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:none}
+td.num,td .num{font-weight:700;color:var(--acc);white-space:nowrap}
+.pos{color:var(--ok);font-weight:600} .part{color:var(--warn);font-weight:600} .neg{color:var(--mut);font-weight:600}
+
+/* ---------- phases & gates ---------- */
+.phase{margin:30px 0 12px;display:flex;align-items:baseline;gap:12px}
+.phase .pn{font-size:11px;color:var(--acc);font-weight:700;letter-spacing:.16em;text-transform:uppercase}
+.phase .pt{font-size:16.5px;font-weight:650}
+.phase .pd{color:var(--mut);font-size:12px}
+.gate{margin:26px 0;border:1px dashed var(--line2);border-radius:10px;padding:12px 18px;
+  display:flex;gap:14px;align-items:center;background:var(--bg2)}
+.gate .gl{font-size:10px;color:var(--warn);font-weight:700;letter-spacing:.14em;text-transform:uppercase;white-space:nowrap}
+.gate .gt{font-size:12.5px;color:var(--tx)}
+
+/* ---------- item cards ---------- */
+.item{background:var(--card);border:1px solid var(--line);border-radius:12px;margin:12px 0;
+  padding:16px 18px;scroll-margin-top:70px}
+.item.hot{border-color:rgba(139,124,255,.55);
+  background:linear-gradient(180deg,var(--acc-soft),transparent 45%),var(--card)}
+.item-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.item-head .rn{font:700 12px/1 Consolas,"Cascadia Mono",monospace;color:var(--bg);background:var(--acc);
+  border-radius:6px;padding:4px 8px;letter-spacing:.04em}
+.item-head .fr{margin-left:auto;font-size:10.5px;color:var(--mut);
+  border:1px solid var(--line2);border-radius:999px;padding:3px 9px;white-space:nowrap}
+.item dl{display:grid;grid-template-columns:132px 1fr;gap:6px 14px;margin:0}
+.item dt{font-size:10px;color:var(--mut);text-transform:uppercase;letter-spacing:.09em;
+  padding-top:2px;font-weight:600}
+.item dd{margin:0;font-size:12.5px}
+.item dd ul{margin:2px 0;padding-left:16px} .item dd li{margin:2px 0}
+.rk{display:inline-block;margin:2px 6px 2px 0;font-size:10.5px;border-radius:5px;padding:2px 7px}
+.rk.hi{background:var(--bad-soft);color:var(--bad)} .rk.md{background:var(--warn-soft);color:var(--warn)}
+.rk.lo{background:var(--ok-soft);color:var(--ok)}
+.foot{margin-top:44px;padding-top:16px;border-top:1px solid var(--line);color:var(--mut);font-size:11.5px}
+@media (max-width:720px){.item dl{grid-template-columns:1fr}.item dt{margin-top:6px}}
+</style>
+</head>
+<body>
+
+<header class="hero"><div class="wrap">
+  <div class="brand">ABOP · Master Plan 2027 · Рабочий документ</div>
+  <h1>Заключение по материалам и пошаговый роадмап</h1>
+  <div class="meta"><b>15.12.2026</b> · W0-аудит кода (57 FR) · десктоп-аудит (8 экранов, 635 событий) ·
+    мастер-план v1.0-draft · источник: <b>docs/ROADMAP_2027.html</b> (репо ABOP) ·
+    соответствие: W0_AUDIT.md в пакете мастер-плана</div>
+</div></header>
+
+<nav><div class="wrap">
+  <a href="#principles">Принципы</a><a href="#conclusion">Заключение</a>
+  <a href="#infra">Инфраструктура</a><a href="#roadmap">Роадмап R-01…R-14</a>
+  <a href="#first">Первый шаг</a>
+</div></nav>
+
+<div class="wrap">
+
+<!-- ==================== ПРИНЦИПЫ ==================== -->
+<section id="principles">
+  <h2>Принципы плана<span class="sub">рамка, в которой собран каждый шаг</span></h2>
+  <div class="chips">
+    <span class="chip"><span class="n">01</span>доведение ABOP прежде новых проектов — слово владельца</span>
+    <span class="chip"><span class="n">02</span>гейты, не даты</span>
+    <span class="chip"><span class="n">03</span>инфра: сначала существующие серверы; новая — только по явному требованию шага</span>
+    <span class="chip"><span class="n">04</span>корпоративный контур банка = референс: паттерны + анти-паттерны R01–R22, не интеграция</span>
+    <span class="chip"><span class="n">05</span>каждый шаг опирается на живой примитив репо (W0), ничего «с нуля»</span>
+  </div>
+</section>
+
+<!-- ==================== ЗАКЛЮЧЕНИЕ ==================== -->
+<section id="conclusion">
+  <h2>Заключение по материалам<span class="sub">W0-аудит мастер-плана + десктоп-аудит 15.12 (abop_audit)</span></h2>
+
+  <div class="stats">
+    <div class="stat"><div class="v acc">57</div><div class="l">FR проверено (W0)</div></div>
+    <div class="stat"><div class="v ok">5</div><div class="l">живое целиком</div></div>
+    <div class="stat"><div class="v mid">37</div><div class="l">частично — примитив есть</div></div>
+    <div class="stat"><div class="v zero">15</div><div class="l">нет (DF/BF/RT gates)</div></div>
+    <div class="stat"><div class="v ok">0</div><div class="l">дефектов в десктоп-аудите</div></div>
+  </div>
+
+  <div class="card acc">
+    <h4>Вердикт</h4>
+    <p><b>ABOP готов к надстройке.</b> Живой репо — это работающая платформа (8 отделов, RBAC/ABAC на живом
+    Keycloak, пулы моделей с failover, FinOps, MCP-шлюзы, песочница, идемпотентность), а не «цепочки +
+    сохранение + расписание», как писала преамбула мастер-плана (занижение ~втрое — исправлено в пакете:
+    Master_PRD/TDD/ADR строка 7, README). Целевые FR в среднем имеют живой примитив — стройка идёт от
+    фундамента. Десктоп-аудит 15.12 не нашёл ни одного дефекта приложения: все ошибки сети — 501-заглушки
+    тонкого клиента, задизайненные в <code>desktop_compat.py</code>.</p>
+    <p class="muted">Единственная системная дыра ровно там, куда владелец предлагает бить первым шагом:
+    EF-03 — у шлюза LLM нет модельной политики на ключ/роль и fail-closed. Это R-04.</p>
+  </div>
+
+  <div class="card">
+    <h4>W0: что уже сильное (неочевидное даже по памяти)</h4>
+    <ul class="tight">
+      <li><b><code>server/autonomy.py</code></b> — динамическая автономия с ИКА-гейтом, потолком контракта,
+        включением manager+ один раз (ADR-085) → живой autonomy-gate, ядро «цифровых ролей» (FR-PIE-03)</li>
+      <li><b><code>server/redaction.py</code></b> — синхронное детерминированное обезличивание
+        ИНН/СНИЛС/почт/телефонов до LLM, правила как данные → <span>в этом пункте сильнее референса
+        (их DLP асинхронный и fail-open)</span></li>
+      <li><b><code>server/model_pools.py</code></b> — failover по типам ошибок, cooldown, инвариант
+        «участник пула не меняется посреди ответа» → сильнее CMM референса</li>
+      <li><b><code>server/idempotency.py</code></b> — X-Request-ID + реплей ответа → SB-09 готова целиком</li>
+      <li><b><code>skill_contract.py</code> + <code>skill_market.py</code></b> — типизированные контракты
+        навыков + <code>skill://вендор/имя[@версия]</code> git-маркетплейс (FR-PL-02 живая)</li>
+      <li><span>сюрпризы-примитивы:</span> <code>routes/scim.py</code> (SCIM 2.0), <code>sandbox.py</code>
+        (docker SWE-ReX), <code>worktrees.py</code>, <code>guardrails.py</code> (Trust×Audience),
+        <code>findings_registry.py</code> (lifecycle находок), <code>budget/usage/finops</code></li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h4>Десктоп-аудит 15.12 (thin client · прод 5.129.192.63:8091 · 8 экранов · 635 событий)</h4>
+    <ul class="tight">
+      <li><span class="pos">0</span> заблокированных мутаций (аудит read-only), <span class="pos">0</span> критичных дефектов, blocked_writes = 0</li>
+      <li><b>14 ручек × 501</b> (cabinet/prefs, clients/registry, decisions/queue, chat/*, findings/*,
+        kb/list, security/me, agents/schedules… × 15 экранов) — <span>задизайненные заглушки модулей
+        десктопа в веб-версии</span>, не дефект; оформить как документированное ограничение тонкого клиента</li>
+      <li><b>/api/llm-status 404</b> ×15 — известно, задизайнено; <b>/api/ui/version 404</b> ×1 —
+        <span class="warn">хвост: добавить ручку версии UI</span></li>
+      <li><b>150 событий «Loading the font data:font/woff2…»</b> — OTS-шум встроенных шрифтов web-клиента,
+        <span>косметика</span>; <b>4 navigation_replay_failed</b> на 3-шаговых переходах
+        (Агенты→Настройки→Проекты и перестановки) — <span>ограничение аудитора (линейный реплей по
+        state-dependent меню), проверить вручную</span></li>
+    </ul>
+    <p class="muted">Хвосты аудита собраны в R-01 — это и есть «доведение» перед надстройкой.</p>
+  </div>
+</section>
+
+<!-- ==================== ИНФРА ==================== -->
+<section id="infra">
+  <h2>Инфраструктурная карта<span class="sub">всё, что уже поднято; новая инфра — только по требованию шага</span></h2>
+  <table>
+    <tr><th>Актив</th><th>Что на нём</th><th>Роли в роадмапе</th></tr>
+    <tr><td><b>server-1</b> · 5.129.192.63 (root, прыжок с pilot)</td>
+      <td>прод ABOP :8091, Keycloak (realm приложения + realm abop-шов), MinIO, Redmine, BookStack, Twenty, Mailpit, NocoDB, docker</td>
+      <td>R-01…R-09, R-12; R-06 — контейнер шлюза отдельным портом</td></tr>
+    <tr><td><b>server-2</b> (slava, docker без sudo)</td>
+      <td>Redpanda + DLQ + топики, Grafana, langfuse, метрики</td>
+      <td>R-02 (langfuse-трейс уже best-effort), R-10 (шина), R-13</td></tr>
+    <tr><td><b>pilot</b> · 201.51.5.24</td>
+      <td>jump-host, курсовой Keycloak auth.engineer-ai.pro</td>
+      <td>доступ; R-09 (realm-ы для зон)</td></tr>
+    <tr><td><b>QwoVPS</b> · Vast A6000, Qwen3-30B-A3B</td>
+      <td>self-host модель, каскад «свой vLLM → внешний»</td>
+      <td>R-04/R-05 (fallback-участник каскада)</td></tr>
+    <tr><td><b>GitHub (приватный)</b> — создан 15.12</td>
+      <td>закрытый репо fabric-gateway (пока пустой каркас)</td>
+      <td>R-06</td></tr>
+    <tr><td><b>KG-прокси (статич. ISP)</b> — покупается</td>
+      <td>выход шлюза в OpenAI: Киргызстан в supported-списке OpenAI (Россия — нет); один IP на аккаунт, без ротации</td>
+      <td>R-05</td></tr>
+    <tr><td><b>Новый бокс (runner)</b> — по гейту</td>
+      <td>сборки/MR/воркеры Dev Fabric</td>
+      <td>R-11 — решение о подъёме на GATE-4</td></tr>
+  </table>
+  <div class="card"><p class="muted">Правило: <b>не поднимаем новую инфраструктуру, пока шаг не требует
+  её явно.</b> Vast-кредит QwoVPS ограничен (пополнять по остатку; бокс может перезапускаться) —
+  в каскаде он всегда <i>не первый</i>. HA/DR (H4) — отдельная инфра-оценка в конце.</p></div>
+</section>
+
+<!-- ==================== РОАДМАП ==================== -->
+<section id="roadmap">
+  <h2>Роадмап<span class="sub">сквозные номера R-01…R-14; поля каждого шага: задача · почему · техника · инфра · риски</span></h2>
+
+  <table>
+    <tr><th>№</th><th>Шаг</th><th>Фаза</th><th>Опора в репо (W0)</th></tr>
+    <tr><td class="num">R-01</td><td>Хвосты десктоп-аудита</td><td>0 · доведение</td><td>web_api, desktop_compat, dc-бандл</td></tr>
+    <tr><td class="num">R-02</td><td>PIE-события v0</td><td>0 · доведение</td><td>run_metrics_emit, langfuse_trace</td></tr>
+    <tr><td class="num">R-03</td><td>Output Contract v0</td><td>0 · доведение</td><td>templates, report_compose, layout</td></tr>
+    <tr><td class="num">R-04</td><td>LLM-шлюз: RBAC/ABAC + fail-closed + per-key политика</td><td>1 · шлюз</td><td>llm_keys, model_pools, budget_store</td></tr>
+    <tr><td class="num">R-05</td><td>Пилот «1 подписка ChatGPT → 10 пользователей» (egress: Киргызстан)</td><td>1 · шлюз</td><td>виртуальные ключи §5.7, scr-llm, usage_store</td></tr>
+    <tr><td class="num">R-06</td><td>Закрытый репо fabric-gateway + выемка · <span class="pos">репо создан 15.12</span></td><td>1 · шлюз</td><td>выемка модулей R-04/R-05</td></tr>
+    <tr><td class="num">R-07</td><td>Personal Memory</td><td>2 · память/мост</td><td>personal_kb, prefs_store, chat_store</td></tr>
+    <tr><td class="num">R-08</td><td>Викторина требований в чате</td><td>2 · память/мост</td><td>chat, R-03</td></tr>
+    <tr><td class="num">R-09</td><td>Переключатель зон + read-only Bridge</td><td>2 · память/мост</td><td>мульти-realm JWT, гейт ABOP_ORG_LOGIN</td></tr>
+    <tr><td class="num">R-10</td><td>Control loop v0 (desired/observed)</td><td>3 · контроль</td><td>control_feed, access_grants, Redpanda</td></tr>
+    <tr><td class="num">R-11</td><td>Dev Fabric v0</td><td>3 · контроль</td><td>sandbox, worktrees, backlog, delivery</td></tr>
+    <tr><td class="num">R-12</td><td>Business Factory preview</td><td>3 · контроль</td><td>sandbox</td></tr>
+    <tr><td class="num">R-13</td><td>Pattern discovery</td><td>4 · PIE</td><td>события R-02, Grafana</td></tr>
+    <tr><td class="num">R-14</td><td>Цифровые роли</td><td>4 · PIE</td><td>autonomy.py, levels.py</td></tr>
+  </table>
+
+  <!-- ---------- ФАЗА 0 ---------- -->
+  <div class="phase"><span class="pn">Фаза 0</span><span class="pt">Доведение ABOP</span>
+    <span class="pd">пока не лезем в новое — закрываем хвосты и кладём два фундамента H1</span></div>
+
+  <article class="item" id="r-01">
+    <div class="item-head"><span class="rn">R-01</span><h3>Хвосты десктоп-аудита 15.12</h3>
+      <span class="fr">десктоп-аудит · FR-UX</span></div>
+    <dl>
+      <dt>Задача</dt><dd>Добавить <code>/api/ui/version</code> (404 в аудите); убрать OTS-шум
+        data:-шрифтов web-клиента (проверить бандл/подключение); вручную пройти 3-шаговые переходы
+        Агенты→Настройки→Проекты (4 replay-сбоя аудитора); оформить 14×501-заглушек и llm-status 404
+        как документированное ограничение тонкого клиента.</dd>
+      <dt>Почему</dt><dd>Доведение по слову владельца; чистый сигнал будущих аудитов и банковской
+        демонстрации — сейчас 635 событий выглядят шумно, хотя дефектов ноль.</dd>
+      <dt>Тех. требования</dt><dd>Ручка версии UI в <code>web_api.py</code>; шрифты — самостоятельная
+        проверка decode; раздел «Ограничения веб-версии» в руководство пользователя.</dd>
+      <dt>Инфраструктура</dt><dd>Прод server-1, путь А (UI с сервера, без пересборки .exe).</dd>
+      <dt>Риски</dt><dd><span class="rk lo">▽ низкие</span> косметика; .exe-хвосты доедут со следующим
+        релизом десктопа.</dd>
+    </dl>
+  </article>
+
+  <article class="item" id="r-02">
+    <div class="item-head"><span class="rn">R-02</span><h3>PIE-события v0</h3>
+      <span class="fr">FR-PIE-01 · H1 мастер-плана</span></div>
+    <dl>
+      <dt>Задача</dt><dd>Формализованная схема событий прогона (<code>chain.created, run.started,
+        run.completed, human.corrected, outcome.accepted</code>, стоимость) поверх живых
+        <code>run_metrics_emit</code> + <code>langfuse_trace</code>; стор в PG с retention;
+        идемпотентный эмиттер.</dd>
+      <dt>Почему</dt><dd>Фундамент процедурной памяти, паттернов (R-13) и цифровых ролей (R-14);
+        первый горизонт мастер-плана; без событий PIE нечего «обучать».</dd>
+      <dt>Тех. требования</dt><dd>Схема из Master_TDD §PIE (поля: trace, версии, cost, коррекции);
+        эмиттер в <code>run_queue/orchestrator</code>; индекс по арендатору/отделу; retention 90 дней
+        + агрегаты; ACL.</dd>
+      <dt>Инфраструктура</dt><dd>Прод server-1 (PG); langfuse на server-2 уже best-effort — ключи в env,
+        no-op без них.</dd>
+      <dt>Риски</dt><dd><span class="rk md">● объём хранения</span> лечится retention+агрегатами;
+        <span class="rk lo">▽ дубли</span> — идемпотентность эмиттера.</dd>
+    </dl>
+  </article>
+
+  <article class="item" id="r-03">
+    <div class="item-head"><span class="rn">R-03</span><h3>Output Contract v0</h3>
+      <span class="fr">FR-OUT-02/03 · H1</span></div>
+    <dl>
+      <dt>Задача</dt><dd>Template Registry с версиями и digest поверх живых <code>routes/templates</code> +
+        <code>report_compose</code> + layout; <code>contract_id</code> в рецепте; критерии приёмки;
+        повторный прогон на новых данных без анкеты; изолированный рендер.</dd>
+      <dt>Почему</dt><dd>H1; превращает уже живые отчёты (reports/&lt;id&gt;.html, blank-формы, раскладки)
+        в повторяемый сценарий — это слайд 09 инвесторской деки, работающий на живом коде.</dd>
+      <dt>Тех. требования</dt><dd>Версии шаблонов + sha256-digest; sandboxed-рендер (без произвольного
+        кода); привязка контракта к рецепту (<code>save_recipe</code> жив); приёмка человеком.</dd>
+      <dt>Инфраструктура</dt><dd>Прод server-1.</dd>
+      <dt>Риски</dt><dd><span class="rk md">● старые формы без blank</span> — миграция по мере
+        использования; <span class="rk lo">▽ изоляция рендера</span> — sandboxed-движок.</dd>
+    </dl>
+  </article>
+
+  <div class="gate"><span class="gl">Gate 1</span><span class="gt">Повторный прогон принятого контракта
+    на новых данных (демо владельцу) + хвосты R-01 закрыты. Переход к шлюзу.</span></div>
+
+  <!-- ---------- ФАЗА 1 ---------- -->
+  <div class="phase"><span class="pn">Фаза 1</span><span class="pt">LLM-шлюз — первый шаг владельца</span>
+    <span class="pd">RBAC/ABAC стабильного канала, квоты, 1 ключ ChatGPT на 10 пользователей, закрытый репо</span></div>
+
+  <article class="item hot" id="r-04">
+    <div class="item-head"><span class="rn">R-04</span><h3>Шлюз: RBAC/ABAC + fail-closed + модельная политика на ключ</h3>
+      <span class="fr">FR-EF-02/03/08 · закрывает R01/R02/R06-класс референса</span></div>
+    <dl>
+      <dt>Задача</dt><dd>Довести живой канал LLM до «стабильного канала»:
+        <ul>
+          <li><b>per-key/per-role allowedModels</b> — виртуальные ключи уже есть (<code>llm_keys</code>, §5.7),
+            добавляем модельный allowlist на ключ/роль/отдел;</li>
+          <li><b>fail-closed</b>: нет политики или нет пула → 403 с причиной, никаких «мимо пула к глобальному
+            ключу» (анти-R02);</li>
+          <li><b>каскад не расширяет разрешение</b> — переход только внутри allowedModels (анти-R01);</li>
+          <li><b>атомарные квоты</b> — списание в транзакции PG, не race (анти-R11);</li>
+          <li>стрим уважает политику; атрибуция трат в <code>usage_store</code>/finops; провайдерские
+            секреты через <code>secrets.py</code>, не plaintext (анти-R13).</li>
+        </ul></dd>
+      <dt>Почему</dt><dd>Единственная системная дыра W0 (EF-03); FinOps-дисциплина; фундамент Enterprise
+        Fabric и закрытого продукта; ровно то, что владелец назвал первым шагом.</dd>
+      <dt>Тех. требования</dt><dd>Модельная политика в admin_config рядом с <code>llmPools/llmRouting</code>;
+        проверка права на вызов до upstream; дневной/месячный лимит ₽ и токенов на ключ; алерты 80%;
+        тесты негативных сценариев (поддельный ключ, no-pool, каскад вне allowlist) — как сторожа в CI.</dd>
+      <dt>Инфраструктура</dt><dd>Прод server-1 — всё уже живо там; QwoVPS — участник каскада (не первый);
+        новая инфра не нужна.</dd>
+      <dt>Риски</dt><dd><span class="rk md">● race квот</span> при параллельных прогонах — транзакция;
+        <span class="rk md">● fail-closed снижает отказоустойчивость</span> — осознанный размен
+        (разрешённый каскад остаётся внутри политики); <span class="rk lo">▽ ключи в БД</span> — включить
+        режим внешнего менеджера секретов.</dd>
+    </dl>
+  </article>
+
+  <article class="item hot" id="r-05">
+    <div class="item-head"><span class="rn">R-05</span><h3>Пилот «1 подписка ChatGPT → 10 пользователей»</h3>
+      <span class="fr">слово владельца 15.12: upstream = подписка, не API · egress: Киргызстан (supported)</span></div>
+    <dl>
+      <dt>Задача</dt><dd>10 виртуальных ключей поверх ОДНОГО upstream-аккаунта ChatGPT (подписка):
+        квоты на пользователя в запросах/сообщениях в день — токенов у подписки нет, счётчик наш
+        (<code>usage_store</code> уже считает чат-запросы и прогоны одним рядом); выбор модели из
+        allowed; настройка из веб-админки (мокап scr-llm жив); журнал per-user; месячный отчёт.</dd>
+      <dt>Почему</dt><dd>Доказательство паттерна виртуальных ключей на своём коде; upstream, который
+        уже есть у владельца, без ожидания API-доступа; кейс «один вход — многие в пределах квот».</dd>
+      <dt>Тех. требования</dt><dd>Шлюз держит upstream-сессию ChatGPT и выходит в OpenAI через
+        <b>один статический KG-IP</b>; политика R-04 применяется на виртуальных ключах; лимиты —
+        сообщениями; алерты 80%; при появлении API-ключа шлюз не меняется, квоты становятся ₽/токены.</dd>
+      <dt>Инфраструктура</dt><dd>Прод server-1; статический ISP/резидентный прокси в Киргызстане —
+        один IP на аккаунт, <b>без ротации</b> (ротация роняет сессию и триггерит риск-чеки);
+        QwoVPS — fallback-участник каскада.</dd>
+      <dt>Риски</dt><dd><span class="rk hi">▲ подписка ≠ API</span> — официального API у подписки нет:
+        проксирование веб-сессии нарушает ToS (аккаунт персональный), хрупко (Cloudflare/Arkose) и
+        бан-чувствительно → пилотный вход, банковскому контуру НЕ обещать; <span class="rk md">● страна
+        аккаунта = страна IP</span> (платёж/телефон KG ↔ KG-IP, иначе риск-чеки); <span class="rk md">●
+        RU-регуляторика ИИ</span> — зарубежные модели вне реестра, контур по решению владельца;
+        <span class="rk lo">▽ datacenter-IP</span> — ChatGPT режет DC-подсети, нужен ISP/резидентный.</dd>
+    </dl>
+  </article>
+
+  <article class="item" id="r-06">
+    <div class="item-head"><span class="rn">R-06</span><h3>Закрытый GitHub-репо fabric-gateway + выемка</h3>
+      <span class="fr">ADR-016–025 · репо создан 15.12 — github.com/mkhlsokolenko-ai/fabric-gateway (private)</span></div>
+    <dl>
+      <dt>Задача</dt><dd>Приватный репо на GitHub; перенос модулей шлюза (llm_pools, model_pools,
+        llm_keys, providers_store, secrets, redaction, usage/finops-шип) как самостоятельного
+        OpenAI-compat-сервиса: healthz, метрики Prometheus, контрактные тесты версий API (AT-EF-02),
+        Docker; ABOP — первый клиент; заготовка entitlements (Ed25519).</dd>
+      <dt>Почему</dt><dd>Мастер-план: Enterprise Fabric = закрытый сервис, продаётся отдельно от
+        открытой платформы; чистая граница open/closed до первых внешних продаж.</dd>
+      <dt>Тех. требования</dt><dd>Общий код — пакетом (не копипастой), чтобы внутри ABOP и в сервисе не
+        разошлись версии; выемка замещает внутреннюю реализацию — в ABOP остаётся тонкий клиент шлюза;
+        CI на контрактных тестах.</dd>
+      <dt>Инфраструктура</dt><dd>GitHub (приватный); контейнер на server-1 отдельным портом либо
+        server-2; бэкап конфига; домен/сертификат при первом внешнем клиенте.</dd>
+      <dt>Риски</dt><dd><span class="rk md">● двойное обслуживание</span> на переходный период — лечится
+        пакетной архитектурой; <span class="rk md">● лицензия OSS</span> открытый вопрос мастер-плана —
+        до внешней публикации граница open/closed фиксируется здесь.</dd>
+    </dl>
+  </article>
+
+  <div class="gate"><span class="gl">Gate 2</span><span class="gt">10 пользователей месяц на одном ключе:
+    квоты не пробиты, траты атрибутированы, негативные тесты зелёные → слово владельца на выемку R-06.</span></div>
+
+  <!-- ---------- ФАЗА 2 ---------- -->
+  <div class="phase"><span class="pn">Фаза 2</span><span class="pt">Память и мост</span>
+    <span class="pd">H2 мастер-плана: Personal Memory, викторина, зоны</span></div>
+
+  <article class="item" id="r-07">
+    <div class="item-head"><span class="rn">R-07</span><h3>Personal Memory</h3><span class="fr">FR-MEM-01</span></div>
+    <dl>
+      <dt>Задача</dt><dd>Объединить <code>personal_kb</code> + <code>prefs_store</code> + чаты в один
+        личный контекст с поиском; удаление записи очищает индекс; ACL по sub.</dd>
+      <dt>Почему</dt><dd>H2; личная база уже живая, но разрозненная — «лестница поиска» из бэклога
+        продукта; вход в платёжеспособный сценарий одиночного пользователя.</dd>
+      <dt>Тех. требования</dt><dd>Единый retrieval-слой; политика удаления (индекс+PG); экспорт
+        пользователя (в сторону PL-08 переносимости).</dd>
+      <dt>Инфраструктура</dt><dd>Прод server-1 (sLAVA-коллекции по sub живы).</dd>
+      <dt>Риски</dt><dd><span class="rk md">● миграция prefs</span> (перенос 14.12 свежий — аккуратно);
+        <span class="rk lo">▽ объём чатов</span>.</dd>
+    </dl>
+  </article>
+
+  <article class="item" id="r-08">
+    <div class="item-head"><span class="rn">R-08</span><h3>Викторина требований в чате</h3><span class="fr">FR-OUT-01</span></div>
+    <dl>
+      <dt>Задача</dt><dd>После анализа ассистент задаёт 3–5 вопросов только о неразрешённых требованиях
+        (формат, глубина, получатель); можно пропустить; ответы уходят в Output Contract R-03.</dd>
+      <dt>Почему</dt><dd>H1-UX: «пользователь задаёт стандарт результата» — слайд 09 деки; удешевляет
+        приёмку отчётов (сейчас правки вручную).</dd>
+      <dt>Тех. требования</dt><dd>Модуль вопросов в чате; схема вопросов/ответов; лимит и «не спрашивать
+        дважды»; связка с contract_id.</dd>
+      <dt>Инфраструктура</dt><dd>Прод server-1.</dd>
+      <dt>Риски</dt><dd><span class="rk lo">▽ шум вопросов</span> — жёсткий лимит и пропуск.</dd>
+    </dl>
+  </article>
+
+  <article class="item" id="r-09">
+    <div class="item-head"><span class="rn">R-09</span><h3>Переключатель зон + read-only Bridge</h3>
+      <span class="fr">SB-01/02 · бриф 11.5 (статус «отложено»)</span></div>
+    <dl>
+      <dt>Задача</dt><dd>Personal ↔ Corporate переключение по брифу 11.5: P0 = переключение + сохранение
+        F-28; независимые сессии (мульти-realm JWT жив), черновики не переносятся.</dd>
+      <dt>Почему</dt><dd>H2; доверие банка к границе «личное/корпоративное»; бриф и мокапы уже написаны —
+        это самый дешёвый шаг фазы.</dd>
+      <dt>Тех. требования</dt><dd>Frames 01–06 брифа; гейт <code>ABOP_ORG_LOGIN</code> уже жив
+        (идемпотентный вход); read-only перенос шаблонов — только явный.</dd>
+      <dt>Инфраструктура</dt><dd>Прод server-1 + Keycloak pilot (обе realm-а уже существуют).</dd>
+      <dt>Риски</dt><dd><span class="rk md">● бриф «отложено»</span> — приоритет подтвердить словом
+        владельца; <span class="rk lo">▽ scope-ползание</span> — держать P0.</dd>
+    </dl>
+  </article>
+
+  <div class="gate"><span class="gl">Gate 3</span><span class="gt">Design partner / первый внешний пилот
+    на живом личном контуре + зонами. Дальше — контроль и фабрики.</span></div>
+
+  <!-- ---------- ФАЗА 3 ---------- -->
+  <div class="phase"><span class="pn">Фаза 3</span><span class="pt">Контроль и фабрики</span>
+    <span class="pd">H3: control loop по референсу, Dev/Business Fabric v0</span></div>
+
+  <article class="item" id="r-10">
+    <div class="item-head"><span class="rn">R-10</span><h3>Control loop v0: desired/observed</h3>
+      <span class="fr">FR-EF-07 · паттерн Platform Control §24 референса</span></div>
+    <dl>
+      <dt>Задача</dt><dd>Control API → Control DB (desired/observed, единственный писатель) →
+        воркеры/адаптеры: гранты через живой <code>access_grants</code> (grant_epoch — проверяемый отзыв),
+        outbox-события, reconciliation-джоба, read-back.</dd>
+      <dt>Почему</dt><dd>Атомарный отзыв доступов — анти-R03 референса (их best-effort offboard);
+        единственное честное обещание «согласованного отзыва» для банка; фундамент для entitlements R-06.</dd>
+      <dt>Тех. требования</dt><dd>PG-миграции; воркеры на живой шине (run_queue/Redpanda); статус
+        pending/revoke_failed с запретом новых запросов (AT-EF-07); пересечение эффективных полномочий.</dd>
+      <dt>Инфраструктура</dt><dd>server-1 + server-2 (Redpanda уже жив).</dd>
+      <dt>Риски</dt><dd><span class="rk hi">▲ сложность</span> — главный инженерный шаг плана; вводить
+        одним доменом (гранты ключей LLM), не «всё сразу»; <span class="rk md">● миграция живых доступов</span>.</dd>
+    </dl>
+  </article>
+
+  <article class="item" id="r-11">
+    <div class="item-head"><span class="rn">R-11</span><h3>Dev Fabric v0</h3><span class="fr">DF-01/03/04</span></div>
+    <dl>
+      <dt>Задача</dt><dd>Workspace по роли поверх живых <code>sandbox</code> (docker SWE-ReX) +
+        <code>worktrees</code>; Git-адаптер — PAT отдельно от MCP-кред (паттерн Cat Factory); SDLC
+        issue → review без автослияния (живые <code>backlog</code>+<code>delivery</code>).</dd>
+      <dt>Почему</dt><dd>Закрытие «честных ✗» W0 по DF; отдельный платный продукт мастер-плана
+        (3 000 ₽/разработчика).</dd>
+      <dt>Тех. требования</dt><dd>Изоляция секретов между workspace; изменение SHA инвалидирует проверку
+        (AT-DF-04); недоступный scanner блокирует gate (AT-DF-05).</dd>
+      <dt>Инфраструктура</dt><dd>Docker server-1; <b>вероятно новый runner-бокс</b> для сборок/MR —
+        решение о подъёме на гейте (единая точка, где план осознанно покупает железо).</dd>
+      <dt>Риски</dt><dd><span class="rk hi">▲ изоляция</span> sandbox-кредов; <span class="rk md">● нагрузка
+        сборок</span> на общий прод — вынести на runner.</dd>
+    </dl>
+  </article>
+
+  <article class="item" id="r-12">
+    <div class="item-head"><span class="rn">R-12</span><h3>Business Factory preview</h3><span class="fr">BF-02/03</span></div>
+    <dl>
+      <dt>Задача</dt><dd>Preview-среды с TTL поверх <code>sandbox</code>: генерация → проверка на
+        синтетике → публикация только после утверждения (digest).</dd>
+      <dt>Почему</dt><dd>Закрытие BF-✗ из W0; «бизнес делает приложения безопасно» — отдельный продукт
+        мастер-плана.</dd>
+      <dt>Тех. требования</dt><dd>TTL-очистка сред; изоляция от prod-секретов; digest артефакта против
+        подмены после approval (AT-BF-05).</dd>
+      <dt>Инфраструктура</dt><dd>Docker server-1 с лимитами ресурсов.</dd>
+      <dt>Риски</dt><dd><span class="rk md">● стоимость</span> сред; <span class="rk md">● scanner
+        секретов/зависимостей</span> — внешний инструмент, выбор на шаге.</dd>
+    </dl>
+  </article>
+
+  <div class="gate"><span class="gl">Gate 4</span><span class="gt">Принятый результат пилота Dev/Business
+    (MR, слитый через гейт; приложение, опубликованное через digest). Дальше — PIE.</span></div>
+
+  <!-- ---------- ФАЗА 4 ---------- -->
+  <div class="phase"><span class="pn">Фаза 4</span><span class="pt">PIE: паттерны и цифровые роли</span>
+    <span class="pd">H4 — платформа начинает учиться у человека</span></div>
+
+  <article class="item" id="r-13">
+    <div class="item-head"><span class="rn">R-13</span><h3>Pattern discovery</h3><span class="fr">FR-PIE-02</span></div>
+    <dl>
+      <dt>Задача</dt><dd>Кандидаты на автоматизацию из накопленных событий R-02 (повторяемость, качество,
+        приёмка, коррекции); предложение пользователю с основанием; отказ возможен и помнится.</dd>
+      <dt>Почему</dt><dd>«Среда, которая учится» — ядро позиционирования; превращает события в продукт
+        (procedural memory).</dd>
+      <dt>Тех. требования</dt><dd>Аналитика поверх PIE-событий; стор паттернов-кандидатов; окно
+        подтверждения; метрика доли принятых предложений.</dd>
+      <dt>Инфраструктура</dt><dd>Прод + Grafana (server-2) для наблюдения за качеством кандидатов.</dd>
+      <dt>Риски</dt><dd><span class="rk md">● ложные кандидаты</span> — порог качества и ручная
+        приёмка; <span class="rk lo">▽ холодный старт</span> — событий должно накопиться (R-02 раньше).</dd>
+    </dl>
+  </article>
+
+  <article class="item" id="r-14">
+    <div class="item-head"><span class="rn">R-14</span><h3>Цифровые роли</h3><span class="fr">FR-PIE-03 · L0–L5</span></div>
+    <dl>
+      <dt>Задача</dt><dd>Роль из принятых паттернов; автономия растёт только по явному разрешению и
+        тестам (Red-Team-контур как гейт) — персональный аналог живой механики
+        <code>autonomy.py</code> (ИКА-гейт отдела).</dd>
+      <dt>Почему</dt><dd>Вершина лестницы Skill → Chain → Agent → Pattern → Digital role; то, ради чего
+        строилась вся событийная база.</dd>
+      <dt>Тех. требования</dt><dd>Уровни L0–L5 с контрактами; гейты повышения; потолок полномочий;
+        аудит каждой эскалации.</dd>
+      <dt>Инфраструктура</dt><dd>Прод; HA/DR — отдельная инфра-оценка на этом шаге (последняя точка,
+        где план покупает инфраструктуру до продажи Enterprise).</dd>
+      <dt>Риски</dt><dd><span class="rk hi">▲ доверие и безопасность</span> — повышение автономии только
+        через гейты; <span class="rk md">● юр. рамка</span> делегирования для банка.</dd>
+    </dl>
+  </article>
+
+  <div class="gate"><span class="gl">Gate 5</span><span class="gt">Эксплуатация: повторяемая ценность,
+    безопасность, готовность платить — критерии инвестиционной гипотезы деки.</span></div>
+</section>
+
+<!-- ==================== ПЕРВЫЙ ШАГ ==================== -->
+<section id="first">
+  <h2>Первый шаг — две сборки одной идеи<span class="sub">предложение владельца и рекомендация; конец один и тот же</span></h2>
+  <div class="card">
+    <h4>Предложение владельца</h4>
+    <p>Сразу закрытый репо на GitHub → LLM Proxy с RBAC/ABAC стабильного канала (QwoVPS уже есть) →
+    1 ключ ChatGPT на 10 пользователей с квотами, выбором модели, настройкой из веб-среды.</p>
+  </div>
+  <div class="card acc">
+    <h4>Рекомендация (та же цель, другой порядок)</h4>
+    <p><b>R-04 → R-05 внутри ABOP, репо — упаковкой в R-06.</b> Почему: ~80 % кода шлюза уже живо в
+    ABOP (<code>llm_pools</code>, <code>model_pools</code>, виртуальные ключи <code>llm_keys</code>,
+    <code>budget_store</code>, веб-админка scr-llm) — пилот «10 юзеров на одном ключе» собирается за
+    дни, без переключения контекста, пока ABOP доводится (принцип 01). Закрытый репо создаётся на
+    <b>доказанном</b> пилоте как отдельный сервис — и сразу с контрактными тестами, а не в процессе
+    переезда. Конечное состояние идентично предложению владельца: закрытый репо, шлюз как продукт,
+    ABOP первым клиентом.</p>
+    <p class="muted">Если принципиально начать с репо — просто поменяйте местами R-06 и R-04/R-05:
+    состав шагов и их содержание не меняются, добавится только перенос кода до пилота вместо после.</p>
+  </div>
+</section>
+
+<footer class="foot">
+  Связано: W0_AUDIT.md (пакет мастер-плана, 57 FR) · Master_PRD/TDD/ADR v1.0-draft (преамбулы обновлены
+  15.12.2026 по W0) · PLATFORM_ARCHITECTURE_FULL_2026-12-10.md (референс, §24 Platform Control, R01–R22) ·
+  abop_audit/evidence.json (десктоп-аудит) · бриф 11.5 Workspaces (R-09).
+  Коммиты и выкаты — по слову владельца.
+</footer>
+
+</div>
+</body>
+</html>
