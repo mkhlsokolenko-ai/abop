@@ -282,7 +282,7 @@ let liveCount = 0;
 // Живые числа поверх мокаповского рендера: render перерисовывает шапку/рейл демо-значениями
 // (count — локальная переменная shell(), снаружи её не подменить) — поэтому обёртка.
 const superRender = render;
-render = (v) => { superRender(v); patchCounts(); patchProfile(); patchLanding13(); patchContextRow13(); patchSkillsChips13(); patchDept13(); patchHeader13(); patchBg13(); };
+render = (v) => { superRender(v); patchCounts(); patchProfile(); patchLanding13(); patchPipes13(); patchContextRow13(); patchSkillsChips13(); patchDept13(); patchHeader13(); patchBg13(); };
 // Шапку пересобирает не только render(): мокап зовёт chrome() напрямую (тема, модель,
 // «Входящие», тики бегущего прогона) — и живые кнопки (#head: обновление, чип UI) исчезали
 // до следующего полного рендера: «рейл мигает, кнопка проверки обновления то есть, то нет»
@@ -338,6 +338,26 @@ function patchLanding13() {
     el.innerHTML = '<span class="row">' + glyph(j) + ic("send") + '</span><b>' + esc(A[j][0]) + '</b>'
       + '<small>' + esc(String(A[j][3] || A[j][2] || "").slice(0, 90)) + '</small>';
   });
+}
+// Лендинг «Ваши цепочки» (решение владельца 15.12): живые цепочки были только в
+// «Автоматизациях» — из чата не запускались, мёртвая функциональность. Контейнер рисует
+// мокап (home111), здесь наполнение: те же quick-карточки, клик — запуск с черновиком
+// поручения как контекстом; пусто на сервере — секция скрыта.
+function patchPipes13() {
+  if (view !== "chat" || c.messages.length) return;
+  const секция = document.querySelector("#pipes13");
+  if (!секция) return;
+  const п = livePipelines13 || [];
+  if (!п.length) { секция.hidden = true; return; }
+  секция.hidden = false;
+  const подпись = (цеп) => {
+    const s = (цеп["steps"] || []).map(pipeШаг13);
+    return s.length > 3 ? s.slice(0, 3).join(" → ") + " → …" : s.join(" → ");
+  };
+  document.querySelector("#pipeGrid13").innerHTML = п.map((цеп, j) =>
+    b("pipeGo13:" + j, '<span class="row">' + ic("chain") + ic("play") + '</span><b>'
+      + esc(String(цеп["name"] || "цепочка")) + '</b><small>пользовательская цепочка · '
+      + esc(подпись(цеп) || "шагов нет") + "</small>", "", "quick")).join("");
 }
 // Строка контекста композера: мокап рисует её всегда (демо «Ромашка · Ноябрь 2026»).
 // Слово владельца 14.12: контекст реально не выбран — скрываем, врать нельзя.
@@ -1551,6 +1571,7 @@ async function loadPipelines13() {
   if (р && Array.isArray(р)) livePipelines13 = р.slice(0, 50);
   else if (р && Array.isArray(р["pipelines"])) livePipelines13 = р["pipelines"].slice(0, 50);
   liveAutoTabs13();
+  patchPipes13();            // лендинг чата уже отрисован до того, как список приехал
 }
 // Имя шага цепочки для подписей «шагов»: шаги на сервере — {agent_id?, join?, title?},
 // готового имени нет (жалоба 15.12: в списке светилось «[object Object]»). Резолвим
@@ -1657,11 +1678,11 @@ function livePipeCard13(j) {
     row10(b("pipeRun13:" + j, "Запустить цепочку", "play", "primary", "Уйдёт в очередь ABOP")
       + b("pipeDel13:" + j, "Удалить", "close", "warnBtn13") + out("close", "Закрыть")));
 }
-async function livePipeRun13(j) {
+async function livePipeRun13(j, ctx) {
   const п = (livePipelines13 || [])[j]; if (!п) return;
   notify12("Цепочка «" + (п["name"] || "") + "» уходит в очередь");
   document.querySelector("#dlg")?.close();
-  const р = await api("/api/modules/agents/pipelines/" + encodeURIComponent(п["id"]) + "/run", { method: "POST", body: JSON.stringify({ context: "" }) }).catch((e) => e);
+  const р = await api("/api/modules/agents/pipelines/" + encodeURIComponent(п["id"]) + "/run", { method: "POST", body: JSON.stringify({ context: String(ctx || "") }) }).catch((e) => e);
   if (р && р.ok) notify12(р.done ? "Цепочка выполнена — шагов: " + (р["steps"] || []).length : "Цепочка в очереди — карточки доедут в чаты");
   else notify12("Запуск не удался: " + (р && р.message || "сеть"));
 }
@@ -2508,6 +2529,8 @@ function liveAct(key) {
   if (a === "schedDelSure13" && liveSchedules && liveSchedules[+n]) { void liveSchedDel13(+n); return true; }
   if (a === "pipe13" && livePipelines13 && livePipelines13[+n]) { livePipeCard13(+n); return true; }
   if (a === "pipeRun13" && livePipelines13 && livePipelines13[+n]) { void livePipeRun13(+n); return true; }
+  // карточка цепочки на лендинге чата: запуск с черновиком поручения как контекстом
+  if (a === "pipeGo13" && livePipelines13 && livePipelines13[+n]) { void livePipeRun13(+n, c.draft || ""); return true; }
   if (a === "pipeDel13" && livePipelines13 && livePipelines13[+n]) {
     display8("Удалить цепочку?", help8("Цепочка «" + (livePipelines13[+n]["name"] || "") + "» удалится на сервере."),
       b("pipeDelSure13:" + n, "Удалить", "close", "warnBtn13") + out("close", "Отмена"));
