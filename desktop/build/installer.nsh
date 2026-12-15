@@ -15,6 +15,14 @@
   nsExec::Exec 'taskkill /F /T /IM "ape-sidecar.exe"'
 !macroend
 
+; После установки exe несёт НОВУЮ иконку (с 1.0.68 её вшивает rcedit), а кэш значков Windows
+; помнит старый кадр — Панель задач и ярлыки продолжили бы показывать стоковый атом Electron,
+; пока человек не перезапустит проводник. ie4uinit -show перечитывает кэш ассоциаций и значков
+; сразу после установки (безвреден, если его нет в системе — ошибку nsExec игнорируем).
+!macro customInstall
+  nsExec::Exec 'ie4uinit.exe -show'
+!macroend
+
 !macro customUnInit
   nsExec::Exec 'taskkill /F /T /IM "ABOP Desktop.exe"'
   nsExec::Exec 'taskkill /F /T /IM "ape-sidecar.exe"'

@@ -409,3 +409,33 @@ tests/test_desktop_mockup_shell.py (think13/scale13/acts13/fmtPick13/bgBar13/с�
 ## Next steps
 - Смоук вживую + скриншот владельцу; выкат (путь А, §2) по слову.
 - При желании: значки в карточке агента («Работает с: …») и в списке моделей.
+
+## 2026-12-15 15:43 · session-20261215-1543.md
+
+### Решения
+- Тег desktop-v1.0.67 поставлен по слову «делай новый релиз» — разовая делегация (прецеденты 1.0.55/1.0.58/1.0.66); мак — dispatch сразу за тегом по образцу 1.0.66 (окно 2 часов).
+- Красный с утра main-CI (ModuleNotFoundError: fastmcp в tests/test_mcp_client_format.py — smoke-джоба не ставила fastmcp) закрыт добавлением `"fastmcp>=4.0"` в ci.yml (зеркало Dockerfile.webapi): тест живого MCP-протокола должен гоняться, а не скипаться.
+
+### Исправления
+- ESLint no-undef: chatCard/stepView (утренние override) и sources/sourcesPanel (мои) отсутствовали в /*global*/ прагме wire113.js:7.
+- test_клик_человека: демо-календарь в initLive разнёс orgs.push и while-clients дальше 500 символов — while поднят выше календаря, семантика та же.
+
+### Саммери
+# Сессия 15.12 14:45—15:43 — релиз 1.0.67: волна источников, значков, бейджа трея
+
+## Goal
+Слово владельца «делай новый релиз чтобы выкатить все изменения» + «запиши задачу — тонкий клиент десктопа на порте ABOP»; хвосты (P2-12, SCIM, ACP) — в следующую планировочную сессию.
+
+## Done
+- Сторожа волны подведены (4 падения полного набора): `wire113.js:7` прагма `/*global*/` (+chatCard, sources, sourcesPanel, stepView — ESLint no-undef); инвариант clients[]/orgs поднят вплотную к orgs-деградации (календарь периодов разорвал 500-символьное окно теста); `tests/test_desktop_mockup_shell.py:278` — сигнатура `_build_prompt(…, kb)`. 493 десктоп-теста зелёные, probe1512src 22/22, probe1512live 7/7.
+- Коммиты: 9fbe87d (бейдж трея/оверлея, tray-badge-*.png проведены через desktop/.gitignore), 8385ac7 (источники живые + kb-микс + значки + plain13 + боевые имя/периоды), f17151e (бамп 1.0.67 + RELEASE_DISCIPLINE — долг записи 1.0.66 закрыт), fd7efde (fastmcp в CI), 5736a7d (доки).
+- **Релиз desktop-v1.0.67**: Windows по тегу success 4m31s + mac dispatch (mac=true/publish=true) success 11m55s — 12 активов (Setup.exe, dmg/zip arm64+x64, latest*.yml), `v1.0.67` = Latest. Прод: deploy-webapi.sh **health-ok**, бандл **0bb4c7ea43db** (73 файла, 37 значков, liveSrcIds13 в wire, .lg13 в css). ci на main зелёный.
+- Бэклог: строка «Тонкий клиент десктопа на порте ABOP» (docs/PRODUCT_BACKLOG.md, Текущий продуктовый фронт) — связана с «Источниками чата в ядре платформы»; .gitignore += designer-package*.rar.
+
+## In progress
+— (релиз завершён, рабочая копия чистая)
+
+## Next steps
+- Планировочная сессия (слово владельца): P2-12 (импорт/экспорт навыков skills.md), SCIM (один шаг: SCIM_TOKEN в /opt/abop/.env, §6з), ACP-движок (накат tar+ssh, §6и), распределение задач и готовность.
+- Визуальная проверка значков/бейджа трея вживую (Electron, тёмная/светлая); добор bitrix24/yougile/сбис.
+- Мусор: desktop/ui/assets/logos/claude-sessions/ (артефакт хука, gitignored) — удалить руками.

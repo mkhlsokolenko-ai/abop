@@ -15,6 +15,11 @@ const os = require("os");
 // и отдаёт с 127.0.0.1 (same-origin). Включить удалённый UI вручную: APE_UI_URL=<url>.
 const REMOTE_UI = process.env.APE_UI_URL || "";
 
+// Один AppUserModelID с ярлыком установщика (= build.appId): Windows группирует окно и ярлык
+// в одну кнопку Панели задач, а уведомления получают обратный адрес клика. Без AUMID окно
+// живёт отдельной жизнью от ярлыка.
+app.setAppUserModelId("pro.abop.desktop");
+
 let sidecar = null;
 let win = null;
 
@@ -100,10 +105,15 @@ async function createWindow() {
     },
   });
   installContextMenu(win);
-  // Кэш иконок Панели задач Windows живёт своей жизнью: у обновлённого приложения там могла
-  // остаться иконка прошлой сборки. Перестановка в рантайме (WM_SETICON) кэш обходит.
+  // Страховка на случай, если конструктор не декодировал .ico: переставляем иконку окна из .png.
+  // setIcon принимает только NativeImage — строка даёт TypeError (в 1.0.67 он молча глотался
+  // try/catch, и перестановка не работала вовсе). ВАЖНО: кнопка Панели задач Windows 11 берёт
+  // иконку exe (rcedit), а не окна — WM_SETICON её не меняет (проверено вживую, см. 1.0.68).
   win.once("ready-to-show", () => {
-    try { if (process.platform === "win32") win.setIcon(path.join(__dirname, "..", "build", "icon.png")); } catch (e) { /* не критично */ }
+    try {
+      const img = nativeImage.createFromPath(path.join(__dirname, "..", "build", "icon.png"));
+      if (!img.isEmpty()) win.setIcon(img);
+    } catch (e) { /* не критично */ }
   });
   // Закрытие окна ПРЯЧЕТ приложение, а не завершает: иначе уведомление о конце прогона некому
   // показать — прогон идёт минуты, и окно за это время закрывают. Выход — из меню в трее.
@@ -225,8 +235,13 @@ function обновитьТрей() {
   if (process.platform === "win32" && win) {
     const цвет = бейджЦвет();
     const подпись = ждут > 0 ? `Ждут вашего решения: ${ждут}` : "Готово обновление ABOP";
+    // Пустая NativeImage (файла нет) — не «без бейджа», а сломанный оверлей: Explorer рисует
+    // артефакт в углу кнопки. Бейджи ездят в asar с 1.0.68; гвард на случай их потери —
+    // отсутствующий бейдж сбрасываем явно (null), а не подсунуть пустую картинку.
+    const бейджКартинка = цвет ? nativeImage.createFromPath(path.join(__dirname, "..", "build", "tray-badge-" + цвет + ".png")) : null;
+    const оверлей = (бейджКартинка && !бейджКартинка.isEmpty()) ? бейджКартинка : null;
     try {
-      win.setOverlayIcon(цвет ? nativeImage.createFromPath(path.join(__dirname, "..", "build", "tray-badge-" + цвет + ".png")) : null, цвет ? подпись : "");
+      win.setOverlayIcon(оверлей, оверлей ? подпись : "");
     } catch (e) { /* не критично */ }
   }
 }

@@ -1,6 +1,6 @@
 {
   "name": "abop-desktop",
-  "version": "1.0.67",
+  "version": "1.0.68",
   "description": "ABOP Desktop — тонкий клиент-рантайм ABOP (Electron + Python sidecar)",
   "author": {
     "name": "ABOP",
@@ -29,7 +29,9 @@
       "electron/**",
       "ui/**",
       "build/icon.ico",
-      "build/icon.png"
+      "build/icon.png",
+      "build/tray-badge-mint.png",
+      "build/tray-badge-violet.png"
     ],
     "extraResources": [
       {
@@ -63,8 +65,7 @@
       "target": [
         "nsis"
       ],
-      "icon": "build/icon.ico",
-      "signAndEditExecutable": false
+      "icon": "build/icon.ico"
     },
     "nsis": {
       "oneClick": false,
