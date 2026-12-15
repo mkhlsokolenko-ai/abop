@@ -185,7 +185,7 @@ document.oninput=e=>{let t=e.target;if(t.id==='prompt'){c.draft=t.value;resize()
 document.onchange=async e=>{let t=e.target;if(t.id==='upload'){c.files.push(...[...t.files].map(f=>f.name));t.value='';focusChat()}if(t.id==='import'&&t.files.length){try{let data=JSON.parse(await t.files[0].text());if(!Array.isArray(data)||data.some(d=>typeof(d?.title??d?.name)!=='string'))throw Error();box=data.map(d=>d.title??d.name);docIds13=data.map(d=>d.id);sourceSet=true;modal.close();act('go:decisions:2');flash13('go:decisions:2','Входящие ЭДО','Загружено документов · '+box.length,'blue13')}catch{id('err8').textContent='Нужен JSON-массив документов с title или name.'}}}
 document.onkeydown=e=>{if(e.ctrlKey&&e.code==='KeyK'){e.preventDefault();act('search');return}if(e.altKey&&e.code==='KeyN'){e.preventDefault();act('new');return}if(e.key==='Escape'){if(modal.open)return;if(chOpen13&&!chPinned13)return chShow13(false);if(chDropped){chCollapse13();return}if(opened13&&!pinned13)return;if(document.body.classList.contains('open'))document.body.classList.remove('open');return}if(modal.open)return;if(e.key==='Enter'&&e.target.id==='prompt'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send()}}
 const $=s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s)), deptNames=['Менеджмент','Аудит','Финансы'],groups=[[1,3,4],[0,2,4],[2,0,1]],jobs=['Подготовить сводку по срокам и назначить ответственных','Проверить комплектность первичных документов и подтвердить основания','Сверить платежи и подготовить финансовое заключение'],flags=['Свободная загрузка команды','Проверка оснований','Денежный эффект']
-let dept=0,tab=0,projectNames=['Аудит · Ромашка'],pins=new Set(),tpl=[],ruleList=[],activeRule=-1,notice=true,sel=new Set(),rquery='',saved='',sort10=0,orgFilter=0,rtype=0,closed=false,viewHist13=[],lastTool13=null,csv13=null
+let dept=0,tab=0,projectNames=['Аудит · Ромашка'],pins=new Set(),tpl=[],ruleList=[],activeRule=-1,notice=true,sel=new Set(),rquery='',saved='',sort10=0,orgFilter=0,rtype=0,closed=false,lastTool13=null,csv13=null
 let clients=orgs.map((o,i)=>({live:true,stamp:i?'Вчера, 18:42':'Сегодня, 10:42',rev:i?12:37,pause:null,pauseWho:''})),costs=[34,8,47,0],versions=['12','8','3','12','5']
 const F28={doc:['№128 · платёж 30 000 ₽','№129 · платёж 18 200 ₽'],lines:[{ok:null,note:'акт не найден в ЭДО'},{ok:null,note:'акт не найден в ЭДО'}],policy:'v3 · п. 5.3',slice:37},sendings=[],claims111=[],transfers=[],excl111=[]
 let issues=[['НДС без основания',3,412060,0,0],['Не хватает актов',2,48200,0,0],['Инвентаризация',4,98000,1,1],['Дубли документов',3,72000,1,2]].map(([title,count,sum,org,stage],j)=>({title,count,sum,org,stage,id:j,run:j===1?1842:1844,lines:j===1?F28.lines:null,f28:j===1}))
@@ -383,8 +383,9 @@ case 'starCh':{let t=threads[i];if(t)t.star=!t.star;refreshChBlock13();if(chOpen
 case 'stepClear':c.step=null;focusChat();break
 case 'toolToChat':if(lastTool13){c.step={kind:'Инструмент',title:lastTool13.title,icon:'control'};draft8(lastTool13.title)}modal.close();focusChat();break
 case 'csv13':if(csv13)download10('tool-result.csv',csv13);break
-/* v11 §2.7 */
-case 'back13':render(viewHist13.pop()||'chat');break
+/* v11 §2.7 · «Назад» живёт в act(): back111() со стеком history111 (восстанавливает
+нить, вкладку, фильтр, скролл и фокус). Прежний дублирующий case был мёртв — его стек
+никто не наполнял, диф-аудит 15.12. */
 case 'stop':display8('Остановить прогон?',help8('Прогон №'+m.id+' · «'+m.title+'» будет остановлен.\nПолученные результаты сохранятся в журнале прогонов.'),b('stopSure:'+m.id,'Остановить','close','warnBtn13')+out('close','Отмена'));break
 case 'stopSure':m.status='stopped';if(m.resume)delete get(m.prev).resumed;flash13('detail:'+m.id,'Прогон остановлен',m.title,'red13');modal.close();render();break
 default:legacy(key)

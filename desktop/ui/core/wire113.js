@@ -4,7 +4,7 @@ import { printDocument } from "./print.js";
 //
 // Глобальная лексика boot113 (классический скрипт) — объявлена линтеру: модуль её
 // читает и подменяет, ESLint по умолчанию её не видит (sourceType: module).
-/*global A, act, agent13, all, anchor12, automations, b, badge, box, box10, c, cabinet13, cards, chOpen13, chRender13, chatDeep13, choose, chrome, client13, clients, d, dayCounts, decisions13, dept, deptNames, display8, doc13, download10, draft8, draft14, empty, entry, esc, fav, filterRows, findings, flash13, focusChat, fresh, glyph, group13, health14, help8, ic, id, incoming13, inspect13, issues, lastCase13, ln, log13, modal, money, note, notify12, nums, orgs, origin12, out, page13, periods, primary, projectNames, ready, ready12, refreshChBlock13, render, reset13, resumeBar13, route12, row10, rows, rquery, rtype, runsList13, saved, sel, send, show13, sort10, source111, sourceSet, sp, status111, systems13, tab, tabs, tag, threads, urls13, view, warn, select, apeIcon, fmtT13, kitAssets*/
+/*global A, act, action13, agent13, all, anchor12, automations, b, badge, box, box10, c, cabinet13, cards, chOpen13, chRender13, chatDeep13, choose, chrome, client13, clients, d, dayCounts, decisions13, dept, deptNames, display8, doc13, download10, draft8, draft14, empty, entry, esc, fav, filterRows, findings, flash13, focusChat, fresh, glyph, group13, health14, help8, ic, id, incoming13, inspect13, issues, lastCase13, ln, log13, modal, money, note, notify12, nums, orgs, origin12, out, page13, periods, primary, projectNames, ready, ready12, refreshChBlock13, render, reset13, resumeBar13, route12, row10, rows, rquery, rtype, runsList13, saved, sel, send, show13, sort10, source111, sourceSet, sp, status111, systems13, tab, tabs, tag, threads, urls13, view, warn, select, apeIcon, fmtT13, kitAssets*/
 // Разделение труда: boot113.js (мокап) — ВСЯ вёрстка, примитивы, состояния, навигация;
 // этот модуль — только данные и действия: вход, чаты, отправка (стрим), агенты, очередь
 // решений, расход. Глобалы мокапа (threads, A, c, act, send, chrome, count) видны отсюда
@@ -181,16 +181,26 @@ function loginModal() {
     const wait = document.querySelector("#loginWait");
     if (wait) wait.style.display = "block";
     go.disabled = true;
-    try { await api("/api/auth/login", { method: "POST", body: JSON.stringify({ запомнить: true }) }); }
-    catch { /* окно уже могло открыться — поллим */ }
+    // Полл — сразу, НЕ после ответа логина: ручка сайдкара блокирующая (PKCE в браузере),
+    // и пока человек подтверждает вход, запрос висит; а оборвись он — полла не было бы
+    // вовсе, и подтверждённый вход не обновлял чип (баг «выход → вход → остаётся „Войти“»).
     const t0 = Date.now();
     const полл = setInterval(async () => {
       const me = await checkMe();
       if (me.authed || Date.now() - t0 > 300000) {
         clearInterval(полл);
         if (me.authed) { document.querySelector("#dlg")?.close(); await initLive(); }
+        else if (document.querySelector('[data-a="loginGo"]')) {   // окно входа ещё перед глазами
+          go.disabled = false;
+          if (wait) {
+            wait.textContent = "Вход не подтвердился" + (me && me["почему"] ? ": " + me["почему"] : " — попробуйте ещё раз");
+            wait.style.display = "block";
+          }
+        }
       }
     }, 2000);
+    try { await api("/api/auth/login", { method: "POST", body: JSON.stringify({ запомнить: true }) }); }
+    catch { /* окно уже могло открыться — полл выше всё равно поймает вход */ }
   };
 }
 
@@ -407,7 +417,10 @@ runsList13 = () => {
     return ф.map((m) => log13("detail:" + m.id, m.title,
       "№" + но(m.id) + " · " + m.aid + (дата(m.created) ? " · " + дата(m.created) : ""),
       m.runState === "partial" ? "gold13" : "green13",
-      badge(m) + '<span class="currency">' + money(m.cost) + "</span>")).join("")
+      badge(m) + '<span class="currency">' + money(m.cost) + "</span>"
+      // хвост паритета 15.12: у строки мокапа было действие справа («Скачать PDF» готовому) —
+      // живой журнал рисовал строки без действий, PDF прятался в карточке
+      + action13("pdf13:" + m.id, "download", "Скачать PDF"))).join("")
       || empty("По этим условиям прогонов нет.");
   }
   return superRunsList13();             // живых нет — демо-журнал мокапа (гость)
@@ -1835,7 +1848,7 @@ function patchHeader13() {
   if (!liveUiDirty13) { if (чип) чип.remove(); }
   else if (!чип && document.querySelector("#head [data-a=privacy111]"))
     document.querySelector("#head [data-a=privacy111]").insertAdjacentHTML("afterend",
-      b("uiLive13", "", "refresh", "on", "Доступно обновление интерфейса — перезагрузить окно"));
+      b("uiLive13", "", "repeat", "on", "Доступно обновление интерфейса — перезагрузить окно"));
 }
 
 // ── маршрут модели: витрина живого состояния вместо демо-переключателя ──────────────────────────
@@ -2304,7 +2317,7 @@ function liveAct(key) {
   }
   if (key === "schedGo13" && liveSchedInfo13) { void liveSchedGo13(); return true; }
   if (key === "lastReport" && liveMsgRun13.size) { liveLastReport13(); return true; }
-  if (key === "pdf13") { void livePdf13(n); return true; }
+  if (a === "pdf13") { void livePdf13(n); return true; }   // был key==="pdf13": ключ с идом (pdf13:run-…) не матчился — кнопка молчала
   // ── личные списки: звезда, «Передать агенту», шаблоны, проекты ──
   if (a === "lstar13") {
     const k = String(n); const был = liveStars13.has(k);

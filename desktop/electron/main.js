@@ -131,7 +131,16 @@ async function createWindow() {
   // (сайдкар синхронит с ABOP при старте). При сбое — откат на локальную копию из asar.
   // APE_UI_URL по-прежнему может переопределить (свой хост).
   const uiUrl = REMOTE_UI || (apiBase + "/ui/index.html");
-  win.webContents.once("did-fail-load", () => win.loadFile(localIndex, { query: { api: apiBase } }));
+  // Сбой загрузки не должен сразу ронять окно в локальную копию из asar: она врёт возрастом
+  // (сборка .exe старее кэша сайдкара), а сайдкар в момент запроса мог пересобирать ui-cache
+  // (rmtree+rename при sync). Пара ретраев с паузой — и только потом фолбэк.
+  let попыток = 0;
+  win.webContents.on("did-finish-load", () => { попыток = 0; });   // окно живо — ретраи снова полные
+  win.webContents.on("did-fail-load", (_e, код) => {
+    if (win.webContents.getURL().startsWith("file:")) return;   // уже на фолбэке — не циклим
+    if (++попыток <= 3) { setTimeout(() => win.loadURL(uiUrl + (uiUrl.includes("?") ? "&" : "?") + "api=" + encodeURIComponent(apiBase)), 700); return; }
+    win.loadFile(localIndex, { query: { api: apiBase } });
+  });
   win.loadURL(uiUrl + (uiUrl.includes("?") ? "&" : "?") + "api=" + encodeURIComponent(apiBase));
   win.webContents.once("did-finish-load", setupUpdater); // UI уже слушает события апдейтера
 }

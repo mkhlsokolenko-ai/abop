@@ -76,8 +76,23 @@ def _sync_ui() -> None:
                 if fb and (fb / "fonts").is_dir():
                     shutil.copytree(fb / "fonts", tmp / "fonts", dirs_exist_ok=True)
             if _UI_CACHE.exists():
-                shutil.rmtree(_UI_CACHE, ignore_errors=True)
-            tmp.rename(_UI_CACHE)
+                # НЕ rmtree живого каталога раздачи: StaticFiles в этот момент может отдавать
+                # index.html (reload окна, старт Electron) — микро-окно 404 стоило нам падения
+                # в старый локальный UI из asar. Два мгновенных rename, старое — в мусор после.
+                старый = _UI_CACHE.with_suffix(".old")
+                shutil.rmtree(старый, ignore_errors=True)
+                try:
+                    _UI_CACHE.rename(старый)
+                    tmp.rename(_UI_CACHE)
+                    shutil.rmtree(старый, ignore_errors=True)
+                except OSError as e:  # noqa: BLE001
+                    # rename поверх открытых файлов не прошёл (редкий запрос в момент смены) —
+                    # дороже досыпать новый UI пофайльно, чем оставить окно без index.html
+                    print(f"[sidecar] UI-кэш не сменился ({e}); остаётся прежний")
+                    shutil.rmtree(tmp, ignore_errors=True)
+                    return True
+            else:
+                tmp.rename(_UI_CACHE)
             # Версию кэша кладём рядом с файлами: после перезапуска надо знать, что лежит,
             # не пересобирая бандл заново.
             try:
