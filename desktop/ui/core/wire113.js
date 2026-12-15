@@ -3,7 +3,7 @@
 //
 // Глобальная лексика boot113 (классический скрипт) — объявлена линтеру: модуль её
 // читает и подменяет, ESLint по умолчанию её не видит (sourceType: module).
-/*global A, act, agent13, all, anchor12, automations, b, badge, box, box10, c, cabinet13, cards, chOpen13, chRender13, chatDeep13, choose, client13, clients, d, dayCounts, decisions13, dept, deptNames, display8, doc13, download10, draft8, draft14, empty, entry, esc, fav, filterRows, findings, flash13, focusChat, fresh, glyph, group13, health14, help8, ic, id, incoming13, inspect13, issues, lastCase13, ln, log13, modal, money, note, notify12, nums, orgs, origin12, out, page13, periods, primary, projectNames, ready, refreshChBlock13, render, reset13, resumeBar13, route12, row10, rows, rquery, rtype, runsList13, saved, sel, send, show13, sort10, source111, sourceSet, sp, status111, systems13, tab, tabs, tag, threads, urls13, view, warn, select*/
+/*global A, act, agent13, all, anchor12, automations, b, badge, box, box10, c, cabinet13, cards, chOpen13, chRender13, chatDeep13, choose, chrome, client13, clients, d, dayCounts, decisions13, dept, deptNames, display8, doc13, download10, draft8, draft14, empty, entry, esc, fav, filterRows, findings, flash13, focusChat, fresh, glyph, group13, health14, help8, ic, id, incoming13, inspect13, issues, lastCase13, ln, log13, modal, money, note, notify12, nums, orgs, origin12, out, page13, periods, primary, projectNames, ready, ready12, refreshChBlock13, render, reset13, resumeBar13, route12, row10, rows, rquery, rtype, runsList13, saved, sel, send, show13, sort10, source111, sourceSet, sp, status111, systems13, tab, tabs, tag, threads, urls13, view, warn, select*/
 // Разделение труда: boot113.js (мокап) — ВСЯ вёрстка, примитивы, состояния, навигация;
 // этот модуль — только данные и действия: вход, чаты, отправка (стрим), агенты, очередь
 // решений, расход. Глобалы мокапа (threads, A, c, act, send, chrome, count) видны отсюда
@@ -78,21 +78,33 @@ function toMessages(list) {
     // карточка прогона (meta.run_agent): ответ агента становится ответом на поручение,
     // сообщение получает поля прогона — бейдж, цену и ручки (detail/schedule/export)
     const ra = (m.meta || {}).run_agent;
-    if (m.role === "user") out.push({ ...база, id: m.id, q: String(m.content || "") });
+    if (m.role === "user") out.push({ ...база, id: m.id, q: String(m.content || ""), plain13: 1 });
     else if (ra) {
       const пр = { runState: ra.verdict && ra.verdict.ok === true ? "clean" : ra.verdict && ra.verdict.ok === false ? "partial" : null,
         cost: +(ra.cost_rub || 0), i: Math.max(aIndexOf(ra.agent_name || ra.agent_id), 0) };
       const цель = out.length && !out.at(-1).answer ? out.at(-1) : null;   // ответ на своё поручение
       const idСообщ = цель ? цель.id : m.id;
       liveMsgRun13.set(idСообщ, { run_id: ra.run_id, agent_id: ra.agent_id, agent_name: ra.agent_name });
-      if (цель) { цель.answer = String(m.content || ""); цель.aid = m.id; Object.assign(цель, пр); }
+      if (цель) { цель.answer = String(m.content || ""); цель.aid = m.id; цель.plain13 = 0; Object.assign(цель, пр); }
       else out.push({ ...база, id: m.id, answer: String(m.content || ""), ...пр });
     }
-    else if (out.length && !out.at(-1).answer) { out.at(-1).answer = String(m.content || ""); out.at(-1).aid = m.id; }
-    else out.push({ ...база, id: m.id, answer: String(m.content || "") });
+    else if (out.length && !out.at(-1).answer) { out.at(-1).answer = String(m.content || ""); out.at(-1).aid = m.id; out.at(-1).plain13 = 1; }
+    else out.push({ ...база, id: m.id, answer: String(m.content || ""), plain13: 1 });
   }
   return out;
 }
+
+// Живое сообщение БЕЗ прогона — это просто текст ассистента. Мокаповские ручки под таким
+// ответом («Как получено?», «Сделать регулярным», «Ещё ⌄») ведут в демо-карточку прогона —
+// в обычной работе чата открывалась демо-модалка «проверки документов» (жалоба 15.12).
+// У живого текста ручки другие: скопировать и сохранить в личную базу.
+const superReady12 = ready12;
+ready12 = (m) => m.plain13
+  ? "<p class='details'>" + esc(String(m.answer || "")) + "</p>"
+    + (String(m.answer || "").trim().length
+      ? row10(out("copyMsg13:" + m.id, "Скопировать", "copy") + out("kbMsg13:" + m.id, "Сохранить в личное", "doc"))
+      : "")
+  : superReady12(m);
 
 // ── вход ────────────────────────────────────────────────────────────────────────────────────────
 async function checkMe() {
@@ -212,6 +224,12 @@ let liveCount = 0;
 // (count — локальная переменная shell(), снаружи её не подменить) — поэтому обёртка.
 const superRender = render;
 render = (v) => { superRender(v); patchCounts(); patchProfile(); patchLanding13(); patchContextRow13(); patchSkillsChips13(); patchDept13(); patchHeader13(); };
+// Шапку пересобирает не только render(): мокап зовёт chrome() напрямую (тема, модель,
+// «Входящие», тики бегущего прогона) — и живые кнопки (#head: обновление, чип UI) исчезали
+// до следующего полного рендера: «рейл мигает, кнопка проверки обновления то есть, то нет»
+// (жалоба 15.12). Оборачиваем chrome так же, как render.
+const superChrome13 = chrome;
+chrome = () => { superChrome13(); patchHeader13(); };
 // Профиль в рейле мокапа захардкожен («Михаил Соколенко · Менеджмент») — вставляем живое имя;
 // гостю вместо демо-имени — чип «Войти» (клик открывает экран входа, не демо-«Настройки»)
 function patchProfile() {
@@ -463,6 +481,7 @@ async function liveRunCard(id) {
   const ok = !!(d.verdict && d.verdict.ok);
   const rm = d.run_metrics || {}, cost = rm.cost || {}, tim = rm.timings || {};
   const замены = rm["замены"] || null;
+  const byModel = cost.by_model || {};
   const находки = d.findings || [];
   const сек = tim.total_ms ? Math.round(tim.total_ms / 1000) : null;
   const токены = (cost.input_tokens || 0) + (cost.output_tokens || 0);
@@ -480,13 +499,24 @@ async function liveRunCard(id) {
     + (замены
       ? row10('<small class="status11 done">' + "Прямые идентификаторы не передавались · замен " + замены["сколько"] + "</small>")
       : row10('<small class="status11 done">' + "Прямые идентификаторы наружу не передавались" + "</small>"))
+    // Вывод прогона (мокаповская строка `<p>answer</p>`): сервер собирает summary_lines —
+    // «что СКАЗАЛ прогон», по строке на смысловой кусок; живые данные, не демо-текст
+    + (Array.isArray(d["summary_lines"]) && d["summary_lines"].length
+      ? "<b>Вывод</b>" + d["summary_lines"].map((s) => help8(String(s))).join("") : "")
     + (находки.length ? "<b>Находки</b>" + находки.map((f, x) => log13("findingInfo:" + x,
       String(f["проверка"] || f["наблюдение"] || "находка"),
       String(f["правило"] || "") + (f["поле"] ? " · " + f["поле"] : "") + (f["класс"] ? " · " + f["класс"] : ""),
       ok ? "green13" : "gold13",
       f["сумма"] != null ? '<span class="currency">' + money(+f["сумма"] || 0) + "</span>" : "")).join("")
       : empty("Находок нет — прогон чистый."))
-    + help8("Навыков: " + ((d.skill_outputs || []).length) + " · доставка: "
+    // «Основания и исполнение» по образцу мокаповской модалки прогона — живыми числами:
+    // модели из счёта, стоимость, замены, объём навыков/доставки
+    + "<b>Основания и исполнение</b>"
+    + help8("Модели · " + (Object.keys(byModel).join(", ") || "—")
+      + "\nСтоимость · " + money(+cost.rub || 0)
+      + (замены ? "\nЗамен персональных данных · " + String(замены["сколько"] || 0)
+        : "\nПрямые идентификаторы наружу не передавались")
+      + "\nНавыков · " + ((d.skill_outputs || []).length) + " · доставка · "
       + ((d.delivery || []).length) + " шаг(ов)")
     + entry("privacy13:" + id, "Как обработаны данные", "Замены и адреса моделей", "shield")
     + entry("handover13:" + id, "Передать агенту", "Черновик поручения в чате")
@@ -1043,29 +1073,70 @@ findings = () => {
       const x = liveIdxOf13.get(String(c["id"]));
       const id = 1000 + x;
       return '<div class="strip10"><input type="checkbox" class="issue" aria-label="' + esc(String(c["check"] || "находка")) + '" data-issue="' + id + '" ' + (sel.has(id) ? "checked" : "") + ">"
-        + b("find13:" + x, '<span class="col">' + esc(String(c["check"] || "находка")) + "<small>"
+        + b("find13:" + x, '<span class="col">' + esc(String(c["check"] || "находка"))
+        + " × " + (((c["co_defects"] || []).length || 0) + 1) + "<small>"
         + esc([c["cls"], c["agent_name"]].filter(Boolean).join(" · ")) + (л ? " · " + л : "") + "</small></span>")
         + '<span class="currency">' + (c["amount_text"] || (c["amount"] != null ? money(+c["amount"]) : "—")) + "</span><small>"
         + esc(String(c["severity"] || "")) + "</small></div>";
     }).join("") + (xs.length ? "" : empty("Находок нет — запустите агента аудита по клиенту.")) + "</div>"
     + row10(out("edo", "Очередь первички") + ln("exportIssues", "Выгрузить CSV"));
 };
+// Сервер шлёт документ находки ОБЪЕКТОМ {тип, Номер, Дата, Контрагент} (+ готовый doc_line);
+// конкатенация объекта прямо в строку давала «Документ: [object Object]» (жалоба 15.12).
+function docLine13(д) {
+  if (д == null) return "";
+  if (typeof д === "string") return д;
+  const ч = [д["тип"] || "Документ", "№ " + (д["Номер"] || "—"), "от " + (д["Дата"] || "—")];
+  return ч.join(" ") + (д["Контрагент"] ? " · " + String(д["Контрагент"]) : "");
+}
 function liveFindingCard13(x) {
   const c = (liveFindings13 && liveFindings13.items[x]); if (!c) return;
   const л = ((c["label"] || {})["состояние"]) || "";
   liveRoute13("find13");
   const пр = c["правило"] || {};
+  // «Как получено» (мокап: case 'issue'): цепочка звеньев — живые данные прогона, каждое
+  // звено с документом и ссылкой в 1С; разрыв подсвечен жёлтым тоном
+  const цепь = (c["chain"] || []).map((з) =>
+    '<div class="log13 ' + (з["broken"] ? "gold13" : "green13") + '"><div class="stream13"><span>'
+    + esc(String(з["label"] || "")) + (з["status"] ? " · " + esc(String(з["status"])) : "")
+    + "</span><small>" + esc(з["doc_line"] || docLine13(з["doc"]) || "") + "</small></div>"
+    + (з["url"] ? '<a class="sys13" target="_blank" rel="noopener" href="' + esc(з["url"]) + '">1С</a>' : "")
+    + "</div>").join("");
   display8("Находка · " + (c["id"] || ""),
     row10(tag(c["severity"] || "") + sp + tag(c["cls"] || "") + sp + tag(c["kind"] || "") + (л ? sp + tag(л) : ""))
     + "<b>" + esc(String(c["check"] || "находка")) + "</b>"
     + (c["amount_text"] ? "<p class='details'>" + esc(c["amount_text"]) + "</p>" : "")
     + (c["explain"] ? help8("Что: " + (c["explain"]["what"] || "—") + (c["explain"]["where"] ? " · где: " + c["explain"]["where"] : "")) : "")
     + (пр["код"] ? help8("Правило " + пр["код"] + (пр["набор"] ? " · набор «" + пр["набор"] + "»" : "")) : "")
-    + (c["doc"] ? help8("Документ: " + c["doc"] + (c["doc_line"] ? " · строка " + c["doc_line"] : "")) : "")
+    + (c["doc"] ? help8("Документ: " + (c["doc_line"] || docLine13(c["doc"]))) : "")
+    + (цепь ? "<b>Как получено</b>" + цепь : "")
     + ((c["co_defects"] || []).length ? help8("Сопутствующих расхождений: " + c["co_defects"].length) : "")
     + (c["agent_name"] ? help8("Агент: " + c["agent_name"]) : ""),
     row10((c["run_id"] ? b("origin13:" + c["run_id"], "Прогон", "", "outline", "Основания и карточка прогона") : "") + sp
-      + out("close", "Закрыть")));
+      + ln("norms", "Нормативная база", "", "doc") + sp
+      + (c["doc_url"] ? '<a class="sys13" target="_blank" rel="noopener" href="' + esc(String(c["doc_url"])) + '">'
+        + "Открыть в 1С</a>" : "")
+      + sp + out("close", "Закрыть")
+    // разметка одной находки — те же состояния, что и пакетная (мокаповские стадии находки);
+    // уже размеченная (есть состояние) повторных кнопок не предлагает
+    + (л ? "" : row10(primary("markOne13:" + x + ":подтверждено", "Подтвердить")
+      + out("markOne13:" + x + ":исправлено", "Исправлено")
+      + out("markOne13:" + x + ":отклонено", "Отклонено")))));
+}
+
+// Одиночная разметка находки: та же серверная ручка /findings/mark, что и пакетная, —
+// одна карточка, одно состояние, без «почему» (его заполнит пакетная разметка или веб).
+async function liveMarkOne13(x, состояние) {
+  const c = (liveFindings13 && liveFindings13.items[x]); if (!c) return;
+  const р = await api("/api/modules/findings/mark", { method: "POST",
+    body: JSON.stringify({ ids: [String(c["id"])], состояние, почему: "" }) }).catch((e) => e);
+  if (р instanceof Error || !р || р["ok"] === false)
+    return warn("Не разметилось: " + (р && р.status === 404
+      ? "нужна новая версия приложения — ручка приедет с обновлением" : (р.message || (р && р["error"]) || "сеть")));
+  document.querySelector("#dlg")?.close();
+  notify12("Находка размечена: " + состояние);
+  await loadFindings13();               // перечитаем реестр — состояние уехало на сервер
+  render(view);
 }
 // разметка находок пакетом (слово владельца 14.12 «делай что осталось»): состояние, причина и
 // срок уходят в реестр через decide-batch — в журнале окажется КАЖДАЯ находка, а не клик
@@ -1677,6 +1748,14 @@ function patchHeader13() {
   if (mbtn && liveModelState13 && liveModelState13.active) {
     mbtn.innerHTML = '<span class="dot"></span>' + esc(String(liveModelState13.active).split("/").pop());
   }
+  // Чип «перезагрузить окно» держится по флагу liveUiDirty13: шапку пересобирает и chrome()
+  // (см. обёртку выше), и раньше чип жил только до первого чужого пересбора. Вставка/удаление
+  // теперь происходит ЗДЕСЬ, а проверка версии только поднимает/сбрасывает флаг.
+  const чип = document.querySelector("#head [data-a=uiLive13]");
+  if (!liveUiDirty13) { if (чип) чип.remove(); }
+  else if (!чип && document.querySelector("#head [data-a=privacy111]"))
+    document.querySelector("#head [data-a=privacy111]").insertAdjacentHTML("afterend",
+      b("uiLive13", "", "refresh", "on", "Доступно обновление интерфейса — перезагрузить окно"));
 }
 
 // ── маршрут модели: витрина живого состояния вместо демо-переключателя ──────────────────────────
@@ -1922,6 +2001,7 @@ async function liveUpdateOpen13() {
 // слое app.js (в резерве) — в живую оболочку v11.3 не переехал, вернули.
 let liveUiVer13 = "";
 let liveUiAsked13 = "";
+let liveUiDirty13 = false;      // версии разошлись — чип в шапке держит patchHeader13
 // Предложение обновления — ТОСТ + чип в шапке, не модалка: самопроизвольный display8
 // перехватывал фокус и съедал первый клик человека (жалоба 15.12 «съедание первого клика»).
 async function liveUiCheck13() {
@@ -1929,9 +2009,9 @@ async function liveUiCheck13() {
   try { с = await api("/api/ui/version"); } catch { return; }   // офлайн — состояние, не ошибка
   const кэш = String((с && с["кэш"]) || ""), сервер = String((с && с["сервер"]) || "");
   if (кэш) liveUiVer13 = кэш;
-  const естьЧип = document.querySelector("#head [data-a=uiLive13]");
   if (!сервер || !кэш || сервер === кэш) {
-    if (естьЧип) естьЧип.remove();                          // окно уже актуально — чип не нужен
+    liveUiDirty13 = false;                                  // окно уже актуально — чип не нужен
+    patchHeader13();
     return;
   }
   try { await api("/api/ui/sync", { method: "POST", body: "{}" }); } catch { /* предложим как есть */ }
@@ -1939,9 +2019,8 @@ async function liveUiCheck13() {
     liveUiAsked13 = сервер;
     flash13("uiReload13", "Интерфейс обновился", "Перезагрузить окно — правки уже на сервере", "blue13");
   }
-  if (!естьЧип && document.querySelector("#head [data-a=privacy111]"))
-    document.querySelector("#head [data-a=privacy111]").insertAdjacentHTML("afterend",
-      b("uiLive13", "", "refresh", "on", "Доступно обновление интерфейса — перезагрузить окно"));
+  liveUiDirty13 = true;                                      // чип вставит/подержит patchHeader13
+  patchHeader13();
 }
 // Перезагрузка с обновлением HTTP-кэша окна: Chromium может отдавать старые boot/wire
 // по эвристике свежести — тогда «обновление пришло, но ничего не изменилось». fetch с
@@ -1995,7 +2074,7 @@ document.addEventListener("keydown", (e) => {
   act(el.dataset.a);
 });
 function liveAct(key) {
-  const [a, n] = key.split(":");
+  const [a, n, k] = key.split(":");
   if (a === "thread") { const i = +n; const t = threads[i]; if (t && liveIds.has(t)) { void openThread(i); return true; } }
   if (key === "send") { void liveSend(); return true; }
   if (key === "budget" && liveRuns) { liveBudget(); return true; }
@@ -2240,6 +2319,12 @@ function liveAct(key) {
     refreshChBlock13(); if (chOpen13) chRender13();
     return true;
   }
+  // Клик «Чат» в рейле при открытой нити обязан открывать СТАРТОВУЮ страницу чата, а не
+  // возвращать в переписку (жалоба 15.12). К нити возвращаются «Недавние чаты» и бар
+  // «ПРОДОЛЖИТЬ РАБОТУ» — их клики идут мимо этой ветки.
+  if (key === "go:chat" && ME && ME.authed && (c.messages.length || c.step || c.files.length)) {
+    return liveAct("new");
+  }
   // новый чат: чистый разговор с Ассистентом (без демо-команды и «подключённого» клиента),
   // черновик без нити и его неприкаянные файлы уходят вместе
   if ((a === "new" || a === "clear") && ME && ME.authed) {
@@ -2307,6 +2392,8 @@ function liveAct(key) {
   if (a === "dtask13" && liveDeptTasks13 && liveDeptTasks13[+n]) { void liveDeptTaskCard13(+n); return true; }
   // ── находки: живая карточка и выгрузка, bulk — честное «в вебе» ──
   if (a === "find13" && liveFindings13) { liveFindingCard13(+n); return true; }
+  // одиночная разметка находки из её карточки (markOne13:индекс:состояние)
+  if (a === "markOne13" && liveFindings13) { void liveMarkOne13(+n, k || ""); return true; }
   if (a === "issue" && liveFind13Index.has(+n)) { liveFindingCard13(liveFind13Index.get(+n)); return true; }
   if (key === "bulk" && liveFindings13) { liveBulk13(); return true; }
   if (key === "exportIssues" && liveFindings13) { liveExportIssues13(); return true; }
@@ -2325,6 +2412,17 @@ function liveAct(key) {
   if (key === "kbFile13") { liveKbFile13(); return true; }
   if (a === "kbDel13" && liveKbDocs13[+n]) { liveKbDelAsk13(+n); return true; }
   if (a === "kbMsg13") { void liveKbFromMsg13(+n); return true; }
+  // ручка живого текста-без-прогона (plain13): копировать ответ в буфер
+  if (a === "copyMsg13") {
+    const т = all().find((x) => x.id === +n);
+    const текст = т && String(т.answer || "");
+    if (!текст) { notify12("Текста нет — нечего копировать"); return true; }
+    try {
+      void navigator.clipboard.writeText(текст);
+      notify12("Ответ скопирован");
+    } catch { warn("Не вышло скопировать — выделите текст мышью"); }
+    return true;
+  }
   if (a === "kbDelSure13" && liveKbDocs13[+n]) { void liveKbDel13(+n); return true; }
   // ── автоматизации: форма расписания, карточки, удаление, цепочки ──
   if (key === "newRule" && liveAgents13) { liveSchedForm13(); return true; }
@@ -2492,7 +2590,7 @@ function finishRun13(m, run) {
 function failRun13(m, текст, отменено) {
   liveJob13.delete(m.id);
   if (отменено) { m.status = "stopped"; m.reason = текст; }
-  else { m.status = "done"; m.answer = "Не вышло: " + текст; }
+  else { m.status = "done"; m.answer = "Не вышло: " + текст; m.plain13 = 1; }
   if (view === "chat") render("chat");
 }
 function runText13(run) {
@@ -2780,12 +2878,14 @@ async function liveSend() {
     }
     if (таймер) { clearTimeout(таймер); таймер = null; }
     m.status = "done";
+    m.plain13 = 1;              // текст ассистента без прогона: ручки прогона не рисуем
     if (view === "chat") render("chat");
   } catch (e) {
     const последний = c.messages.at(-1);
     if (последний && последний.status === "running") {
       последний.status = "done";
       последний.answer = "Не вышло: " + (e && e.message || "сеть");
+      последний.plain13 = 1;    // без прогона — без демо-ручек «Как получено?»
     }
     if (view === "chat") render("chat");
   } finally { c["живойОтправка"] = false; }
