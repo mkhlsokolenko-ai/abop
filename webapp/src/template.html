@@ -3582,7 +3582,11 @@
                       <button onClick="{{ k.revoke }}" title="POST /api/llm/keys/{id}/revoke — новые запуски по ключу 404, траты остаются" style="padding: 6px 11px; border: 1px solid rgba(239,68,68,.3); border-radius: 9px; background: transparent; color: var(--danger-ink); font-size: 11px; font-weight: 600; cursor: pointer;">{{ k.revokeLabel }}</button>
                     </div>
                     <div style="font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: var(--w45);">{{ k.id }}</div>
-                    <div style="display: flex; gap: 6px; flex-wrap: wrap;"><span style="padding: 3px 9px; border-radius: 9999px; background: rgba(52,211,153,.12); color: var(--ok-ink); font-family: 'JetBrains Mono', monospace; font-size: 10.5px; font-weight: 700;">{{ k.poolChip }}</span></div>
+                    <div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center;"><span style="padding: 3px 9px; border-radius: 9999px; background: rgba(52,211,153,.12); color: var(--ok-ink); font-family: 'JetBrains Mono', monospace; font-size: 10.5px; font-weight: 700;">{{ k.poolChip }}</span>
+                      <sc-if value="{{ k.modelsLine }}" hint-placeholder-val="{{ false }}"><span title="allowlist ключа (R-04): каскад сужается пересечением с ним; пусто — ключ не сужает политику" style="padding: 3px 9px; border-radius: 9999px; background: rgba(99,102,241,.12); color: var(--acc-ink2); font-family: 'JetBrains Mono', monospace; font-size: 10.5px; font-weight: 700;">модели: {{ k.modelsLine }}</span></sc-if>
+                      <sc-if value="{{ k.modelsNone }}" hint-placeholder-val="{{ false }}"><span style="padding: 3px 9px; border-radius: 9999px; background: var(--w8); color: var(--w62); font-family: 'JetBrains Mono', monospace; font-size: 10.5px; font-weight: 700;">все модели — ключ не сужает</span></sc-if>
+                      <sc-if value="{{ k.canEditModels }}" hint-placeholder-val="{{ false }}"><button onClick="{{ k.editModels }}" title="Живая ручка: POST /api/llm/keys/{id}/models — allowlist ключа, правит владелец или админ" style="padding: 4px 10px; border: 1px solid var(--w14); border-radius: 9999px; background: var(--w5); color: var(--ink); font-family: 'JetBrains Mono', monospace; font-size: 10.5px; font-weight: 600; cursor: pointer;">модели ▾</button></sc-if>
+                    </div>
                     <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: {{ k.limitFg }}; line-height: 1.6;">{{ k.limitLine }}</div>
                     <div style="display: flex; height: 5px; border-radius: 9999px; background: var(--w6); overflow: hidden;"><span style="height: 100%; border-radius: 9999px; background: {{ k.limitBar }}; width: {{ k.limitPct }}%;"></span></div>
                     <div style="font-size: 11.5px; color: var(--w55); line-height: 1.5;">владелец: {{ k.ownerLine }} · {{ k.statusLine }}</div>
@@ -3604,6 +3608,12 @@
                     <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">имя — на что тратится<input value="{{ llmKeyName }}" onInput="{{ setLlmKeyName }}" placeholder="пилот 1С · Ромашка" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px;"></label>
                     <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">дневной лимит, ₽/день (пусто — без лимита)<input value="{{ llmKeyLimit }}" onInput="{{ setLlmKeyLimit }}" placeholder="например 50" inputmode="decimal" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px; font-family: 'JetBrains Mono', monospace;"></label>
                     <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">пул — маршрут внешних вызовов ключа<select value="{{ llmKeyPool }}" onChange="{{ setLlmKeyPool }}" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px;"><sc-for list="{{ llmKeyPoolOpts }}" as="o" hint-placeholder-count="2"><option value="{{ o.value }}">{{ o.label }}</option></sc-for></select></label>
+                    <div style="display: flex; flex-direction: column; gap: 6px;">
+                      <span style="font-size: 12px; color: var(--w55);">разрешённые модели — allowlist ключа (пусто = не сужает политику)</span>
+                      <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                        <sc-for list="{{ llmKeyNewModelChips }}" as="c" hint-placeholder-count="2"><button onClick="{{ c.toggle }}" title="R-04: каскад ключа сузится пересечением с этим списком" style="padding: 4px 10px; border: 1px solid {{ c.bd }}; border-radius: 9999px; background: {{ c.bg }}; color: {{ c.fg }}; font-family: 'JetBrains Mono', monospace; font-size: 10.5px; font-weight: 700; cursor: pointer;">{{ c.label }}</button></sc-for>
+                      </div>
+                    </div>
                     <div style="font-size: 11.5px; color: var(--w50); line-height: 1.5;">Ключ выдаётся СЕБЕ: владелец очевиден, выдавать «на другого» — следующий шаг. Внешние вызовы с этим ключом идут каскадом пула; прогоны атрибутируются ключом и дальше на профилях. Лимит считается по журналу трат за окно суток; исчерпание → 402 до запуска, решение тратить дальше — за владельцем лимита.</div>
                     <div style="display: flex; gap: 10px; justify-content: flex-end;">
                       <button sc-camel-on-click="{{ closeLlmKeyNew }}" style="padding: 9px 16px; border: 1px solid var(--w14); border-radius: 10px; background: var(--w5); color: var(--ink); font-size: 12.5px; font-weight: 600;">Отмена</button>
@@ -3623,6 +3633,30 @@
                       <button sc-camel-on-click="{{ closeLlmKeyNew }}" style="padding: 9px 16px; border: none; border-radius: 10px; background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff; font-size: 12.5px; font-weight: 600;">Готово</button>
                     </div>
                   </sc-if>
+                </div>
+              </div>
+            </sc-if>
+
+            <!-- модалка allowlist моделей ключа (R-04): чипы-переключатели кандидатов,
+                 POST /api/llm/keys/{id}/models — правит владелец или админ. Пустой итог
+                 = ключ не сужает политику (слои инсталляции остаются) -->
+            <sc-if value="{{ llmKeyModelsDlg }}" hint-placeholder-val="{{ false }}">
+              <div role="dialog" aria-modal="true" aria-label="Модели виртуального ключа" style="position: fixed; inset: 0; z-index: 87; display: flex; align-items: center; justify-content: center; padding: 24px;">
+                <div sc-camel-on-click="{{ closeLlmKeyModels }}" style="position: absolute; inset: 0; background: rgba(8,12,24,.72);"></div>
+                <div style="position: relative; width: 100%; max-width: 540px; background: var(--bg); border: 1px solid rgba(129,140,248,.35); border-radius: 18px; padding: 22px; display: flex; flex-direction: column; gap: 12px;">
+                  <b style="font-size: 16px;">Модели ключа · {{ llmKeyModelsName }}</b>
+                  <div style="font-size: 11.5px; color: var(--w50); line-height: 1.5;">Каскад этого ключа сужается до выбранных моделей (пересечение с политикой инсталляции: глобал ∩ роль ∩ отдел ∩ ключ). Пустой список — ключ не сужает: действуют слои инсталляции. Явная модель вне списка → 403.</div>
+                  <div style="display: flex; flex-direction: column; gap: 8px;">
+                    <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                      <sc-for list="{{ llmKeyModelsChips }}" as="c" hint-placeholder-count="2"><button onClick="{{ c.toggle }}" style="padding: 4px 10px; border: 1px solid {{ c.bd }}; border-radius: 9999px; background: {{ c.bg }}; color: {{ c.fg }}; font-family: 'JetBrains Mono', monospace; font-size: 10.5px; font-weight: 700; cursor: pointer;">{{ c.label }}</button></sc-for>
+                    </div>
+                    <sc-if value="{{ llmKeyModelsNone }}" hint-placeholder-val="{{ false }}"><span style="font-size: 11.5px; color: var(--w45);">ничего не выбрано — ключ не сужает политику</span></sc-if>
+                    <sc-if value="{{ llmKeyModelsExtra }}" hint-placeholder-val="{{ false }}"><div style="font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: var(--w50);">вне витрины, но в allowlist: {{ llmKeyModelsExtraLine }}</div></sc-if>
+                  </div>
+                  <div style="display: flex; gap: 10px; justify-content: flex-end;">
+                    <button sc-camel-on-click="{{ closeLlmKeyModels }}" style="padding: 9px 16px; border: 1px solid var(--w14); border-radius: 10px; background: var(--w5); color: var(--ink); font-size: 12.5px; font-weight: 600;">Отмена</button>
+                    <button sc-camel-on-click="{{ saveLlmKeyModels }}" style="padding: 9px 16px; border: none; border-radius: 10px; background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff; font-size: 12.5px; font-weight: 600;">Сохранить</button>
+                  </div>
                 </div>
               </div>
             </sc-if>
@@ -3662,6 +3696,60 @@
                   <div style="display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: rgba(245,158,11,.08); border: 1px solid rgba(245,158,11,.28); font-size: 11.5px; color: var(--w62);">
                     <span style="flex: 1;">Разрешать без виртуального ключа — <b style="color: var(--warn-ink);">{{ llmNokeyState }}</b>: без атрибуции лимиты и квоты не работают.</span>
                     <sc-if value="{{ llmKeyPolicyVisible }}" hint-placeholder-val="{{ false }}"><button sc-camel-on-click="{{ toggleLlmKeyPolicy }}" title="Живая ручка: POST /api/llm/keys/policy — admin_config llmAllowNoKey" style="padding: 5px 11px; border: 1px solid {{ llmKeyPolicyBorder }}; border-radius: 8px; background: {{ llmKeyPolicyBg }}; color: {{ llmKeyPolicyFg }}; font-size: 11px; font-weight: 600; cursor: pointer; flex: none;">{{ llmKeyPolicyLabel }}</button></sc-if>
+                  </div>
+                </div>
+
+                <!-- R-04 (16.12) «Модельная политика»: allowlist моделей шлюза по слоям —
+                     глобал ∩ роль ∩ отдел ∩ ключ. Каскад пула сужается пересечением
+                     (анти-R01: фейловер не расширяет разрешение); fail-closed — честный
+                     403/401 без тихих уходов к дефолту (анти-R02). Живые данные — поле
+                     policy ответа GET /api/llm/pools, правка — PUT /api/llm/model-policy
+                     (admin). Отделы здесь = реестр семей; allowlist ключа — на вкладке
+                     «Виртуальные ключи» (POST /api/llm/keys/{id}/models) -->
+                <div style="grid-column: 1 / -1; padding: 16px 18px; border-radius: 14px; background: var(--w5); border: 1px solid rgba(129,140,248,.3); display: flex; flex-direction: column; gap: 10px;">
+                  <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                    <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: var(--w62);">модельная политика · r-04</span>
+                    <sc-if value="{{ llmPolicyCanEdit }}" hint-placeholder-val="{{ false }}"><button sc-camel-on-click="{{ toggleLlmPolicyFail }}" title="failClosed: вызов без ключа/пула/политики — честный 403/401, НЕ тихий уход на дефолтный маршрут (анти-R02)" style="margin-left: auto; padding: 5px 11px; border: 1px solid {{ llmPolicyFailBd }}; border-radius: 8px; background: {{ llmPolicyFailBg }}; color: {{ llmPolicyFailFg }}; font-size: 11.5px; font-weight: 600; cursor: pointer;">fail-closed: {{ llmPolicyFailLabel }}</button></sc-if>
+                  </div>
+                  <div style="font-size: 11.5px; color: var(--w55); line-height: 1.5;">Разрешённые модели = пересечение НЕПУСТЫХ слоёв: глобально ∩ роль ∩ отдел ∩ вирт-ключ. Пустой слой не ограничивает; все пустые — политики нет (как до R-04). Явная модель вне allowlist → 403 «вне модельной политики»; пул ключа снят → 403 всегда; при fail-closed аноним → 401, ключ без пула → 403.</div>
+                  <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                    <span style="font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: var(--w45); flex: none;">глобально</span>
+                    <sc-for list="{{ llmPolicyDefChips }}" as="c" hint-placeholder-count="2"><button onClick="{{ c.toggle }}" style="padding: 4px 10px; border: 1px solid {{ c.bd }}; border-radius: 9999px; background: {{ c.bg }}; color: {{ c.fg }}; font-family: 'JetBrains Mono', monospace; font-size: 10.5px; font-weight: 700; cursor: pointer;">{{ c.label }}</button></sc-for>
+                    <sc-if value="{{ llmPolicyDefNone }}" hint-placeholder-val="{{ false }}"><span style="font-size: 11px; color: var(--w45);">пусто — слой не ограничивает</span></sc-if>
+                  </div>
+                  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 8px;">
+                    <sc-for list="{{ llmPolicyRoleRows }}" as="r" hint-placeholder-count="2">
+                      <div style="padding: 10px 12px; border-radius: 10px; background: var(--s70); border: 1px solid var(--w14); display: flex; flex-direction: column; gap: 6px;">
+                        <div style="display: flex; align-items: center; gap: 8px;">
+                          <span style="font-family: 'JetBrains Mono', monospace; font-size: 10.5px; font-weight: 700; color: var(--w62);">{{ r.label }}</span>
+                          <span style="font-size: 10.5px; color: var(--w45);">{{ r.hint }}</span>
+                        </div>
+                        <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                          <sc-for list="{{ r.chips }}" as="c" hint-placeholder-count="2"><button onClick="{{ c.toggle }}" style="padding: 3px 9px; border: 1px solid {{ c.bd }}; border-radius: 9999px; background: {{ c.bg }}; color: {{ c.fg }}; font-family: 'JetBrains Mono', monospace; font-size: 10.5px; font-weight: 700; cursor: pointer;">{{ c.label }}</button></sc-for>
+                          <sc-if value="{{ r.none }}" hint-placeholder-val="{{ false }}"><span style="font-size: 10.5px; color: var(--w45);">пусто — не ограничивает</span></sc-if>
+                        </div>
+                      </div>
+                    </sc-for>
+                  </div>
+                  <sc-if value="{{ llmPolicyDeptRows.length }}" hint-placeholder-val="{{ false }}">
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 8px;">
+                      <sc-for list="{{ llmPolicyDeptRows }}" as="r" hint-placeholder-count="2">
+                        <div style="padding: 10px 12px; border-radius: 10px; background: var(--s70); border: 1px solid var(--w14); display: flex; flex-direction: column; gap: 6px;">
+                          <div style="display: flex; align-items: center; gap: 8px;">
+                            <span style="font-family: 'JetBrains Mono', monospace; font-size: 10.5px; font-weight: 700; color: var(--w62);">{{ r.label }}</span>
+                            <span style="font-size: 10.5px; color: var(--w45);">{{ r.hint }}</span>
+                          </div>
+                          <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                            <sc-for list="{{ r.chips }}" as="c" hint-placeholder-count="2"><button onClick="{{ c.toggle }}" style="padding: 3px 9px; border: 1px solid {{ c.bd }}; border-radius: 9999px; background: {{ c.bg }}; color: {{ c.fg }}; font-family: 'JetBrains Mono', monospace; font-size: 10.5px; font-weight: 700; cursor: pointer;">{{ c.label }}</button></sc-for>
+                            <sc-if value="{{ r.none }}" hint-placeholder-val="{{ false }}"><span style="font-size: 10.5px; color: var(--w45);">пусто — не ограничивает</span></sc-if>
+                          </div>
+                        </div>
+                      </sc-for>
+                    </div>
+                  </sc-if>
+                  <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                    <span style="font-size: 11.5px; color: var(--w50); flex: 1;">{{ llmPolicyHint }}</span>
+                    <sc-if value="{{ llmPolicyCanEdit }}" hint-placeholder-val="{{ false }}"><button sc-camel-on-click="{{ saveLlmPolicy }}" title="Живая ручка: PUT /api/llm/model-policy — admin_config llmModelPolicy (правится без деплоя)" style="padding: 8px 14px; border: none; border-radius: 10px; background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff; font-size: 12px; font-weight: 700; cursor: pointer;">Сохранить политику</button></sc-if>
                   </div>
                 </div>
               </div>
@@ -10096,6 +10184,11 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
         return {
           id: k.id, name: k.name || k.id, mine: !!k.mine,
           poolChip: (function () { if (!k.pool) return 'без пула · профиль'; var p = (s.llmPools || []).find(function (x) { return x.id === k.pool; }); return p ? ('пул ' + p.name) : ('пул ' + k.pool); })(),
+          // R-04: allowlist ключа — строка для чипа; правит владелец или админ
+          modelsLine: (k.allowed_models || []).join(', '),
+          modelsNone: !(k.allowed_models || []).length,
+          canEditModels: !!k.mine || ((s.me || {}).level === 'admin'),
+          editModels: () => this.openLlmKeyModels(k.id),
           dot: k.active ? 'var(--ok-ink)' : 'var(--w20)',
           limitLine: (lim ? 'лимит ' + lim + ' ₽/день · сегодня ' + spent + ' ₽ (' + pct + '%)'
                           : 'без дневного лимита · сегодня ' + spent + ' ₽'),
@@ -10138,6 +10231,24 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
       // срез-2 §5.6: не-админу в списке только пули своего отдела (могу=false — сервер
       // и выдачу завернёт с 403, фильтр здесь не доступ, а честная витрина выбора)
       llmKeyPoolOpts: [{ value: '', label: '— без пула (профиль / дефолтный)' }].concat((s.llmPools || []).filter(function (p) { return p.могу !== false || ((s.me || {}).level || '') === 'admin'; }).map(function (p) { return { value: p.id, label: p.name }; })),
+      // R-04: allowlist моделей при выдаче ключа — чипы кандидатов поверх черновика
+      llmKeyNewModelChips: (s.llmCandidates || []).map((m) => {
+        var выбр = ((s.llmKeyDraft || {}).allowed_models || []).indexOf(m) >= 0;
+        return { label: m, bg: выбр ? 'rgba(99,102,241,.12)' : 'var(--w8)', fg: выбр ? 'var(--acc-ink2)' : 'var(--w62)', bd: выбр ? 'rgba(129,140,248,.4)' : 'var(--w12)', toggle: () => this.llmKeyModelsToggle('llmKeyDraft', m) };
+      }),
+      // модалка allowlist существующего ключа: черновик llmKeyModelsDraft {id,name,allowed_models}
+      llmKeyModelsDlg: s.modal === 'llmkeymodels',
+      llmKeyModelsName: (s.llmKeyModelsDraft || {}).name || '',
+      llmKeyModelsChips: (s.llmCandidates || []).map((m) => {
+        var выбр = (((s.llmKeyModelsDraft || {}).allowed_models) || []).indexOf(m) >= 0;
+        return { label: m, bg: выбр ? 'rgba(99,102,241,.12)' : 'var(--w8)', fg: выбр ? 'var(--acc-ink2)' : 'var(--w62)', bd: выбр ? 'rgba(129,140,248,.4)' : 'var(--w12)', toggle: () => this.llmKeyModelsToggle('llmKeyModelsDraft', m) };
+      }),
+      llmKeyModelsNone: !(((s.llmKeyModelsDraft || {}).allowed_models) || []).length,
+      llmKeyModelsExtra: (function () { var d = s.llmKeyModelsDraft || {}; return ((d.allowed_models || []).filter(function (m) { return (s.llmCandidates || []).indexOf(m) < 0; })).length > 0; })(),
+      llmKeyModelsExtraLine: ((((s.llmKeyModelsDraft || {}).allowed_models) || []).filter(function (m) { return (s.llmCandidates || []).indexOf(m) < 0; })).join(', '),
+      openLlmKeyModels: (id) => this.openLlmKeyModels(id),
+      closeLlmKeyModels: () => this.setState({ modal: null, llmKeyModelsDraft: null }),
+      saveLlmKeyModels: () => this.saveLlmKeyModels(),
       // ── §5.6+§5.8 «LLM Proxy» мокапа scr-llm: 4 вкладки (канон MCP — стиль решает renderVals) ──
       setLlmTabPools: () => this.setState({ llmTab: 'pools' }),
       setLlmTabProv: () => this.setState({ llmTab: 'prov' }),
@@ -10248,6 +10359,46 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
       llmV1Url: (typeof window !== 'undefined' && window.location ? window.location.origin : '') + '/api/llm/v1',
       copyLlmV1Url: () => this.copyLlmV1Url(),
       llmNokeyState: s.llmAllowNoKey === false ? 'выключено' : 'включено',
+      // R-04 «Модельная политика»: черновик поверх поля policy ответа GET /api/llm/pools;
+      // слои — глобал/роли/отделы, правка admin (PUT /api/llm/model-policy), чтение — всем
+      llmPolicyCanEdit: !!s.me && s.me.level === 'admin',
+      llmPolicyFailLabel: (s.llmPolicyDraft || {}).failClosed ? 'включён' : 'выключен',
+      llmPolicyFailBg: (s.llmPolicyDraft || {}).failClosed ? 'rgba(16,185,129,.10)' : 'var(--w8)',
+      llmPolicyFailBd: (s.llmPolicyDraft || {}).failClosed ? 'rgba(16,185,129,.3)' : 'var(--w12)',
+      llmPolicyFailFg: (s.llmPolicyDraft || {}).failClosed ? 'var(--ok-ink)' : 'var(--w62)',
+      toggleLlmPolicyFail: () => this.setState({ llmPolicyDraft: Object.assign({}, s.llmPolicyDraft, { failClosed: !((s.llmPolicyDraft || {}).failClosed) }) }),
+      llmPolicyDefChips: (s.llmCandidates || []).map((m) => {
+        var выбр = ((s.llmPolicyDraft || {}).default || []).indexOf(m) >= 0;
+        return { label: m, bg: выбр ? 'rgba(99,102,241,.12)' : 'var(--w8)', fg: выбр ? 'var(--acc-ink2)' : 'var(--w62)', bd: выбр ? 'rgba(129,140,248,.4)' : 'var(--w12)', toggle: () => this.llmPolicyToggle('default', '', m) };
+      }),
+      llmPolicyDefNone: !(((s.llmPolicyDraft || {}).default) || []).length,
+      llmPolicyRoleRows: [
+        { key: 'analyst', label: 'analyst', hint: 'вход аналитика' },
+        { key: 'manager', label: 'manager', hint: 'вход менеджера' },
+        { key: 'support', label: 'support', hint: 'вход саппорта' },
+        { key: 'admin', label: 'admin', hint: 'вход админа' },
+      ].map((r) => {
+        var выбр = (((s.llmPolicyDraft || {}).roles) || {})[r.key] || [];
+        return {
+          label: r.label, hint: r.hint, none: !выбр.length,
+          chips: (s.llmCandidates || []).map((m) => {
+            var on = выбр.indexOf(m) >= 0;
+            return { label: m, bg: on ? 'rgba(99,102,241,.12)' : 'var(--w8)', fg: on ? 'var(--acc-ink2)' : 'var(--w62)', bd: on ? 'rgba(129,140,248,.4)' : 'var(--w12)', toggle: () => this.llmPolicyToggle('roles', r.key, m) };
+          }),
+        };
+      }),
+      llmPolicyDeptRows: (s.familiesList || []).map((f) => {
+        var выбр = (((s.llmPolicyDraft || {}).departments) || {})[f.id] || [];
+        return {
+          label: f.title || f.id, hint: 'отдел', none: !выбр.length,
+          chips: (s.llmCandidates || []).map((m) => {
+            var on = выбр.indexOf(m) >= 0;
+            return { label: m, bg: on ? 'rgba(99,102,241,.12)' : 'var(--w8)', fg: on ? 'var(--acc-ink2)' : 'var(--w62)', bd: on ? 'rgba(129,140,248,.4)' : 'var(--w12)', toggle: () => this.llmPolicyToggle('departments', f.id, m) };
+          }),
+        };
+      }),
+      llmPolicyHint: (function () { var d = s.llmPolicyDraft || {}; var слоёв = (d.default || []).length + Object.keys(d.roles || {}).length + Object.keys(d.departments || {}).length; if (!слоёв) return 'Политики нет: разрешены все модели (состояние до R-04).'; return слоёв + ' непустых слоёв; явная модель вне пересечения → 403, каскад пулов уважает allowlist.' + (d.failClosed ? ' Fail-closed включён: аноним → 401, ключ без пула → 403.' : ''); })(),
+      saveLlmPolicy: () => this.saveLlmPolicy(),
       isConnTab: s.settingsTab === 'Подключения',
       isNluTab: s.settingsTab === 'Подбор',
       isLimitsTab: s.settingsTab === 'Прогон',
@@ -12790,7 +12941,13 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
   loadLlmPools() {
     var self = this;
     fetch('/api/llm/pools').then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
-      if (d) self.setState({ llmPools: d.pools || [], llmRouting: d.routing || null, llmRunsRoute: d.runs_route || { mode: 'profiles', pool: '' }, llmCandidates: d.candidates || [], llmPoolsLoaded: true });
+      if (d) {
+        // R-04: политика приезжает тем же ответом; черновик сеем только пустым —
+        // правки в модалке не затираются перечиткой (спас после сохранения)
+        var ст = { llmPools: d.pools || [], llmRouting: d.routing || null, llmRunsRoute: d.runs_route || { mode: 'profiles', pool: '' }, llmCandidates: d.candidates || [], llmPolicy: d.policy || null, llmPoolsLoaded: true };
+        if (!self.state.llmPolicyDraft) ст.llmPolicyDraft = d.policy || { failClosed: false, default: [], roles: {}, departments: {} };
+        self.setState(ст);
+      }
     }).catch(function () {});
   }
   openLlmPoolNew() { this.setState({ modal: 'llmpool', llmPoolAddSel: '', llmPoolDraft: { id: '', name: '', members: [], strategy: 'priority', failover: true, local: false, limit: '', scope: [], default: false } }); }
@@ -12892,6 +13049,7 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
     var body = { name: name };
     if (isFinite(lim) && lim > 0) body.limit_rub_day = lim;
     if (d.pool) body.pool = String(d.pool);
+    if ((d.allowed_models || []).length) body.allowed_models = d.allowed_models;   // R-04
     fetch('/api/llm/keys', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
       .then(function (x) {
@@ -12934,6 +13092,56 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
                                         : 'Запуск без вирт-ключа запрещён — выбирайте ключ в окне запуска');
       })
       .catch(function (e) { self.showToast('Политика не сменена: ' + ((e && e.message) || e)); });
+  }
+  // R-04: модельная политика шлюза — тогл модели в слое черновика (default/roles/departments).
+  // Пустой слой удаляем целиком: пустое = «не ограничивает», а не «запрещено всё».
+  llmPolicyToggle(слой, ключ, m) {
+    var d = JSON.parse(JSON.stringify(this.state.llmPolicyDraft || {}));
+    if (слой === 'default') { d.default = this._llmToggle(d.default, m); return this.setState({ llmPolicyDraft: d }); }
+    d[слой] = d[слой] || {};
+    d[слой][ключ] = this._llmToggle(d[слой][ключ] || [], m);
+    if (!d[слой][ключ].length) delete d[слой][ключ];
+    this.setState({ llmPolicyDraft: d });
+  }
+  _llmToggle(список, m) {
+    var out = (список || []).slice();
+    var i = out.indexOf(m);
+    if (i >= 0) out.splice(i, 1); else out.push(m);
+    return out;
+  }
+  saveLlmPolicy() {
+    var self = this, d = this.state.llmPolicyDraft || {};
+    fetch('/api/llm/model-policy', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (x) {
+        if (!x.ok) throw new Error((x.j && x.j.detail) || 'сервер отказал');
+        self.setState({ llmPolicy: x.j, llmPolicyDraft: x.j });
+        self.showToast('Модельная политика сохранена');
+      })
+      .catch(function (e) { self.showToast('Политика не сохранена: ' + ((e && e.message) || e)); });
+  }
+  // R-04: allowlist моделей ключа — модалка поверх реестра ключей
+  openLlmKeyModels(id) {
+    var k = (this.state.llmKeys || []).find(function (x) { return x.id === id; });
+    if (!k) return;
+    this.setState({ modal: 'llmkeymodels', llmKeyModelsDraft: { id: k.id, name: k.name || k.id, allowed_models: (k.allowed_models || []).slice() } });
+  }
+  llmKeyModelsToggle(имяЧерновика, m) {
+    var d = Object.assign({}, this.state[имяЧерновика] || {});
+    d.allowed_models = this._llmToggle(d.allowed_models, m);
+    this.setState(function () { var o = {}; o[имяЧерновика] = d; return o; }());
+  }
+  saveLlmKeyModels() {
+    var self = this, d = this.state.llmKeyModelsDraft || {};
+    fetch('/api/llm/keys/' + encodeURIComponent(d.id) + '/models', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ allowed_models: d.allowed_models || [] }) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (x) {
+        if (!x.ok) throw new Error((x.j && x.j.detail) || 'сервер отказал');
+        self.setState({ modal: null, llmKeyModelsDraft: null });
+        self.showToast('Модели ключа сохранены');
+        self.loadKeys();
+      })
+      .catch(function (e) { self.showToast('Модели ключа не сохранены: ' + ((e && e.message) || e)); });
   }
   // v9 #12 «База знаний»: корпуса sLAVA (/api/family/collections) и личное (/api/me/kb).
   // sLAVA недоступна → 502 → пустой список: экран честно покажет пусто-стейт, не «заглушку».

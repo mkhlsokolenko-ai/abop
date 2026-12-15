@@ -248,12 +248,18 @@ def _route(model: str) -> tuple[str, str, str]:
     return settings.routeai_base_url, settings.routeai_api_key, model
 
 
+class LLMPolicyError(RuntimeError):
+    """Каскад вымер после сужения модельной политикой (R-04): лечится политикой,
+    не перебором провайдеров — коду выше отвечать 403, а не 502."""
+
+
 async def chat(
     messages: list[dict],
     *,
     profile: str = "standard",
     model: str | None = None,
     cascade: list[str] | None = None,
+    allow: list[str] | None = None,
     temperature: float = 0.2,
     max_tokens: int = 4096,
     response_format: dict | None = None,
@@ -263,6 +269,8 @@ async def chat(
     Возвращает {text, model, input_tokens, output_tokens}. Пробегает каскад
     (code->Qwen, research->DeepSeek, ...) — первая ответившая модель выигрывает.
     Пул (§5.6) — готовый каскад: его порядок и есть маршрут, env-добивка не нужна.
+    allow (R-04) — модельная политика: каскад СУЖАЕТСЯ пересечением (переход только
+    внутри разрешённого), вымерший каскад — LLMPolicyError.
     """
     if _PROFILE_TS == 0.0:
         await _обновить_профиль_модели()
@@ -272,6 +280,12 @@ async def chat(
         цепь: list[str] = [str(m) for m in cascade if str(m or "").strip()]
     else:
         цепь = [model] if model else каскад_профиля(profile)
+    if allow is not None:
+        цепь = [m for m in цепь if m in set(allow)]
+        if not цепь:
+            raise LLMPolicyError(
+                f"модельная политика: в каскаде профиля «{profile}» нет разрешённых моделей "
+                f"({', '.join(allow[:6])})")
     # FR-12 (ADR-097): пул = каскад без остывающих участников (cooldown по типу ошибки
     # FR-7). Участник посреди ответа не переключается — по умолчанию; это точнее гарантии.
     from . import model_pools as _mp
@@ -440,17 +454,26 @@ async def chat_stream(
     *,
     profile: str = "standard",
     model: str | None = None,
+    allow: list[str] | None = None,
     temperature: float = 0.2,
     max_tokens: int = 1500,
 ):
     """Стриминг chat completion (SSE от OpenAI-совместимого бэкенда, stream=true). Отдаёт токены-дельты
     по мере генерации. Каскад: первая модель с доступным base_url. yield {delta} по кускам, в конце —
-    {done, model, ...}. Для десктоп-чата (настоящий стрим ответа, не псевдо-нарезка)."""
+    {done, model, ...}. Для десктоп-чата (настоящий стрим ответа, не псевдо-нарезка).
+    allow (R-04) — та же модельная политика, что у chat(): каскад сужается пересечением —
+    стрим уважает политику, выбор юзера из modelCfg вне allowlist не срабатывает."""
     import json as _json
     # Каскад — через каскад_профиля (выбор человека из modelCfg первым): стрим — путь чата
     # десктопа И веба, голый env-каскад здесь игнорировал «Настройки → Модели» (15.12:
     # «у Димы Qwen, у меня DeepSeek» — env держал local/qwen первым, выбор не доезжал).
     cascade = [model] if model else каскад_профиля(profile)
+    if allow is not None:
+        cascade = [m for m in cascade if m in set(allow)]
+        if not cascade:
+            yield {"error": "модельная политика: в каскаде чата нет разрешённых моделей "
+                            f"({', '.join(allow[:6])})"}
+            return
     for m in cascade:
         # P2-7: пул учёток и в стриме — переключение ТОЛЬКО до первого токена: посреди
         # ответа учётку не меняют (ADR-097), дельты уже у клиента.

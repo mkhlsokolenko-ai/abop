@@ -91,11 +91,33 @@ async def выдать(body: dict, u: dict = Depends(user)) -> dict:
         raise HTTPException(422, "limit_rub_day: не бывает отрицательного дневного лимита")
     pool = str((body or {}).get("pool") or "").strip()
     await _гейт_пула(pool, u)
-    rec = await llm_keys.выдать(u, name, лимит or None, pool)
+    модели = [str(m or "").strip() for m in ((body or {}).get("allowed_models") or [])
+              if str(m or "").strip()]
+    if any("," in m or " " in m for m in модели):
+        raise HTTPException(422, "allowed_models: список имён моделей, каждое — отдельный элемент")
+    rec = await llm_keys.выдать(u, name, лимит or None, pool, модели or None)
     await audit_store.record(u.get("name") or u.get("sub") or "dev", "llm.key.create",
-                             rec["id"], {"имя": name, "лимит_день": лимит or None, "пул": pool})
+                             rec["id"], {"имя": name, "лимит_день": лимит or None, "пул": pool,
+                                         "allowed_models": модели})
     obs.log_event("info", "llm.key.create", id=rec["id"], who=u.get("name") or u.get("sub"))
     return rec
+
+
+@router.post("/api/llm/keys/{id}/models")
+async def назначить_модели(id: str, body: dict, u: dict = Depends(user)) -> dict:
+    """Модельный allowlist ключа (R-04): какие модели/пулы каскада этому ключу разрешены.
+    Правит владелец или админ; пустой список = ключ не сужает политику (общая остаётся).
+    Политика инсталляции (fail-closed, роли/отделы) — отдельной ручкой /api/llm/model-policy."""
+    модели = [str(m or "").strip() for m in ((body or {}).get("allowed_models") or [])
+              if str(m or "").strip()]
+    if any("," in m or " " in m for m in модели):
+        raise HTTPException(422, "allowed_models: список имён моделей, каждое — отдельный элемент")
+    if not await llm_keys.назначить_модели(id, модели, u):
+        raise HTTPException(404, "ключ не найден, отозван — или модели назначает владелец "
+                                 "(админ — любой)")
+    await audit_store.record(u.get("name") or u.get("sub") or "dev", "llm.key.models", id,
+                             {"allowed_models": модели})
+    return {"ok": True, "allowed_models": модели}
 
 
 @router.post("/api/llm/keys/{id}/pool")

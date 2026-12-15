@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import secrets
+import time
 
 ОКНО_СУТКИ = 86400
 
@@ -51,6 +52,28 @@ async def init() -> None:
         await conn.execute(SCHEMA)
         # §5.6: пул у ключа появился позже таблицы — на проде колонку добавляем на месте.
         await conn.execute("ALTER TABLE llm_keys ADD COLUMN IF NOT EXISTS pool TEXT NOT NULL DEFAULT ''")
+        # R-04 (16.12): модельный allowlist на ключе — политика шлюза (llm_policy).
+        await conn.execute("ALTER TABLE llm_keys ADD COLUMN IF NOT EXISTS allowed_models JSONB "
+                           "NOT NULL DEFAULT '[]'::jsonb")
+
+
+_КОЛОНКИ = ("id,name,sub,owner_name,department,limit_rub_day,active,created_at,last_used_at,pool,"
+            "allowed_models")
+
+
+def _строка(r, ключи: tuple) -> dict:
+    """Одна строка таблицы → dict (единый маппинг для всех SELECT)."""
+    ам = r[ключи.index("allowed_models")] if "allowed_models" in ключи else []
+    if isinstance(ам, str):        # jsonb через TEXT-каст/память
+        import json as _json
+        try:
+            ам = _json.loads(ам or "[]")
+        except ValueError:
+            ам = []
+    return {"id": r[0], "name": r[1], "sub": r[2], "owner_name": r[3], "department": r[4],
+            "limit_rub_day": float(r[5]) if r[5] is not None else None, "active": bool(r[6]),
+            "created_at": str(r[7] or ""), "last_used_at": str(r[8] or ""),
+            "pool": str(r[9] or ""), "allowed_models": [str(m) for m in (ам or [])]}
 
 
 def _хэш(строка: str) -> str:
@@ -70,24 +93,30 @@ def _день_лимита(запись: dict) -> float:
 
 # ── выдача и поиск ─────────────────────────────────────────────────────────────────────────────
 
-async def выдать(u: dict, name: str, limit_rub_day: float | None, pool: str = "") -> dict:
-    """Завести ключ. Строка возвращается ОДИН раз — дальше её знает только владелец."""
+async def выдать(u: dict, name: str, limit_rub_day: float | None, pool: str = "",
+                 allowed_models: list[str] | None = None) -> dict:
+    """Завести ключ. Строка возвращается ОДИН раз — дальше её знает только владелец.
+    allowed_models (R-04) — модельный allowlist ключа; пусто = ключ не сужает политику."""
     строка = _строка_ключа()
+    import json as _json
+    модели = [str(m or "").strip() for m in (allowed_models or []) if str(m or "").strip()]
     rec = {"id": "vk-" + secrets.token_hex(4),
            "name": name[:80], "key_hash": _хэш(строка),
            "sub": str(u.get("sub") or ""), "owner_name": str(u.get("name") or u.get("sub") or ""),
            "department": str(u.get("department") or ""),
            "limit_rub_day": float(limit_rub_day) if limit_rub_day else None,
            "pool": str(pool or "")[:80],
+           "allowed_models": list(dict.fromkeys(модели)),
            "active": True, "created_at": "", "last_used_at": ""}
     if _has_pg():
         from .db import _conn
         async with _conn() as conn:
             await conn.execute(
-                "INSERT INTO llm_keys(id,name,key_hash,sub,owner_name,department,limit_rub_day,pool,active) "
-                "VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                "INSERT INTO llm_keys(id,name,key_hash,sub,owner_name,department,limit_rub_day,pool,"
+                "allowed_models,active) VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb,%s)",
                 (rec["id"], rec["name"], rec["key_hash"], rec["sub"], rec["owner_name"],
-                 rec["department"], rec["limit_rub_day"], rec["pool"], True))
+                 rec["department"], rec["limit_rub_day"], rec["pool"],
+                 _json.dumps(rec["allowed_models"]), True))
     else:
         _MEM[rec["id"]] = dict(rec)
     out = dict(rec)
@@ -102,14 +131,11 @@ async def найти(id_: str) -> dict | None:
         from .db import _conn
         async with _conn() as conn:
             cur = await conn.execute(
-                "SELECT id,name,sub,owner_name,department,limit_rub_day,active,created_at,last_used_at,pool "
-                "FROM llm_keys WHERE id=%s", (str(id_),))
+                f"SELECT {_КОЛОНКИ} FROM llm_keys WHERE id=%s", (str(id_),))
             r = await cur.fetchone()
         if not r:
             return None
-        return {"id": r[0], "name": r[1], "sub": r[2], "owner_name": r[3], "department": r[4],
-                "limit_rub_day": float(r[5]) if r[5] is not None else None, "active": bool(r[6]),
-                "created_at": str(r[7] or ""), "last_used_at": str(r[8] or ""), "pool": str(r[9] or "")}
+        return _строка(r, _КОЛОНКИ)
     rec = _MEM.get(str(id_))
     return dict(rec) if rec else None
 
@@ -124,14 +150,11 @@ async def найти_по_хэшу(хэш: str) -> dict | None:
         from .db import _conn
         async with _conn() as conn:
             cur = await conn.execute(
-                "SELECT id,name,sub,owner_name,department,limit_rub_day,active,pool "
-                "FROM llm_keys WHERE key_hash=%s AND active", (хэш,))
+                f"SELECT {_КОЛОНКИ} FROM llm_keys WHERE key_hash=%s AND active", (хэш,))
             r = await cur.fetchone()
         if not r:
             return None
-        return {"id": r[0], "name": r[1], "sub": r[2], "owner_name": r[3], "department": r[4],
-                "limit_rub_day": float(r[5]) if r[5] is not None else None, "active": True,
-                "pool": str(r[7] or "")}
+        return _строка(r, _КОЛОНКИ)
     for rec in _MEM.values():
         if rec.get("key_hash") == хэш and rec.get("active"):
             return dict(rec)
@@ -181,13 +204,9 @@ async def _все() -> list[dict]:
         from .db import _conn
         async with _conn() as conn:
             cur = await conn.execute(
-                "SELECT id,name,sub,owner_name,department,limit_rub_day,active,created_at,last_used_at,pool "
-                "FROM llm_keys ORDER BY created_at DESC LIMIT 300")
+                f"SELECT {_КОЛОНКИ} FROM llm_keys ORDER BY created_at DESC LIMIT 300")
             rs = await cur.fetchall()
-        return [{"id": r[0], "name": r[1], "sub": r[2], "owner_name": r[3], "department": r[4],
-                 "limit_rub_day": float(r[5]) if r[5] is not None else None, "active": bool(r[6]),
-                 "created_at": str(r[7] or ""), "last_used_at": str(r[8] or ""),
-                 "pool": str(r[9] or "")} for r in rs]
+        return [_строка(r, _КОЛОНКИ) for r in rs]
     return [dict(v) for v in _MEM.values()]
 
 
@@ -208,8 +227,103 @@ async def списать(id_: str, руб: float, run_id: str = "") -> None:
     if _has_pg():
         from . import model_pools as mp
         await mp.записать_трату(руб=руб, scope_kind="key", scope_id=id_, run_id=run_id)
+        rec = await найти(id_)
+        if rec:
+            from . import llm_policy as _lp
+            _lp.алерт_80(id_, await потрачено_за_день(id_), rec.get("limit_rub_day"))
     else:
         _MEM_SPEND[id_] = _MEM_SPEND.get(id_, 0.0) + float(руб)
+
+
+# ── R-04: атомарные квоты — резерв/довыплата в advisory-lock транзакции (анти-R11) ───────────
+
+class QuotaExceeded(Exception):
+    """Дневной лимит ключа: отказ ДО upstream. Лечится решением человека (поднять лимит
+    или ждать окна) — другой моделью не лечится."""
+    def __init__(self, id_: str, name: str, limit_rub_day: float, retry_after: int):
+        self.retry_after = retry_after
+        super().__init__(
+            f"дневной лимит ключа «{name}» ({limit_rub_day:.0f} ₽) будет пробит этим вызовом — "
+            f"поднимите лимит или ждите сброса окна; повтор через {retry_after} с")
+
+
+async def занять(id_: str, руб_резерв: float, run_id: str = "") -> None:
+    """Атомарный резерв против лимита ПЕРЕД вызовом: advisory-lock транзакция
+    (проверка + запись резерва неразделимы — race параллельных вызовов закрыт),
+    перебор → откат резерва и QuotaExceeded. Резерв — оценка (pricing по промпту),
+    довыплата фактом после ответа. Прогоны это не используют: их цена известна
+    только после прогона, там проверка до очереди + списание после (граница v1)."""
+    if not _has_pg():
+        rec = await найти(id_) or {}
+        лимит = _день_лимита(rec)
+        потрачено = float(_MEM_SPEND.get(id_, 0.0))
+        if лимит > 0 and (потрачено >= лимит or потрачено + max(0.0, float(руб_резерв)) > лимит):
+            raise QuotaExceeded(id_, rec.get("name") or id_, лимит, 3600)
+        _MEM_SPEND[id_] = потрачено + max(0.0, float(руб_резерв))
+        return
+    from .db import _conn
+    rec = await найти(id_)
+    if not rec:
+        return                      # ключ исчез между гейтом и вызовом — трату не резервируем
+    лимит = _день_лимита(rec)
+    async with _conn() as conn:
+        async with conn.transaction():
+            await conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", ("llm_key:" + id_,))
+            cur = await conn.execute(
+                "SELECT COALESCE(SUM(rub),0) FROM llm_spend_log "
+                "WHERE scope_kind='key' AND scope_id=%s AND at > now() - make_interval(secs => %s)",
+                (id_, ОКНО_СУТКИ))
+            потрачено = float((await cur.fetchone())[0] or 0)
+            if лимит > 0:
+                if потрачено >= лимит or потрачено + max(0.0, руб_резерв) > лимит:
+                    raise QuotaExceeded(id_, rec.get("name") or id_, лимит,
+                                        max(60, ОКНО_СУТКИ - int(time.time() % ОКНО_СУТКИ)))
+            if руб_резерв > 0:
+                await conn.execute(
+                    "INSERT INTO llm_spend_log(rub,provider,model,scope_kind,scope_id,run_id) "
+                    "VALUES(%s,'','', 'key', %s, %s)",
+                    (float(руб_резерв), id_, run_id[:60]))
+            from . import llm_policy as _lp
+            _lp.алерт_80(id_, потрачено + max(0.0, руб_резерв), лимит or None)
+
+
+async def довыполнить(id_: str, руб_факт: float, руб_резерв: float, run_id: str = "") -> None:
+    """Свести факт с резервом: разница (может быть отрицательной — возврат остатка
+    резерва) дописывается той же строкой журнала. Отрицательная компенсация —
+    честный журнал: сумма окна всегда равна факту, а не оценке."""
+    разница = float(руб_факт) - float(руб_резерв)
+    if abs(разница) < 0.005:
+        return
+    if _has_pg():
+        from .db import _conn
+        async with _conn() as conn:
+            await conn.execute(
+                "INSERT INTO llm_spend_log(rub,provider,model,scope_kind,scope_id,run_id) "
+                "VALUES(%s,'','', 'key', %s, %s)",
+                (разница, id_, run_id[:60]))
+    else:
+        _MEM_SPEND[id_] = _MEM_SPEND.get(id_, 0.0) + разница
+
+
+async def назначить_модели(id_: str, allowed_models: list[str], u: dict) -> bool:
+    """Правка allowlist ключа (владелец или админ): политика R-04 живёт на ключе —
+    сузить может и владелец, расширение не расширяет инсталляцию (слои пересекаются)."""
+    rec = await найти(id_)
+    if not rec or not rec.get("active"):
+        return False
+    if str(u.get("sub") or "") != rec["sub"] and str(u.get("level") or "") != "admin":
+        return False
+    модели = [str(m or "").strip() for m in (allowed_models or []) if str(m or "").strip()]
+    модели = list(dict.fromkeys(модели))
+    if _has_pg():
+        import json as _json
+        from .db import _conn
+        async with _conn() as conn:
+            await conn.execute("UPDATE llm_keys SET allowed_models=%s::jsonb WHERE id=%s",
+                               (_json.dumps(модели), id_))
+    else:
+        _MEM[id_]["allowed_models"] = модели
+    return True
 
 
 async def исчерпан(запись: dict) -> bool:

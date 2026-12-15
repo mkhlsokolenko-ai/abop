@@ -127,17 +127,36 @@ def _каскад_пула(пул: dict) -> list[str]:
 
 @router.get("/api/llm/pools")
 async def список(u: dict = Depends(user)) -> dict:
-    """Пулы, автороутинг, маршрут прогонов и кандидаты для редактора одним ответом:
-    экран рисует витрину и «＋ Пул» из одних данных. Видеть — любой вход: это маршрут
-    среды. `могу` на каждом пуле — срез-2 (§5.6): этим отделам пул выдан, чужой в
-    выпадающем списке ключа не появится."""
+    """Пулы, автороутинг, маршрут прогонов, модельная политика и кандидаты для редактора
+    одним ответом: экран рисует витрину и «＋ Пул» из одних данных. Видеть — любой вход:
+    это маршрут среды. `могу` на каждом пуле — срез-2 (§5.6): этим отделам пул выдан,
+    чужой в выпадающем списке ключа не появится."""
     пулы = await _пулы()
     for п in пулы:
         п["потрачено_за_день"] = round(await _потрачено_пул(п["id"]), 2)
         п["могу"] = _пул_моего_отдела(п, u)
+    from .. import llm_policy as _lp
     from .. import model_pools as mp
     return {"pools": пулы, "routing": await _роутинг(), "candidates": _кандидаты(),
-            "runs_route": await mp.маршрут_прогонов()}
+            "runs_route": await mp.маршрут_прогонов(), "policy": await _lp.политика()}
+
+
+@router.put("/api/llm/model-policy")
+async def модельная_политика(body: dict, u: dict = Depends(user)) -> dict:
+    """Политика моделей шлюза (R-04, admin): allowlist по умолчанию/ролям/отделам +
+    fail-closed. Пересечение слоёв (глобал ∩ роль ∩ отдел ∩ ключ) — каждый слой
+    сужает; пустые списки не ограничивают. failClosed: включён → «нет политики или
+    нет пула» = 403, никаких тихих уходов к дефолтному маршруту (анти-R02)."""
+    require_level(u, "admin")
+    from .. import llm_policy as _lp
+    try:
+        п = await _lp.сохранить(body or {}, _кто(u))
+    except ValueError as ex:
+        raise HTTPException(422, str(ex))
+    await audit_store.record(_кто(u), "llm.model_policy", "llmModelPolicy", п)
+    obs.log_event("info", "llm.model_policy", fail_closed=п["failClosed"],
+                  roles=len(п["roles"]), departments=len(п["departments"]))
+    return п
 
 
 @router.post("/api/llm/pools")
@@ -262,11 +281,23 @@ async def _гейт(request: Request) -> dict | None:
 
 @router.get("/api/llm/v1/models")
 async def v1_models(request: Request) -> dict:
-    """OpenAI-совместимый список: пулы и модели. Пул помечен owned_by=abop-pool."""
-    await _гейт(request)
-    data = [{"id": str(p["name"]), "object": "model", "owned_by": "abop-pool"}
-            for p in await _пулы()]
-    data += [{"id": м, "object": "model", "owned_by": "abop"} for м in _кандидаты()]
+    """OpenAI-совместимый список: пулы и модели, ПО политике ключа (R-04): пул виден,
+    если его каскад пересекается с allowlist; политики нет — витрина полная, как раньше.
+    Пул помечен owned_by=abop-pool."""
+    ключ = await _гейт(request)
+    from .. import llm_policy as _lp
+    allow = await _lp.разрешённые(ключ=ключ)
+    data = []
+    for p in await _пулы():
+        if allow is not None:
+            члены = set(_каскад_пула(p) or [])
+            if not члены & set(allow):
+                continue
+        data.append({"id": str(p["name"]), "object": "model", "owned_by": "abop-pool"})
+    канд = _кандидаты()
+    if allow is not None:
+        канд = [м for м in канд if м in set(allow)]
+    data += [{"id": м, "object": "model", "owned_by": "abop"} for м in канд]
     return {"object": "list", "data": data}
 
 
@@ -290,6 +321,8 @@ async def v1_chat(body: dict, request: Request) -> dict:
         raise HTTPException(422, "messages: хотя бы одно сообщение с content")
 
     model = str((body or {}).get("model") or "").strip()
+    from .. import llm_policy as _lp
+    pol = await _lp.политика()
     пулы = await _пулы()
     явный = bool(model) and model.lower() != "auto"
     пул = next((p for p in пулы if p["id"] == model or str(p.get("name") or "").lower() == model.lower()), None) if явный else None
@@ -303,18 +336,36 @@ async def v1_chat(body: dict, request: Request) -> dict:
             пул = next((p for p in пулы if p.get("default")), пулы[0] if пулы else None)
         model = (пул or {}).get("name") or model
 
+    if not ключ and pol["failClosed"]:
+        # fail-closed (R-04): «без атрибуции» — это «без политики»: анонимный вызов при
+        # строгой инсталляции не легализуется даже политикой llmAllowNoKey.
+        raise HTTPException(401, "политика fail-closed: вызов без виртуального ключа запрещён — "
+                                 "заведите ключ (Bearer vk-…)")
     if ключ:
-        if await llm_keys.исчерпан(ключ):
-            raise HTTPException(402, f"дневной лимит ключа «{ключ['name']}» исчерпан — решает владелец лимита")
         if явный and пул and ключ.get("pool") and ключ["pool"] != пул["id"]:
             raise HTTPException(403, f"ключ «{ключ['name']}» приписан к пулу «{ключ['pool']}», а не к этому")
-        if not явный and ключ.get("pool"):
+        if ключ.get("pool"):
             # ключ приписан к пулу — его вызовы без явной модели идут каскадом СВОЕГО пула;
-            # автороутинг/дефолт его не перекрывают, иначе атрибуция теряет смысл
+            # автороутинг/дефолт его не перекрывают, иначе атрибуция теряет смысл.
+            # Пул снят — честный 403, НЕ тихий уход к дефолту (анти-R02 референса).
             свой = next((p for p in пулы if p["id"] == ключ["pool"]), None)
-            if свой:
+            if свой is None:
+                raise HTTPException(403, f"пул «{ключ['pool']}» ключа «{ключ['name']}» снят — "
+                                         "переведите ключ на другой пул или пустую приписку")
+            if not явный:
                 пул = свой
                 model = свой.get("name") or model
+        elif pol["failClosed"] and not явный:
+            raise HTTPException(403, "политика fail-closed: у ключа нет приписки к пулу, а запрос "
+                                     "не называет модель — маршрут не определён")
+
+    # R-04: модельная политика ДО upstream — глобал ∩ отдел(ключа) ∩ allowlist ключа.
+    # Внешний вызов идёт по вирт-ключу (JWT нет): «ролью» здесь выступает сам ключ.
+    allow = await _lp.разрешённые(ключ=ключ)
+    if явный and пул is None and allow is not None and model not in allow:
+        raise HTTPException(403, f"модель «{model}» вне модельной политики "
+                                 f"{'ключа' if ключ else 'инсталляции'}: разрешены "
+                                 f"{', '.join(allow[:6])}{'…' if len(allow) > 6 else ''}")
 
     каскад: list[str] | None = None
     if пул:
@@ -331,23 +382,61 @@ async def v1_chat(body: dict, request: Request) -> dict:
             каскад = _каскад_пула(пул)
             model = пул.get("name") or model
 
+    # Каскад не расширяет разрешение (анти-R01): итог — пересечение в порядке каскада;
+    # downgrade на local — тот же каскад, та же политика. Пустое пересечение — отказ.
+    if каскад is not None and allow is not None:
+        суж = _lp.сузить(каскад, allow)
+        if not суж:
+            причина = ("бюджет пула исчерпан, а локальный контур — вне политики ключа"
+                       if "downgrade" in str(model) else
+                       f"у пула «{пул['name']}» не осталось моделей в политике "
+                       f"{'ключа' if ключ else 'инсталляции'}")
+            raise HTTPException(403, f"модельная политика: {причина}")
+        каскад = суж
+
+    # R-04: атомарная квота — резерв против дневного лимита в advisory-lock транзакции
+    # ДО upstream; факт сводится после ответа (анти-R11 — race параллельных вызовов).
+    резерв = 0.0
+    if ключ:
+        from ..pricing import cost_rub as _cost
+        перв = (каскад or [model or ""])[0] if (каскад or model) else ""
+        ток_in = sum(len(m["content"]) for m in сообщения) // 4
+        резерв = float(_cost(перв, ток_in, int((body or {}).get("max_tokens") or 4096)) or 0)
+        try:
+            await llm_keys.занять(ключ["id"], резерв)
+        except llm_keys.QuotaExceeded as ex:
+            raise HTTPException(402, str(ex), headers={"Retry-After": str(ex.retry_after)}) from ex
+
+    async def _вернуть_резерв() -> None:
+        if ключ and резерв > 0:      # upstream не ответил — деньги не списаны
+            try:
+                await llm_keys.довыполнить(ключ["id"], 0.0, резерв)
+            except Exception:  # noqa: BLE001 — возврат резерва не важнее отказа
+                pass
+
     try:
         out = await clients.chat(
             сообщения, cascade=каскад, model=(None if каскад else (model or None)),
             temperature=float((body or {}).get("temperature") or 0.2),
             max_tokens=int((body or {}).get("max_tokens") or 4096))
     except RuntimeError as ex:      # весь каскад недоступен — честный 502
+        await _вернуть_резерв()
         raise HTTPException(502, f"LLM не ответил: {str(ex)[:200]}") from ex
+    except Exception:
+        await _вернуть_резерв()
+        raise
 
     from ..pricing import cost_rub
     руб = float(cost_rub(str(out.get("model") or ""), int(out.get("input_tokens") or 0),
                          int(out.get("output_tokens") or 0)) or 0)
     if руб > 0:
         if ключ:
-            await llm_keys.списать(ключ["id"], руб)
+            await llm_keys.довыполнить(ключ["id"], руб, резерв)
         if пул:
             from .. import model_pools as mp
             await mp.записать_трату(руб=руб, scope_kind="pool", scope_id=пул["id"])
+    elif ключ and резерв > 0:
+        await llm_keys.довыполнить(ключ["id"], 0.0, резерв)   # оценка была, факта нет — вернуть
     if ключ:
         await llm_keys.отметить_использование(ключ["id"])
     obs.log_event("info", "llm.v1.chat", model=str(out.get("model") or ""),

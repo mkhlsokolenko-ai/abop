@@ -1285,6 +1285,10 @@
   ],
   [
     "POST",
+    "/api/llm/keys/{id}/models"
+  ],
+  [
+    "POST",
     "/api/llm/keys/{id}/pool"
   ],
   [
@@ -1658,6 +1662,10 @@
   [
     "PUT",
     "/api/families/{fid}/workspace"
+  ],
+  [
+    "PUT",
+    "/api/llm/model-policy"
   ],
   [
     "PUT",

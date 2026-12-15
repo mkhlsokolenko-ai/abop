@@ -132,8 +132,17 @@ async def chat_freeform(body: dict, u: dict = Depends(user)) -> dict:
         messages.append({"role": "system", "content": system})
     user_content = (f"Контекст:\n{context}\n\n" if context else "") + prompt
     messages.append({"role": "user", "content": user_content})
+    # R-04: чат уважает модельную политику роли (глобал ∩ роль ∩ отдел). Пересечение пусто
+    # и политика задана — 403 ДО вызова; выбор юзера вне allowlist просто не срабатывает
+    # (каскад сужается, fallback внутри разрешённого).
+    from .. import llm_policy as _lp
+    allow = await _lp.разрешённые(u=u)
+    if allow is not None and not set(clients.каскад_профиля(profile)) & set(allow):
+        raise HTTPException(403, f"модели чата вне политики вашей роли — разрешены: {', '.join(allow[:6])}")
     try:
-        resp = await clients.chat(messages=messages, profile=profile, max_tokens=max_tokens)
+        resp = await clients.chat(messages=messages, profile=profile, allow=allow, max_tokens=max_tokens)
+    except clients.LLMPolicyError as ex:
+        raise HTTPException(403, str(ex))
     except Exception as ex:  # noqa: BLE001
         raise HTTPException(502, f"LLM недоступен: {ex}")
     # учёт расхода чата (15.12, статистика дней в ЛК): что прислал провайдер — то и записано
@@ -175,10 +184,17 @@ async def chat_freeform_stream(body: dict, u: dict = Depends(user)):
     if system:
         messages.append({"role": "system", "content": system})
     messages.append({"role": "user", "content": (f"Контекст:\n{context}\n\n" if context else "") + prompt})
+    # R-04: стрим уважает ту же политику роли, что /api/chat — проверка ДО первого токена,
+    # иначе SSE уже отдал бы 200 и отказ пришёл бы в середину ответа.
+    from .. import llm_policy as _lp
+    allow = await _lp.разрешённые(u=u)
+    if allow is not None and not set(clients.каскад_профиля(profile)) & set(allow):
+        raise HTTPException(403, f"модели чата вне политики вашей роли — разрешены: {', '.join(allow[:6])}")
 
     async def gen():
         try:
-            async for ev in clients.chat_stream(messages=messages, profile=profile, max_tokens=max_tokens):
+            async for ev in clients.chat_stream(messages=messages, profile=profile, allow=allow,
+                                                max_tokens=max_tokens):
                 if ev.get("done") and (ev.get("input_tokens") or ev.get("output_tokens")):
                     # учёт расхода стрима (15.12): usage приходит в последнем чанке провайдера
                     try:
