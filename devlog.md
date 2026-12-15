@@ -473,3 +473,35 @@ tests/test_desktop_mockup_shell.py (think13/scale13/acts13/fmtPick13/bgBar13/с�
 2. Вход-ссылка «Десктоп (веб)» на веб-странице платформы (сейчас вход = прямой URL /desktop-ui/ без ?api=).
 3. Расширение карты: run-agent из чата (карточки прогонов в веб-стор — _run_summary/_persist_run), abop-agents/abop-tools, findings/decisions/clients/kb/cabinet.
 4. Серверные вложения чата (≤25 МБ, извлечение шагом 0 первички) — отдельный шаг из PRODUCT_BACKLOG.
+
+## 2026-12-15 21:05 · session-20261215-2105.md
+
+### Решения
+- bleed13 без собственной ширины: msg12 (display:contents) делает bleed13 прямым флекс-чайлдом .thread — колонка сама задаёт ширину; обвязку --pane13 изъяли как лишнюю (замер подтвердил 810=810).
+- Дым NUL — сервисным клиентом luda-seam (секрет читается на сервере из /opt/luda-seam-secret.txt, в транскрипт не печатается); пароля Димы в командах НЕ печатали.
+
+### Исправления
+- «patchPane13 is not defined» на каждом рендере — мой регресс от удаления функции с живым вызовом; фикс в wire113.js render-обёртке (вошёл в b22d139).
+
+### Саммери
+# Session 2026-12-15 21:05 — width-фикс выкачен, NUL выкачен, дым продом
+
+## Goal
+Слово владельца «коммит и деплой»: выкатить NUL-фикс (f70d4da) и width-фикс чата одним выкатом + ответить, почему у Димы в веб не админ и не все агенты.
+
+## Done
+- Коммит **b22d139** — width-фикс: v113.css bgBar13 `width:min(810px,93%);margin:12px auto 0`, `.bleed13{padding:0 14px}` (ширину задаёт колонка .thread через msg12 display:contents); wire113.js — обвязка --pane13 (patchPane13+ResizeObserver) удалена, её мёртвый вызов из render-обёртки изъят (ронял каждый рендер «patchPane13 is not defined»).
+- Верификация до коммита: замер 1920×1080 — thread/bleed13/bgBar13/dock9 = 810px (x=677), plain13 762; analyze_image по скрину подтвердил визуально (таймер к правому краю колонки, фон-карточка вровень с композером, ничего шире колонки).
+- **Деплой путём А** (HEAD=b22d139, включает f70d4da): archive→scp→tar→deploy-webapi.sh = health-ok.
+- **NUL-дым продом** (клиент luda-seam, ключ http://172.22.0.2:8080 — webapi в host-сети, keycloak:8080 не резолвится): POST /api/runs?async=1 c \x00 в user_context → **202 job-a8c2bf7d65e0** → GET /api/runs/jobs/{id} = **status done, run_id выдан, error null**; docker logs без UntranslatableCharacter/500.
+- UI-смоук: /desktop-ui/core/v113.css отдаёт `min(810px,93%)`, без `var(--pane13`; wire113.js без patchPane13, render-фикс на месте.
+- DEPLOY.md журнал: 2 записи (width-фикс b22d139; NUL f70d4da с механикой и дымом) → коммит **f5aa5aa**.
+- Мусор вычищен: _measure*/_diag*/_dlg*/_probe*/_width*.jpg локально, /tmp/_smoke*.py на проде.
+
+## In progress
+- Вопрос владельца про Диму (ответ в этом же репле): realm abop у dizork без роли admin/support → _role_level=manager → can_see_family прячет чужих агентов. Выдача роли в прод-Keycloak — ждёт слова владельца.
+
+## Next steps
+- Скриншоты руководств (заморожено): w31 (селектор экрана входа — dump DOM), d15 (SSE-стаб), фигуры 4.4/5.1-бис в HTML/PDF, README-абзац, коммит по слову.
+- mikhail: сброс пароля qGS80bKhakew7I — по слову владельца.
+- Роль dizork admin/support в прод-Keycloak — по слову.

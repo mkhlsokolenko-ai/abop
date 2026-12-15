@@ -15,6 +15,19 @@ from ..deps import _identity, claims_без_подписи
 router = APIRouter()
 
 
+def _org_не_заведена() -> bool:
+    """Локальный вход организации (realm abop) закрыт, пока организация не заведена.
+
+    Пока env ABOP_ORG_LOGIN пуст, вход в тонком клиенте идемпотентен: одни и те же
+    логин/пароль всегда решаются аккаунтом приложения — тихого fallback на локальный
+    realm нет (случай Димы 15.12: 401 от приложения молча подменял sub, история чатов
+    «исчезала»). Механизм остаётся для заведения организации (руководство
+    администратора, раздел 5.7): юзер в realm abop + env — и вход организации снова
+    работает как вторая ветка с приоритетом приложения.
+    """
+    return not os.getenv("ABOP_ORG_LOGIN")
+
+
 @router.post("/api/auth/login")
 async def auth_login(body: dict) -> dict:
     """Прокси-логин к Keycloak (realm abop) — Keycloak не публичный, поэтому вход идёт через ABOP.
@@ -22,6 +35,9 @@ async def auth_login(body: dict) -> dict:
     ~5 минут, поэтому фронт обязан обновлять сессию через /api/auth/refresh, иначе всё отваливается по 401
     и выглядит как «сервер недоступен»."""
     import httpx
+    if _org_не_заведена():
+        raise HTTPException(501, "организационный вход не заведён — обратитесь к администратору "
+                                 "(руководство администратора, раздел о заведении организации)")
     un = str((body or {}).get("username", "")).strip()
     pw = str((body or {}).get("password", ""))
     if not un or not pw:
@@ -46,8 +62,14 @@ async def auth_login(body: dict) -> dict:
 
 @router.post("/api/auth/refresh")
 async def auth_refresh(body: dict) -> dict:
-    """Обновление сессии по refresh_token (Keycloak realm abop). Без этого веб жил 5 минут до первого 401."""
+    """Обновление сессии по refresh_token (Keycloak realm abop). Без этого веб жил 5 минут до первого 401.
+
+    Тоже под гейтом организации: сессий локального realm'а нет, пока организация не заведена —
+    застрявшая на чужом sub пара токенов умрёт честным 501, а не будет продлеваться молча."""
     import httpx
+    if _org_не_заведена():
+        raise HTTPException(501, "организационный вход не заведён — обратитесь к администратору "
+                                 "(руководство администратора, раздел о заведении организации)")
     rt = str((body or {}).get("refresh_token", "")).strip()
     if not rt:
         raise HTTPException(422, "нужен refresh_token")

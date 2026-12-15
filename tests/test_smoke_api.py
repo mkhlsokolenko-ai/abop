@@ -592,6 +592,7 @@ def test_auth_login_returns_refresh_and_refresh_endpoint_exists(client, monkeypa
     import httpx
     from server import web_api
 
+    monkeypatch.setenv("ABOP_ORG_LOGIN", "1")   # организация заведена — гейта нет
     class _R:
         status_code = 200
 
@@ -624,6 +625,18 @@ def test_auth_login_returns_refresh_and_refresh_endpoint_exists(client, monkeypa
     assert r2.status_code == 200 and r2.json()["access_token"] and r2.json()["refresh_token"] == "rt-1"
     assert client.post("/api/auth/refresh", json={}).status_code == 422
     assert web_api  # ссылка на модуль, чтобы не потерять импорт при рефакторинге
+
+
+def test_org_login_закрыт_пока_организация_не_заведена(client, monkeypatch):
+    """Идемпотентный вход (слово владельца 15.12): пока организация не заведена (нет ABOP_ORG_LOGIN),
+    локальные ручки 501 — тонкий клиент НЕ уезжает в чужой sub тихим fallback'ом (случай Димы:
+    401 от аккаунта приложения молча подменял вход, история чатов «исчезала»). Механизм остаётся:
+    админ заводит юзера в realm abop + env — и ветка организации снова работает."""
+    monkeypatch.delenv("ABOP_ORG_LOGIN", raising=False)
+    r = client.post("/api/auth/login", json={"username": "u", "password": "p"})
+    assert r.status_code == 501 and "организаци" in r.json()["detail"]
+    r2 = client.post("/api/auth/refresh", json={"refresh_token": "rt-1"})
+    assert r2.status_code == 501 and "организаци" in r2.json()["detail"]
 
 
 def test_nlu_stages_and_lexicon_matching():
