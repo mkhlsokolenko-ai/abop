@@ -34,11 +34,12 @@ class Settings:
     # RouteAI
     routeai_base_url: str = os.getenv("ROUTEAI_BASE_URL", "https://routerai.ru/api/v1")
     routeai_api_key: str = os.getenv("ROUTEAI_API_KEY", "")
-    # Каскады по профилю (все на RouteAI): код -> Qwen3.8-27B, агенты/standard ->
-    # выбранная гейтом qwen3-30b-a3b-instruct-2507, исследования -> DeepSeek.
+    # Каскады по профилю (все на RouteAI): с 15.12 DeepSeek-v4-pro первым во всех профилях
+    # (слово владельца «все запросы — через него, раздаются десктопу и вебу одинаково»),
+    # Qwen и флэш — запасными за ним (failover между разными моделями, не только учётками).
     code_cascade: list[str] = field(
         default_factory=lambda: _split(
-            os.getenv("ROUTEAI_CODE_CASCADE", "qwen/qwen3.8-27b,deepseek/deepseek-v4-pro")
+            os.getenv("ROUTEAI_CODE_CASCADE", "deepseek/deepseek-v4-pro,qwen/qwen3.8-27b")
         )
     )
     research_cascade: list[str] = field(
@@ -46,11 +47,12 @@ class Settings:
             os.getenv("ROUTEAI_RESEARCH_CASCADE", "deepseek/deepseek-v4-pro,deepseek/deepseek-v4-flash")
         )
     )
-    # standard = агентский движок: победитель гейта (bench/RESULTS.md) первым, DeepSeek запасным.
+    # standard = агентский движок: чат десктопа/веба и прогоны. Локальный self-host Qwen
+    # (LOCAL_LLM_*) из каскада выведен — остаётся запасным в пуле прогонов (llmRunRoute).
     standard_cascade: list[str] = field(
         default_factory=lambda: _split(
             os.getenv("ROUTEAI_STANDARD_CASCADE",
-                      "qwen/qwen3-30b-a3b-instruct-2507,deepseek/deepseek-v4-flash")
+                      "deepseek/deepseek-v4-pro,deepseek/deepseek-v4-flash")
         )
     )
     embed_model: str = os.getenv("ROUTEAI_EMBED_MODEL", "baai/bge-m3")  # RouteAI id — с префиксом baai/ (иначе 400)

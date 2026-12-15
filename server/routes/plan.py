@@ -354,9 +354,9 @@ async def plan_estimate(payload: dict, u: dict = Depends(user)) -> dict:
     шаги = [str(x) for x in (payload.get("steps") or []) if str(x).strip()]
     if not шаги:
         raise HTTPException(422, "steps: пусто")
-    # Модель берём ту же, что пойдёт в прогон: первая в каскаде профиля. Иначе оценка считалась
-    # бы по одной цене, а работа — по другой.
-    каскад = settings.cascade_for(str(payload.get("profile") or "standard"))
+    # Модель берём ту же, что пойдёт в прогон: первая в каскаде профиля (выбор человека
+    # первым — как у исполнителя). Иначе оценка считалась бы по одной цене, а работа — по другой.
+    каскад = clients.каскад_профиля(str(payload.get("profile") or "standard"))
     модель = str(payload.get("model") or "").strip() or (каскад[0] if каскад else "")
     прогоны = []
     for сводка in await run_store.list_runs(limit=120):

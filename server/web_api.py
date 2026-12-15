@@ -210,7 +210,7 @@ async def llm_status(u: dict = Depends(user)) -> dict:
     """Состояние модели для баннера: активный профиль и модель, свой бокс (доступен/нет, override или .env),
     откаты каскада на облако (сколько и последний), тариф прогона, остаток на GPU (если ключ задан)."""
     act = clients.llm_active()
-    casc = settings.cascade_for("standard")
+    casc = clients.каскад_профиля("standard")   # как реально ходит чат: выбор человека (modelCfg) первым
     active = casc[0] if casc else None
     health = await clients.local_health()
     fb_total = obs.counter_total("abop_llm_fallback_total") if hasattr(obs, "counter_total") else 0.0
@@ -225,11 +225,12 @@ async def llm_status(u: dict = Depends(user)) -> dict:
 
 @app.get("/api/models")
 def models() -> dict:
-    """РЕАЛЬНЫЕ модели по профилям (из cascade в .env) — чтобы UI показывал фактическую модель узла,
-    а не хардкод. `active` профиля = первая в каскаде (её и берёт прогон). local — self-host инстанс."""
+    """РЕАЛЬНЫЕ модели по профилям — чтобы UI показывал фактическую модель узла,
+    а не хардкод. Каскад как у исполнителя: выбор человека (modelCfg) первым, дальше env.
+    `active` профиля = первая в каскаде (её и берут чат и прогоны). local — self-host инстанс."""
     profiles = {}
     for p in ("standard", "research", "code"):
-        casc = settings.cascade_for(p)
+        casc = clients.каскад_профиля(p)
         profiles[p] = {"cascade": casc, "active": (casc[0] if casc else None)}
     act = clients.llm_active()   # override поверх env (1-клик из UI)
     return {"profiles": profiles,

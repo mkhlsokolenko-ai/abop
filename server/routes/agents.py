@@ -31,7 +31,6 @@ from .. import planner, run_queue, run_store, runner, schema_store, skill_contra
 from .. import run_metrics_emit
 from .. import skill_store, skill_templates, triggers
 from .. import agent_store, mcp_registry
-from ..config import settings
 from ..deps import _sub, can_see_family, require_level, user
 from ..run_exec import execute_agent_run
 from ..vectors import cosine as _cosine
@@ -1217,7 +1216,7 @@ async def _passport_assessment(a: dict, sids: list[str]) -> dict:
             п = await run_store.get(с["id"])
             if п:
                 полные.append(п)
-        каскад = settings.cascade_for("standard")
+        каскад = clients.каскад_профиля("standard")
         from ..pricing import cost_rub
         прогноз = cost_estimate.оценить(steps=sids, history=cost_estimate.наблюдения(полные),
                                         model=(каскад[0] if каскад else ""), цена=cost_rub)
