@@ -751,6 +751,8 @@ Authorization — авторизацию проверяют сами живые 
 | `POST /api/modules/auth/login` `{username, password}` | без токена | вход веб-версии в Keycloak ПРИЛОЖЕНИЯ (`ABOP_DESKTOP_KC`, клиент `ABOP_DESKTOP_KC_CLIENT`, по умолчанию `portal`): пароль-грант в тот же realm, каким логинится сайдкар, — sub совпадает, история чатов одна. Ответ — в форме `/api/auth/login` (`access_token, refresh_token, expires_in, user`). Не настроено — `501`. GitHub-аккаунты сайдкара паролей не имеют — им нужен пароль в realm либо вход локальным аккаунтом организации |
 | `POST /api/modules/auth/refresh` `{refresh_token}` | без токена | продление пары токенов приложения тем же grant'ом; ответ как у `/api/auth/refresh` |
 | `GET\|POST\|PATCH\|PUT\|DELETE /api/modules/{mod}/{rest}` | как у живого роута | форвард по таблице маппинга `desktop_compat._КАРТА` (напр. `GET /api/modules/chat/threads` → `GET /api/chat/threads`, `GET /api/modules/runs/item/{rid}` → `GET /api/runs/{rid}`), SSE — потоком. Ручка мимо таблицы — честный `501` «доступно в приложении ABOP Desktop», а не пустышка. Платформенные `/api/modules/runs/usage\|spend\|failures` (раздел выше) зарегистрированы раньше и не перекрываются |
+| `GET /api/llm-status` | вход (user) | кебаб-псевдоним живой `/api/llm/status` внутренним форвардом: тонкий клиент после входа опрашивает статус моделей без сайдкара (закрывает 404×15 аудита десктопа 15.12) |
+| `GET /api/ui/version` | без токена | веб-версии UI кэша нет — интерфейс обновляется перезагрузкой окна; отвечает «актуально» (`{изменилось:false}`), чип обновления и тост не показываются |
 
 Код: `server/routes/desktop_compat.py`. Сторожи — `tests/test_desktop_web_compat.py`
 (таблица ↔ живые маршруты, манифесты ↔ сайдкар, гейт входа, сквозной форвард, проброс

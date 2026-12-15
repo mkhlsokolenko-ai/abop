@@ -109,6 +109,10 @@
   ],
   [
     "DELETE",
+    "/api/tools/{id}"
+  ],
+  [
+    "DELETE",
     "/api/worktrees/{wid}"
   ],
   [
@@ -369,6 +373,10 @@
   ],
   [
     "GET",
+    "/api/data/rules/{rid}/dependents"
+  ],
+  [
+    "GET",
     "/api/data/schema/{entity}"
   ],
   [
@@ -469,6 +477,10 @@
   ],
   [
     "GET",
+    "/api/llm-status"
+  ],
+  [
+    "GET",
     "/api/llm/keys"
   ],
   [
@@ -553,7 +565,15 @@
   ],
   [
     "GET",
+    "/api/modules"
+  ],
+  [
+    "GET",
     "/api/modules/runs/failures"
+  ],
+  [
+    "GET",
+    "/api/modules/runs/spend"
   ],
   [
     "GET",
@@ -561,7 +581,7 @@
   ],
   [
     "GET",
-    "/api/modules/runs/spend"
+    "/api/modules/{mod}/{rest:path}"
   ],
   [
     "GET",
@@ -741,11 +761,11 @@
   ],
   [
     "GET",
-    "/api/runs/{run_id}/thread"
+    "/api/runs/{run_id}/stream"
   ],
   [
     "GET",
-    "/api/runs/{run_id}/stream"
+    "/api/runs/{run_id}/thread"
   ],
   [
     "GET",
@@ -793,6 +813,10 @@
   ],
   [
     "GET",
+    "/api/tools/templates"
+  ],
+  [
+    "GET",
     "/api/triggers"
   ],
   [
@@ -802,6 +826,10 @@
   [
     "GET",
     "/api/triggers/mine"
+  ],
+  [
+    "GET",
+    "/api/ui/version"
   ],
   [
     "GET",
@@ -1184,18 +1212,6 @@
     "/api/data/recipes/{name}/run"
   ],
   [
-    "GET",
-    "/api/data/rules/{rid}/dependents"
-  ],
-  [
-    "GET",
-    "/api/modules"
-  ],
-  [
-    "GET",
-    "/api/modules/{mod}/{rest:path}"
-  ],
-  [
     "POST",
     "/api/data/rules/{rid}/dryrun"
   ],
@@ -1369,15 +1385,15 @@
   ],
   [
     "POST",
-    "/api/modules/chat/threads/{tid}/send-stream"
-  ],
-  [
-    "POST",
     "/api/modules/auth/login"
   ],
   [
     "POST",
     "/api/modules/auth/refresh"
+  ],
+  [
+    "POST",
+    "/api/modules/chat/threads/{tid}/send-stream"
   ],
   [
     "POST",
@@ -1584,14 +1600,6 @@
     "/api/tools"
   ],
   [
-    "DELETE",
-    "/api/tools/{id}"
-  ],
-  [
-    "GET",
-    "/api/tools/templates"
-  ],
-  [
     "POST",
     "/api/tools/templates/{tpl}"
   ],
@@ -1665,15 +1673,15 @@
   ],
   [
     "PUT",
-    "/api/me/prefs"
-  ],
-  [
-    "PUT",
     "/api/mcp/gateways/{gid}/tools"
   ],
   [
     "PUT",
     "/api/mcp/gw-settings"
+  ],
+  [
+    "PUT",
+    "/api/me/prefs"
   ],
   [
     "PUT",

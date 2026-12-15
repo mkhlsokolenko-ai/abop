@@ -19,3 +19,6 @@ ops/** text eol=lf
 # «прод = репо»): `git archive` с core.autocrlf=true смуджит LF→CRLF, и выкат 14.12
 # приехал целиком в CRLF — JS не ломается, но проверка хэшей и бандл «плывут».
 desktop/ui/** text eol=lf
+# ...но шрифты — бинарники: text eol=lf выше перекрывал *.woff2 binary, и woff2 с парой
+# байтов 0D 0A в сжатых данных тихо портился при git add (коммит fb01980, 16.12).
+desktop/ui/fonts/** binary
