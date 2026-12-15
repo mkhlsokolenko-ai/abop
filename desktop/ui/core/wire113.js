@@ -42,8 +42,16 @@ async function webLogin13(un, pw) {
     localStorage.setItem("abop113.kc", путь);      // где живёт refresh: приложение или организация
     return d;
   };
+  // Приложение отказало ПАРОЛЕМ (401) — это не «настройки нет» (501): человек рассчитывал на
+  // аккаунт приложения (у того должна быть история чатов), а вошёл локальным аккаунтом
+  // организации. Тихий fallback прятал подмену: «залогинился — стал другим человеком, истории
+  // нет» (случай Димы 15.12). Помечаем сессию — экран входа скажет об этом словами.
+  let отказ13 = null;
   try { return await слить13(await пост13("/api/modules/auth/login"), "desktop"); }
-  catch (е) { return await слить13(await пост13("/api/auth/login"), "local"); }
+  catch (е) { отказ13 = е; }
+  const d = await слить13(await пост13("/api/auth/login"), "local");
+  if (отказ13 && отказ13.status === 401) d.локальная13 = true;
+  return d;
 }
 async function webRefresh13() {
   const { r } = tok13();
@@ -283,10 +291,19 @@ function loginWeb13() {
     go.disabled = true;
     if (err) err.style.display = "none";
     try {
-      await webLogin13(String(un.value).trim(), pw.value);
+      const d = await webLogin13(String(un.value).trim(), pw.value);
       pw.value = "";
       const me = await checkMe();
-      if (me.authed) { document.querySelector("#dlg")?.close(); await initLive(); return; }
+      if (me.authed) {
+        document.querySelector("#dlg")?.close();
+        await initLive();
+        // сессия упала в ЛОКАЛЬНЫЙ вход после отказа аккаунта приложения: история чатов
+        // приложения не подтянется — говорим сразу, а не оставляем догадываться, почему пусто
+        if (d && d.локальная13)
+          notify12("Вошли локальным аккаунтом организации — история чатов приложения не видна. "
+            + "Аккаунт приложения (как в десктопе) должен иметь пароль: заведите его и войдите заново.");
+        return;
+      }
       throw new Error("вход не подтвердился — попробуйте ещё раз");
     } catch (e) {
       go.disabled = false;
