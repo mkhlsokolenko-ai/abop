@@ -4,7 +4,9 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src http://127.0.0.1:*; img-src 'self' data:; font-src 'self';" />
+        content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' http://127.0.0.1:*; img-src 'self' data:; font-src 'self';" />
+  <!-- connect-src: 'self' — веб-версия из браузера (платформа держит /api/modules/*);
+       http://127.0.0.1:* — приложение (UI с платформы/file:, API — локальный сайдкар). -->
   <title>ABOP Desktop</title>
   <!-- v11.3 (14.12, разворот «мокап = оболочка»): вся вёрстка и примитивы — мокап v11.3.2.
        boot113.js рисует каркас и экраны мокапа; wire113.js (модуль ниже) подменяет данные
