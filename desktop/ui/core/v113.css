@@ -487,5 +487,15 @@ button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-vis
 .bgBar13 .cnt13 b{font-variant-numeric:tabular-nums;font-weight:600}
 .bgBar13 .ok13{color:var(--ok)}
 .bgBar13 .go13{color:#818cf8}
+/* v11.3 · 15.12 · строка размышления бегущего поручения — на всю ширину окна (вровень с bgBar13):
+   --pane13 кладёт wire113 (clientWidth панели); отступ = (колонка − панель)/2 → линия от края до края */
+.bleed13{width:var(--pane13,100%);margin-left:calc((100% - var(--pane13,100%))/2);padding:0 14px}
+/* v11.3 · 15.12 · ответ без агента: простой стрим — текст с курсором, без каркаса карточки */
+.plain13{margin:0 0 0 48px}
+.plain13 .cursor13{display:inline-block;width:7px;height:15px;vertical-align:-2px;background:var(--accent-ink);border-radius:1px;animation:blink13 .9s steps(1) infinite;margin-left:2px}
+@keyframes blink13{50%{opacity:0}}
 /* v11.3 · 15.12 · композер: исполнитель и режим — иконки с tooltip (чипы место жрали, слово владельца) */
 .compose .modeBtn13{padding:7px 10px}
+/* v11.3 · 15.12 · библиотека значков систем/ИИ: белая плитка — монохромно-чёрные бренды
+   (OpenAI, GitHub, Outline) на тёмной теме без подложки не видны, цветным не мешает */
+.lg13{width:19px;height:19px;padding:2.5px;background:#fff;border-radius:5px;border:1px solid var(--line);flex:none;object-fit:contain}

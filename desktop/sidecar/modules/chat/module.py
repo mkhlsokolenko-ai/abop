@@ -58,7 +58,8 @@ class SendIn(BaseModel):
     prompt: str
     persona: str = ""       # «Персона и постоянные инструкции» из Кабинета — попадает в system (D-H7)
     deep: bool = False      # тогл «усиленный» в композере: сервер поднимает лимит ответа/рассуждения ×3
-    context: str = ""       # контекст поручения из композера (клиент/период) — префикс промпта
+    context: str = ""       # контекст поручения из композера (клиент/период/источники) — префикс промпта
+    sources: list[str] = []  # выбранные источники композера: "kb" = личная база (поиск по тексту поручения)
 
 
 class NoteIn(BaseModel):
@@ -885,7 +886,9 @@ def send(thread_id: int, body: SendIn) -> dict:
     store.add(thread_id, "user", body.prompt)
 
     # контекст из вложений: полный текст файла (модель ВИДИТ файл) + история + вопрос
-    prompt = _build_prompt(thread_id, body.prompt, body.context)
+    # личная база — только если человек выбрал её источником (чекбокс «КБ» в композере)
+    kb, kb_n = _kb_block(body.prompt) if "kb" in (body.sources or []) else ("", 0)
+    prompt = _build_prompt(thread_id, body.prompt, body.context, kb)
     try:
         res = abop.chat(prompt=prompt, profile=profile, system=_system_for(skills, body.persona), max_tokens=1500)
     except abop.AbopError as e:
@@ -894,6 +897,8 @@ def send(thread_id: int, body: SendIn) -> dict:
     text, cmd = _strip_work_cmd(res.get("text", ""))
     meta = {"model": res.get("model"),
             "input_tokens": res.get("input_tokens"), "output_tokens": res.get("output_tokens")}
+    if kb_n:
+        meta["kb_chunks"] = kb_n
     if cmd:
         meta["work_hint"] = {"task": (body.prompt or "").strip()[:2000], "kind": cmd}
     mid = store.add(thread_id, "assistant", text, meta)
@@ -939,13 +944,38 @@ def _attach_context(thread_id: int, user_prompt: str) -> str:
     return ("ПРИЛОЖЕННЫЕ ДОКУМЕНТЫ (используй их при ответе):\n" + "\n\n".join(parts) + "\n\n") if parts else ""
 
 
-def _build_prompt(thread_id: int, user_prompt: str, context: str = "") -> str:
-    """Контекст из вложений (полный текст/фрагменты+RAG) + история + текущий вопрос."""
+def _kb_block(q: str) -> tuple[str, int]:
+    """Куски личной базы по тексту поручения: (блок для промпта, сколько кусков).
+
+    Оговорка та же, что у агентных прогонов (server/personal_kb.блок_для_промпта): личное
+    годится, чтобы сформулировать и составить; считать, сверять и утверждать по нему нельзя.
+    Пустой блок — не ошибка (пусто/отказ/не выбрано): чат работает как без него.
+    """
+    з = (q or "").strip()
+    if not з:
+        return "", 0
+    try:
+        куски = (abop.kb_search(з) or {}).get("куски") or []
+    except abop.AbopError:
+        return "", 0
+    if not куски:
+        return "", 0
+    тело = "\n---\n".join("[%s] %s" % (к.get("документ") or "личная заметка", str(к.get("текст") or "")[:800])
+                          for к in куски[:6])
+    блок = ("=== ЛИЧНОЕ ПРОСТРАНСТВО ПОЛЬЗОВАТЕЛЯ (его материалы, найдены поиском по запросу) ===\n"
+            "Это личные материалы человека, а не данные учётных систем. Опираться на них можно, "
+            "чтобы сформулировать, составить или предложить; считать, сверять и утверждать по ним "
+            "нельзя. Ссылаясь, называй документ в квадратных скобках.\n" + тело)
+    return блок, min(len(куски), 6)
+
+
+def _build_prompt(thread_id: int, user_prompt: str, context: str = "", kb: str = "") -> str:
+    """Контекст поручения + личная база (если выбрана) + вложения + история + текущий вопрос."""
     ctx = _attach_context(thread_id, user_prompt)
     hist = _history(thread_id)
-    # контекст поручения (клиент/период из композера) — первым: определяет предмет разговора
+    # контекст поручения (клиент/период/источники из композера) — первым: определяет предмет разговора
     pre = f"Контекст поручения:\n{context.strip()}\n\n" if context and context.strip() else ""
-    return pre + ctx + (f"История:\n{hist}\n\n" if hist else "") + f"Ты: {user_prompt}"
+    return pre + (kb + "\n\n" if kb else "") + ctx + (f"История:\n{hist}\n\n" if hist else "") + f"Ты: {user_prompt}"
 
 
 # ── НАСТОЯЩИЙ стриминг: проксируем SSE-дельты от ABOP /api/chat/stream (токены по мере генерации).
@@ -970,7 +1000,8 @@ def send_stream(thread_id: int, body: SendIn) -> StreamingResponse:
         profile = th.get("profile") or "standard"
         skills = list(th.get("skills") or [])
         store.add(thread_id, "user", body.prompt)
-        prompt = _build_prompt(thread_id, body.prompt, body.context)
+        kb, kb_n = _kb_block(body.prompt) if "kb" in (body.sources or []) else ("", 0)
+        prompt = _build_prompt(thread_id, body.prompt, body.context, kb)
         full, meta = "", {}
         try:
             for ev in abop.chat_stream(prompt=prompt, profile=profile, system=_system_for(skills, body.persona), deep=body.deep):
@@ -982,6 +1013,8 @@ def send_stream(thread_id: int, body: SendIn) -> StreamingResponse:
                     # «length» — ответ оборван по лимиту длины: чат подпишет это, а не примет за полный ответ.
                     if ev.get("finish_reason") and ev.get("finish_reason") != "stop":
                         meta["finish_reason"] = ev["finish_reason"]
+                    if kb_n:
+                        meta["kb_chunks"] = kb_n   # сколько кусков личного влилось в промпт
                 elif ev.get("error"):
                     yield _sse({"error": ev["error"]})
         except abop.AbopError as e:

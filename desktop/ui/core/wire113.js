@@ -4,7 +4,7 @@ import { printDocument } from "./print.js";
 //
 // Глобальная лексика boot113 (классический скрипт) — объявлена линтеру: модуль её
 // читает и подменяет, ESLint по умолчанию её не видит (sourceType: module).
-/*global A, act, action13, agent13, all, anchor12, automations, b, badge, box, box10, c, cabinet13, cards, chOpen13, chRender13, chatDeep13, choose, chrome, client13, clients, d, dayCounts, decisions13, dept, deptNames, display8, doc13, download10, draft8, draft14, empty, entry, esc, fav, filterRows, findings, flash13, focusChat, fresh, glyph, group13, health14, help8, ic, id, incoming13, inspect13, issues, lastCase13, ln, log13, modal, money, note, notify12, nums, orgs, origin12, out, page13, periods, primary, projectNames, ready, ready12, refreshChBlock13, render, reset13, resumeBar13, route12, row10, rows, rquery, rtype, runsList13, saved, sel, send, show13, sort10, source111, sourceSet, sp, status111, systems13, tab, tabs, tag, threads, urls13, view, warn, select, apeIcon, fmtT13, kitAssets*/
+/*global A, act, action13, agent13, all, anchor12, automations, b, badge, box, box10, c, cabinet13, cards, chOpen13, chRender13, chatCard, chatDeep13, choose, chrome, client13, clients, d, dayCounts, decisions13, dept, deptNames, display8, doc13, download10, draft8, draft14, empty, entry, esc, fav, filterRows, findings, flash13, focusChat, fresh, glyph, group13, health14, help8, ic, id, incoming13, inspect13, issues, lastCase13, ln, log13, modal, money, note, notify12, nums, orgs, origin12, out, page13, periods, primary, projectNames, ready, ready12, refreshChBlock13, render, reset13, resumeBar13, route12, row10, rows, rquery, rtype, runsList13, saved, sel, send, show13, sort10, source111, sourceSet, sources, sourcesPanel, sp, status111, stepView, systems13, tab, tabs, tag, threads, urls13, view, warn, select, apeIcon, fmtT13, kitAssets*/
 // Разделение труда: boot113.js (мокап) — ВСЯ вёрстка, примитивы, состояния, навигация;
 // этот модуль — только данные и действия: вход, чаты, отправка (стрим), агенты, очередь
 // решений, расход. Глобалы мокапа (threads, A, c, act, send, chrome, count) видны отсюда
@@ -89,8 +89,12 @@ function toMessages(list) {
       if (цель) { цель.answer = String(m.content || ""); цель.aid = m.id; цель.plain13 = 0; Object.assign(цель, пр); }
       else out.push({ ...база, id: m.id, answer: String(m.content || ""), ...пр });
     }
-    else if (out.length && !out.at(-1).answer) { out.at(-1).answer = String(m.content || ""); out.at(-1).aid = m.id; out.at(-1).plain13 = 1; }
-    else out.push({ ...база, id: m.id, answer: String(m.content || ""), plain13: 1 });
+    else {
+      // kb_chunks в meta: сколько кусков личной базы влилось в этот ответ (подпись на карточке)
+      const kb = +((m.meta || {}).kb_chunks || 0);
+      if (out.length && !out.at(-1).answer) { out.at(-1).answer = String(m.content || ""); out.at(-1).aid = m.id; out.at(-1).plain13 = 1; if (kb) out.at(-1).kb13 = kb; }
+      else out.push({ ...база, id: m.id, answer: String(m.content || ""), plain13: 1, kb13: kb || undefined });
+    }
   }
   return out;
 }
@@ -104,6 +108,9 @@ function toMessages(list) {
 const superReady12 = ready12;
 ready12 = (m) => m.plain13
   ? "<p class='details'>" + esc(String(m.answer || "")) + "</p>"
+    // личная база повлияла на ответ — говорим это прямо, а не оставляем догадываться
+    + (m.kb13 ? '<div class="thin" style="padding:1px 0 8px">Личная база · в контексте '
+      + m.kb13 + " " + скл13(m.kb13, "кусок", "куска", "кусков") + " поиска</div>" : "")
     + (String(m.answer || "").trim().length
       ? '<div class="acts13">'
         + b("copyMsg13:" + m.id, "", "copy", "", "Скопировать ответ")
@@ -113,6 +120,37 @@ ready12 = (m) => m.plain13
         + "</div>"
       : "")
   : superReady12(m);
+
+// ── карточка живого сообщения (15.12, слово владельца, две правки) ─────────────────────────────
+// (1) ответ БЕЗ агента — простым стримом: текст растёт под строкой размышления (курсор, как в
+// мокапе диалога), без каркаса карточки прогона и шапки «клиент · период · источники»;
+// (2) строка размышления бегущего поручения — на всю ширину окна (bleed13), вровень с фоновой
+// строкой bgBar13, а не по колонке композера. Каркас карточки остаётся у прогонов агентов.
+const superChatCard = chatCard;
+chatCard = (m) => m.plain13 ? livePlainCard13(m)
+  : m.status === "running" ? liveRunCard13(m)
+  : superChatCard(m);
+function liveRunCard13(m) {        // агент работает: запрос-плашка + строка размышления во всю ширину
+  return '<div class="msg12" id="msg12-' + m.id + '"><div class="reply">' + esc(m.q) + "</div>"
+    + '<div class="bleed13">' + stepView(m) + "</div></div>";
+}
+function livePlainCard13(m) {      // без агента: стрим текстом, каркас карточки не рисуем
+  const основа = '<div class="msg12" id="msg12-' + m.id + '"><div class="reply">' + esc(m.q) + "</div>";
+  if (m.status === "running")
+    return основа + '<div class="bleed13">' + stepView(m) + "</div>"
+      + '<div class="plain13"><p class="details">' + esc(String(m.answer || ""))
+      + '<span class="cursor13"></span></p></div></div>';
+  return основа + '<div class="plain13">' + ready12(m) + "</div></div>";
+}
+// ширина панели чата под bleed13: считаем в --pane13 (ResizeObserver ловит и свёрнутый рейл;
+// в jsdom ширины нет — живём с откатом 100%)
+function patchPane13() {
+  const pg = document.querySelector("#page");
+  const w = pg && pg.clientWidth;
+  if (w) document.documentElement.style.setProperty("--pane13", w + "px");
+}
+if (typeof ResizeObserver === "function") new ResizeObserver(patchPane13).observe(document.querySelector("#page"));
+addEventListener("resize", patchPane13);
 
 // ── скачивание ответа: модалка формата (md · docx · pdf), продовский вид ────────────────────────
 // md — Blob с исходным текстом; docx — Word-HTML (.doc открывается Word'ем как документ);
@@ -292,7 +330,7 @@ let liveCount = 0;
 // Живые числа поверх мокаповского рендера: render перерисовывает шапку/рейл демо-значениями
 // (count — локальная переменная shell(), снаружи её не подменить) — поэтому обёртка.
 const superRender = render;
-render = (v) => { superRender(v); patchCounts(); patchProfile(); patchLanding13(); patchContextRow13(); patchSkillsChips13(); patchDept13(); patchHeader13(); patchBg13(); };
+render = (v) => { superRender(v); patchCounts(); patchProfile(); patchLanding13(); patchContextRow13(); patchSkillsChips13(); patchDept13(); patchHeader13(); patchPane13(); patchBg13(); };
 // Шапку пересобирает не только render(): мокап зовёт chrome() напрямую (тема, модель,
 // «Входящие», тики бегущего прогона) — и живые кнопки (#head: обновление, чип UI) исчезали
 // до следующего полного рендера: «рейл мигает, кнопка проверки обновления то есть, то нет»
@@ -330,6 +368,12 @@ function patchCounts() {
 // подменяем тексты в тех же узлах на имя и описание живого агента
 function patchLanding13() {
   if (!liveAgents13 || view !== "chat" || c.messages.length) return;
+  // приветствие: имя живого пользователя вместо демо-«Михаила» (в мокапе был захардкожен)
+  const h1 = document.querySelector(".landing.start111 h1");
+  if (h1) {
+    const имя = ((ME && ME.authed && (ME.name || ME.user)) || "").trim().split(/\s+/)[0] || "";
+    h1.textContent = имя ? "С чем помочь, " + имя + "?" : "С чем помочь?";
+  }
   // «Быстрый старт» = использованные последними + отмеченные звёздочкой, дальше —
   // остальные живые (слово владельца 14.12). Узлы и облик — мокаповские quick-карточки;
   // клик ведёт на scenario111:j — живой выбор исполнителя (см. liveAct)
@@ -375,6 +419,13 @@ function patchContextRow13() {
   document.querySelectorAll('.compose [data-a="context"]').forEach((el) => {
     const row = el.closest(".row");
     if (row) row.style.display = пусто ? "none" : "";
+  });
+  // «Сбросить контекст» — дублируем иконкой в тулбар композера (рядом с источниками): кнопка
+  // жила только в меню «Исполнителя» — ради сброса приходилось открывать меню (слово владельца 15.12)
+  document.querySelectorAll('.compose [data-a="sources"]').forEach((el) => {
+    if (el.parentElement && !el.parentElement.querySelector('[data-a="ctxReset13"]'))
+      el.insertAdjacentHTML("afterend", b("ctxReset13", "", "refresh", "outline",
+        "Сбросить контекст: исполнитель, клиент, период и источники — к начальным значениям"));
   });
 }
 
@@ -579,7 +630,7 @@ cabinet13 = () => {
       let note = on ? (j === 1 ? "Выгрузка · " + box.length + " документов"
         : j === 0 ? "Срез · " + clients.find((x) => x.live)?.stamp : "Переход настроен")
         : "Подключениями управляет администратор в вебе";
-      return '<div class="client14">' + row10("<b>" + esc(s) + "</b>" + sp
+      return '<div class="client14">' + row10(logo13(s) + "<b>" + esc(s) + "</b>" + sp
         + '<small class="' + (on ? "ok" : "warn") + '">' + (on ? "Подключён" : "Нет связи") + "</small>")
         + help8(note) + "</div>";
     }).join(""), b("sys13", "Переходы", "ext", "link", "Настроить переходы в системы"), "control")
@@ -956,6 +1007,7 @@ async function loadClients13() {
   liveNoOrg13 = orgs.length - 1;
   clients.splice(0, clients.length, ...актив.map((к) => ({ live: true, stamp: к["обновлён_с"] ? "вычитка " + к["обновлён_с"].slice(11, 16) : "не вычитывался", rev: 0, pause: null, pauseWho: "" })),
     { live: false, stamp: "", rev: 0, pause: null, pauseWho: "" });       // «Без клиента» — не клиент
+  loadSrc13();      // источники композера = те же клиенты (+ КБ, если уже загружена)
 }
 function clSub13(к) {
   const выкл = к["состояние"] === "выключен";
@@ -978,7 +1030,7 @@ function liveClientCard13(j) {
   const jOrg = liveClIdx13.get(к.id);
   liveRoute13("client13");
   display8(к["название"] || к["организация"] || "Клиент",
-    row10(tag(выкл ? "выключен" : "активен") + sp + tag(к["система"]) + sp + (к["ждёт"] ? tag("ждёт находок · " + к["ждёт"]) : ""))
+    row10(tag(выкл ? "выключен" : "активен") + sp + logo13(к["система"]) + sp + tag(к["система"]) + sp + (к["ждёт"] ? tag("ждёт находок · " + к["ждёт"]) : ""))
     + пол("Организация в базе", к["организация"]) + пол("Адрес публикации", к["адрес"]) + пол("Схема учёта", к["схема_учёта"])
     + пол("Период закрыт", [к["период_с"], к["период_по"]].filter(Boolean).join(" — ")) + пол("ИНН", к["инн"])
     + пол("Примечание", к["примечание"])
@@ -1602,6 +1654,75 @@ async function liveKbDel13(x) {
   else warn("Не удалилось: " + (р && р.message || "сеть"));
 }
 
+// ── библиотека значков систем/ИИ (desktop/ui/assets/logos, отдельные SVG — годится и вебу) ─────
+// Белая плитка под значком: половина брендов монохромно-чёрная (OpenAI, GitHub, Outline) —
+// на тёмной теме без подложки их не видно; цветные от этого не страдают.
+const LOGOS13 = {
+  "1с": "1c", "1c": "1c", диадок: "diadoc", эдо: "diadoc", сбис: "diadoc", saby: "diadoc",
+  redmine: "redmine", outline: "outline", jira: "jira", confluence: "confluence",
+  gitlab: "gitlab", gitea: "gitea", github: "github", notion: "notion", trello: "trello",
+  openai: "openai", claude: "claude", anthropic: "claude", gemini: "gemini",
+  deepseek: "deepseek", qwen: "qwen", kimi: "kimi", moonshot: "kimi", grok: "grok",
+  mistral: "mistral", llama: "llama", meta: "llama", ollama: "ollama", openrouter: "openrouter",
+  huggingface: "huggingface", postgresql: "postgresql", postgres: "postgresql",
+  gmail: "gmail", "google диск": "google-drive", "google-таблицы": "google-sheets",
+  "google-календарь": "google-calendar", яндекс: "yandex", yandex: "yandex",
+  excel: "microsoft-excel", word: "microsoft-word", outlook: "microsoft-outlook",
+  telegram: "telegram", slack: "slack", onlyoffice: "onlyoffice",
+  bitwarden: "bitwarden", vaultwarden: "vaultwarden",
+};
+function logo13(имя) {
+  const ф = LOGOS13[String(имя || "").toLowerCase().replace(/ё/g, "е").trim()];
+  return ф ? '<img class="lg13" src="assets/logos/' + ф + '.svg" alt="" loading="lazy">' : "";
+}
+
+// ── источники поручения: живой реестр (КБ + клиенты) вместо демо 1С/Outline/Redmine/ЭДО ────────
+// Слово владельца 15.12 (вариант 2): источник — то, что реально есть у человека: личная база и
+// подключённые клиенты. КБ сайдкар ищет по тексту поручения и подмешивает куски в промпт;
+// клиенты уходят строкой в контекст — по ним работают прогоны агентов.
+let liveSrcIds13 = [];                  // sources[j] → "kb" | id клиента; [] = демо-список, ничего не шлём
+let liveSrcCaps13 = [];                 // подпись к чекбоксу (система, схема, вычитка)
+let liveSrcIcons13 = [];                // значок системы к чекбоксу (КБ — без бренд-логотипа)
+const скл13 = (n, один, немн, мног) => {   // 1 документ · 2 документа · 5 документов (беглая гласная: кусок/куска/кусков)
+  n = Math.abs(+n || 0) % 100; if (n >= 11 && n <= 14) return мног;
+  n %= 10; return n === 1 ? один : n >= 2 && n <= 4 ? немн : мног;
+};
+function loadSrc13() {
+  if (liveClients13 == null) return;    // реестр не ответил — демо остаётся (весь UI в деградации)
+  const строки = [], айди = [], подписи = [], значки = [];
+  if (liveKb13 != null) {
+    строки.push("КБ · личная база");
+    айди.push("kb");
+    подписи.push(liveKbDocs13.length
+      ? liveKbDocs13.length + " " + скл13(liveKbDocs13.length, "документ", "документа", "документов") + " · поиск по тексту поручения"
+      : "пусто — записать можно в «Личной базе»");
+    значки.push("");
+  }
+  for (const к of liveClients13) {
+    if (к["состояние"] === "выключен") continue;   // выключенный клиент — не источник
+    строки.push(к["система"] + " · " + (к["название"] || к["организация"] || к.id));
+    айди.push(String(к.id));
+    подписи.push(clSub13(к));
+    значки.push(logo13(к["система"]));
+  }
+  sources.splice(0, sources.length, ...строки);   // мокаповские ручки читают sources[i] по индексам
+  liveSrcIds13 = айди; liveSrcCaps13 = подписи; liveSrcIcons13 = значки;
+}
+// Панель «Источники»: чекбоксы с подписями из живого реестра. Ручки saveSources/resetSources
+// мокапа не трогаем: они читают .src:checked и кладут индексы в c.src — этого достаточно.
+const superSourcesPanel13 = sourcesPanel;
+sourcesPanel = (msg) => {
+  if (!liveSrcIds13.length) return superSourcesPanel13(msg);
+  const sel = source111();
+  display8("Источники",
+    help8("КБ ищется по тексту поручения, клиенты — их базы из реестра. Выбранное уйдёт в контекст следующего поручения.")
+    + sources.map((_, j) => '<label class="row"><input type="checkbox" class="src" value="' + j + '" '
+      + (sel.includes(j) ? "checked" : "") + ">" + (liveSrcIcons13[j] || "")
+      + '<span class="col">' + esc(sources[j])
+      + (liveSrcCaps13[j] ? "<small>" + esc(liveSrcCaps13[j]) + "</small>" : "") + "</span></label>").join(""),
+    b("saveSources", "Применить", "", "primary") + b("resetSources", "По агенту", "", "outline"));
+};
+
 async function liveKbFromMsg13(id) {       // текст ответа/поручения чата — в личную базу
   const m = all().find((x) => x.id === id); if (!m) return;
   const текст = String(m.answer || m.q || "").trim();
@@ -1784,8 +1905,12 @@ async function liveEdoModal13() {
   if (!с && !н) { notify12("Коннекторы недоступны — движок не отвечает"); return; }
   liveEdo13 = { list: (с && (с["connectors"] || с["системы"] || [])) || [], recent: (н && (н["files"] || [])) || [] };
   liveRoute13("edo");
-  const системы = (liveEdo13.list || []).map((с2) => help8(String((с2 && (с2["title"] || с2["название"] || с2["name"] || с2["id"])) || "система") + " · "
-    + String((с2 && (с2["статус"] || с2["status"] || с2["state"])) || "—"))).join("");
+  const системы = (liveEdo13.list || []).map((с2) => {
+    const имя = String((с2 && (с2["title"] || с2["название"] || с2["name"] || с2["id"])) || "система");
+    const статус = String((с2 && (с2["статус"] || с2["status"] || с2["state"])) || "—");
+    return '<div class="row" style="padding:4px 0">' + logo13(имя) + "<b>" + esc(имя) + "</b>" + sp
+      + '<small class="quiet">' + esc(статус) + "</small></div>";
+  }).join("");
   const файлы = (liveEdo13.recent || []).slice(0, 15).map((ф, x) => entry("cfile13:" + x, String((ф && (ф["name"] || ф["имя"])) || "файл"),
     String((ф && (ф["source"] || ф["источник"])) || "локальная папка"), "mail")).join("");
   display8("Входящие ЭДО",
@@ -2279,7 +2404,9 @@ function liveAct(key) {
     Object.assign(c, { team: false, agent: 0, org: liveNoOrg13, per: liveAnyPer13, src: [], manual: false, basis: null, project: null });
     notify12("Контекст сброшен: исполнитель, клиент, период, источники");
     if (view === "chat") render("chat");
-    livePick13();
+    // из меню «Исполнителя» — переоткрываем меню (показать сброшенное состояние);
+    // из тулбара композера — меню не открываем: сброс и так виден в строке контекста
+    if (!(origin12 && origin12.closest(".compose"))) livePick13();
     return true;
   }
   // ── вложения: скрепка и снятие чипа (файл уходит из контекста диалога на сервере) ──
@@ -2939,6 +3066,9 @@ function liveCtx13() {
   const ч = [];
   if (c.org != null && c.org !== liveNoOrg13 && orgs[c.org]) ч.push("Клиент: " + orgs[c.org]);
   if (c.per != null && c.per !== liveAnyPer13 && periods[c.per]) ч.push("Период: " + periods[c.per]);
+  // источники живого реестра: демо-индексы (liveSrcIds13 пуст) строкой не отправляем
+  const ист = source111().map((i) => liveSrcIds13.length && liveSrcIds13[i] ? sources[i] : null).filter(Boolean);
+  if (ист.length) ч.push("Источники: " + ист.join(", "));
   return ч.join(" · ");
 }
 
@@ -3068,9 +3198,12 @@ async function liveSend() {
     }
 
     // ── стрим ответа: токены приходят кусками — ответ растёт, перерисовка по таймеру ──
+    m.plain13 = 1;   // без прогона: карточка сообщения — простой стрим текста, без каркаса прогона
     const resp = await fetch(API + M + "/threads/" + liveIds.get(c) + "/send-stream", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ prompt: m.q, deep: !!chatDeep13, context: liveCtx13() }),
+      // источники реестра: id ("kb" / клиент) — сайдкар по "kb" подмешивает личную базу
+      body: JSON.stringify({ prompt: m.q, deep: !!chatDeep13, context: liveCtx13(),
+        sources: source111().map((i) => liveSrcIds13[i]).filter(Boolean) }),
     });
     if (!resp.ok || !resp.body) throw Object.assign(new Error("HTTP " + resp.status), { status: resp.status });
     const reader = resp.body.getReader(); const dec = new TextDecoder(); let buf = "";
@@ -3095,6 +3228,8 @@ async function liveSend() {
           else if (m.phase13 === 1 && (m.answer.includes("\n\n") || m.answer.length > 600)) m.phase13 = 2;
         }
         if (d && d["message_id"]) m.id = d["message_id"];
+        // сколько кусков личной базы влилось в промпт — карточка подпишет это честно
+        if (d && d.done && d.meta && d.meta.kb_chunks) m.kb13 = +d.meta.kb_chunks || 0;
         if (d && d["error"]) throw Object.assign(new Error(String(d["message"] || d["error"])), { status: 502 });
       }
       if (!таймер) таймер = setTimeout(перерисовать, 180);
@@ -3131,11 +3266,21 @@ async function initLive() {
   if (localStorage.getItem("abop113.railClosed") === "1") document.body.classList.add("closed");
   // контекст без клиента/периода — ДО загрузки истории: toMessages пишет эти индексы
   if (orgs.length < 3) { orgs.push("Без клиента"); liveNoOrg13 = orgs.length - 1; }
-  if (periods.length < 4) { periods.push("Любой"); liveAnyPer13 = periods.length - 1; }
   // инвариант «clients[] той же длины, что orgs» (его держит loadClients13): в деградации
   // без реестра «Без клиента» попадает только в orgs — и clients[m.org] в route111state
-  // читал undefined, роняя весь render (экран не открывается). Держим и здесь.
+  // читал undefined, роняя весь render (экран не открывается). Держим и здесь, сразу за
+  // удлинением orgs (календарь ниже clients не трогает, но между ними инвариант не рвём).
   while (clients.length < orgs.length) clients.push({ live: false, stamp: "", rev: 0, pause: null, pauseWho: "" });
+  // периоды: демо-месяцы мокапа («Ноябрь 2026»…) → живой календарь: текущий месяц и пять назад,
+  // последним — «Любой». История тредов кладётся базой с «Любой» (toMessages), так что замена
+  // массива безопасна и для уже загруженных сообщений.
+  {
+    const МЕС = ["январь", "февраль", "март", "апрель", "май", "июнь", "июль", "август", "сентябрь", "октябрь", "ноябрь", "декабрь"];
+    const календарь = [];
+    for (let к = 0; к < 6; к++) { const d = new Date(); d.setMonth(d.getMonth() - к); календарь.push(МЕС[d.getMonth()][0].toUpperCase() + МЕС[d.getMonth()].slice(1) + " " + d.getFullYear()); }
+    periods.splice(0, periods.length, ...календарь, "Любой");
+    liveAnyPer13 = periods.length - 1;
+  }
   // проекты — личный список: мокаповский экран «Проекты» рисует те же имена
   projectNames.length = 0; projectNames.push(...liveProj13.list);
   // переходы в системы и сохранённый фильтр реестра — личный выбор, переживает перезапуск
@@ -3154,6 +3299,7 @@ async function initLive() {
   await Promise.all([loadThreads(), loadAgents(), loadQueue(), loadSpend(), loadQuota13(), loadRuns(), loadSchedules(),
     loadFindings13(), loadIka13(), loadDeptTasks13(), loadSkills13(), loadPipelines13(), loadKb13(), loadRights13(),
     loadModel13(), loadTools13(), loadNorms13()]);
+  loadSrc13();          // источники композера: КБ + клиенты (оба уже загружены выше)
   render(view || "chat");
   // очередь решений приходит сама (раз в минуту, свёрнутая вкладка пропускает такт):
   // новые пункты всплывают тостом, а не ждут перезапуска

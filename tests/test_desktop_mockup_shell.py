@@ -275,7 +275,7 @@ def test_контекст_чата_уходит_в_вызовы():
     assert "context: контекст" in WIRE, "контекст не уходит в запуск агента"
     assert "context: liveCtx13()" in WIRE, "контекст не уходит в стрим ответа"
     assert 'context: str = ""' in CHAT, "сайдкар не принимает контекст поручения"
-    assert "_build_prompt(thread_id, body.prompt, body.context)" in CHAT, "контекст не попадает в промпт"
+    assert "_build_prompt(thread_id, body.prompt, body.context, kb)" in CHAT, "контекст не попадает в промпт"
 
 
 def test_оргс_клиенты_живые_в_строке_контекста():
