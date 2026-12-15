@@ -769,3 +769,31 @@ def test_user_stories_skill_registered_and_delivers():
     md = cmds[0]["payload"]["markdown"]
     assert "US-1" in md and "UC-1" in md and "бухгалтер клиента" in md
     assert "начать со статусов счетов" in cmds[0]["payload"]["title"]
+
+
+def test_runs_сводка_несёт_бегущие(client):
+    """hero бегущего прогона (диф-аудит v11, 15.12): журнал /api/runs хранит только
+    завершённое, и карточка «сейчас» показывала последнюю старую запись. Сводка отдаёт
+    `running` — активные задания очереди с чекпоинтом-прогрессом; done-задания туда не
+    попадают, видимость — тот же ABAC по семье, что у записей журнала."""
+    import asyncio
+    from server import run_queue
+    run_queue._MEM.clear()
+    try:
+        j1 = asyncio.run(run_queue.enqueue(agent_id="ag-x", actor="u1", family="audit", payload={}))
+        asyncio.run(run_queue.claim("w-test"))            # первый уходит в работу (claim — по времени)
+        j2 = asyncio.run(run_queue.enqueue(agent_id="ag-y", actor="u1", family="audit", payload={}))
+        j3 = asyncio.run(run_queue.enqueue(agent_id="ag-z", actor="u1", family="audit", payload={}))
+        run_queue._MEM[j3["id"]]["status"] = "done"       # enqueue отдаёт копию — метим в хранилище
+        r = client.get("/api/runs")
+        assert r.status_code == 200, r.text
+        d = r.json()
+        assert "running" in d, "в сводке нет блока бегущих"
+        статусы = {j["job_id"]: j["status"] for j in d["running"]}
+        assert статусы.get(j1["id"]) == "running" and статусы.get(j2["id"]) == "queued"
+        assert j3["id"] not in статусы, "завершённое задание не бегущее"
+        строка = next(j for j in d["running"] if j["job_id"] == j1["id"])
+        assert строка["agent_name"] == "ag-x", "имя агента не обогащено (нет агента — отдаём agent_id)"
+        assert "progress" in строка, "чекпоинт-прогресс не проброшен"
+    finally:
+        run_queue._MEM.clear()

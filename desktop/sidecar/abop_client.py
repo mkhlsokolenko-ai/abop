@@ -431,6 +431,13 @@ def runs(agent_id: str = "") -> list:
     return (r or {}).get("runs", []) if isinstance(r, dict) else (r or [])
 
 
+def runs_full(agent_id: str = "") -> dict:
+    """Сводка прогонов целиком: записи журнала + бегущие задания (`running`, статусы очереди)."""
+    q = ("?agent_id=" + urllib.request.quote(agent_id)) if agent_id else ""
+    r = _req("GET", "/api/runs" + q, timeout=30)
+    return r if isinstance(r, dict) else {"runs": r or [], "running": []}
+
+
 def add_trigger(agent_id: str, cron: str, title: str = "", deliver: str = "chat",
                 enabled: bool = True, hitl: bool = False) -> dict:
     """Сделать задачу агента регулярной: добавить триггер-расписание (новая версия агента)."""

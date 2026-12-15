@@ -88,7 +88,8 @@ def findings_list(limit: int = 120, runs: int = 12, agent_id: str = "",
         if cross and not c.get("cross"):
             return False
         if ql:
-            hay = " ".join(str(c.get(k) or "") for k in ("id", "check", "kind", "doc_line", "agent_name"))
+            hay = " ".join(str(c.get(k) or "") for k in
+                           ("id", "check", "kind", "doc_line", "agent_name", "клиент", "организация"))
             hay += " " + str((c.get("explain") or {}).get("what") or "")
             # Код правила и набор — чтобы методолог мог спросить «покажи всё по B1»: правило он
             # правит целиком, а не находку за находкой.

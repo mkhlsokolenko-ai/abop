@@ -384,8 +384,10 @@ function patchContextRow13() {
 // (agent13/client13/state13/поиск q13) остаются мокаповскими. Индекс агента в A считаем
 // лениво — при рендере A уже загружена (initLive).
 let liveRuns = null;                     // null — не грузили; [] — на сервере пусто
+let liveRunsRunning = [];                // задания в очереди/в работе (сводка /runs/list, running)
 async function loadRuns() {
   const р = await api("/api/modules/runs/list?limit=60").catch(() => null);
+  liveRunsRunning = (р && р["running"]) || [];
   const список = (р && (Array.isArray(р) ? р : р["runs"])) || [];
   liveRuns = список.map((r) => ({
     _live: true, id: r.id, aid: r.agent_name || r.agent_id || "агент",
@@ -402,6 +404,9 @@ async function loadRuns() {
 const superRunsList13 = runsList13;
 runsList13 = () => {
   if (liveRuns) {
+    // Бегущие задания — над журналом: без них «сейчас» было не видно, и карточка бегущего
+    // прогона показывала последнюю СТАРУЮ запись (журнал хранит только завершённое)
+    const бег = (liveRunsRunning || []).map(бегущая13).join("");
     for (const m of liveRuns) m.i = aIndexOf(m.aid);
     // те же условия, что у мокапа, но по живым записям; карточка живого прогона и
     // PDF-экспорт — следующие шаги, кнопки под них пока не рисуем
@@ -411,18 +416,44 @@ runsList13 = () => {
       && [m.q, m.id, m.aid].join(" ").toLowerCase().includes(rquery.toLowerCase()));
     // № — хвост-хеш живого id («run-…-3561df» → «3561df»): у мокапа номер короткий
     const но = (id) => { const s = String(id).split("-"); return s.length > 2 ? s.at(-1) : s[0]; };
-    return ф.map((m) => log13("detail:" + m.id, m.title,
+    return (бег ? '<b class="row">Выполняется</b>' + бег : "")
+      + (ф.map((m) => log13("detail:" + m.id, m.title,
       "№" + но(m.id) + " · " + m.aid + (дата(m.created) ? " · " + дата(m.created) : ""),
       m.runState === "partial" ? "gold13" : "green13",
       badge(m) + '<span class="currency">' + money(m.cost) + "</span>"
       // хвост паритета 15.12: у строки мокапа было действие справа («Скачать PDF» готовому) —
       // живой журнал рисовал строки без действий, PDF прятался в карточке
       + action13("pdf13:" + m.id, "download", "Скачать PDF"))).join("")
-      || empty("По этим условиям прогонов нет.");
+      || empty("По этим условиям прогонов нет."));
   }
   return superRunsList13();             // живых нет — демо-журнал мокапа (гость)
 };
+// строка бегущего задания: статус из очереди (в очереди/выполняется/ждёт решения), шаг и
+// длительность — из чекпоинта воркера и started_at; клик по строке обновляет журнал, отмена —
+// отдельной иконкой, чтобы случайный клик не останавливал чужую работу
+function бегущая13(j) {
+  const п = j["progress"] || {};
+  const статус = j["status"] === "running" ? "выполняется"
+    : j["status"] === "awaiting_hitl" ? "ждёт решения" : "в очереди";
+  const шаг = п["step"] ? " · шаг " + п["step"] + (п["steps_total"] ? "/" + п["steps_total"] : "") : "";
+  const оч = j["status"] === "queued" && j["position"] ? " · позиция " + (+j["position"] + 1) : "";
+  const t = j["started_at"] ? new Date(j["started_at"]).getTime() : 0;
+  const сек = t ? Math.max(0, Math.round((Date.now() - t) / 1000)) : 0;
+  const дл = сек ? " · " + (сек < 60 ? сек + " с" : Math.floor(сек / 60) + " м") : "";
+  return log13("runsLive13", String(j["agent_name"] || j["agent_id"] || "агент"),
+    статус + шаг + оч + дл, j["status"] === "queued" ? "" : "gold13",
+    tag(статус) + action13("runCancel13:" + esc(String(j["job_id"])), "close", "Остановить"));
+}
 function aIndexOf(имя) { for (let i = 0; i < A.length; i++) if (A[i][0] === имя) return i; return 0; }
+async function liveRunCancel13(jobId) {
+  const р = await api("/api/modules/runs/jobs/" + encodeURIComponent(jobId) + "/cancel",
+    { method: "POST" }).catch((e) => e);
+  if (р instanceof Error || !р || р["ok"] === false)
+    return notify12("Не остановилось: " + (р && р["error"]) || "сеть");
+  notify12("Остановка запрошена — задание завершится на текущем шаге");
+  await loadRuns();
+  render(view);
+}
 function дата(s) { const d = new Date(s); return isNaN(d) ? "" : d.toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit" }); }
 
 // ── решения (внешние действия): живая очередь в мокаповской вёрстке «ворот» ────────────────────
@@ -1164,7 +1195,10 @@ findings = () => {
       return '<div class="strip10"><input type="checkbox" class="issue" aria-label="' + esc(String(c["check"] || "находка")) + '" data-issue="' + id + '" ' + (sel.has(id) ? "checked" : "") + ">"
         + b("find13:" + x, '<span class="col">' + esc(String(c["check"] || "находка"))
         + " × " + (((c["co_defects"] || []).length || 0) + 1) + "<small>"
-        + esc([c["cls"], c["agent_name"]].filter(Boolean).join(" · ")) + (л ? " · " + л : "") + "</small></span>")
+        // клиент (fOrg паритета): реестр собирается по всем прогонам — «у кого» не сошлось,
+        // читается из строки, не из карточки прогона
+        + esc([c["клиент"] || c["организация"], c["cls"], c["agent_name"]].filter(Boolean).join(" · "))
+        + (л ? " · " + л : "") + "</small></span>")
         + '<span class="currency">' + (c["amount_text"] || (c["amount"] != null ? money(+c["amount"]) : "—")) + "</span><small>"
         + esc(String(c["severity"] || "")) + "</small></div>";
     }).join("") + (xs.length ? "" : empty("Находок нет — запустите агента аудита по клиенту.")) + "</div>"
@@ -1194,6 +1228,10 @@ function liveFindingCard13(x) {
   display8("Находка · " + (c["id"] || ""),
     row10(tag(c["severity"] || "") + sp + tag(c["cls"] || "") + sp + tag(c["kind"] || "") + (л ? sp + tag(л) : ""))
     + "<b>" + esc(String(c["check"] || "находка")) + "</b>"
+    // чьи данные (fOrg паритета): клиент и период сверки из прогона; без сверки строк нет
+    + (c["клиент"] || c["организация"]
+      ? help8("Клиент: " + (c["клиент"] || c["организация"]) + (c["период"] ? " · период " + c["период"] : ""))
+      : "")
     + (c["amount_text"] ? "<p class='details'>" + esc(c["amount_text"]) + "</p>" : "")
     + (c["explain"] ? help8("Что: " + (c["explain"]["what"] || "—") + (c["explain"]["where"] ? " · где: " + c["explain"]["where"] : "")) : "")
     + (пр["код"] ? help8("Правило " + пр["код"] + (пр["набор"] ? " · набор «" + пр["набор"] + "»" : "")) : "")
@@ -2316,6 +2354,8 @@ function liveAct(key) {
   if (key === "schedGo13" && liveSchedInfo13) { void liveSchedGo13(); return true; }
   if (key === "lastReport" && liveMsgRun13.size) { liveLastReport13(); return true; }
   if (a === "pdf13") { void livePdf13(n); return true; }   // был key==="pdf13": ключ с идом (pdf13:run-…) не матчился — кнопка молчала
+  if (a === "runsLive13") { void loadRuns().then(() => render(view)); return true; }   // клик по бегущей строке — свежие статусы
+  if (a === "runCancel13") { void liveRunCancel13(n); return true; }
   // ── личные списки: звезда, «Передать агенту», шаблоны, проекты ──
   if (a === "lstar13") {
     const k = String(n); const был = liveStars13.has(k);

@@ -226,6 +226,17 @@ def _chain(f: dict, meta: dict) -> list[dict]:
     return out
 
 
+def _клиент_прогона(run: dict) -> dict:
+    """Чьи данные не сошлись: клиент/организация/период из audit_scope сверки (§5.7).
+
+    Реестр находок собирается по всем прогонам сразу — без этой строки карточка говорила
+    «что не так», но не «у кого»: сверять находку с клиентом приходилось по карточке прогона.
+    У прогонов без сверки (не audit1c) поля пустые — фронт их не рисует."""
+    sc = run.get("audit_scope") or {}
+    return {"клиент": str(sc.get("клиент") or ""), "организация": str(sc.get("организация") or ""),
+            "период": str(sc.get("период") or "")}
+
+
 def card_from_finding(run: dict, f: dict, label: dict | None) -> dict:
     check = str(f.get("проверка") or "")
     описана = check in CHECK_META     # карта участков знает эту проверку
@@ -240,6 +251,7 @@ def card_from_finding(run: dict, f: dict, label: dict | None) -> dict:
     return {
         "id": str(f.get("id") or ""), "run_id": run.get("run_id") or run.get("id") or "", "agent_id": run.get("agent_id"),
         "created_at": run.get("created_at"), "cls": str(f.get("класс") or ""), "severity": str(f.get("серьёзность") or ""),
+        **_клиент_прогона(run),
         "check": check, "kind": meta["kind"], "section_from": meta["from"], "section_to": meta["to"],
         "cross": meta["from"] != meta["to"],
         # Проверка может прийти из набора правил методолога, которого нет в карте участков. Тогда
@@ -302,6 +314,7 @@ def card_from_investigation(run: dict, iv: dict, label: dict | None) -> dict:
     return {
         "id": str(iv.get("id") or ""), "run_id": run.get("run_id") or run.get("id") or "", "agent_id": run.get("agent_id"),
         "created_at": run.get("created_at"), "cls": "B", "severity": str(iv.get("серьёзность") or "высокая"),
+        **_клиент_прогона(run),
         "check": "Расследование от симптома", "kind": str(iv.get("симптом") or INVEST_META["kind"]),
         "section_from": INVEST_META["from"], "section_to": str(to).split(" (")[0], "cross": True,
         # Расследование идёт не правилом, а обходом цепочки документов: сведения те же по

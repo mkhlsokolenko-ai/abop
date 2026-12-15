@@ -957,7 +957,11 @@ async def findings_journal(limit: int = 60, runs: int = 12, agent_id: str = "", 
 @router.get("/api/runs")
 async def runs_list(agent_id: str = "", limit: int = 100, u: dict = Depends(user)) -> dict:
     """Журнал прогонов (по умолчанию последние 100, ?limit=1..500). ABAC: не-admin видит только
-    прогоны агентов своего отдела. Обогащается именем/семьёй агента для отображения во Флоте/Обзоре."""
+    прогоны агентов своего отдела. Обогащается именем/семьёй агента для отображения во Флоте/Обзоре.
+
+    `running` — задания, которые ещё не стали записями журнала (очередь/исполняются/ждут человека):
+    без них журнал молчал о работе «сейчас», и карточка бегущего прогона рисовала статус
+    «выполнено» по последней СТАРОЙ записи — состояние было не откуда взять."""
     items = await run_store.list_runs(agent_id=agent_id or None, limit=max(1, min(500, int(limit or 100))))
     # обогащение агентом: берём ЛЁГКИЕ сводки одним запросом (id/name/family/version/role без graph),
     # вместо полного agent_store.get() на каждого агента (тот тянул тяжёлый graph-JSONB ради 4 полей).
@@ -974,7 +978,21 @@ async def runs_list(agent_id: str = "", limit: int = 100, u: dict = Depends(user
         it["version"] = ag.get("version")
         it["role"] = ag.get("role")
         out.append(it)
-    return {"runs": out}
+    # Бегущие задания: активные среди последних job-ов (свежие — в топе), видимость — та же ABAC
+    # по семье агента, что и у записей журнала. Прогресс (шаг/всего) везёт чекпоинт воркера.
+    running = []
+    for j in await run_queue.list_jobs(limit=200):
+        if j.get("status") not in run_queue.ACTIVE:
+            continue
+        ag = briefs.get(j.get("agent_id") or "", {})
+        if not can_see_family(u, ag.get("family")):
+            continue
+        pos = await run_queue.position(j["id"]) if j.get("status") == "queued" else 0
+        pub = run_queue.public(j, pos)
+        pub["agent_name"] = ag.get("name") or j.get("agent_id")
+        pub["family"] = ag.get("family")
+        running.append(pub)
+    return {"runs": out, "running": running}
 
 
 @router.get("/api/runs/search")

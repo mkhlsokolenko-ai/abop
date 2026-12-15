@@ -54,11 +54,15 @@ def _matches(run: dict, q: str) -> bool:
 
 @router.get("/list")
 def runs_list(q: str = "", agent_id: str = "", verdict: str = "", days: int = 0, limit: int = 200):
-    """Журнал прогонов с фильтрами. verdict: ok | issues | пусто; days: за сколько последних суток."""
+    """Журнал прогонов с фильтрами. verdict: ok | issues | пусто; days: за сколько последних суток.
+
+    `running` — задания в очереди/в работе/ждущие человека: без них журнал молчал о работе
+    «сейчас», и карточка бегущего прогона показывала последнюю старую запись как текущую."""
     try:
-        items = abop.runs(agent_id)
+        data = abop.runs_full(agent_id)
     except abop.AbopError as e:
         return _err(e)
+    items = data.get("runs") or []
     out = []
     for r in items:
         if verdict == "ok" and not r.get("verdict_ok"):
@@ -72,8 +76,13 @@ def runs_list(q: str = "", agent_id: str = "", verdict: str = "", days: int = 0,
         import datetime as _dt
         edge = (_dt.datetime.now(_dt.timezone.utc) - _dt.timedelta(days=int(days))).isoformat()
         out = [r for r in out if str(r.get("created_at") or "") >= edge]
+    running = [j for j in (data.get("running") or [])
+               if not q or all(w in " ".join(str(j.get(k) or "") for k in
+                                             ("agent_id", "agent_name", "status")).lower()
+                               for w in q.lower().split())]
     agents = sorted({(r.get("agent_id"), r.get("agent_name") or r.get("agent_id")) for r in items})
     return {"runs": out[:max(1, min(500, int(limit or 200)))], "total": len(items),
+            "running": running,
             "agents": [{"id": a, "name": n} for a, n in agents if a]}
 
 
