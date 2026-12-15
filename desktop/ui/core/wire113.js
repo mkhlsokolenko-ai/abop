@@ -186,8 +186,9 @@ ready12 = (m) => m.plain13
 // ── карточка живого сообщения (15.12, слово владельца, две правки) ─────────────────────────────
 // (1) ответ БЕЗ агента — простым стримом: текст растёт под строкой размышления (курсор, как в
 // мокапе диалога), без каркаса карточки прогона и шапки «клиент · период · источники»;
-// (2) строка размышления бегущего поручения — на всю ширину окна (bleed13), вровень с фоновой
-// строкой bgBar13, а не по колонке композера. Каркас карточки остаётся у прогонов агентов.
+// (2) строка размышления и ход выполнения — bleed13 по ширине КОЛОНКИ ОТВЕТОВ (вечер 15.12,
+// слово владельца: «растянуто на весь экран — плохо, ширина как у ответа модели»; прежде было
+// на всю ширину окна). Каркас карточки остаётся у прогонов агентов.
 const superChatCard = chatCard;
 chatCard = (m) => m.plain13 ? livePlainCard13(m)
   : m.status === "running" ? liveRunCard13(m)
@@ -204,15 +205,7 @@ function livePlainCard13(m) {      // без агента: стрим текст
       + '<span class="cursor13"></span></p></div></div>';
   return основа + '<div class="plain13">' + ready12(m) + "</div></div>";
 }
-// ширина панели чата под bleed13: считаем в --pane13 (ResizeObserver ловит и свёрнутый рейл;
-// в jsdom ширины нет — живём с откатом 100%)
-function patchPane13() {
-  const pg = document.querySelector("#page");
-  const w = pg && pg.clientWidth;
-  if (w) document.documentElement.style.setProperty("--pane13", w + "px");
-}
-if (typeof ResizeObserver === "function") new ResizeObserver(patchPane13).observe(document.querySelector("#page"));
-addEventListener("resize", patchPane13);
+// ширина bleed13 задаёт сама колонка .thread (v113.css) — обвязка --pane13 изъята за ненадобностью
 
 // ── скачивание ответа: модалка формата (md · docx · pdf), продовский вид ────────────────────────
 // md — Blob с исходным текстом; docx — Word-HTML (.doc открывается Word'ем как документ);
@@ -434,7 +427,7 @@ let liveCount = 0;
 // Живые числа поверх мокаповского рендера: render перерисовывает шапку/рейл демо-значениями
 // (count — локальная переменная shell(), снаружи её не подменить) — поэтому обёртка.
 const superRender = render;
-render = (v) => { superRender(v); patchCounts(); patchProfile(); patchLanding13(); patchContextRow13(); patchSkillsChips13(); patchDept13(); patchHeader13(); patchPane13(); patchBg13(); };
+render = (v) => { superRender(v); patchCounts(); patchProfile(); patchLanding13(); patchContextRow13(); patchSkillsChips13(); patchDept13(); patchHeader13(); patchBg13(); };
 // Шапку пересобирает не только render(): мокап зовёт chrome() напрямую (тема, модель,
 // «Входящие», тики бегущего прогона) — и живые кнопки (#head: обновление, чип UI) исчезали
 // до следующего полного рендера: «рейл мигает, кнопка проверки обновления то есть, то нет»

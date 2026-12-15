@@ -480,16 +480,18 @@ button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-vis
 .acts13 button:hover{background:var(--line);color:var(--text)}
 .acts13 button.ok13{color:var(--ok)}
 .acts13 svg{width:16px;height:16px}
-/* v11.3 · 15.12 · строка фоновых задач над композером: кит + «✓ завершило · ⏵ идёт», тает */
-.bgBar13{display:flex;align-items:center;gap:10px;padding:9px 14px;margin:12px 0 0;border-top:1px solid var(--line);background:color-mix(in srgb,var(--line) 35%,transparent);font-size:12px;color:#8fa0b6;border-radius:10px 10px 0 0}
+/* v11.3 · 15.12 · строка фоновых задач над композером: кит + «✓ завершило · ⏵ идёт», тает.
+   15.12 (вечер, слово владельца): ширина — ВРОВЕНЬ с композером (min(810px,93%)), не на весь экран */
+.bgBar13{display:flex;align-items:center;gap:10px;padding:9px 14px;width:min(810px,93%);margin:12px auto 0;border-top:1px solid var(--line);background:color-mix(in srgb,var(--line) 35%,transparent);font-size:12px;color:#8fa0b6;border-radius:10px 10px 0 0}
 .bgBar13 .apeFace{width:30px;height:40px;flex:none;transform:scale(.56);transform-origin:left center;margin-right:-6px}
 .bgBar13 .names13{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bgBar13 .cnt13 b{font-variant-numeric:tabular-nums;font-weight:600}
 .bgBar13 .ok13{color:var(--ok)}
 .bgBar13 .go13{color:#818cf8}
-/* v11.3 · 15.12 · строка размышления бегущего поручения — на всю ширину окна (вровень с bgBar13):
-   --pane13 кладёт wire113 (clientWidth панели); отступ = (колонка − панель)/2 → линия от края до края */
-.bleed13{width:var(--pane13,100%);margin-left:calc((100% - var(--pane13,100%))/2);padding:0 14px}
+/* v11.3 · 15.12 (вечер, слово владельца «растянуто на весь экран — очень плохо»): строка размышления
+   и ход выполнения — по ширине КОЛОНКИ ОТВЕТОВ (thread, min(810px,93%)), вровень с ответом модели
+   и композером. bleed13 лежит в msg12 (display:contents) — флекс .thread сам даёт нужную ширину */
+.bleed13{padding:0 14px}
 /* v11.3 · 15.12 · ответ без агента: простой стрим — текст с курсором, без каркаса карточки */
 .plain13{margin:0 0 0 48px}
 .plain13 .cursor13{display:inline-block;width:7px;height:15px;vertical-align:-2px;background:var(--accent-ink);border-radius:1px;animation:blink13 .9s steps(1) infinite;margin-left:2px}
