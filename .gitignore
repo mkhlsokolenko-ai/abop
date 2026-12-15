@@ -66,6 +66,7 @@ claude-sessions/
 # Хендофф-пакет дизайнеру (архивы + распакованная копия) — локальные артефакты, не для гита
 designer-package/
 designer-package*.zip
+designer-package*.rar
 
 # Прихоронен по слову владельца 06.12 — не трогать и не коммитить
 docs/settings.json
