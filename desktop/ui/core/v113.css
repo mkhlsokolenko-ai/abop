@@ -488,5 +488,3 @@ button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-vis
 .bgBar13 .go13{color:#818cf8}
 /* v11.3 · 15.12 · композер: исполнитель и режим — иконки с tooltip (чипы место жрали, слово владельца) */
 .compose .modeBtn13{padding:7px 10px}
-/* v11.3 · 15.12 · лендинг: «Ваши цепочки» — живые цепочки из «Автоматизаций» */
-#pipes13{margin-top:14px}
