@@ -1,9 +1,10 @@
 // core/wire113.js — живой слой мокап-оболочки v11.3 (разворот 14.12, слово владельца:
 // «взять мокап полностью и прикрутить ручки там, где они есть»).
+import { printDocument } from "./print.js";
 //
 // Глобальная лексика boot113 (классический скрипт) — объявлена линтеру: модуль её
 // читает и подменяет, ESLint по умолчанию её не видит (sourceType: module).
-/*global A, act, agent13, all, anchor12, automations, b, badge, box, box10, c, cabinet13, cards, chOpen13, chRender13, chatDeep13, choose, chrome, client13, clients, d, dayCounts, decisions13, dept, deptNames, display8, doc13, download10, draft8, draft14, empty, entry, esc, fav, filterRows, findings, flash13, focusChat, fresh, glyph, group13, health14, help8, ic, id, incoming13, inspect13, issues, lastCase13, ln, log13, modal, money, note, notify12, nums, orgs, origin12, out, page13, periods, primary, projectNames, ready, ready12, refreshChBlock13, render, reset13, resumeBar13, route12, row10, rows, rquery, rtype, runsList13, saved, sel, send, show13, sort10, source111, sourceSet, sp, status111, systems13, tab, tabs, tag, threads, urls13, view, warn, select*/
+/*global A, act, agent13, all, anchor12, automations, b, badge, box, box10, c, cabinet13, cards, chOpen13, chRender13, chatDeep13, choose, chrome, client13, clients, d, dayCounts, decisions13, dept, deptNames, display8, doc13, download10, draft8, draft14, empty, entry, esc, fav, filterRows, findings, flash13, focusChat, fresh, glyph, group13, health14, help8, ic, id, incoming13, inspect13, issues, lastCase13, ln, log13, modal, money, note, notify12, nums, orgs, origin12, out, page13, periods, primary, projectNames, ready, ready12, refreshChBlock13, render, reset13, resumeBar13, route12, row10, rows, rquery, rtype, runsList13, saved, sel, send, show13, sort10, source111, sourceSet, sp, status111, systems13, tab, tabs, tag, threads, urls13, view, warn, select, apeIcon, fmtT13, kitAssets*/
 // Разделение труда: boot113.js (мокап) — ВСЯ вёрстка, примитивы, состояния, навигация;
 // этот модуль — только данные и действия: вход, чаты, отправка (стрим), агенты, очередь
 // решений, расход. Глобалы мокапа (threads, A, c, act, send, chrome, count) видны отсюда
@@ -97,14 +98,72 @@ function toMessages(list) {
 // Живое сообщение БЕЗ прогона — это просто текст ассистента. Мокаповские ручки под таким
 // ответом («Как получено?», «Сделать регулярным», «Ещё ⌄») ведут в демо-карточку прогона —
 // в обычной работе чата открывалась демо-модалка «проверки документов» (жалоба 15.12).
-// У живого текста ручки другие: скопировать и сохранить в личную базу.
+// У живого текста ручки другие (15.12, слово владельца): иконки-действия под ответом —
+// скопировать / регенерировать / в личную базу / скачать (md · docx · pdf). Отметка
+// «скопировано» — прямо на кнопке, тост не нужен.
 const superReady12 = ready12;
 ready12 = (m) => m.plain13
   ? "<p class='details'>" + esc(String(m.answer || "")) + "</p>"
     + (String(m.answer || "").trim().length
-      ? row10(out("copyMsg13:" + m.id, "Скопировать", "copy") + out("kbMsg13:" + m.id, "Сохранить в личное", "doc"))
+      ? '<div class="acts13">'
+        + b("copyMsg13:" + m.id, "", "copy", "", "Скопировать ответ")
+        + b("regen13:" + m.id, "", "refresh", "", "Регенерировать: отправить поручение заново")
+        + b("kbMsg13:" + m.id, "", "doc", "", "Сохранить в личную базу")
+        + b("dlMsg13:" + m.id, "", "download", "", "Скачать: md / docx / pdf")
+        + "</div>"
       : "")
   : superReady12(m);
+
+// ── скачивание ответа: модалка формата (md · docx · pdf), продовский вид ────────────────────────
+// md — Blob с исходным текстом; docx — Word-HTML (.doc открывается Word'ем как документ);
+// pdf — печать через скрытый iframe (print.js): в диалоге «Сохранить как PDF». Серверных
+// ручек под это нет — генерация честная, клиентская.
+let liveFmt13 = "md", liveDlText13 = "";
+function liveDlMsg13(id) {
+  const т = all().find((x) => x.id === +id);
+  const текст = т && String(т.answer || "");
+  if (!текст || !текст.trim()) { notify12("Текста нет — нечего скачивать"); return; }
+  liveDlText13 = текст;
+  const база = String((т && т.title) || "ответ").slice(0, 40).replace(/[\\/:*?"<>|]+/g, " ").trim() || "ответ";
+  liveDlMsg13.файл = база;
+  display8("Скачать ответ",
+    '<div class="list10">'
+    + [["md", "doc", "Markdown", ".md · исходный текст"],
+       ["docx", "doc", "Word", ".docx · документ для правок"],
+       ["pdf", "export", "PDF", "печать → «Сохранить как PDF»"]]
+      .map(([f, g, t, s]) => b("fmtPick13:" + f, '<span class="col"><b>' + t + "</b><small>" + s + "</small></span>", g,
+        "entry fmt13" + (f === liveFmt13 ? " on" : ""), ""))
+      .join("") + "</div>",
+    row10(primary("fmtGo13", "Скачать", "download") + out("close", "Отмена")));
+}
+function liveDlFmt13() {
+  const т = liveDlText13, ф = liveFmt13 || "md";
+  if (!т) return;
+  const имя = liveDlMsg13.файл || "ответ";
+  if (ф === "pdf") {
+    printDocument('<!DOCTYPE html><html><head><meta charset="utf-8"><title>ABOP · ' + esc(имя) + "</title>"
+      + '<style>body{font:13px/1.7 system-ui,sans-serif;max-width:680px;margin:36px auto;color:#111;white-space:pre-wrap}</style></head><body>'
+      + esc(т) + "</body></html>");
+    notify12("Печать — в диалоге выберите «Сохранить как PDF»");
+  } else if (ф === "docx") {
+    dlBlob13(имя + ".doc", '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word">'
+      + '<head><meta charset="utf-8"><!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View></w:WordDocument></xml><![endif]-->'
+      + '<style>@page{margin:2cm}body{font-family:Calibri,Arial,sans-serif;font-size:12pt;white-space:pre-wrap}</style></head><body>'
+      + esc(т) + "</body></html>", "application/msword");
+    notify12("Word-документ скачан");
+  } else {
+    dlBlob13(имя + ".md", т, "text/markdown;charset=utf-8");
+    notify12("Markdown скачан");
+  }
+  modal.close();
+}
+function dlBlob13(file, body, type) {
+  const a = document.createElement("a");
+  a.download = file;
+  a.href = URL.createObjectURL(new Blob(["﻿" + body], { type }));
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+}
 
 // ── вход ────────────────────────────────────────────────────────────────────────────────────────
 async function checkMe() {
@@ -223,7 +282,7 @@ let liveCount = 0;
 // Живые числа поверх мокаповского рендера: render перерисовывает шапку/рейл демо-значениями
 // (count — локальная переменная shell(), снаружи её не подменить) — поэтому обёртка.
 const superRender = render;
-render = (v) => { superRender(v); patchCounts(); patchProfile(); patchLanding13(); patchContextRow13(); patchSkillsChips13(); patchDept13(); patchHeader13(); };
+render = (v) => { superRender(v); patchCounts(); patchProfile(); patchLanding13(); patchContextRow13(); patchSkillsChips13(); patchDept13(); patchHeader13(); patchBg13(); };
 // Шапку пересобирает не только render(): мокап зовёт chrome() напрямую (тема, модель,
 // «Входящие», тики бегущего прогона) — и живые кнопки (#head: обновление, чип UI) исчезали
 // до следующего полного рендера: «рейл мигает, кнопка проверки обновления то есть, то нет»
@@ -2412,6 +2471,22 @@ function liveAct(key) {
   if (key === "kbFile13") { liveKbFile13(); return true; }
   if (a === "kbDel13" && liveKbDocs13[+n]) { liveKbDelAsk13(+n); return true; }
   if (a === "kbMsg13") { void liveKbFromMsg13(+n); return true; }
+  // регенерация: тот же вопрос уходит заново — новый ответ падает следующим сообщением
+  if (a === "regen13") {
+    const т = all().find((x) => x.id === +n);
+    if (т && String(т.q || "").trim() && !c.messages.some((x) => x.status === "running" && x.q === т.q)) {
+      c.draft = String(т.q);
+      void liveSend();
+    }
+    return true;
+  }
+  if (a === "dlMsg13") { liveDlMsg13(+n); return true; }
+  if (a === "fmtPick13") {
+    liveFmt13 = n;
+    document.querySelectorAll(".fmt13").forEach((e) => e.classList.toggle("on", e.dataset.a === "fmtPick13:" + n));
+    return true;
+  }
+  if (key === "fmtGo13") { liveDlFmt13(); return true; }
   // ручка живого текста-без-прогона (plain13): копировать ответ в буфер
   if (a === "copyMsg13") {
     const т = all().find((x) => x.id === +n);
@@ -2580,6 +2655,9 @@ function finishRun13(m, run) {
   m.status = "done";
   m.runState = run.verdict && run.verdict.ok === true ? "clean" : run.verdict && run.verdict.ok === false ? "partial" : null;
   m.cost = +(run.cost_rub || 0);
+  m.tokens = run.tokens ?? null;      // сколько токенов израсходовано — в карточку прогона
+  m.длит13 = m.started ? Date.now() - m.started : 0;
+  liveThinkStop13(m);
   m.answer = runText13(run);
   if (run.run_id) liveMsgRun13.set(m.id, { run_id: run.run_id, agent_id: run.agent_id, agent_name: run.agent_name });
   const ждёт = (run.delivery || []).some((d) => d.mode === "awaiting_hitl");
@@ -2589,6 +2667,8 @@ function finishRun13(m, run) {
 }
 function failRun13(m, текст, отменено) {
   liveJob13.delete(m.id);
+  m.длит13 = m.started ? Date.now() - m.started : 0;
+  liveThinkStop13(m);
   if (отменено) { m.status = "stopped"; m.reason = текст; }
   else { m.status = "done"; m.answer = "Не вышло: " + текст; m.plain13 = 1; }
   if (view === "chat") render("chat");
@@ -2798,14 +2878,57 @@ async function liveMatch13(q) {
   return null;
 }
 
+// ── тонкая строка размышления: живой таймер и строка фоновых задач ─────────────────────────────
+// Таймер тикает раз в секунду точечно (data-tm13), без полного рендера; строка фоновых задач
+// (кит + «✓ завершено · ⏵ идёт») живёт над полем ввода и тает, когда бегущих не осталось.
+const liveBgDone13 = new Set();
+let liveBgFade13 = 0;
+function liveThinkStart13(m) {
+  m.tmTimer13 = setInterval(() => {          // таймер живёт в сообщении: message_id
+    if (m.status !== "running") { liveThinkStop13(m); return; }   // из стрима меняет m.id —
+    const e = document.querySelector('[data-tm13="' + m.id + '"]');   // Map по id протекала бы
+    if (e && m.started) e.textContent = fmtT13(Date.now() - m.started);
+  }, 1000);
+}
+function liveThinkStop13(m) {
+  if (m.tmTimer13) { clearInterval(m.tmTimer13); m.tmTimer13 = null; }
+  liveBgDone13.add(m.id);
+  patchBg13();
+}
+function patchBg13() {
+  if (view !== "chat") return;
+  const dock = document.querySelector("#page .dock9");
+  if (!dock) return;
+  let бар = document.querySelector("#bgBar13");
+  const идущие = c.messages.filter((x) => x.status === "running");
+  if (!идущие.length) {
+    if (!бар) { liveBgDone13.clear(); return; }
+    if (!liveBgFade13) {          // все завершены: «✓ N» на полтора секунды — и строка тает
+      const n = liveBgDone13.size;
+      liveBgFade13 = setTimeout(() => {
+        liveBgFade13 = 0; liveBgDone13.clear();
+        const б = document.querySelector("#bgBar13"); if (б) б.remove();
+      }, 1600);
+      бар.innerHTML = '<span class="apeFace">' + kitAssets.done + "</span>" + '<span class="names13">все задачи завершены</span>'
+        + '<span class="cnt13"><b class="ok13">✓ ' + n + "</b></span>";
+    }
+    return;
+  }
+  if (liveBgFade13) { clearTimeout(liveBgFade13); liveBgFade13 = 0; }
+  const готово = liveBgDone13.size;
+  if (!бар) { бар = document.createElement("div"); бар.id = "bgBar13"; бар.className = "bgBar13"; dock.before(бар); }
+  бар.innerHTML = '<span class="apeFace">' + apeIcon(идущие[0]).replace(/^<span[^>]*>|<\/span>$/g, "") + "</span>"
+    + '<span class="names13">' + идущие.map((x) => esc(String(x.step13 || x.title || "").slice(0, 28))).join(", ") + " · выполняется</span>"
+    + '<span class="cnt13">' + (готово ? '<b class="ok13">✓ ' + готово + "</b> " : "") + '<b class="go13">⏵ ' + идущие.length + "</b></span>";
+}
 async function liveSend() {
   const q = (c.draft || "").trim();
   if (/^\/(report|отчет|отчёт)$/i.test(q)) {    // «/отчёт» — PDF последнего живого прогона
     c.draft = ""; render("chat"); return liveLastReport13();
   }
   if (!q && !c.files.length) return;
-  if (c["живойОтправка"]) return;
-  c["живойОтправка"] = true;
+  // 15.12 · поле ввода НЕ блокируется на время работы агента: сообщения уходят параллельно,
+  // каждое со своей строкой размышления (слово владельца «чат не блокируется»)
   try {
     // нить: если живой id ещё нет — создаём (заголовок из первых слов поручения)
     if (!liveIds.has(c)) {
@@ -2827,8 +2950,10 @@ async function liveSend() {
     const jагент = (!c.team && c.agent >= 0 && liveAIds13[c.agent] != null) ? c.agent : -1;
     const m = { id: ++_seq, i: Math.max(jагент, 0), org: c.org, per: c.per, src: [...(c.src || [])],
       files: [...c.files], model: 0, q: q || c.files.join(", "), answer: "", status: "running",
-      team: false, dept: dept, stage: 0, title: (q || c.files.join(", ")).slice(0, 55), cost: 0 };
+      team: false, dept: dept, stage: 0, title: (q || c.files.join(", ")).slice(0, 55), cost: 0,
+      started: Date.now(), phase13: 0, step13: (q || "").slice(0, 48) };
     c.messages.push(m);
+    liveThinkStart13(m);               // таймер тонкой строки размышления (без полного рендера)
     if (c.messages.length === 1) c.title = m.title;
     threads = [c, ...threads.filter((t) => t !== c)];
     c.draft = "";                       // чипы файлов НЕ чистим: они показывают контекст диалога
@@ -2870,7 +2995,13 @@ async function liveSend() {
         buf = buf.slice(i + 2);
         if (!line) continue;
         let d; try { d = JSON.parse(line.slice(5).trim()); } catch { continue; }
-        if (d && d["delta"]) m.answer += d["delta"];
+        if (d && d["delta"]) {
+          m.answer += d["delta"];
+          // фазы тонкой строки: 0 «Думаю…» → 1 «Прогекаю ответы…» (первые токены) →
+          // 2 «Пишу ответ…» (набрался первый абзац)
+          if (m.phase13 === 0) m.phase13 = 1;
+          else if (m.phase13 === 1 && (m.answer.includes("\n\n") || m.answer.length > 600)) m.phase13 = 2;
+        }
         if (d && d["message_id"]) m.id = d["message_id"];
         if (d && d["error"]) throw Object.assign(new Error(String(d["message"] || d["error"])), { status: 502 });
       }
@@ -2878,6 +3009,8 @@ async function liveSend() {
     }
     if (таймер) { clearTimeout(таймер); таймер = null; }
     m.status = "done";
+    m.длит13 = m.started ? Date.now() - m.started : 0;   // «сколько работал» — в карточку
+    liveThinkStop13(m);
     m.plain13 = 1;              // текст ассистента без прогона: ручки прогона не рисуем
     if (view === "chat") render("chat");
   } catch (e) {
@@ -2885,10 +3018,12 @@ async function liveSend() {
     if (последний && последний.status === "running") {
       последний.status = "done";
       последний.answer = "Не вышло: " + (e && e.message || "сеть");
+      последний.длит13 = последний.started ? Date.now() - последний.started : 0;
+      liveThinkStop13(последний);
       последний.plain13 = 1;    // без прогона — без демо-ручек «Как получено?»
     }
     if (view === "chat") render("chat");
-  } finally { c["живойОтправка"] = false; }
+  }
 }
 
 // ── старт живого слоя ────────────────────────────────────────────────────────────────────────────

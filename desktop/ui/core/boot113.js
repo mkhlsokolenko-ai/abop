@@ -212,11 +212,27 @@ function defaultTeam13(){assign111(dept)}
 function kbNode13(){let v=+id('kb').value,t=['Без корпуса','Outline','База отдела'][v],d=['Знаний нет: агент отвечает по задаче и файлам','214 документов · обновлено 12.12.2026','38 документов отдела · общие для его агентов'][v]
 id('kbNode13').innerHTML=ic(v===1?'doc':v===2?'board':'dot')+'<span class="col"><b>'+t+'</b><small>'+d+'</small></span><span class="link13"></span>'+ic('agents')}
 function team(i){if(i!==dept)dept=i;assign111(i);focusChat()}
-function stepView(m){return '<div class="stack"><div class="row think13">'+apeIcon(m)+'<small>Эйп рассуждает<span class="waitDots13"><i></i><i></i><i></i></span></small>'+sp+out('finish:'+m.id,'Завершить демо')+b('stop:'+m.id,'Остановить','','stop')+ln('go:dept:1','В фоне')+'</div>'+waveRail(m)+(m.status==='running'?'<small>'+(m.stage===1?'Собираем документы из доступных источников':m.pair?'Сопоставляем два акта с платежами №128 и №129':m.setup?'Порог '+money(m.setup.thr)+' · '+m.setup.dupText:'Прогон №'+m.id+' · '+orgs[m.org])+'</small>':'')+'</div>'}
+/* v11.3 · 15.12 · строка размышления (тонкая, не карточка): Эйп + фаза + таймер +
+   сегментная шкала + подпись шага полусерым. Фазы/шаг кладёт живой слой (wire113),
+   мокаповских демо-ручек (finish/stop/«В фоне») здесь больше нет — слово владельца. */
+function stepView(m){const фазы13=['Думаю…','Прогекаю ответы…','Пишу ответ…']
+ const фаза=m.phase13!=null?фазы13[m.phase13]||фазы13[0]:m.status==='running'?'Думаю…':'Думаю…'
+ const сегм=7,наФазу=[2,4,6]
+ let шкала='';for(let j=0;j<сегм;j++)шкала+='<i'+(j<(наФазу[m.phase13||0]||2)?' class="on13"':'')+'></i>'
+ return '<div class="stack"><div class="row think13">'+apeIcon(m)+'<small>'+фаза+'<span class="waitDots13"><i></i><i></i><i></i></span></small>'+sp+'<small class="tm13" data-tm13="'+m.id+'">'+fmtT13(m.started?Date.now()-m.started:0)+'</small></div>'
+ +'<div class="scale13" data-scale13="'+m.id+'">'+шкала+'</div>'
+ +(m.step13?'<small class="step13">'+esc(m.step13)+'</small>':'')+'</div>'}
+function fmtT13(мс){const с=Math.max(0,Math.floor(мс/1000));return Math.floor(с/60)+':'+String(с%60).padStart(2,'0')}
 function actionText(m){return m.team?'Передать заключение и список замечаний руководителю отдела «'+deptNames[m.dept]+'» по '+orgs[m.org]+'.':m.i===4?'Задача отделу · '+m.q:m.i===0?'Бухгалтеру · уточнить реквизиты первичных документов за '+periods[m.per]+'.':'Письмо в '+orgs[m.org]+' · Просим предоставить акты по двум платежам на сумму 48 200 ₽.'}
 function teamView(m){return '<div class="list10">'+m.members.map((j,x)=>row10(ic(A[j][1])+'<span>'+esc(name(j))+'</span>'+sp+'<small class="'+(x===1&&m.dispute?'warn':'quiet')+'">'+(m.status==='running'?'В работе':x===1&&(m.dispute||m.resolved)?'Есть возражение':x===0?'Сводка готова':'Проверено')+'</small>')).join('')+'</div>'}
-function chatCard(m){let h=m.status==='running'?stepView(m):m.status==='ask'?'<b>Какие документы проверить?</b>'+row10(['Все документы','Только поступления','Только реализацию'].map((t,j)=>out('answer:'+m.id+':'+j,t)).join('')):m.status==='stopped'?waveRail(m)+note(m.reason||'Проверка остановлена. Последний подтверждённый итог сохранён.',true)+row10(out('retry:'+m.id,'Повторить')+ln('detail:'+m.id,'Подробности')):ready12(m)
-return '<div class="msg12" id="msg12-'+m.id+'"><div class="reply">'+esc(m.q)+'</div><div class="stack"><div class="row wrap">'+(m===c.messages.at(-1)?apeIcon(m):glyph(m.i))+'<b>'+esc(curr(m))+'</b>'+badge(m)+'</div><div class="report10 stack"><small>'+esc(orgs[m.org])+' · '+periods[m.per]+' · '+m.src.map(i=>sources[i]).join(', ')+'</small>'+h+evidence111(m)+'</div></div></div>'}
+function chatCard(m){
+/* v11.3 · 15.12 · идущее поручение — тонкая строка размышления без карточного каркаса
+   (жалоба «карточка на каждый запрос»): запрос-плашка + Эйп + шкала. Каркас карточки
+   остаётся у ГОТОВОГО сообщения — вид и наполнение не меняем (слово владельца). */
+if(m.status==='running')return '<div class="msg12" id="msg12-'+m.id+'"><div class="reply">'+esc(m.q)+'</div>'+stepView(m)+'</div>'
+let h=m.status==='running'?stepView(m):m.status==='ask'?'<b>Какие документы проверить?</b>'+row10(['Все документы','Только поступления','Только реализацию'].map((t,j)=>out('answer:'+m.id+':'+j,t)).join('')):m.status==='stopped'?waveRail(m)+note(m.reason||'Проверка остановлена. Последний подтверждённый итог сохранён.',true)+row10(out('retry:'+m.id,'Повторить')+ln('detail:'+m.id,'Подробности')):ready12(m)
+return '<div class="msg12" id="msg12-'+m.id+'"><div class="reply">'+esc(m.q)+'</div><div class="stack"><div class="row wrap">'+(m===c.messages.at(-1)?apeIcon(m):glyph(m.i))+'<b>'+esc(curr(m))+'</b>'+badge(m)+'</div><div class="report10 stack"><small>'+esc(orgs[m.org])+' · '+periods[m.per]+' · '+m.src.map(i=>sources[i]).join(', ')
++(m.длит13?' · '+fmtT13(m.длит13):'')+(m.tokens?' · '+(m.tokens>=1000?(m.tokens/1000).toFixed(1).replace('.',',')+'K':String(m.tokens))+' ток':'')+'</small>'+h+evidence111(m)+'</div></div></div>'}
 function conversation(){page.innerHTML='<div class="thread stack"><div class="row wrap"><h2>'+esc(c.title)+'</h2>'+ln('projectPick',c.project!=null?esc(projectNames[c.project]):'В проект','cabinet')+ln('new','Новый чат','plus')+'</div>'+c.messages.map(chatCard).join('')+'</div><div class="dock9">'+composer()+'</div>'}
 function refresh10(){sync13();if(modal.open){if(modal.dataset.run)detail(get(modal.dataset.run));modal.addEventListener('close',()=>{if(!modal.open)refresh10()},{once:true});return}
 let t=document.activeElement,field=t?.id,pos=t?.selectionStart,end=t?.selectionEnd,y=page.scrollTop,near=page.scrollHeight-page.clientHeight-y<130
