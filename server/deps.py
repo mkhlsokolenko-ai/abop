@@ -13,7 +13,6 @@ from __future__ import annotations
 import os
 import time
 
-import jwt as _pyjwt
 from fastapi import HTTPException, Request
 
 from . import channel_tokens, tenancy
@@ -94,6 +93,17 @@ def _role_level(roles: list) -> str:
         if lv in roles:
             return lv
     return "analyst"
+
+
+def claims_без_подписи(токен: str) -> dict:
+    """Claims JWT без проверки подписи.
+
+    Для ОТВЕТОВ обмена с Keycloak (routes/auth.py, веб-вход десктопа): токен только что
+    выдал сам KC по https — подпись уже проверена фактом обмена, а ключа у нас нет (клиент
+    публичный). Входящие Bearer так разбирать НЕЛЬЗЯ — их проверяет `личность()` по JWKS.
+    """
+    import jwt
+    return jwt.decode(токен, options={"verify_signature": False})
 
 
 def _identity(claims: dict, dev: bool = False) -> dict:

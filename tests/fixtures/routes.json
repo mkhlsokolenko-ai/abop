@@ -1373,6 +1373,14 @@
   ],
   [
     "POST",
+    "/api/modules/auth/login"
+  ],
+  [
+    "POST",
+    "/api/modules/auth/refresh"
+  ],
+  [
+    "POST",
     "/api/modules/{mod}/{rest:path}"
   ],
   [

@@ -29,18 +29,30 @@ function tokSave13(a, r) {
   localStorage.setItem("abop113.rtok", r || "");
 }
 async function webLogin13(un, pw) {
-  const r = await fetch(API + "/api/auth/login", { method: "POST",
+  // Порядок входа — не гадание, а договорённость установки: сначала аккаунт ПРИЛОЖЕНИЯ
+  // (тот же Keycloak, что у сайдкара — env ABOP_DESKTOP_KC платформы: sub совпадает, история
+  // чатов та же), затем аккаунт локального realm'а организации (/api/auth/login). Отказ
+  // первого — обычная ветка: ручки могут не быть настроены (501) или пароль не тот (401).
+  const пост13 = (путь) => fetch(API + путь, { method: "POST",
     headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: un, password: pw }) });
-  const d = await r.json().catch(() => null);
-  if (!r.ok) throw Object.assign(new Error((d && (d.detail || d.error)) || "неверный логин или пароль"), { status: r.status });
-  tokSave13(d.access_token, d.refresh_token);
-  return d;
+  const слить13 = async (р, путь) => {
+    const d = await р.json().catch(() => null);
+    if (!р.ok) throw Object.assign(new Error((d && (d.detail || d.error)) || "неверный логин или пароль"), { status: р.status, путь: путь });
+    tokSave13(d.access_token, d.refresh_token);
+    localStorage.setItem("abop113.kc", путь);      // где живёт refresh: приложение или организация
+    return d;
+  };
+  try { return await слить13(await пост13("/api/modules/auth/login"), "desktop"); }
+  catch (е) { return await слить13(await пост13("/api/auth/login"), "local"); }
 }
 async function webRefresh13() {
   const { r } = tok13();
   if (!r) return false;
+  // refresh продлевает ту пару, которой вошли: токен приложения — в Keycloak приложения,
+  // локальный — в /api/auth/refresh. Смешение не молчит: refresh-грант чужого realm даёт 400.
+  const путь = localStorage.getItem("abop113.kc") === "desktop" ? "/api/modules/auth/refresh" : "/api/auth/refresh";
   try {
-    const resp = await fetch(API + "/api/auth/refresh", { method: "POST",
+    const resp = await fetch(API + путь, { method: "POST",
       headers: { "Content-Type": "application/json" }, body: JSON.stringify({ refresh_token: r }) });
     if (!resp.ok) return false;
     const d = await resp.json();
@@ -2152,7 +2164,7 @@ function liveRole13() {
 // Выход: сайдкар отзывает локальный токен (и сессию на сервере — насколько может). Перезагрузка
 // возвращает оболочку к чистому старту: гостевой чип «Войти» + экран входа, без мёртвых данных.
 async function liveLogout13() {
-  if (WEB) { tokSave13("", ""); location.reload(); return; }   // веб: токены локальные — убрать и перезагрузиться
+  if (WEB) { tokSave13("", ""); localStorage.removeItem("abop113.kc"); location.reload(); return; }   // веб: токены локальные — убрать и перезагрузиться
   const р = await api("/api/auth/logout", { method: "POST" }).catch((e) => e);
   if (р && р["отозван"] === false) {
     notify12("Сессию на сервере закрыть не удалось — локальный вход всё равно закрыт" + (р["почему"] ? ": " + р["почему"] : ""));

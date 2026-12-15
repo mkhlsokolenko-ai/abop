@@ -20,13 +20,14 @@ UI десктопа сегодня ходит на локальный сайдк
 from __future__ import annotations
 
 import json
+import os
 import re
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response, StreamingResponse
 
-from ..deps import личность, user
+from ..deps import _identity, claims_без_подписи, личность, user
 
 router = APIRouter()
 
@@ -289,6 +290,64 @@ async def веб_отправка(tid: int, тело: dict, запрос: Reques
 
     return StreamingResponse(генератор(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache"})
+
+
+# ── вход веб-версии: тот же аккаунт, что в приложении ──────────────────────────────────────────
+# Приложение логинится в СВОЙ Keycloak (сайдкар: PKCE, у нас — партнёрский realm, вход через
+# GitHub), и история чатов в платформе привязана к sub из тех JWT. Логин/пароль веб-версии
+# обязан попадать в тот же identity, иначе человек увидит пустой список чатов при живой истории.
+# Клиент KC публичный (как у сайдкара), секрета на платформе нет; адрес задаёт установка
+# через `ABOP_DESKTOP_KC` (+ `ABOP_DESKTOP_KC_CLIENT`, по умолчанию «portal»). Входа для
+# GitHub-аккаунтов тут нет: у них пароля в realm нет вовсе — это вход для паролей и, у
+# заказчиков, для их собственного Keycloak.
+
+
+def _десктоп_кц() -> tuple[str, str] | None:
+    """(issuer, client_id) Keycloak'а приложения или None, если установка его не задала."""
+    issuer = (os.getenv("ABOP_DESKTOP_KC") or "").strip().rstrip("/")
+    client = (os.getenv("ABOP_DESKTOP_KC_CLIENT") or "portal").strip()
+    return (issuer, client) if issuer else None
+
+
+async def _обмен(запись: tuple[str, str], грант: dict) -> dict:
+    """Password/refresh grant в Keycloak приложения; ответ — в форме ручек /api/auth/*."""
+    issuer, client_id = запись
+    async with httpx.AsyncClient(timeout=15) as клиент:
+        р = await клиент.post(issuer + "/protocol/openid-connect/token",
+                              data={**грант, "client_id": client_id})
+    if р.status_code != 200:
+        деталь = ("неверный логин или пароль" if грант.get("grant_type") == "password"
+                  else "сессия истекла — войдите заново")
+        raise HTTPException(401, деталь)
+    т = р.json()
+    кл = claims_без_подписи(т["access_token"])
+    return {"access_token": т["access_token"], "refresh_token": т.get("refresh_token"),
+            "expires_in": int(т.get("expires_in") or 0),
+            "refresh_expires_in": int(т.get("refresh_expires_in") or 0),
+            "user": _identity(кл)}
+
+
+@router.post("/api/modules/auth/login")
+async def веб_вход(тело: dict) -> dict:
+    з = _десктоп_кц()
+    if not з:
+        raise HTTPException(501, "вход приложения не настроен: задайте ABOP_DESKTOP_KC")
+    un = str((тело or {}).get("username", "")).strip()
+    pw = str((тело or {}).get("password", ""))
+    if not un or not pw:
+        raise HTTPException(422, "нужны username и password")
+    return await _обмен(з, {"username": un, "password": pw, "grant_type": "password"})
+
+
+@router.post("/api/modules/auth/refresh")
+async def веб_продление(тело: dict) -> dict:
+    з = _десктоп_кц()
+    rt = str((тело or {}).get("refresh_token", "")).strip()
+    if not з or not rt:
+        raise HTTPException(422 if not rt else 501,
+                             "нужен refresh_token" if not rt
+                             else "вход приложения не настроен: задайте ABOP_DESKTOP_KC")
+    return await _обмен(з, {"grant_type": "refresh_token", "refresh_token": rt})
 
 
 _МЕТОДЫ = ["GET", "POST", "PATCH", "DELETE", "PUT"]

@@ -210,3 +210,96 @@ def test_веб_стрим_чужой_тред_не_отдаётся(клиен�
     with TestClient(app) as c:
         ответ = c.post("/api/modules/chat/threads/999999/send-stream", json={"prompt": "?"})
     assert ответ.status_code == 404, ответ.text
+
+
+# ── вход веб-версии в Keycloak приложения (ABOP_DESKTOP_KC) ────────────────────────────────────
+# Диагноз 15.12: «история чатов не подтягивается» — веб-логин ходил в ЛОКАЛЬНЫЙ realm, а история
+# приложенческого аккаунта привязана к sub из Keycloak сайдкара (у нас — партнёрский, вход через
+# GitHub). Ручки ниже дают вебу вход тем же identity; тесты мокают обмен с KC (сеть в CI не ходит).
+
+
+def test_вход_приложения_без_env_отказ_честный(клиент, monkeypatch):
+    """Установка не задала ABOP_DESKTOP_KC — 501 «не настроен», как любая ручка мимо карты."""
+    monkeypatch.delenv("ABOP_DESKTOP_KC", raising=False)
+    with TestClient(app) as c:
+        ответ = c.post("/api/modules/auth/login", json={"username": "u", "password": "p"})
+        refresh = c.post("/api/modules/auth/refresh", json={"refresh_token": "rt"})
+    assert ответ.status_code == 501 and "ABOP_DESKTOP_KC" in ответ.text
+    assert refresh.status_code == 501
+
+
+def test_вход_приложения_паролем_и_грант(клиент, monkeypatch):
+    """Пароль уходит grant'ом в KC приложения с его client_id; ответ — в форме /api/auth/login."""
+    import jwt as pyjwt
+    monkeypatch.setenv("ABOP_DESKTOP_KC", "https://kc.example/realms/ai")
+    claims = {"sub": "2488b86b", "preferred_username": "mikhail",
+              "realm_access": {"roles": ["manager"]}, "department": "management"}
+    тело = {"access_token": pyjwt.encode(claims, "x", algorithm="HS256"),
+            "refresh_token": "rt-1", "expires_in": 300, "refresh_expires_in": 1800}
+    посты = []
+
+    class Ответ:
+        status_code = 200
+
+        def json(self):
+            return тело
+
+    class Клиент:
+        def __init__(self, **_):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_):
+            return False
+
+        async def post(self, url, data=None):
+            посты.append((url, data))
+            return Ответ()
+
+    monkeypatch.setattr(desktop_compat.httpx, "AsyncClient", Клиент)
+    with TestClient(app) as c:
+        ответ = c.post("/api/modules/auth/login", json={"username": "mikhail", "password": "пароль"})
+        refresh = c.post("/api/modules/auth/refresh", json={"refresh_token": "rt-1"})
+    assert ответ.status_code == 200
+    j = ответ.json()
+    assert j["access_token"] == тело["access_token"] and j["refresh_token"] == "rt-1"
+    assert j["user"]["sub"] == "2488b86b" and j["user"]["name"] == "mikhail"
+    url, грант = посты[0]
+    assert url == "https://kc.example/realms/ai/protocol/openid-connect/token"
+    assert грант["grant_type"] == "password" and грант["username"] == "mikhail"
+    assert грант["password"] == "пароль" and грант["client_id"] == "portal"
+    assert refresh.status_code == 200
+    assert посты[1][1]["grant_type"] == "refresh_token" and посты[1][1]["refresh_token"] == "rt-1"
+
+
+def test_вход_приложения_неверный_пароль_внятный_отказ(клиент, monkeypatch):
+    """KC отказал — 401 словами для человека, а не сырым телом Keycloak."""
+
+    class Ответ:
+        status_code = 400
+
+        def json(self):
+            return {"error": "invalid_grant"}
+
+    class Клиент:
+        def __init__(self, **_):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_):
+            return False
+
+        async def post(self, *_, **__):
+            return Ответ()
+
+    monkeypatch.setenv("ABOP_DESKTOP_KC", "https://kc.example/realms/ai")
+    monkeypatch.setattr(desktop_compat.httpx, "AsyncClient", Клиент)
+    with TestClient(app) as c:
+        ответ = c.post("/api/modules/auth/login", json={"username": "u", "password": "плохой"})
+        refresh = c.post("/api/modules/auth/refresh", json={"refresh_token": "мусор"})
+    assert ответ.status_code == 401 and "неверный логин или пароль" in ответ.text
+    assert refresh.status_code == 401 and "сессия истекла" in refresh.text

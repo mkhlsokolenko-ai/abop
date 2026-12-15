@@ -15,7 +15,6 @@
 """
 from __future__ import annotations
 
-import io
 import re
 from pathlib import Path
 
@@ -131,9 +130,10 @@ def ui_calls():
 
 def test_каждый_запрос_интерфейса_имеет_маршрут_в_сайдкаре():
     regexes = [route_re(r) for _, r, _ in sidecar_routes()]
-    # /api/auth/refresh зовёт ТОЛЬКО веб-режим wire113 (WEB=true — цель платформа, продление
-    # сессии в браузере): в приложении ветка мёртвая, маршрута в сайдкаре нет и не должно быть.
-    веб_только = {"/api/auth/refresh"}
+    # /api/auth/* и /api/modules/auth/* зовёт ТОЛЬКО веб-режим wire113 (WEB=true — цель
+    # платформа): продление сессии и вход в Keycloak приложения в браузере; в приложении
+    # ветки мёртвые, маршрутов в сайдкаре нет и не должно быть.
+    веб_только = {"/api/auth/refresh", "/api/modules/auth/login", "/api/modules/auth/refresh"}
     lost = [(p, w) for p, w in ui_calls()
             if p not in веб_только and not p.endswith("/") and not any(r.match(p) for r in regexes)]
     assert not lost, "запросы интерфейса, у которых нет маршрута в сайдкаре (это 404):\n" + "\n".join(

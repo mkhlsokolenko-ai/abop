@@ -10,7 +10,7 @@ import os
 
 from fastapi import APIRouter, HTTPException
 
-from ..deps import _identity
+from ..deps import _identity, claims_без_подписи
 
 router = APIRouter()
 
@@ -22,7 +22,6 @@ async def auth_login(body: dict) -> dict:
     ~5 минут, поэтому фронт обязан обновлять сессию через /api/auth/refresh, иначе всё отваливается по 401
     и выглядит как «сервер недоступен»."""
     import httpx
-    import jwt
     un = str((body or {}).get("username", "")).strip()
     pw = str((body or {}).get("password", ""))
     if not un or not pw:
@@ -38,7 +37,7 @@ async def auth_login(body: dict) -> dict:
     if r.status_code != 200:
         raise HTTPException(401, "неверный логин или пароль")
     tokens = r.json()
-    claims = jwt.decode(tokens["access_token"], options={"verify_signature": False})
+    claims = claims_без_подписи(tokens["access_token"])
     return {"access_token": tokens["access_token"], "refresh_token": tokens.get("refresh_token"),
             "expires_in": int(tokens.get("expires_in") or 0),
             "refresh_expires_in": int(tokens.get("refresh_expires_in") or 0),
@@ -49,7 +48,6 @@ async def auth_login(body: dict) -> dict:
 async def auth_refresh(body: dict) -> dict:
     """Обновление сессии по refresh_token (Keycloak realm abop). Без этого веб жил 5 минут до первого 401."""
     import httpx
-    import jwt
     rt = str((body or {}).get("refresh_token", "")).strip()
     if not rt:
         raise HTTPException(422, "нужен refresh_token")
@@ -63,6 +61,6 @@ async def auth_refresh(body: dict) -> dict:
     if r.status_code != 200:
         raise HTTPException(401, "сессия истекла — войдите заново")
     tokens = r.json()
-    claims = jwt.decode(tokens["access_token"], options={"verify_signature": False})
+    claims = claims_без_подписи(tokens["access_token"])
     return {"access_token": tokens["access_token"], "refresh_token": tokens.get("refresh_token") or rt,
             "expires_in": int(tokens.get("expires_in") or 0), "user": _identity(claims)}
