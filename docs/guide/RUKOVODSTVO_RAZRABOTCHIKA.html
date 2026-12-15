@@ -961,6 +961,8 @@ python webapp/build.py lint              <span class="c"># синтаксис JS
     <tr><td><code>cli/ape.py</code></td><td>Ядро: навыки, рецепты, канонические записи, прогон, инструменты агента. Работает и без сервера</td></tr>
     <tr><td><code>cli/checks.py</code></td><td>Библиотека предикатов и движок проверок по наборам правил</td></tr>
     <tr><td><code>server/routes/*.py</code></td><td>HTTP по доменам: данные, правила, вертикали, агенты, прогоны, карта, админка</td></tr>
+    <tr><td><code>server/routes/desktop_compat.py</code></td><td>Веб-версия десктопа: <code>/desktop-ui</code> + слой совместимости контракта сайдкара <code>/api/modules/*</code> (манифесты, чаты, стрим, вход в KC приложения). Таблица маппинга — единственное место связки: мимо карты — 501</td></tr>
+    <tr><td><code>desktop/ui/</code></td><td>Вёрстка десктопа (она же веб-версии): ядро <code>core/boot113.js</code> + живой слой <code>core/wire113.js</code> поверх мокапа. Отдаётся с сервера — правки доезжают выкатом, без пересборки .exe</td></tr>
     <tr><td><code>server/deps.py</code></td><td>Шов: кто пользователь, уровни доступа, ABAC, арендатор</td></tr>
     <tr><td><code>server/tenancy.py</code></td><td>Арендатор: контекст, нормализация, миграция ключей</td></tr>
     <tr><td><code>server/*_store.py</code></td><td>Хранилища. Фильтр по арендатору — здесь, а не в маршрутах</td></tr>

@@ -199,7 +199,7 @@ td code { font-size:.85em; }
 <table class="t-narrow">
   <thead><tr><th>Компонент</th><th>Что делает</th><th>Где работает</th></tr></thead>
   <tbody>
-    <tr><td><b>ABOP Web API</b></td><td>Ядро: REST и SSE для веба, десктопа и агентов; внутри процесса — воркеры очереди прогонов</td><td>docker, порт 8091</td></tr>
+    <tr><td><b>ABOP Web API</b></td><td>Ядро: REST и SSE для веба, десктопа и агентов; сюда же открывается веб-версия десктопа (<code>/desktop-ui</code>); внутри процесса — воркеры очереди прогонов</td><td>docker, порт 8091</td></tr>
     <tr><td><b>Postgres</b></td><td>Агенты, контракты, прогоны, очередь заданий, шаблоны навыков и отчётов, рецепты, доступы, память, заявки на подтверждение</td><td>docker или внешний, порт 5432/5433</td></tr>
     <tr><td><b>Том данных</b> <code>abop_ape</code></td><td>Канонические записи Data Plane (<code>/root/.ape/data/*.jsonl</code>)</td><td>docker volume</td></tr>
     <tr><td><b>Модель</b></td><td>LLM с OpenAI-совместимым API: свой бокс с vLLM или облачный шлюз</td><td>свой сервер или внешний</td></tr>
@@ -251,6 +251,25 @@ td code { font-size:.85em; }
   ABOP ничего не отправляет в ваши системы сам. Он формирует команду, показывает человеку, что
   именно уйдёт, и только после подтверждения публикует её. Исполняет команду отдельный воркер, у
   которого есть доступ к системам, — у ядра этих доступов нет.
+</div>
+
+<h3>1.4 Веб-версия десктопа</h3>
+<p>Тот же интерфейс десктоп-клиента, что в приложении, платформа отдаёт по пути
+<code>/desktop-ui/</code> на том же порту 8091 — отдельного компонента и порта для него нет.
+Вход обязателен: без токена гейт отвечает <code>authed:false</code>, и браузер показывает экран
+входа.</p>
+<p>Платформа держит за десктопом слой совместимости <code>/api/modules/*</code> (контракт
+локального движка-сайдкара): манифесты разделов, чаты, стрим ответов, журнал прогонов. Ручки мимо
+карты совместимости отвечают честным <code>501</code> «есть в приложении, ещё не переехало в
+веб-версию» — а не пустышкой. Вход выполняется паролем в Keycloak аккаунта приложения (env
+<code>ABOP_DESKTOP_KC</code>, раздел 4) или в ваш локальный realm (<code>KEYCLOAK_ISSUER</code>):
+первый даёт ту же историю чатов, что у установленного приложения.</p>
+
+<div class="note">
+  <span class="lb">Тот же токен — те же права</span>
+  Веб-версия не отдельная зона доступа: после входа браузер несёт тот же JWT, и каждый вызов
+  проходит те же проверки уровня, отдела и арендатора, что и от десктопа. Отдельных настроек прав
+  для веб-версии нет и заводить их не нужно.
 </div>
 
 <!-- ════════════════════════ 2 ════════════════════════ -->
@@ -396,7 +415,21 @@ LOCAL_LLM_API_KEY=EMPTY
 ABOP_RUN_WORKERS=4
 ABOP_RUN_TIMEOUT=600
 ABOP_USER_CONCURRENT=1
-ABOP_RUN_LLM_TRUNCATE=0</code></pre>
+ABOP_RUN_LLM_TRUNCATE=0
+
+<span class="c"># ── веб-версия десктопа: вход аккаунтом приложения (опционально) ──</span>
+ABOP_DESKTOP_KC=https://auth.example.ru/realms/ai-product-engineer
+ABOP_DESKTOP_KC_CLIENT=portal</code></pre>
+
+<div class="note">
+  <span class="lb">Про ABOP_DESKTOP_KC</span>
+  Без этой пары веб-версия пускает только аккаунтами вашего локального realm — история чатов у
+  них своя. Задайте адрес realm'а, которым входит десктоп-приложение (его же ключи уже принимает
+  <code>ABOP_EXTRA_JWKS</code>), и клиенты веб-версии получат ту же историю, что в приложении.
+  У аккаунта должен быть пароль: вход через GitHub-identity в веб-версии пока не поддерживается —
+  пароль заводится в Keycloak обычным порядком. Клиент realm'а обязан разрешать прямой grant
+  пароля (direct access grants); не задан — проверьте клиент <code>ABOP_DESKTOP_KC_CLIENT</code>.
+</div>
 
 <h3>4.2 Что стоит поменять под нагрузку</h3>
 <table class="t-env">
@@ -2198,6 +2231,19 @@ docker exec abop-webapi python scripts/migrate_process_map.py --area "Закуп
   </tbody>
 </table>
 
+<h3>Веб-версия десктопа: вход и совместимость</h3>
+<table class="t-narrow">
+  <tbody>
+    <tr><td><code>GET /desktop-ui/</code></td><td>интерфейс веб-версии (статика, обновляется выкатом)</td></tr>
+    <tr><td><code>GET /api/auth/me</code></td><td>гейт: <code>authed:false</code> без токена, личность — с токеном</td></tr>
+    <tr><td><code>POST /api/auth/login</code></td><td>вход логин/пароль локального realm (<code>KEYCLOAK_ISSUER</code>); ответ: токены + личность</td></tr>
+    <tr><td><code>POST /api/auth/refresh</code></td><td>продление сессии по refresh-токену</td></tr>
+    <tr><td><code>POST /api/modules/auth/login</code></td><td>вход логин/пароль в Keycloak приложения (<code>ABOP_DESKTOP_KC</code>); без env — 501. Ответ той же формы, что у <code>/api/auth/login</code></td></tr>
+    <tr><td><code>POST /api/modules/auth/refresh</code></td><td>продление сессии Keycloak приложения; без env — 501</td></tr>
+    <tr><td><code>/api/modules/*</code></td><td>слой совместимости контракта сайдкара: манифесты, чаты и стрим (<code>POST /api/modules/chat/threads/{id}/send-stream</code>), журнал прогонов, кабинет и пр. Ручки мимо карты — 501 с названием раздела приложения</td></tr>
+  </tbody>
+</table>
+
 <h3>Карта процессов</h3>
 <table class="t-narrow">
   <tbody>
@@ -2425,6 +2471,8 @@ docker exec abop-webapi python scripts/migrate_process_map.py --area "Закуп
     <tr><td>ABOP_DEV_AUTH</td><td>—</td><td><b>только разработка.</b> Отключает проверку токенов</td></tr>
     <tr><td>ABOP_MCP</td><td>—</td><td><code>1</code> — поднять MCP-сервер на <code>/mcp</code> для чужих агентов (раздел 16.4). По умолчанию выключен: это новая сетевая поверхность поверх всех данных</td></tr>
     <tr><td>ABOP_EXTRA_JWKS</td><td>—</td><td>дополнительные наборы ключей (несколько realm)</td></tr>
+    <tr><td>ABOP_DESKTOP_KC</td><td>—</td><td>адрес realm'а, которым входит десктоп-приложение: веб-версия десктопа пускает тем же аккаунтом (история чатов общая). Без переменной — только локальный realm (раздел 4.1)</td></tr>
+    <tr><td>ABOP_DESKTOP_KC_CLIENT</td><td>portal</td><td>client_id для password/refresh grant в realm'е приложения (нужен direct access grants)</td></tr>
     <tr><td>ABOP_JWT_CACHE_TTL</td><td>60</td><td>время жизни кэша проверенных токенов, с</td></tr>
     <tr><td>MINIO_* / STORAGE_LIMIT_BYTES</td><td>—</td><td>объектное хранилище для отчётов</td></tr>
     <tr><td>LANGFUSE_*</td><td>—</td><td>трассировка вызовов модели</td></tr>
