@@ -37,6 +37,10 @@ async def close_pool() -> None:
         _pool = None
 
 
+# NUL-санитайзер для сторов (почему — см. textsafe.py): реэкспорт, чтобы точка входа была одна
+from .textsafe import без_nul  # noqa: E402,F401
+
+
 @asynccontextmanager
 async def _conn():
     pool = await init_pool()

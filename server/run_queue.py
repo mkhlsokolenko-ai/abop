@@ -261,12 +261,14 @@ async def enqueue(*, agent_id: str, actor: str, payload: dict, dedupe_key: str |
                          "run_id": None, "error": None, "group_id": group_id, "family": family,
                          "created_at": _iso(_now()), "started_at": None, "finished_at": None}
             return dict(_MEM[jid])
-    from .db import _conn
+    from .db import _conn, без_nul
     async with _conn() as conn:
         await conn.execute(
             "INSERT INTO run_jobs (id,kind,agent_id,actor,dedupe_key,payload,priority,group_id,family) "
             "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
-            (jid, kind, agent_id, actor, dedupe_key, json.dumps(payload, ensure_ascii=False), priority, group_id, family))
+            (jid, kind, agent_id, actor, dedupe_key,
+             json.dumps(без_nul(payload), ensure_ascii=False),  # NUL из вложений валит jsonb (см. db.без_nul)
+             priority, group_id, family))
     return await get(jid)
 
 

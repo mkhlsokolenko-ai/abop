@@ -638,12 +638,19 @@ def autotitle(thread_id: int) -> dict:
 def attach(thread_id: int, body: AttachIn) -> dict:
     """Прикрепить документ к треду. Полный текст СОХРАНЯЕТСЯ и идёт в контекст диалога (как в обычных
     чатах — модель «видит» файл сразу). Хранение локальное (SQLite сайдкара)."""
-    full = "\n\n".join(body.documents)
+    full = _чистый("\n\n".join(body.documents))
     chars = len(full)
     aid = db.run("INSERT INTO attachments(thread_id,name,chars,chunks,content,scope,created_at) "
                  "VALUES(?,?,?,?,?,?,?)",
                  (thread_id, body.name, chars, 0, full, store.область(), db.now()))
     return {"ok": True, "id": aid, "indexed": 0, "name": body.name, "chars": chars}
+
+
+def _чистый(т: str) -> str:
+    """NUL вырезается до записи: контекст вложения уезжает в payload прогона на сервере, а PG
+    \x00 не хранит (UntranslatableCharacter валит запуск целиком — 15.12 у Димы любой запуск
+    агента падал 500 именно из-за этого). Прочий текст не трогаем."""
+    return (т or "").replace("\x00", "")
 
 
 def _extract_text(name: str, raw: bytes) -> str:
@@ -654,7 +661,7 @@ def _extract_text(name: str, raw: bytes) -> str:
     if ext == "pdf":
         from pypdf import PdfReader
         reader = PdfReader(io.BytesIO(raw))
-        return "\n".join((p.extract_text() or "") for p in reader.pages).strip()
+        return _чистый("\n".join((p.extract_text() or "") for p in reader.pages).strip())
     if ext == "docx":
         from docx import Document
         doc = Document(io.BytesIO(raw))
@@ -662,7 +669,7 @@ def _extract_text(name: str, raw: bytes) -> str:
         for t in doc.tables:  # текст из таблиц Word
             for row in t.rows:
                 parts.append(" | ".join(c.text for c in row.cells))
-        return "\n".join(parts).strip()
+        return _чистый("\n".join(parts).strip())
     if ext == "xlsx":
         from openpyxl import load_workbook
         wb = load_workbook(io.BytesIO(raw), read_only=True, data_only=True)
@@ -673,9 +680,15 @@ def _extract_text(name: str, raw: bytes) -> str:
                 cells = [str(c) for c in row if c is not None]
                 if cells:
                     out.append(" | ".join(cells))
-        return "\n".join(out).strip()
-    # текстовые форматы
-    return raw.decode("utf-8", "replace").strip()
+        return _чистый("\n".join(out).strip())
+    # текстовые форматы. UTF-16 (выгрузки 1С, «текст Юникод» из Excel — начинаются с BOM
+    # \xff\xfe) раньше падали в utf-8-replace: мусор с NUL уезжал в контекст и ронял запись
+    # прогона на сервере. Бинарник без текстового слоя честно отвергаем, а не тащим мусором.
+    if raw[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        return _чистый(raw.decode("utf-16", "replace").strip())
+    if b"\x00" in raw[:4096]:
+        raise ValueError("файл похож на бинарный без текстового слоя — конвертируйте в pdf/docx/xlsx или txt")
+    return _чистый(raw.decode("utf-8", "replace").strip())
 
 
 @router.get("/threads/{thread_id}/files/{att_id}/raw")
@@ -932,14 +945,16 @@ def _attach_context(thread_id: int, user_prompt: str) -> str:
         # всё влезает — кладём документы ЦЕЛИКОМ (полный контекст)
         for a in atts:
             if a["content"]:
-                parts.append(f"=== ФАЙЛ: {a['name']} ===\n{a['content']}")
+                parts.append(f"=== ФАЙЛ: {a['name']} ===\n{_чистый(a['content'])}")
     else:
         # не влезает — начало каждого файла (бюджет символов). Семантический RAG вынесен в ABOP
         # Data Plane для агентных прогонов; в свободном чате кладём голову документов.
         per = max(1500, _ATTACH_BUDGET // (len(atts) + 1))
         for a in atts:
             if a["content"]:
-                head = a["content"][:per]
+                # _чистый: вложения, сохранённые ДО санитайзера, уже несут NUL — PG прогона его
+                # не примет, и запуск упадёт 500 на старой записи (чистим на чтении, без миграций)
+                head = _чистый(a["content"])[:per]
                 parts.append(f"=== ФАЙЛ: {a['name']} (фрагмент) ===\n{head}")
     return ("ПРИЛОЖЕННЫЕ ДОКУМЕНТЫ (используй их при ответе):\n" + "\n\n".join(parts) + "\n\n") if parts else ""
 

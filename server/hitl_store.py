@@ -74,13 +74,15 @@ async def create(*, run_id: str, agent_id: str, family: str, node: str, title: s
     if not _has_pg():
         _MEM[item["id"]] = item
         return item
-    from .db import _conn
+    from .db import _conn, без_nul
     async with _conn() as conn:
         await conn.execute(
             "INSERT INTO hitl_items (id,run_id,agent_id,family,node,title,channel,to_addr,payload,"
             "state,requested_by,addressed_to,tenant) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,'pending',%s,%s,%s)",
             (item["id"], run_id, agent_id, family, node, title, channel, to_addr,
-             json.dumps(payload, ensure_ascii=False), requested_by, addressed_to, item["tenant"]))
+             json.dumps(без_nul(payload), ensure_ascii=False),  # контекст заявки несёт текст
+             # юзера с NUL — PG его не хранит (db.без_nul)
+             requested_by, addressed_to, item["tenant"]))
     return item
 
 

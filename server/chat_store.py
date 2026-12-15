@@ -24,6 +24,7 @@ import time
 
 from . import tenancy
 from .config import settings
+from .textsafe import без_nul
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS chat_threads (
@@ -100,6 +101,11 @@ def _чужой(t: dict) -> bool:
 
 async def create(user_sub: str, title: str = "Новый чат", profile: str = "standard",
                  skills: list | None = None) -> dict:
+    # текстовые поля от клиента: NUL в них валит INSERT в PG (см. db.без_nul), чистим одинаково
+    # в обеих ветках — память NUL ест, но хранить то, что БД не примет, бессмысленно
+    title = без_nul(title) or "Новый чат"
+    profile = без_nul(profile) or "standard"
+    skills = list(без_nul(skills) or [])
     if not _has_pg():
         _SEQ["thread"] += 1
         now = time.strftime("%Y-%m-%dT%H:%M:%S")
@@ -141,6 +147,9 @@ async def patch(user_sub: str, thread_id: int, **fields) -> dict | None:
     allowed = {k: v for k, v in fields.items() if k in ("title", "profile", "skills", "favorite") and v is not None}
     if not allowed:
         return None
+    for k in ("title", "profile"):              # NUL в тексте от клиента валит UPDATE (db.без_nul)
+        if k in allowed:
+            allowed[k] = без_nul(allowed[k])
     if not _has_pg():
         t = _MEM_THREADS[int(thread_id)]
         t.update(allowed)
@@ -149,7 +158,7 @@ async def patch(user_sub: str, thread_id: int, **fields) -> dict | None:
     sets, args = [], []
     for k, v in allowed.items():
         sets.append(f"{k}=%s")
-        args.append(json.dumps(list(v)) if k == "skills" else v)
+        args.append(json.dumps(без_nul(list(v))) if k == "skills" else v)
     args += [int(thread_id), user_sub, tenancy.текущий()]
     from .db import _conn
     async with _conn() as conn:
@@ -228,9 +237,12 @@ async def add(user_sub: str, thread_id: int, role: str, content: str,
     """Сообщение в переписку. `meta` сохраняется целиком: из него история берёт факты прогонов."""
     if not await owns(user_sub, thread_id):
         return None
+    # контент может нести NUL из вставки/вложения — PG его не хранит, чистим до записи (db.без_nul)
+    content = без_nul(content or "")
+    meta = dict(без_nul(meta or {}))
     if not _has_pg():
         _SEQ["msg"] += 1
-        m = {"id": _SEQ["msg"], "role": role, "content": content or "", "meta": dict(meta or {}),
+        m = {"id": _SEQ["msg"], "role": role, "content": content, "meta": meta,
              "created_at": time.strftime("%Y-%m-%dT%H:%M:%S")}
         _MEM_MSGS.setdefault(int(thread_id), []).append(m)
         _MEM_THREADS[int(thread_id)]["updated_at"] = m["created_at"]
@@ -240,7 +252,7 @@ async def add(user_sub: str, thread_id: int, role: str, content: str,
         cur = await conn.execute(
             "INSERT INTO chat_messages (thread_id,role,content,meta) VALUES (%s,%s,%s,%s) "
             "RETURNING id,role,content,meta,created_at",
-            (int(thread_id), role, content or "", json.dumps(dict(meta or {}), ensure_ascii=False)))
+            (int(thread_id), role, content, json.dumps(meta, ensure_ascii=False)))
         r = await cur.fetchone()
         await conn.execute("UPDATE chat_threads SET updated_at=now() WHERE id=%s AND tenant=%s",
                            (int(thread_id), tenancy.текущий()))
