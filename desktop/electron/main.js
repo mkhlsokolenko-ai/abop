@@ -1,6 +1,6 @@
 // Electron main: спавнит Python-сайдкар (движок) и рендерит модульный UI поверх него.
 // Оболочка тонкая — вся логика в сайдкаре; окно можно заменить, не трогая движок.
-const { app, BrowserWindow, Menu, Tray, Notification, nativeImage, dialog, shell, ipcMain, globalShortcut, clipboard, powerMonitor, net: сеть } = require("electron");
+const { app, BrowserWindow, Menu, Tray, Notification, nativeImage, dialog, shell, ipcMain, globalShortcut, clipboard, powerMonitor, screen, net: сеть } = require("electron");
 const { spawn } = require("child_process");
 const path = require("path");
 const net = require("net");
@@ -100,6 +100,11 @@ async function createWindow() {
     },
   });
   installContextMenu(win);
+  // Кэш иконок Панели задач Windows живёт своей жизнью: у обновлённого приложения там могла
+  // остаться иконка прошлой сборки. Перестановка в рантайме (WM_SETICON) кэш обходит.
+  win.once("ready-to-show", () => {
+    try { if (process.platform === "win32") win.setIcon(path.join(__dirname, "..", "build", "icon.png")); } catch (e) { /* не критично */ }
+  });
   // Закрытие окна ПРЯЧЕТ приложение, а не завершает: иначе уведомление о конце прогона некому
   // показать — прогон идёт минуты, и окно за это время закрывают. Выход — из меню в трее.
   win.on("close", (e) => {
@@ -166,8 +171,34 @@ function значок(размер) {
   return img;
 }
 
+// Цвет бейдда из дизайн-кита (токены v113.css): фиолетовый — «ждут вашего внимания»,
+// мята — «готово обновление». Счётчик ждёт решения важнее — он и забирает цвет.
+function бейджЦвет() {
+  if (ждут > 0) return "violet";
+  if (обновление.state === "ready" || обновление.state === "manual") return "mint";
+  return "";
+}
+
+// Иконка трея с бейджем. Собираем её в рантайме из icon.png, а не берём .ico: трей и Панель
+// задач Windows кэшируют иконки, и после смены дизайна обновлённое приложение могло показывать
+// старый кадр из кэша. Размер — под текущий масштаб монитора (слоты 16/20/24/32).
+function значокТрея() {
+  let размер = 20;
+  try { размер = Math.max(16, Math.min(32, Math.round(16 * screen.getPrimaryDisplay().scaleFactor))); } catch (e) { /* до app ready экрана ещё нет */ }
+  let img = nativeImage.createFromPath(path.join(__dirname, "..", "build", "icon.png")).resize({ width: размер, height: размер });
+  if (img.isEmpty()) return значок(размер);
+  const цвет = бейджЦвет();
+  if (цвет) {
+    const б = Math.round(размер * 0.35);                  // 7px из 20 — выверено на превью
+    const бейдж = nativeImage.createFromPath(path.join(__dirname, "..", "build", "tray-badge-" + цвет + ".png")).resize({ width: б, height: б });
+    if (!бейдж.isEmpty()) img = img.overlay(бейдж, { x: Math.max(1, размер - б - 1), y: 1, width: б, height: б });
+  }
+  return img;
+}
+
 function обновитьТрей() {
   if (!tray) return;
+  try { tray.setImage(значокТрея()); } catch (e) { /* иконка не критична */ }
   const хвост = ждут ? ` · ждут решения: ${ждут}` : "";
   tray.setToolTip("ABOP Desktop" + хвост);
   // Про обновление трей говорит сам: окно закрывают на недели, и баннер в нём никто не видит —
@@ -189,6 +220,15 @@ function обновитьТрей() {
   ]));
   // Значок на иконке приложения поддерживают не все системы — там, где нет, остаётся трей.
   try { if (app.setBadgeCount) app.setBadgeCount(ждут); } catch (e) { /* не критично */ }
+  // Windows: тот же бейдж — нативным оверлеем на иконке Панели задач (свёрнутое окно тоже
+  // информативно), macOS — счетчиком в доке. Цвет общий с треем, «ждёт внимания» читается одним взглядом.
+  if (process.platform === "win32" && win) {
+    const цвет = бейджЦвет();
+    const подпись = ждут > 0 ? `Ждут вашего решения: ${ждут}` : "Готово обновление ABOP";
+    try {
+      win.setOverlayIcon(цвет ? nativeImage.createFromPath(path.join(__dirname, "..", "build", "tray-badge-" + цвет + ".png")) : null, цвет ? подпись : "");
+    } catch (e) { /* не критично */ }
+  }
 }
 
 function показать(куда) {
@@ -212,7 +252,7 @@ function уведомить({ title, body, куда }) {
 function создатьТрей() {
   if (tray) return;
   try {
-    tray = new Tray(значок(process.platform === "win32" ? 0 : 18));
+    tray = new Tray(значокТрея());
     tray.on("double-click", () => показать());
     обновитьТрей();
   } catch (e) {

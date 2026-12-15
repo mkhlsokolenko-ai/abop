@@ -10,6 +10,8 @@ build/*
 !build/icon.png
 !build/afterPack.js
 !build/installer.nsh
+!build/tray-badge-mint.png
+!build/tray-badge-violet.png
 _smoke_home/
 __pycache__/
 *.pyc
