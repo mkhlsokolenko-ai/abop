@@ -383,9 +383,10 @@ dialog details.v8box pre{margin:8px 0 0;white-space:pre-wrap;word-break:break-wo
 .compose:focus-within{box-shadow:0 0 0 2px var(--accent-dim)}
 .start111 .compose textarea{min-height:120px}
 .start111 .under{margin:24px 0 9px}
-.actions111{margin-top:12px;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px}
-.actions111 button{display:flex;align-items:center;justify-content:center;min-height:43px;gap:8px;font-size:13px;font-weight:600;background:var(--soft);border:1px solid var(--border);border-radius:11px;padding:8px 4px;line-height:1.28}
-.actions111 .i{color:var(--accent-ink);width:17px;height:17px}
+.actions111{margin-top:12px;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.actions111 button{display:flex;align-items:center;justify-content:center;min-height:38px;gap:6px;font-size:12px;font-weight:600;background:var(--soft);border:1px solid var(--border);border-radius:10px;padding:7px 3px;line-height:1.25}
+.actions111 button span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.actions111 .i{color:var(--accent-ink);width:15px;height:15px;flex:none}
 .actions111 button:hover,.scenarios111 button:hover{border-color:var(--accent);background:var(--accent-dim)}
 .scenarios111 .quick{padding:16px;min-width:0;gap:4px}
 .scenarios111 .row{margin-bottom:6px}
