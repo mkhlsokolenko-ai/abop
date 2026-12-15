@@ -1,0 +1,212 @@
+"""Сторожа веб-версии десктопа (routes/desktop_compat.py).
+
+Веб-версия держит контракт UI сайдкара (маппинг `/api/modules/*` → живые `/api/*`).
+Разъехаться тут — единственный реальный риск фичи, поэтому тесты сверяют жёстко:
+
+1. каждая строка таблицы ведёт на РЕАЛЬНЫЙ маршрут приложения (пути с параметрами
+   сравниваются по структуре сегментов — `{tid}` и `{thread_id}` это один шаблон);
+2. манифесты рейла — копии MANIFEST сайдкара, разделы не расползаются с приложением;
+3. ручки мимо таблицы — честный 501, а не пустышка/тихий 404;
+4. гейт входа: без токена `authed:false` (экран входа), с dev-токеном — личность;
+5. форвард работает сквозь приложение (треды чата создаются и читаются через
+   контракт UI, авторизация — тем же Bearer).
+"""
+from __future__ import annotations
+
+import os
+import re
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+os.environ["ABOP_DEV_AUTH"] = "1"   # без Keycloak API закрыт (fail-closed); тесты — dev-admin явно
+
+from server.routes import desktop_compat  # noqa: E402
+from server.web_api import app  # noqa: E402
+
+КОРЕНЬ = Path(__file__).resolve().parents[1]
+
+
+def _нормализовать(путь: str) -> str:
+    """`/a/{tid}` и `/a/{thread_id}` — один маршрут: параметр = плейсхолдер."""
+    сегменты = [("{}" if s.startswith("{") and s.endswith("}") else s)
+                for s in путь.split("/") if s != ""]
+    return "/".join(сегменты)
+
+
+def _маршруты_приложения() -> set[tuple[str, str]]:
+    """(метод, нормализованный путь) всех живых маршрутов — как их видит роутер."""
+    итог: set[tuple[str, str]] = set()
+    for марш in app.routes:
+        методы = getattr(марш, "methods", None) or set()
+        путь = getattr(марш, "path", None)
+        if not путь:
+            continue
+        for м in методы:
+            if м in ("HEAD", "OPTIONS"):
+                continue
+            итог.add((м, _нормализовать(путь)))
+    return итог
+
+
+def test_таблица_ведёт_на_живые_маршруты():
+    """Каждая строка `_КАРТА` — существующий маршрут: маппинг не разъехался молча."""
+    маршруты = _маршруты_приложения()
+    для_проверки = [(м, _нормализовать(п)) for м, _, п in desktop_compat._КАРТА]
+    потерялись = [f"{м} {п}" for м, п in для_проверки if (м, п) not in маршруты]
+    assert not потерялись, f"строки таблицы без живого маршрута: {потерялись}"
+
+
+def test_манифесты_копии_сайдкара():
+    """Рейл веб-версии — те же MANIFEST, что в приложении (без расползания разделов)."""
+    манифесты = {м["id"]: м for м in desktop_compat.МАНИФЕСТЫ}
+    исходники = {}
+    для_модуля = КОРЕНЬ / "desktop" / "sidecar" / "modules"
+    for файл in для_модуля.glob("*/module.py"):
+        текст = файл.read_text(encoding="utf-8")
+        м = re.search(r"MANIFEST = (\{.*?\})\s*(?:MANIFEST|\n\S|$)", текст, re.S)
+        if not м:
+            continue
+        словарь = eval(м.group(1).replace("\\\n", " "))  # noqa: S307 — литерал из исходника репо
+        исходники[str(словарь["id"])] = словарь
+    расхождения = []
+    for ид, наш in манифесты.items():
+        исходник = исходники.get(ид)
+        if исходник is None:
+            расхождения.append(f"{ид}: нет такого модуля в сайдкаре")
+            continue
+        for поле, значение in наш.items():
+            if исходник.get(поле) != значение:
+                расхождения.append(f"{ид}.{поле}: {наш[поле]!r} ≠ сайдкар {исходник.get(поле)!r}")
+    assert not расхождения, f"манифесты разошлись с сайдкаром: {расхождения}"
+
+
+@pytest.fixture()
+def клиент() -> TestClient:
+    return TestClient(app)
+
+
+def test_без_токена_гейт_входа_спокойный(клиент):
+    """Гейт входа отвечает всегда (в dev-режиме аноним = админ, на проде — authed:false)."""
+    with TestClient(app) as c:
+        ответ = c.get("/api/auth/me")
+    assert ответ.status_code == 200
+    тело = ответ.json()
+    assert isinstance(тело.get("authed"), bool)
+    assert "level" in тело and "can_approve" in тело
+
+
+def test_гейт_видит_личность_dev(клиент):
+    """Dev-вход: те же поля, что читает гейт UI (level/can_approve/department/roles)."""
+    with TestClient(app) as c:
+        ответ = c.get("/api/auth/me")
+    assert ответ.status_code == 200
+    тело = ответ.json()
+    assert тело["authed"] is True
+    assert тело["level"] in ("analyst", "manager", "support", "admin")
+    assert isinstance(тело.get("roles"), list)
+
+
+def test_ручка_мимо_таблицы_отказ_честный(клиент):
+    """Незнаппленная ручка — 501 с внятными словами, а не пустышка 404."""
+    with TestClient(app) as c:
+        ответ = c.get("/api/modules/watch/list")
+    assert ответ.status_code == 501
+    assert "web" in ответ.text.lower() or "приложении" in ответ.text
+
+
+def test_форвард_треды_чата_контрактом_ui(клиент):
+    """Сквозной форвард: тред создаётся и читается через /api/modules/chat/*."""
+    with TestClient(app) as c:
+        ответ = c.post("/api/modules/chat/threads",
+                       json={"title": "сторож веб-версии", "profile": "standard", "skills": []})
+        assert ответ.status_code == 200, ответ.text
+        список = c.get("/api/modules/chat/threads")
+        assert список.status_code == 200, список.text
+        треды = (список.json() or {}).get("threads") or []
+        assert any(str(т.get("title") or "") == "сторож веб-версии" for т in треды)
+
+
+def test_форвард_передаёт_authorization(клиент):
+    """Заголовок Authorization доезжает до живого роута: невалидный Bearer отклонён им же.
+
+    dev-режим пускает анонима, поэтому «проброс заголовка» виден только негативно:
+    мусорный токен доходит до внутреннего роута и тот отвечает «невалидный токен».
+    Прозарь маппинг — ответ был бы 501 (таблица), а не 401 (живой роут).
+    """
+    with TestClient(app) as c:
+        ответ = c.get("/api/modules/chat/threads",
+                      headers={"Authorization": "Bearer garbage-not-jwt"})
+    assert ответ.status_code == 401, ответ.text
+
+
+def test_форвард_один_прогон_параметром_пути(клиент):
+    """Параметр из пути UI доезжает до живого роута (несуществующий → 404 платформы)."""
+    with TestClient(app) as c:
+        ответ = c.get("/api/modules/runs/item/abc-web-compat")
+    # «нет такого прогона» — ответ ЖИВОГО роута, не маппинга: 404/200, но не 501/500
+    assert ответ.status_code in (200, 404), ответ.text
+
+
+def test_навыки_и_система_копии_сайдкара():
+    """Тексты промпта чата — копии сайдкара: ответы веба и приложения собираются из одного."""
+    текст = (КОРЕНЬ / "desktop" / "sidecar" / "modules" / "chat" / "module.py").read_text(encoding="utf-8")
+    исходные_навыки = eval(re.search(r"SKILLS = (\{.*?\})", текст, re.S).group(1))  # noqa: S307 — литерал исходника
+    исходная_база = eval(re.search(r'BASE_SYSTEM = ("(?:[^"\\]|\\.)*")', текст).group(1))  # noqa: S307
+    assert desktop_compat.НАВЫКИ == исходные_навыки, "НАВЫКИ разошлись с сайдкаром"
+    assert desktop_compat.БАЗОВАЯ_СИСТЕМА == исходная_база, "БАЗОВАЯ_СИСТЕМА разошлась с сайдкаром"
+
+
+def test_веб_стрим_чата_сквозной(клиент, monkeypatch):
+    """send-stream в вебе — оркестрация сайдкара, собранная платформой из живых ручек.
+
+    Фейк LLM: дельты + командная строка /work в ответе. Проверяем всё, что держит контракт UI:
+    события SSE, сохранение вопроса и ответа в стор, вырезание команды, подпись work_hint,
+    и сборку промпта как в сайдкаре (контекст первым, вопрос и в истории, и финальной строкой).
+    """
+    from server.routes import chat as чат
+
+    пойманные = []
+
+    async def фейк_llm(**kw):
+        пойманные.append(kw)
+        yield {"delta": "Сначала ответ.\n"}
+        yield {"delta": '/work "сделай всё"\n'}
+        yield {"done": True, "model": "фейк-модель", "input_tokens": 1, "output_tokens": 2}
+
+    monkeypatch.setattr(чат.clients, "chat_stream", фейк_llm)
+    with TestClient(app) as c:
+        тред = c.post("/api/modules/chat/threads",
+                      json={"title": "сторож стрима", "profile": "standard", "skills": []})
+        assert тред.status_code == 200, тред.text
+        tid = тред.json()["id"]
+        ответ = c.post(f"/api/modules/chat/threads/{tid}/send-stream",
+                       json={"prompt": "проверь стрим", "context": "контекст сторожа"})
+        assert ответ.status_code == 200, ответ.text
+        assert 'data: {"delta": "Сначала ответ.\\n"}' in ответ.text
+        assert '"message_id"' in ответ.text and '"done": true' in ответ.text
+
+        сообщения = c.get(f"/api/modules/chat/threads/{tid}/messages").json()["messages"]
+        assert [м["role"] for м in сообщения] == ["user", "assistant"]
+        assert сообщения[0]["content"] == "проверь стрим"
+        assert "Сначала ответ." in сообщения[-1]["content"]
+        assert "/work" not in сообщения[-1]["content"], "командная строка обязана быть вырезана"
+        мета = сообщения[-1].get("meta") or {}
+        assert мета.get("model") == "фейк-модель"
+        assert (мета.get("work_hint") or {}).get("kind") == "work"
+
+        # промпт собран как в сайдкаре: контекст первым, история, вопрос финальной строкой
+        # (вопрос добавлен в стор ДО сбора истории — в истории и финалом, как в приложении)
+        содержимое = пойманные[0]["messages"][-1]["content"]
+        assert содержимое.startswith("Контекст поручения:\nконтекст сторожа")
+        assert содержимое.endswith("Ты: проверь стрим")
+        assert содержимое.count("Ты: проверь стрим") == 2
+        assert пойманные[0]["messages"][1]["content"].startswith("Ты — рабочий ИИ-ассистент")
+
+
+def test_веб_стрим_чужой_тред_не_отдаётся(клиент, monkeypatch):
+    """Нет треда — честный 404 до старта стрима, не оборванное соединение."""
+    with TestClient(app) as c:
+        ответ = c.post("/api/modules/chat/threads/999999/send-stream", json={"prompt": "?"})
+    assert ответ.status_code == 404, ответ.text

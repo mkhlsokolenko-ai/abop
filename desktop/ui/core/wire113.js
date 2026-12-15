@@ -12,14 +12,56 @@ import { printDocument } from "./print.js";
 //
 // Правило слоя: не рисовать ничего своего, кроме живых чисел в мокаповские узлы.
 // Чего в мокапе нет — не добавляем; чего нет на сервере — остаётся мокапом с пометкой.
-const API = new URLSearchParams(location.search).get("api") || "http://127.0.0.1:8799";
+// Веб-версия десктопа (вход из браузера, 15.12): UI без ?api= и не с локальной машины ходит
+// в ТОТ ЖЕ origin — платформа держит контракт /api/modules/* (server/routes/desktop_compat.py).
+// Приложение всегда передаёт ?api= (electron/main.js), без сети — сайдкар на 127.0.0.1:8799:
+// режимы не смешиваются, ветка определяется один раз при старте.
+const API_PARAM13 = new URLSearchParams(location.search).get("api");
+const WEB = !API_PARAM13 && location.protocol.startsWith("http")
+  && !["localhost", "127.0.0.1"].includes(location.hostname);
+const API = API_PARAM13 || (WEB ? "" : "http://127.0.0.1:8799");
 const M = "/api/modules/chat";
+
+// ── вход веб-версии: пароль → токены (access живёт ~5 минут, продлеваем refresh-ом) ────────────
+function tok13() { return { a: localStorage.getItem("abop113.atok") || "", r: localStorage.getItem("abop113.rtok") || "" }; }
+function tokSave13(a, r) {
+  localStorage.setItem("abop113.atok", a || "");
+  localStorage.setItem("abop113.rtok", r || "");
+}
+async function webLogin13(un, pw) {
+  const r = await fetch(API + "/api/auth/login", { method: "POST",
+    headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: un, password: pw }) });
+  const d = await r.json().catch(() => null);
+  if (!r.ok) throw Object.assign(new Error((d && (d.detail || d.error)) || "неверный логин или пароль"), { status: r.status });
+  tokSave13(d.access_token, d.refresh_token);
+  return d;
+}
+async function webRefresh13() {
+  const { r } = tok13();
+  if (!r) return false;
+  try {
+    const resp = await fetch(API + "/api/auth/refresh", { method: "POST",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ refresh_token: r }) });
+    if (!resp.ok) return false;
+    const d = await resp.json();
+    tokSave13(d.access_token, d.refresh_token || r);
+    return !!d.access_token;
+  } catch { return false; }
+}
 
 // ── API-клиент ──────────────────────────────────────────────────────────────────────────────────
 export async function api(path, opts = {}) {
+  const { _retry13, ...чистые } = opts;
+  const заголовки = { "Content-Type": "application/json", ...(opts.headers || {}) };
+  if (WEB) { const { a } = tok13(); if (a) заголовки.Authorization = "Bearer " + a; }
   let r;
-  try { r = await fetch(API + path, { headers: { "Content-Type": "application/json" }, ...opts }); }
+  try { r = await fetch(API + path, { ...чистые, headers: заголовки }); }
   catch { throw Object.assign(new Error("движок недоступен"), { status: 0 }); }
+  // access живёт ~5 минут: первый 401 — тихо продлеваем и пробуем ещё раз; экран входа
+  // покажет ветка ниже, только когда и refresh не спас (та же логика, что в send-stream)
+  if (r.status === 401 && WEB && !_retry13 && !path.startsWith("/api/auth/")) {
+    if (await webRefresh13()) return api(path, { ...opts, _retry13: true });
+  }
   const txt = await r.text();
   let data = null;
   try { data = txt ? JSON.parse(txt) : null; } catch { data = null; }
@@ -208,7 +250,40 @@ async function checkMe() {
   try { ME = await api("/api/auth/me"); } catch { ME = { authed: false }; }
   return ME;
 }
+// Веб-версия: вход паролем (POST /api/auth/login платформы), токены — в localStorage.
+// Ошибка — словами в диалоге, а не молчаливым закрытием: человек должен понять, что не так.
+function loginWeb13() {
+  display8("Вход в ABOP", '<div class="note10">Ваш аккаунт живёт на сервере ABOP — те же чаты'
+    + ' и прогоны будут на любой машине.</div>'
+    + '<label>Логин<input id="lwUn13" autocomplete="username" autocapitalize="none"></label>'
+    + '<label>Пароль<input id="lwPw13" type="password" autocomplete="current-password"></label>'
+    + '<div id="lwErr13" class="note10" style="display:none;color:#c33"></div>',
+    b("loginWebGo13", "Войти", "key", "primary"));
+  const go = document.querySelector('[data-a="loginWebGo13"]');
+  if (!go) return;
+  const поEnter = (e) => { if (e.key === "Enter") go.click(); };
+  document.querySelector("#lwUn13")?.addEventListener("keydown", поEnter);
+  document.querySelector("#lwPw13")?.addEventListener("keydown", поEnter);
+  go.onclick = async () => {
+    const un = document.querySelector("#lwUn13"), pw = document.querySelector("#lwPw13"),
+      err = document.querySelector("#lwErr13");
+    if (!un || !pw || !String(un.value).trim() || !pw.value) return;
+    go.disabled = true;
+    if (err) err.style.display = "none";
+    try {
+      await webLogin13(String(un.value).trim(), pw.value);
+      pw.value = "";
+      const me = await checkMe();
+      if (me.authed) { document.querySelector("#dlg")?.close(); await initLive(); return; }
+      throw new Error("вход не подтвердился — попробуйте ещё раз");
+    } catch (e) {
+      go.disabled = false;
+      if (err) { err.textContent = (e && e.message) || "не вышло"; err.style.display = "block"; }
+    }
+  };
+}
 function loginModal() {
+  if (WEB) return loginWeb13();   // веб-версия: пароль прямо в диалоге, PKCE-окна сайдкара нет
   display8("Вход в ABOP", '<div class="note10">Ваш аккаунт живёт на сервере ABOP — те же чаты и'
     + ' прогоны будут на любой машине. Нажмите «Войти» и подтвердите вход в открывшемся окне.</div>'
     + '<div id="loginWait" style="display:none" class="note10">Ждём подтверждения входа…</div>',
@@ -2077,6 +2152,7 @@ function liveRole13() {
 // Выход: сайдкар отзывает локальный токен (и сессию на сервере — насколько может). Перезагрузка
 // возвращает оболочку к чистому старту: гостевой чип «Войти» + экран входа, без мёртвых данных.
 async function liveLogout13() {
+  if (WEB) { tokSave13("", ""); location.reload(); return; }   // веб: токены локальные — убрать и перезагрузиться
   const р = await api("/api/auth/logout", { method: "POST" }).catch((e) => e);
   if (р && р["отозван"] === false) {
     notify12("Сессию на сервере закрыть не удалось — локальный вход всё равно закрыт" + (р["почему"] ? ": " + р["почему"] : ""));
@@ -3199,12 +3275,18 @@ async function liveSend() {
 
     // ── стрим ответа: токены приходят кусками — ответ растёт, перерисовка по таймеру ──
     m.plain13 = 1;   // без прогона: карточка сообщения — простой стрим текста, без каркаса прогона
-    const resp = await fetch(API + M + "/threads/" + liveIds.get(c) + "/send-stream", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      // источники реестра: id ("kb" / клиент) — сайдкар по "kb" подмешивает личную базу
-      body: JSON.stringify({ prompt: m.q, deep: !!chatDeep13, context: liveCtx13(),
-        sources: source111().map((i) => liveSrcIds13[i]).filter(Boolean) }),
-    });
+    const стримURL13 = API + M + "/threads/" + liveIds.get(c) + "/send-stream";
+    // источники реестра: id ("kb" / клиент) — сайдкар по "kb" подмешивает личную базу
+    const стримТело13 = JSON.stringify({ prompt: m.q, deep: !!chatDeep13, context: liveCtx13(),
+      sources: source111().map((i) => liveSrcIds13[i]).filter(Boolean) });
+    const стримЗапрос13 = () => {
+      const h = { "Content-Type": "application/json" };
+      if (WEB) { const { a } = tok13(); if (a) h.Authorization = "Bearer " + a; }
+      return fetch(стримURL13, { method: "POST", headers: h, body: стримТело13 });
+    };
+    let resp = await стримЗапрос13();
+    // access короткий: первый 401 на стриме — тихо продлеваем и пробуем ещё раз (как в api())
+    if (resp.status === 401 && WEB && await webRefresh13()) resp = await стримЗапрос13();
     if (!resp.ok || !resp.body) throw Object.assign(new Error("HTTP " + resp.status), { status: resp.status });
     const reader = resp.body.getReader(); const dec = new TextDecoder(); let buf = "";
     let таймер = null;

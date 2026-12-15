@@ -733,3 +733,23 @@ CORS открыт для dev; в проде сузить до домена ср�
 `server/routes/admin.py`. Сторожи — `tests/test_access.py` (фейк `kc_admin.call` канона
 SCIM + фейк httpx для Account REST), срез-2 — `tests/test_llm_keys.py`, маршрут прогонов —
 `tests/test_llm_pools.py`. Приёмка — `_deck_tmp/v9_access.py` (Playwright, моки).
+
+## Веб-версия десктопа: слой совместимости `/api/modules/*`
+
+Слово владельца 15.12: «вход в веб-версию нашего десктопа» — то же рабочее место из браузера.
+UI десктопа (платформа уже хостит его на `/desktop-ui`) ходит на локальный сайдкар по
+`/api/modules/<модуль>/<ручка>`; чтобы не менять ни одной строки UI, платформа держит ТОТ ЖЕ
+контракт: форвард внутрь себя (httpx.ASGITransport, без сокета) на живые `/api/*` тем же
+Authorization — авторизацию проверяют сами живые роуты. Один API — точка схождения «веб-чат и
+тонкий клиент» из бэклога: сайдкар остаётся толстой Electron-оболочкой, веб-режим идёт мимо него.
+
+| Метод · Путь | Права | Что делает |
+|---|---|---|
+| `GET /api/modules` | вход (user) | рейл разделов веб-версии: манифесты (копии MANIFEST сайдкара — сторож не даёт разъехаться) + панели активной вертикали тем же форвардом; сбой вертикали не ломает рейл |
+| `GET /api/auth/me` | без токена тоже (200) | гейт входа в форме, которую читает UI сайдкара: `authed/level/can_approve/user/email/name/department/roles`; без Authorization — `authed:false` (экран входа). Платформенный `/api/me` отвечает в другом конверте, поэтому это адаптер, а не форвард |
+| `POST /api/modules/chat/threads/{tid}/send-stream` `{prompt, context?, persona?, deep?, sources?}` | вход (user) | живой стрим чата в вебе: та же оркестрация, что в приложении делает сайдкар, — сообщение пользователя в стор, история треда в промпт, system из скиллов треда (копии текстов сайдкара, сверяет сторож), SSE `{delta}\|{message_id}\|{done, meta}` (`meta.model`, `finish_reason` при обрыве, `work_hint` при командной строке), ответ сохраняется в стор. Личная база и вложения в промпт пока не подмешиваются — следующие шаги фичи |
+| `GET\|POST\|PATCH\|PUT\|DELETE /api/modules/{mod}/{rest}` | как у живого роута | форвард по таблице маппинга `desktop_compat._КАРТА` (напр. `GET /api/modules/chat/threads` → `GET /api/chat/threads`, `GET /api/modules/runs/item/{rid}` → `GET /api/runs/{rid}`), SSE — потоком. Ручка мимо таблицы — честный `501` «доступно в приложении ABOP Desktop», а не пустышка. Платформенные `/api/modules/runs/usage\|spend\|failures` (раздел выше) зарегистрированы раньше и не перекрываются |
+
+Код: `server/routes/desktop_compat.py`. Сторожи — `tests/test_desktop_web_compat.py`
+(таблица ↔ живые маршруты, манифесты ↔ сайдкар, гейт входа, сквозной форвард, проброс
+Authorization), внешняя поверхность — `tests/test_routes_inventory.py` (снимок routes.json).

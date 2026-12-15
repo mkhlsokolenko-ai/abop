@@ -77,6 +77,10 @@
   ],
   [
     "DELETE",
+    "/api/modules/{mod}/{rest:path}"
+  ],
+  [
+    "DELETE",
     "/api/pipelines/{pid}"
   ],
   [
@@ -230,6 +234,10 @@
   [
     "GET",
     "/api/audit1c/norms/{name}"
+  ],
+  [
+    "GET",
+    "/api/auth/me"
   ],
   [
     "GET",
@@ -913,6 +921,10 @@
   ],
   [
     "PATCH",
+    "/api/modules/{mod}/{rest:path}"
+  ],
+  [
+    "PATCH",
     "/scim/v2/Groups/{gid}"
   ],
   [
@@ -1176,6 +1188,14 @@
     "/api/data/rules/{rid}/dependents"
   ],
   [
+    "GET",
+    "/api/modules"
+  ],
+  [
+    "GET",
+    "/api/modules/{mod}/{rest:path}"
+  ],
+  [
     "POST",
     "/api/data/rules/{rid}/dryrun"
   ],
@@ -1346,6 +1366,14 @@
   [
     "POST",
     "/api/methodology/{fid}/matrix"
+  ],
+  [
+    "POST",
+    "/api/modules/chat/threads/{tid}/send-stream"
+  ],
+  [
+    "POST",
+    "/api/modules/{mod}/{rest:path}"
   ],
   [
     "POST",
@@ -1638,6 +1666,10 @@
   [
     "PUT",
     "/api/mcp/gw-settings"
+  ],
+  [
+    "PUT",
+    "/api/modules/{mod}/{rest:path}"
   ],
   [
     "PUT",

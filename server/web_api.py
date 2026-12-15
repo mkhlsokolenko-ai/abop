@@ -341,6 +341,13 @@ for _r in (_routes_identity, _routes_registry, _routes_reglament, _routes_famili
            _routes_agents, _routes_runs):
     app.include_router(_r.router)
 
+# Веб-версия десктопа (слово владельца 15.12, «вход в веб-версию нашего десктопа»): совместимый
+# слой /api/modules/* для UI, который грузится браузером с /desktop-ui. Контракт тот же, что у
+# сайдкара: внутренний форвард на живые ручки платформы, маппинг — таблицей в самом модуле.
+from .routes import desktop_compat as _routes_desktop_compat  # noqa: E402
+
+app.include_router(_routes_desktop_compat.router)
+
 # Проверка доступа нужна и прогонам (решить, можно ли агенту в систему), и подтверждениям.
 # Ссылка ПО ИМЕНИ у роутера, а не копия: копия со временем разойдётся с оригиналом.
 access_check = _routes_registry.access_check
