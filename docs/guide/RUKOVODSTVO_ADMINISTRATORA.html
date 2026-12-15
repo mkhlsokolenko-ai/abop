@@ -380,8 +380,9 @@ docker run -d --name abop-webapi --network host --restart unless-stopped --memor
 </div>
 
 <h3>3.2 Руководства внутри продукта</h3>
-<p>Оба руководства едут в образе и отдаются самой платформой: каталог <code>docs/guide</code>
-монтируется на <code>/guide</code>, список — <code>GET /api/guides</code>. Пользователь открывает их
+<p>Все три руководства (пользователя, администратора, разработчика) едут в образе и отдаются
+самой платформой: каталог <code>docs/guide</code> монтируется на <code>/guide</code>, список —
+<code>GET /api/guides</code>. Пользователь открывает их
 кнопкой «Помощь» в вебе и блоком «Руководства» в кабинете десктопа. Если каталог не вошёл в сборку,
 список пуст, а интерфейс честно говорит об этом вместо битых ссылок.</p>
 
@@ -601,7 +602,14 @@ ABOP_DESKTOP_KC_CLIENT=portal
     <tr><td><code>research</code></td><td>Длинные разборы и исследования</td></tr>
   </tbody>
 </table>
-<p>Каждому профилю можно назначить свой каскад — например, тяжёлую модель только для исследований.</p>
+<p>Каждому профилю задаётся свой каскад: env <code>ROUTEAI_STANDARD_CASCADE</code>,
+<code>ROUTEAI_CODE_CASCADE</code>, <code>ROUTEAI_RESEARCH_CASCADE</code> — список через запятую,
+порядок = порядок попыток. С 15.12 все три по умолчанию начинаются с
+<code>deepseek/deepseek-v4-pro</code>: структурный вывод держит уверенно, а стоит в разы дешевле
+тяжёлых Claude; запасные за ним — <code>v4-flash</code> (standard, research) и
+<code>qwen3.8-27b</code> (code). Смена первого имени каскада не требует правки кода — только env и
+перезапуск. Свой бокс и провайдеры реестра (6-бис) стоят впереди каскада: RouteAI — последний
+резерв, а не основной путь.</p>
 
 <h3>6.4 Проверка после смены модели</h3>
 <ol>
@@ -2436,7 +2444,9 @@ docker exec abop-webapi python scripts/migrate_process_map.py --area "Закуп
     <tr><td>LOCAL_LLM_API_KEY</td><td>EMPTY</td><td>ключ, если требуется</td></tr>
     <tr><td>ROUTEAI_BASE_URL</td><td>—</td><td>адрес облачного шлюза</td></tr>
     <tr><td>ROUTEAI_API_KEY</td><td>—</td><td>ключ шлюза</td></tr>
-    <tr><td>ROUTEAI_STANDARD_CASCADE</td><td>—</td><td>каскад моделей для агентов</td></tr>
+    <tr><td>ROUTEAI_STANDARD_CASCADE</td><td>deepseek/deepseek-v4-pro,deepseek/deepseek-v4-flash</td><td>каскад моделей для агентов (порядок = порядок попыток; с 15.12 v4-pro первый во всех профилях)</td></tr>
+    <tr><td>ROUTEAI_CODE_CASCADE</td><td>deepseek/deepseek-v4-pro,qwen/qwen3.8-27b</td><td>каскад профиля «код»</td></tr>
+    <tr><td>ROUTEAI_RESEARCH_CASCADE</td><td>deepseek/deepseek-v4-pro,deepseek/deepseek-v4-flash</td><td>каскад профиля «исследования»</td></tr>
     <tr><td>ABOP_LLM_TIMEOUT</td><td>120</td><td>таймаут запроса к модели, с</td></tr>
     <tr><td>ABOP_LOCAL_LLM_TIMEOUT</td><td>300</td><td>таймаут для своей модели, с</td></tr>
     <tr><td>ABOP_LLM_MAX_INFLIGHT</td><td>12</td><td>общий потолок одновременных запросов</td></tr>

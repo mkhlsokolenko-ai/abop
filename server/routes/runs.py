@@ -1338,10 +1338,10 @@ async def runs_spend(u: dict = Depends(user)) -> dict:
     """«Куда ушли» за сутки: свой бокс против платного резерва, по моделям. Новые прогоны
     несут cost.by_model/providers; старые (до FR-7) деградируют честно: руб > 0 = внешний
     резерв, источник помечен. Панель Кабинета и админки читает отсюда."""
-    from ..db import _conn
     всего, уход, модели = 0.0, 0.0, {}
     источник = "by_model"
     try:
+        from ..db import _conn  # импорт внутри try: без psycopg (стенд без PG) панель пустая, а не 500
         async with _conn() as conn:
             cur = await conn.execute(
                 "SELECT payload->'run_metrics'->'cost' FROM runs "
