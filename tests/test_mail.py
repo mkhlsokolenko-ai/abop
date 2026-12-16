@@ -103,3 +103,21 @@ def test_админ_почта_отказ_словами(client, monkeypatch):
     r = client.post("/api/admin/mail/test", json={"to": "a@b.ru"})
     assert r.status_code == 200 and r.json()["ok"] is False
     assert "SMTP" in r.json()["diag"]
+
+
+def test_админ_отправка_письма_сервисом(client, smtp):
+    """POST /api/admin/mail/send: бот шлёт коды сюда —DKIM и оформление на платформе.
+    422 на пустое/длинное, 200 ок; тело НЕ пишется в аудит (только кому/тема)."""
+    assert client.post("/api/admin/mail/send", json={}).status_code == 422
+    assert client.post("/api/admin/mail/send",
+                       json={"to": "x@y.ru", "subject": "т", "body_html": "<p>к</p>" * 5000}
+                       ).status_code == 422
+    r = client.post("/api/admin/mail/send", json={"to": "user@firma.ru", "subject": "Код",
+                                                  "body_html": "<p>123456</p>"})
+    assert r.status_code == 200 and r.json()["ok"] is True
+    m = ФейкSMTP.посланные[-1]
+    from email.header import decode_header, make_header
+    тема = str(make_header(decode_header(m["Subject"])))
+    assert m["To"] == "user@firma.ru" and "Код" in тема
+    html = m.get_payload()[1].get_content()
+    assert "<p>123456</p>" in html and "ABOP" in html

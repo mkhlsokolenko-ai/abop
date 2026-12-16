@@ -1714,5 +1714,9 @@
  [
   "POST",
   "/api/auth/logout"
+ ],
+ [
+  "POST",
+  "/api/admin/mail/send"
  ]
 ]

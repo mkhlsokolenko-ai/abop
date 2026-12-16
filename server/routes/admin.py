@@ -1044,3 +1044,28 @@ async def admin_mail_test(body: dict, u: dict = Depends(user)) -> dict:
     await audit_store.record(u.get("name") or "dev", "admin.mail.test",
                              "ок" if ок else f"отказ: {диагн}", {"кому": кому})
     return {"ok": ок, "diag": диагн}
+
+
+@router.post("/api/admin/mail/send")
+async def admin_mail_send(body: dict, u: dict = Depends(user)) -> dict:
+    """Отправить письмо с платформенным оформлением: {to, subject, body_html}.
+
+    Единый почтовый выход для сервисов платформы (бот онбординга шлёт сюда коды
+    подтверждения и письма о заведённых доступах): DKIM и каркас живут здесь
+    (server/mail.py + ops/mailrelay), каналам не нужно знать про SMTP. Тело —
+    внутренний HTML до 10 КБ; получатель/тема пишутся в аудит, тело — нет.
+    """
+    require_level(u, "admin")
+    кому = str(body.get("to") or "").strip()
+    тема = str(body.get("subject") or "").strip()
+    тело = str(body.get("body_html") or "").strip()
+    if "@" not in кому or "." not in кому.split("@")[-1] or not тема or not тело:
+        raise HTTPException(422, "нужны to, subject и body_html")
+    if len(тема) > 200 or len(тело) > 10240:
+        raise HTTPException(422, "тема до 200 символов, тело до 10 КБ")
+    from .. import mail
+    ок, диагн = await mail.отправить(кому, тема, тело)
+    await audit_store.record(u.get("name") or "dev", "admin.mail.send",
+                             "ок" if ок else f"отказ: {диагн}",
+                             {"кому": кому, "тема": тема})
+    return {"ok": ок, "diag": диагн}
