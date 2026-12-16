@@ -40,6 +40,9 @@ class ФейкПлатформа:
             return {"users": [dict(ю) for ю in ЮЗЕРЫ]}
         if path == "/api/families":
             return {"families": ["audit", "finance"]}
+        if path == "/api/admin/workspaces":        # воркспейс Codex (демо R-05)
+            return {"uid": (body or {}).get("uid"), "url": "http://5.129.192.63:9100/",
+                    "login": "ws", "password": "ab12cd34ef56", "port": 9100, "exists": False}
         return {"password": "ПАРОЛЬ-ХХХ"}
 
     def отделы(self):
@@ -269,6 +272,30 @@ def test_карточка_и_смена_роли_отдела(бот):
     assert ("POST", "/api/admin/users/uid-2/logout", {}) in \
         [в[:3] for в in ФейкПлатформа.вызовы]
     assert "погашены" in посл(бот)["text"]
+
+
+def test_воркспейс_кнопкой_карточки(бот):
+    """«⌨ Воркспейс» в карточке юзера: поднимает контейнер Codex через платформу
+    и отдаёт админу ссылку+пароль для передачи юзеру (демо R-05, вторник 22.12)."""
+    b.обработать_callback(cb("u:uid-2", "1"))
+    assert "uw:uid-2" in кнопки(посл(бот))
+
+    b.обработать_callback(cb("uw:uid-2", "1"))
+    assert ("POST", "/api/admin/workspaces", {"uid": "uid-2"}) in \
+        [в[:3] for в in ФейкПлатформа.вызовы]
+    текст = посл(бот)["text"]
+    assert "http://5.129.192.63:9100/" in текст and "ab12cd34ef56" in текст
+    assert "ws" in текст                                      # логин ttyd
+
+
+def test_воркспейс_отказ_фабрики_сообщается(бот):
+    class Отказ:
+        def call(self, *a, **kw):
+            raise RuntimeError("фабрика 502: docker недоступен")
+
+    b.ПЛАТФОРМА = Отказ()
+    b.обработать_callback(cb("uw:uid-1", "1"))
+    assert "не поднялся" in посл(бот)["text"]
 
 
 def test_новый_пароль_в_чат_админа(бот):

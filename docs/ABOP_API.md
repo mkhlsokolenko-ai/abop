@@ -68,6 +68,14 @@ required-action CONFIGURE_TOTP (2FA): при следующем входе Keycl
 Keycloak читается из env `KC_ADMIN_PASS` или секрета `keycloak/admin-pass` менеджера секретов
 (OpenBao; env — переходный канал, канон — менеджер).
 
+**Воркспейсы Codex (демо-контур R-05, 22.12):** `POST /api/admin/workspaces` `{uid}` (uid —
+sub пользователя), `GET /api/admin/workspaces`, `DELETE /api/admin/workspaces/{uid}` —
+support+, пишутся в аудит. Тонкий мост к фабрике fabric-gateway (отдельный репо/контейнер
+с docker.sock на том же хосте): `POST` идемпотентен — существующий воркспейс вернёт тот же
+доступ `{url, login, password, port, exists}`. Без env `ABOP_WS_FACTORY` + `ABOP_WS_FACTORY_TOKEN`
+GET отвечает `{configured: false}` с причиной, мутации — 501. Контур пилотный «без обвязки»:
+квот/TTL/шлюзов нет, подписка ≠ API (ToS-риск — банку не обещать, ROADMAP_2027 R-05).
+
 **Идемпотентность (P2-3):** заголовок `X-Request-ID` на мутациях (`POST/PUT/PATCH/DELETE`
 `/api/*`, `/scim/*`). Повтор с тем же ID → сохранённый ответ + `X-Idempotent-Replay: 1`,
 действие не повторяется; конкурентный дубль → 409 `X-Idempotent: pending`. Кэш — JSON до

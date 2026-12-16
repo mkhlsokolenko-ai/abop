@@ -285,6 +285,13 @@ from .routes import admin as _routes_admin  # noqa: E402
 
 app.include_router(_routes_admin.router)
 
+# Воркспейсы Codex (демо-контур R-05, вторник 22.12 — холдинг): тонкий мост к фабрике
+# fabric-gateway (отдельный контур с docker.sock, webapi докера не имеет). Ручки — в
+# routes/workspaces.py, секрет ABOP_WS_FACTORY_TOKEN общий с фабрикой.
+from .routes import workspaces as _routes_workspaces  # noqa: E402
+
+app.include_router(_routes_workspaces.router)
+
 # Личный доступ (§5.11): сессии, смена своего пароля, 2FA и срок жизни входа — всё в
 # Keycloak, здесь витрина и ручки-мосты. Отзыв сессий юзера админом — в routes/admin.py.
 from .routes import access as _routes_access  # noqa: E402

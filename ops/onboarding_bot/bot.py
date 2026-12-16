@@ -408,7 +408,7 @@ def обработать_callback(cb: dict) -> None:
         return
 
     # админская панель и управление пользователями — проверка на нажавшего
-    if data.split(":")[0] in ("l", "u", "ur", "ud", "ue", "ul", "up", "ut") or data in (
+    if data.split(":")[0] in ("l", "u", "ur", "ud", "ue", "ul", "up", "ut", "uw") or data in (
             "stats", "home", "noop", "queue") or data.startswith(("grant:", "deny:")):
         if not админ(from_id):
             answer(cbid, "Только администратору.")
@@ -460,6 +460,23 @@ def обработать_callback(cb: dict) -> None:
             answer(cbid, "2FA включена" if вкл == "1" else "2FA снята")
             if _патч(chat, uid, {"totp": вкл == "1"}, cbid, "2FA"):
                 карточка_юзера(chat, uid)
+            return
+        if префикс == "uw":
+            # воркспейс Codex (демо R-05): фабрика fabric-gateway на проде, доступ —
+            # URL + пароль ttyd; пароль живёт, пока контейнер жив (пересоздание = новый)
+            uid = data[3:]
+            answer(cbid, "Поднимаю воркспейс…")
+            try:
+                ws = ПЛАТФОРМА.call("POST", "/api/admin/workspaces", {"uid": uid})
+            except Exception as ex:  # noqa: BLE001
+                say(chat, f"Воркспейс не поднялся: {str(ex)[:200]}")
+                return
+            say(chat, f"⌨ Воркспейс Codex {'(уже поднят)' if ws.get('exists') else ''}\n\n"
+                      f"🔗 {esc(ws.get('url') or '—')}\n"
+                      f"Логин <code>ws</code>, пароль <code>{esc(ws.get('password') or '—')}</code>\n\n"
+                      "Открывается в браузере: терминал с Codex под коммунальной подпиской "
+                      "(пилотный вход, квот нет). Передай доступ пользователю лично.",
+                kb([("⟳", f"u:{uid}"), ("◀ К списку", "l:0:-:-")]))
             return
         if префикс == "ul":
             uid = data[3:]
@@ -674,6 +691,7 @@ def карточка_юзера(chat: str, uid: str) -> None:
                         [(("🔐 2FA: требовать" if not тотп else "🔐 2FA: снять"),
                           f"ut:{uid}:{0 if тотп else 1}")],
                         [("🔑 Новый пароль", f"up:{uid}"), ("🚪 Отозвать сессии", f"ul:{uid}")],
+                        [("⌨ Воркспейс (Codex)", f"uw:{uid}")],
                         [("⟳", f"u:{uid}"), ("◀ К списку", "l:0:-:-")]))
 
 
