@@ -1,29 +1,22 @@
 # -*- coding: utf-8 -*-
 """ТГ-бот онбординга ABOP: заявка → код на почту → апрув админом → доступы.
 
-Первая версия (по слову владельца: «чисто для подтверждения входа — заявка на
-регистрацию от пользователя»):
+v2 — кнопочный интерфейс: шаги заявки с inline-кнопками (пропустить/отменить/
+выслать код заново), ввод полей через force-reply («ответьте на сообщение» —
+ближайший аналог модального поля в Telegram), перед отправкой — карточка-сводка
+с кнопками «изменить поле»; у админа — панель: очередь карточками, выдача роли
+и отклонение кнопками прямо на заявке. Текстовые /pend и /grant остаются
+запасным каналом.
 
-  1. /start от незнакомого — заявка: ФИО → рабочая почта → телефон → отдел
-     (можно /skip). Почта подтверждается одноразовым кодом (6 цифр) — письмо
-     через релей server-1 в платформенном оформлении.
-  2. Админ (telegram-id из env ABOP_BOT_ADMINS) видит очередь /pend и выдаёт
-     доступы /grant <id> <роль> [отдел] — бот зовёт POST /api/admin/users:
-     платформа создаёт юзера в Keycloak и ГЕНЕРИРУЕТ пароль (возвращает один раз).
-  3. Пароль уходит заявителю в личку + письмом на подтверждённую почту
-     («смените в профиле»). Пароль в логи не пишется.
-
-Секреты — OpenBao (контракт secrets.py: один секрет = одна строка):
-  bot/telegram-token   токен BotFather
-  bot/onboarding-pass  пароль сервисной учётки bot.onboarding (realm abop, admin)
-
-Сервисная учётка нужна, потому что заведение людей — админ-ручка платформы;
-бот сознительно умеет только три вызова (login, users, families) — широкий
-admin не расширяется кодом бота.
+Архитектура: бот на пилоте (прод не видит api.telegram.org), письма — только
+через платформу POST /api/admin/mail/send (DKIM и оформление там же), секреты —
+env-файл, собранный из Bao прода. Сервисная учётка bot.onboarding (realm abop,
+admin): код бота умеет только login/users/families/mail/send, шире не
+расширяется.
 """
 from __future__ import annotations
 
-import json
+import html
 import os
 import re
 import secrets as _rnd
@@ -31,7 +24,6 @@ import sqlite3
 import time
 
 import httpx
-import urllib.parse
 
 ABOP = os.getenv("ABOP_URL", "http://127.0.0.1:8091")
 BOT_TOKEN = os.getenv("ABOP_BOT_TOKEN", "")
@@ -39,9 +31,11 @@ BOT_PASS = os.getenv("ABOP_BOT_PASS", "")
 ADMINS = {x.strip() for x in os.getenv("ABOP_BOT_ADMINS", "").split(",") if x.strip()}
 DB = os.getenv("ABOP_BOT_DB", "/data/bot.db")
 ROLES = ("analyst", "manager", "support", "admin")
+РОЛЬ_ЭМОДЗИ = {"analyst": "🔍", "manager": "🧭", "support": "🛠", "admin": "👑"}
 TG_API = "https://api.telegram.org/bot"
 
-# ── платформа: сервисная учётка → Bearer; 401 перезаходит (пароль из Bao) ─────────────────────
+
+# ── платформа: сервисная учётка → Bearer; 401 перезаходит ─────────────────────
 class Платформа:
     def __init__(self) -> None:
         self.bearer = ""
@@ -61,7 +55,7 @@ class Платформа:
             self._логин()
         r = httpx.request(method, ABOP + path, json=body,
                           headers={"Authorization": self.bearer}, timeout=60)
-        if r.status_code == 401:                        # сессия ботa умерла — один раз заново
+        if r.status_code == 401:                        # сессия бота умерла — один раз заново
             self.bearer = ""
             self._логин()
             r = httpx.request(method, ABOP + path, json=body,
@@ -78,9 +72,7 @@ class Платформа:
 ПЛАТФОРМА = Платформа()
 
 
-# ── письма: через платформу (POST /api/admin/mail/send) ───────────────────────────────────────
-# Оформление и DKIM живут на проде (server/mail.py + ops/mailrelay) — бот передаёт только
-# получателя, тему и внутренний HTML. Так почта одна на все каналы: веб, бот, будущие сервисы.
+# ── письма: через платформу (POST /api/admin/mail/send) ───────────────────────
 def письмо(кому: str, тема: str, тело_html: str) -> None:
     ПЛАТФОРМА.call("POST", "/api/admin/mail/send",
                    {"to": кому, "subject": тема, "body_html": тело_html})
@@ -106,7 +98,7 @@ def доступ_письмо(почта: str, логин: str, отдел: str)
            f"(вход — та же почта и пароль){' · отдел: ' + отдел if отдел else ''}.</p>")
 
 
-# ── заявки: SQLite в volume — переживает рестарт контейнера ────────────────────────────────────
+# ── заявки: SQLite в volume — переживает рестарт контейнера ────────────────────
 def db() -> sqlite3.Connection:
     con = sqlite3.connect(DB)
     con.execute("""CREATE TABLE IF NOT EXISTS requests (
@@ -151,7 +143,7 @@ def код_жив(з: dict) -> bool:
     return bool(з["code"]) and (з["created"] + КОД_ЖИВ_С) > time.time()
 
 
-# ── Telegram: длинный опрос ────────────────────────────────────────────────────────────────────
+# ── Telegram: длинный опрос ────────────────────────────────────────────────────
 _token = ""
 
 
@@ -163,8 +155,28 @@ def tg(method: str, **kw) -> dict:
     return r.json()
 
 
-def say(chat: str, текст: str, **kb) -> None:
-    tg("sendMessage", chat_id=chat, text=текст, parse_mode="HTML", **kb)
+def esc(s: str) -> str:
+    return html.escape(str(s or ""))
+
+
+def kb(*строки: list[tuple[str, str]]) -> dict:
+    """inline-клавиатура: kb([("текст","data"),…], [("текст","data"),…]) — по строке кнопок."""
+    return {"inline_keyboard": [[{"text": t, "callback_data": d} for t, d in строка]
+                                for строка in строки]}
+
+
+def force() -> dict:
+    """«Модальное поле» Telegram: кнопка Ответить под сообщением-подсказкой."""
+    return {"force_reply": True}
+
+
+def say(chat: str, текст: str, разметка: dict | None = None) -> None:
+    tg("sendMessage", chat_id=chat, text=текст, parse_mode="HTML",
+       reply_markup=разметка)
+
+
+def answer(cb_id, текст: str = "") -> None:
+    tg("answerCallbackQuery", callback_query_id=cb_id, text=текст[:190])
 
 
 ЭМАЙЛ = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]{2,}$")
@@ -174,6 +186,91 @@ def админ(chat_id: str) -> bool:
     return str(chat_id) in ADMINS
 
 
+ОТМЕНА = ("❌ Отменить", "cancel")
+
+
+# ── тексты шагов заявки (state → сообщение) ────────────────────────────────────
+def спросить_fio(chat: str) -> None:
+    say(chat, "<b>Заявка 1/4 · 👤 ФИО</b>\n\n"
+              "Введите полностью — имя и фамилию (можно с отчеством): "
+              "так вас увидит администратор.", force())
+
+
+def спросить_email(chat: str) -> None:
+    say(chat, "<b>2/4 · 📧 рабочая почта</b>\n\n"
+              "На неё придёт код подтверждения и доступы.", force())
+
+
+def спросить_code(chat: str, email: str) -> None:
+    say(chat, f"<b>📧 код подтверждения</b>\n\n"
+              f"Код из 6 цифр отправлен на <b>{esc(email)}</b>. "
+              f"Введите его здесь — действует 30 минут.",
+        kb([("🔁 Выслать код заново", "resend")], [ОТМЕНА]))
+
+
+def спросить_phone(chat: str) -> None:
+    say(chat, "<b>3/4 · 📱 рабочий телефон</b>\n\n"
+              "Для связи при заведении — можно пропустить.",
+        kb([("⏭ Пропустить", "skip")], [ОТМЕНА]))
+
+
+def спросить_dept(chat: str) -> None:
+    кнопки: list[list[tuple[str, str]]] = []
+    try:
+        отделы = ПЛАТФОРМА.отделы()
+    except Exception:  # noqa: BLE001 — офлайн не мешает заявке
+        отделы = []
+    строка: list[tuple[str, str]] = []
+    for отл in отделы[:12]:                       # 2 колонки, чтобы не расползалась
+        строка.append((esc(отл), "d:" + отл))
+        if len(строка) == 2:
+            кнопки.append(строка)
+            строка = []
+    if строка:
+        кнопки.append(строка)
+    подпись = ("\n\nОтделы платформы — кнопками (или своим словом):"
+               if отделы else "\n\nНапишите ваш отдел словом:")
+    say(chat, "<b>4/4 · 🏢 ваш отдел</b>" + подпись,
+        kb(*кнопки, [("⏭ Без отдела", "skip")], [ОТМЕНА]))
+
+
+def карточка_заявки(з: dict) -> tuple[str, dict]:
+    """Сводка перед отправкой: поля + ✅ отправить + ✏️ изменить."""
+    тел = з["phone"] or "<i>не указан</i>"
+    отл = esc(з["dept"]) or "<i>без отдела</i>"
+    текст = ("<b>Проверьте заявку</b>\n\n"
+             f"👤 ФИО: <b>{esc(з['fio'])}</b>\n"
+             f"📧 Почта: <b>{esc(з['email'])}</b> ✅ подтверждена\n"
+             f"📱 Телефон: {esc(тел) if з['phone'] else тел}\n"
+             f"🏢 Отдел: {отл}\n\n"
+             "Отправьте заявку — администратор заведёт доступ. "
+             "Пароль придёт в этот чат и на почту.")
+    return текст, kb(
+        [("✅ Отправить заявку", "submit")],
+        [ОТМЕНА],
+        [("✏️ ФИО", "edit:fio"), ("✏️ почту", "edit:email")],
+        [("✏️ телефон", "edit:phone"), ("✏️ отдел", "edit:dept")])
+
+
+def спросить_шаг(з: dict, chat: str) -> None:
+    """Спрашивает текущий шаг заявки (после «продолжить» или «изменить»)."""
+    ст = з["state"].removeprefix("edit_") if з["state"].startswith("edit_") else з["state"]
+    if ст == "fio":
+        спросить_fio(chat)
+    elif ст == "email":
+        спросить_email(chat)
+    elif ст == "code":
+        спросить_code(chat, з["email"])
+    elif ст == "phone":
+        спросить_phone(chat)
+    elif ст == "dept":
+        спросить_dept(chat)
+    elif з["state"] == "confirm":
+        т, разметка = карточка_заявки(з)
+        say(chat, т, разметка)
+
+
+# ── сообщения юзера: машина состояний заявки ─────────────────────────────────
 def обработать(msg: dict) -> None:
     chat = str((msg.get("chat") or {}).get("id") or "")
     if not chat:
@@ -184,63 +281,26 @@ def обработать(msg: dict) -> None:
 
     if текст.startswith("/start"):
         if админ(chat):
-            say(chat, "Вы админ онбординга. /pend — очередь заявок, /grant <id> <роль> [отдел] "
-                      f"— выдать доступы. Роли: {', '.join(ROLES)}.")
+            say(chat, "<b>ABOP · панель онбординга</b>\n\n"
+                      "Вы администратор: очередь подтверждённых заявок и выдача прав — "
+                      "кнопками на карточке заявки. Запасной канал — текстом "
+                      "<code>/pend</code> и <code>/grant &lt;id&gt; &lt;роль&gt; [отдел]</code>.",
+                kb([("📋 Очередь заявок", "queue")]))
             return
-        з = создать_заявку(tid, str(user.get("username") or ""))
-        say(chat, "Заявка на доступ ABOP.\n\n<b>1/4</b> — укажите ФИО (полностью).")
+        say(chat, "<b>ABOP · доступ к платформе</b>\n\n"
+                  "Платформа инженерных агентов: агенты, отделы, прогоны, отчёты.\n\n"
+                  "Заявка занимает минуту: ФИО → рабочая почта (код подтверждения) → "
+                  "телефон → отдел.",
+            kb([("📝 Подать заявку", "go")]))
         return
 
-    # Админ-команды — ДО поиска своей заявки: админ управляет чужими заявками, своей у него
-    # может не быть (и это нормально), раньше /pend без заявки отвечал «Начните с /start».
-    if админ(chat) and текст.startswith("/pend"):
-        with db() as con:
-            rows = con.execute("SELECT * FROM requests WHERE code_ok=1 ORDER BY id DESC LIMIT 20").fetchall()
-        if not rows:
-            say(chat, "Подтверждённых заявок нет.")
-            return
-        say(chat, "\n\n".join(
-            f"#{r[0]} · {r[3]} · {r[4]} · тел. {r[5] or '—'} · отдел: {r[6] or '—'}" for r in rows)
-            + "\n\nВыдать: /grant <id> <роль> [отдел]")
+    # текстовые команды — запасной канал (кнопки основной)
+    if текст.startswith("/pend"):
+        if админ(chat):
+            очередь(chat)
         return
-
-    if админ(chat) and текст.startswith("/grant"):
-        try:
-            _, ид, роль, *отдел = текст.split()
-            if роль not in ROLES:
-                raise ValueError
-            with db() as con:
-                row = con.execute("SELECT * FROM requests WHERE id=?", (int(ид),)).fetchone()
-            if not row:
-                raise LookupError
-            з2 = dict(zip(("id", "tg_id", "tg_user", "fio", "email", "phone", "dept", "code",
-                           "code_ok", "state", "created"), row))
-        except (ValueError, LookupError):
-            say(chat, f"Формат: /grant <id> <роль> [отдел]. Роли: {', '.join(ROLES)}.")
-            return
-        фио = str(з2["fio"] or "").split()
-        тело = {"username": з2["email"], "email": з2["email"], "role": роль,
-                "firstName": фио[0] if фио else "", "lastName": " ".join(фио[1:]) or "",
-                "department": " ".join(отдел) or з2["dept"] or "",
-                "attributes": {"phoneNumber": [з2["phone"]]} if з2["phone"] else None}
-        тело = {k: v for k, v in тело.items() if v not in (None, "")}
-        try:
-            отв = ПЛАТФОРМА.call("POST", "/api/admin/users", тело)
-        except Exception as ex:  # noqa: BLE001 — платформа скажет словами
-            say(chat, f"Платформа отказала: {str(ex)[:300]}")
-            return
-        пароль = str(отв.get("password") or "")
-        say(з2["tg_id"], f"Доступ заведён ✅\n\nЛогин: <b>{з2['email']}</b>\n"
-                         f"Пароль: <code>{пароль}</code>\n\n"
-                         "Смените пароль в личном кабинете (раздел «Доступ»). "
-                         "Вход — веб-платформа ABOP или ABOP Desktop.")
-        say(chat, f"#{з2['id']} заведён: {з2['email']} · {роль}. Пароль отправлен в личку.")
-        try:
-            доступ_письмо(з2["email"], з2["email"], тело.get("department") or "")
-        except Exception as ex:  # noqa: BLE001 — письмо — не повод откатывать заведение
-            say(chat, f"(письмо не ушло: {type(ex).__name__})")
-        with db() as con:
-            con.execute("DELETE FROM requests WHERE id=?", (з2["id"],))
+    if текст.startswith("/grant") and админ(chat):
+        текстовый_grant(chat, текст)
         return
 
     з = заявка_по(tid)
@@ -253,15 +313,26 @@ def обработать(msg: dict) -> None:
         say(chat, "Заявка сброшена. Начните заново с /start.")
         return
 
-    # машина состояний заявки: fio → email → код → phone → dept → готово
-    if з["state"] == "fio":
+    # confirm ждёт кнопки, а не текста
+    if з["state"] == "confirm":
+        т, разметка = карточка_заявки(з)
+        say(chat, "Заявка заполнена — кнопкой ✅ отправьте или ✏️ измените поле.\n\n" + т,
+            разметка)
+        return
+    if з["state"] == "done":
+        say(chat, "Заявка уже подана — ждём администратора. Новая заявка: /start.")
+        return
+
+    # редактирование полей из карточки: ввод сразу возвращается к сводке
+    редакт = з["state"].startswith("edit_")
+    поле_шага = з["state"][5:] if редакт else ""
+
+    if з["state"] in ("fio", "edit_fio"):
         if len(текст) < 3 or " " not in текст:
             say(chat, "ФИО — полностью, через пробел (минимум имя и фамилия).")
             return
-        поле(з, fio=текст[:80], state="email")
-        say(chat, "<b>2/4</b> — рабочая почта (на неё придёт код подтверждения и доступы).")
-        return
-    if з["state"] == "email":
+        поле(з, fio=текст[:80])
+    elif з["state"] == "email":
         if not ЭМАЙЛ.match(текст):
             say(chat, "Это не похоже на почту — попробуйте ещё раз (или /cancel).")
             return
@@ -273,37 +344,219 @@ def обработать(msg: dict) -> None:
             return
         поле(з, email=текст[:120], code=код, code_ok=0, state="code",
              created=time.time())
-        say(chat, "Код подтверждения отправлен на почту. Введите его здесь "
-                  "(действует 30 минут).")
+        спросить_code(chat, з["email"])
         return
-    if з["state"] == "code":
+    elif з["state"] == "code":
         if текст != з["code"] or not код_жив(з):
-            say(chat, "Код не совпал или истёк. Запросить новый — /start заново "
-                      "или /cancel.")
+            say(chat, "Код не совпал или истёк — выслать новый: 🔁 или /start заново.")
             return
-        поле(з, code_ok=1, state="phone")
-        say(chat, "Почта подтверждена ✅\n<b>3/4</b> — рабочий телефон "
-                  "(для связи; /skip — пропустить).")
-        return
-    if з["state"] == "phone":
+        поле(з, code_ok=1)
+        з["code_ok"] = 1
+    elif з["state"] in ("phone", "edit_phone"):
         if текст != "/skip":
             поле(з, phone=re.sub(r"[^\d+]", "", текст)[:20])
-        поле(з, state="dept")
-        try:
-            отделы = ПЛАТФОРМА.отделы()
-            подпись = ("\n\nОтделы платформы: " + ", ".join(отделы[:12])) if отделы else ""
-        except Exception:  # noqa: BLE001 — офлайн не мешает заявке
-            подпись = ""
-        say(chat, "<b>4/4</b> — ваш отдел (словом; /skip — без отдела)." + подпись)
-        return
-    if з["state"] == "dept":
+    elif з["state"] in ("dept", "edit_dept"):
         if текст != "/skip":
             поле(з, dept=текст[:60])
-        поле(з, state="done")
-        say(chat, "Заявка подана и ждёт подтверждения администратора. "
-                  "Как только доступы заведут — пароль придёт сюда и на почту.")
+    else:
+        спросить_шаг(з, chat)
         return
-    say(chat, "Заявка уже подана — ждём администратора. Новая заявка: /start.")
+
+    # после успешного ввода: edit_* → сразу сводка, обычный шаг → следующий
+    if редакт and поле_шага in ("fio", "phone", "dept"):
+        поле(з, state="confirm")
+        з["state"] = "confirm"
+        т, разметка = карточка_заявки(з)
+        say(chat, "Поле обновлено.\n\n" + т, разметка)
+        return
+    следующий = {"fio": "email", "code": "phone", "phone": "dept", "dept": "confirm"}
+    з["state"] = следующий.get(з["state"], з["state"])
+    поле(з, state=з["state"])
+    спросить_шаг(з, chat)
+
+
+# ── кнопки: callback-запросы ──────────────────────────────────────────────────
+def обработать_callback(cb: dict) -> None:
+    data = str(cb.get("data") or "")
+    from_id = str((cb.get("from") or {}).get("id") or "")
+    chat = str(((cb.get("message") or {}).get("chat") or {}).get("id") or "")
+    cbid = cb.get("id")
+    if not chat:
+        return
+
+    # админская панель — проверка на нажавшего, не на чат
+    if data == "queue":
+        if админ(from_id):
+            очередь(chat)
+        else:
+            answer(cbid, "Очередь — только для администратора.")
+        return
+    if data.startswith("grant:"):
+        if not админ(from_id):
+            answer(cbid, "Выдача прав — только администратору.")
+            return
+        _, ид, роль = data.split(":", 2)
+        выдать(chat, int(ид), роль, cbid)
+        return
+    if data.startswith("deny:"):
+        if not админ(from_id):
+            answer(cbid, "Только администратору.")
+            return
+        _, ид = data.split(":", 1)
+        with db() as con:
+            row = con.execute("SELECT tg_id FROM requests WHERE id=?", (int(ид),)).fetchone()
+            con.execute("DELETE FROM requests WHERE id=?", (int(ид),))
+        if row:
+            say(row[0], "Заявку отклонили. Если это ошибка — подайте заново: /start.")
+        answer(cbid, "Заявка отклонена.")
+        return
+
+    # заявка — смотрим по нажавшему (в личном чате он и владелец заявки)
+    з = заявка_по(from_id)
+    if data == "go":
+        if not з:
+            з = создать_заявку(from_id, str((cb.get("from") or {}).get("username") or ""))
+        if з["state"] == "done":
+            поле(з, state="fio", fio="", email="", phone="", dept="", code_ok=0)
+            з.update(state="fio", fio="", email="", phone="", dept="", code_ok=0)
+        answer(cbid)
+        спросить_шаг(з, chat)
+        return
+    if not з:
+        answer(cbid, "Начните с /start.")
+        return
+
+    if data == "submit":
+        if з["code_ok"] and з["fio"] and з["email"]:
+            поле(з, state="done")
+            answer(cbid, "Заявка отправлена")
+            say(chat, "<b>✅ Заявка отправлена</b>\n\n"
+                      "Ждём подтверждения администратора — пароль придёт в этот чат "
+                      "и на почту.")
+        else:
+            answer(cbid, "Заявка не заполнена — пройдите шаги заново (/start).")
+        return
+    if data == "cancel":
+        поле(з, state="fio", code_ok=0)
+        answer(cbid, "Заявка сброшена")
+        say(chat, "Заявка сброшена. Начните заново: /start.")
+        return
+    if data == "resend" and з["state"] == "code":
+        код = "".join(_rnd.choice("0123456789") for _ in range(6))
+        try:
+            код_письмо(з["email"], код)
+            поле(з, code=код, created=time.time())
+            answer(cbid, "Новый код отправлен")
+            say(chat, f"Новый код отправлен на <b>{esc(з['email'])}</b> — действует 30 минут.")
+        except Exception as ex:  # noqa: BLE001
+            answer(cbid, f"Письмо не ушло: {type(ex).__name__}")
+        return
+    if data == "skip":
+        if з["state"] == "phone":
+            поле(з, state="dept")
+            answer(cbid)
+            спросить_dept(chat)
+        elif з["state"] == "dept":
+            поле(з, state="confirm")
+            answer(cbid)
+            т, разметка = карточка_заявки(з)
+            say(chat, т, разметка)
+        return
+    if data.startswith("d:") and з["state"] == "dept":
+        отл = data[2:][:60]
+        поле(з, dept=отл, state="confirm")
+        answer(cbid)
+        т, разметка = карточка_заявки(з)
+        say(chat, т, разметка)
+        return
+    if data.startswith("edit:"):
+        что = data.split(":", 1)[1]
+        карта = {"fio": "edit_fio", "phone": "edit_phone", "dept": "edit_dept",
+                 "email": "email"}                       # почту подтверждаем заново кодом
+        if что in карта:
+            поле(з, state=карта[что])
+            answer(cbid)
+            спросить_шаг(з, chat)
+        return
+    answer(cbid)
+
+
+# ── админ: очередь и выдача ───────────────────────────────────────────────────
+def очередь(chat: str) -> None:
+    with db() as con:
+        rows = con.execute(
+            "SELECT * FROM requests WHERE code_ok=1 ORDER BY id DESC LIMIT 10").fetchall()
+    if not rows:
+        say(chat, "Подтверждённых заявок нет.\n\nЖдём: пользователь проходит "
+                  "почту кодом — заявка появляется здесь.")
+        return
+    cols = ("id", "tg_id", "tg_user", "fio", "email", "phone", "dept", "code",
+            "code_ok", "state", "created")
+    say(chat, f"<b>📋 Заявки · {len(rows)}</b>")
+    for r in rows:
+        з = dict(zip(cols, r))
+        когда = time.strftime("%d.%m %H:%M", time.localtime(з["created"]))
+        тел = esc(з["phone"]) if з["phone"] else "—"
+        отл = esc(з["dept"]) if з["dept"] else "—"
+        роль_кнопки = [[(f"{РОЛЬ_ЭМОДЗИ[р]} {р}", f"grant:{з['id']}:{р}") for р in ROLES[:2]],
+                       [(f"{РОЛЬ_ЭМОДЗИ[р]} {р}", f"grant:{з['id']}:{р}") for р in ROLES[2:]],
+                       [("❌ Отклонить", f"deny:{з['id']}")]]
+        say(chat, f"<b>#{з['id']} · {esc(з['fio'])}</b>\n"
+                  f"📧 {esc(з['email'])}\n"
+                  f"📱 {тел} · 🏢 {отл}\n"
+                  f"@{esc(з['tg_user']) or '—'} · {когда}",
+            kb(*роль_кнопки))
+
+
+def выдать(chat: str, ид: int, роль: str, cbid=None) -> None:
+    if роль not in ROLES:
+        answer(cbid, f"Неизвестная роль: {роль}")
+        return
+    with db() as con:
+        row = con.execute("SELECT * FROM requests WHERE id=?", (ид,)).fetchone()
+    if not row:
+        answer(cbid, "Заявка не найдена (уже выдана или отклонена).")
+        return
+    з = dict(zip(("id", "tg_id", "tg_user", "fio", "email", "phone", "dept", "code",
+                  "code_ok", "state", "created"), row))
+    фио = str(з["fio"] or "").split()
+    тело = {"username": з["email"], "email": з["email"], "role": роль,
+            "firstName": фио[0] if фио else "", "lastName": " ".join(фио[1:]) or "",
+            "department": з["dept"] or "",
+            "attributes": {"phoneNumber": [з["phone"]]} if з["phone"] else None}
+    тело = {k: v for k, v in тело.items() if v not in (None, "")}
+    try:
+        отв = ПЛАТФОРМА.call("POST", "/api/admin/users", тело)
+    except Exception as ex:  # noqa: BLE001 — платформа скажет словами
+        answer(cbid, "Платформа отказала — деталь в чате")
+        say(chat, f"#{з['id']} — платформа отказала: {str(ex)[:300]}")
+        return
+    пароль = str(отв.get("password") or "")
+    answer(cbid, f"#{з['id']} заведён: {роль}")
+    say(з["tg_id"], f"<b>Доступ заведён ✅</b>\n\n"
+                    f"Логин: <b>{esc(з['email'])}</b>\n"
+                    f"Пароль: <code>{esc(пароль)}</code>\n\n"
+                    f"Роль: {РОЛЬ_ЭМОДЗИ.get(роль, '')} {esc(роль)}\n\n"
+                    "Смените пароль в личном кабинете (раздел «Доступ»). "
+                    "Вход — веб-платформа ABOP или ABOP Desktop.")
+    say(chat, f"#{з['id']} · {esc(з['email'])} заведён, роль {роль}. Пароль отправлен в личку.")
+    try:
+        доступ_письмо(з["email"], з["email"], з["dept"] or "")
+    except Exception as ex:  # noqa: BLE001 — письмо не повод откатывать заведение
+        say(chat, f"(#{з['id']} письмо не ушло: {type(ex).__name__})")
+    with db() as con:
+        con.execute("DELETE FROM requests WHERE id=?", (з["id"],))
+
+
+def текстовый_grant(chat: str, текст: str) -> None:
+    try:
+        _, ид, роль, *отдел = текст.split()
+        if роль not in ROLES:
+            raise ValueError
+    except ValueError:
+        say(chat, f"Формат: /grant &lt;id&gt; &lt;роль&gt; [отдел]. Роли: {', '.join(ROLES)}.")
+        return
+    выдать(chat, int(ид), роль)
 
 
 def main() -> None:
@@ -322,6 +575,8 @@ def main() -> None:
                 offset = upd["update_id"] + 1
                 if upd.get("message"):
                     обработать(upd["message"])
+                elif upd.get("callback_query"):
+                    обработать_callback(upd["callback_query"])
         except Exception as ex:  # noqa: BLE001 — долгий опрос живёт дальше любой ошибки
             print("[bot] цикл:", type(ex).__name__, str(ex)[:120], flush=True)
             time.sleep(5)
