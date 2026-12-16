@@ -4,7 +4,7 @@
 Сторожатся обещания: пул — упорядоченный каскад с балансировкой/фейловером и дневным
 лимитом; дефолтный пул ровно один (переносится, не снимается); локальный контур —
 только local/-модели; эндпоинт авторизуется вирт-ключом (Bearer vk-…), без ключа — 401
-если политика запретила; исчерпание ключа — 402 до вызова; стрим — честный 422; ответ —
+если политика запретила; исчерпание ключа — 402 до вызова; стрим — SSE (16.12); ответ —
 OpenAI-формат с настоящим usage; списание ₽ идёт ключу и пулу. clients.chat подменён —
 до провайдера тесты не ходят, проверяется маршрут (cascade=члены пула).
 """
@@ -238,11 +238,19 @@ def test_ключ_приписан_к_пулу(monkeypatch):
     assert ex.value.status_code == 403
 
 
-def test_стрим_и_пустые_сообщения():
+def test_стрим_sse_и_пустые_сообщения(monkeypatch):
+    """16.12: stream=true больше НЕ 422 — SSE-чанки (клиенты шлюза стримят всегда);
+    пустые сообщения — по-прежнему честный 422 (префлайт общий у стрима/нестрима)."""
     from fastapi import HTTPException
-    with pytest.raises(HTTPException) as ex:
-        _запрос({"messages": [{"role": "user", "content": "x"}], "stream": True})
-    assert ex.value.status_code == 422
+    from server import clients as _clients
+
+    async def фейк_стрим(messages, **kw):
+        yield {"delta": "ок"}
+        yield {"done": True, "model": "deepseek-v4-pro", "input_tokens": 1, "output_tokens": 1}
+
+    monkeypatch.setattr(_clients, "chat_stream", фейк_стрим)
+    resp = _запрос({"messages": [{"role": "user", "content": "x"}], "stream": True})
+    assert resp.media_type == "text/event-stream"
     with pytest.raises(HTTPException) as ex:
         _запрос({"messages": []})
     assert ex.value.status_code == 422

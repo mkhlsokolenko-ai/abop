@@ -457,17 +457,21 @@ async def chat_stream(
     allow: list[str] | None = None,
     temperature: float = 0.2,
     max_tokens: int = 1500,
+    каскад: list[str] | None = None,
 ):
     """Стриминг chat completion (SSE от OpenAI-совместимого бэкенда, stream=true). Отдаёт токены-дельты
     по мере генерации. Каскад: первая модель с доступным base_url. yield {delta} по кускам, в конце —
     {done, model, ...}. Для десктоп-чата (настоящий стрим ответа, не псевдо-нарезка).
     allow (R-04) — та же модельная политика, что у chat(): каскад сужается пересечением —
-    стрим уважает политику, выбор юзера из modelCfg вне allowlist не срабатывает."""
+    стрим уважает политику, выбор юзера из modelCfg вне allowlist не срабатывает.
+    каскад (16.12) — внешний список (v1-шлюз: каскад пула) вместо профиля/одной модели;
+    allow сюда НЕ передаём: шлюз уже сузил каскад политикой ключа до нас."""
     import json as _json
     # Каскад — через каскад_профиля (выбор человека из modelCfg первым): стрим — путь чата
     # десктопа И веба, голый env-каскад здесь игнорировал «Настройки → Модели» (15.12:
     # «у Димы Qwen, у меня DeepSeek» — env держал local/qwen первым, выбор не доезжал).
-    cascade = [model] if model else каскад_профиля(profile)
+    # v1-шлюз передаёт готовый каскад пула — его и катаем.
+    cascade = list(каскад) if каскад else ([model] if model else каскад_профиля(profile))
     if allow is not None:
         cascade = [m for m in cascade if m in set(allow)]
         if not cascade:

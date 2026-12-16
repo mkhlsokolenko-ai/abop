@@ -315,3 +315,66 @@ def test_клиенты_сужают_каскад_стримом(monkeypatch):
     # сужение оставило flash; ошибка провайдера при недоступности не относится к политике —
     # сторож проверяет, что pro в стрим не попал (событий с model=pro нет)
     assert not any(str(ev.get("model") or "").endswith("v4-pro") for ev in got)
+
+
+def test_колонки_кортежем_строка_не_падает():
+    """R-04 прод-фикс: _КОЛОНКИ была СТРОКОЙ — _строка брала ключи.index() как позицию
+    СИМВОЛА (85) вместо колонки (10), keyed-доступ падал IndexError. Кортеж имён,
+    SELECT собирается join'ом — маппинг строки остаётся честным."""
+    assert isinstance(llm_keys._КОЛОНКИ, tuple)
+    assert "allowed_models" in llm_keys._КОЛОНКИ
+    row = ("vk-1", "имя", "sub", "влад", "отдел", 10.0, True, "t1", "t2", "pool", '["m1"]')
+    d = llm_keys._строка(row, llm_keys._КОЛОНКИ)
+    assert d["id"] == "vk-1" and d["pool"] == "pool"
+    assert d["limit_rub_day"] == 10.0 and d["active"] is True
+    assert d["allowed_models"] == ["m1"]
+
+
+def test_стрим_sse_чанками_и_usage(monkeypatch):
+    """16.12: v1 stream=true — SSE (клиенты шлюза — opencode в воркспейсе — стримят
+    всегда, 422 их ломал). Чанки chat.completion.chunk: первый с ролью, дельты,
+    финальный finish+usage, [DONE]; префлайт тот же — 401/403 уходят ДО заголовков."""
+    _политика()
+    calls: list[dict] = []
+
+    async def фейк_стрим(messages, *, profile="standard", model=None, allow=None,
+                         temperature=0.2, max_tokens=1500, каскад=None):
+        calls.append({"model": model, "каскад": каскад})
+        yield {"delta": "При"}
+        yield {"delta": "вет"}
+        yield {"done": True, "model": "deepseek-v4-pro", "finish_reason": "stop",
+               "input_tokens": 3, "output_tokens": 4}
+
+    monkeypatch.setattr(clients, "chat_stream", фейк_стрим)
+    monkeypatch.setattr(pricing, "cost_rub", lambda m, i, o: 0.0)
+    ключ = _выдать_ключ()
+    resp = asyncio.run(routes.v1_chat(
+        {"stream": True, "model": "deepseek-v4-pro",
+         "messages": [{"role": "user", "content": "привет"}]}, _Req(ключ["key"])))
+    assert resp.media_type == "text/event-stream"
+
+    async def _тело():
+        return "".join([c async for c in resp.body_iterator])
+
+    тело = asyncio.run(_тело())
+    assert calls and calls[0]["model"] == "deepseek-v4-pro" and calls[0]["каскад"] is None
+    assert "chat.completion.chunk" in тело and '"role": "assistant"' in тело
+    assert '"content": "При"' in тело and '"content": "вет"' in тело
+    assert "[DONE]" in тело and '"finish_reason": "stop"' in тело
+
+
+def test_стрим_поддельный_ключ_401_до_потока(monkeypatch):
+    """Ключ неверен — 401 поднимается ДО создания потока (префлайт общий)."""
+    _политика()
+    asyncio.run(ключ_роут.политика({"allow_no_key": False}, АДМ))
+
+    async def фейк_стрим(messages, **kw):  # не должен вызваться
+        yield {"delta": "x"}
+        raise AssertionError("стрим не должен стартовать")
+
+    monkeypatch.setattr(clients, "chat_stream", фейк_стрим)
+    with pytest.raises(HTTPException) as ei:
+        asyncio.run(routes.v1_chat(
+            {"stream": True, "messages": [{"role": "user", "content": "привет"}]},
+            _Req("vk-подделка")))
+    assert ei.value.status_code == 401

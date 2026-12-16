@@ -269,6 +269,25 @@ async function checkMe() {
   try { ME = await api("/api/auth/me"); } catch { ME = { authed: false }; }
   return ME;
 }
+// Токены из cookie abop113.* — их кладёт SSO-мост воркспейсов Coder (:7081) на этом
+// же хосте (порты в область cookie не входят): вошли там → тонкий клиент подхватывает
+// сессию без повторного логина. Cookie — только переносчик: сразу перебираем в
+// localStorage и прибираем за собой.
+function ссоПодхват13() {
+  try {
+    const к = {};
+    document.cookie.split(";").forEach((s) => {
+      const i = s.indexOf("="); if (i < 1) return;
+      к[s.slice(0, i).trim()] = s.slice(i + 1).trim();
+    });
+    const at = к["abop113.atok"], rt = к["abop113.rtok"];
+    if (!at) return;
+    tokSave13(at, rt || "");
+    localStorage.setItem("abop113.kc", "local");
+    document.cookie = "abop113.atok=; Path=/; Max-Age=0; SameSite=Lax";
+    document.cookie = "abop113.rtok=; Path=/; Max-Age=0; SameSite=Lax";
+  } catch { /* приватный режим — просто покажем экран входа */ }
+}
 // Веб-версия: вход паролем (POST /api/auth/login платформы), токены — в localStorage.
 // Ошибка — словами в диалоге, а не молчаливым закрытием: человек должен понять, что не так.
 function loginWeb13() {
@@ -3365,6 +3384,7 @@ async function liveSend() {
 
 // ── старт живого слоя ────────────────────────────────────────────────────────────────────────────
 async function initLive() {
+  ссоПодхват13();    // вход уже пройден через SSO-мост Coder — токены в cookie
   const me = await checkMe();
   if (!me.authed) { patchProfile(); loginModal(); return; }
   // ЛИЧНЫЕ СПИСКИ — ПЕРВЫМИ (localStorage → PG, 14.12): ниже initLive читает filter/urls

@@ -57,8 +57,11 @@ async def init() -> None:
                            "NOT NULL DEFAULT '[]'::jsonb")
 
 
-_КОЛОНКИ = ("id,name,sub,owner_name,department,limit_rub_day,active,created_at,last_used_at,pool,"
-            "allowed_models")
+# кортеж имён (R-04 фикс: строка ломала _строка — .index давал позицию СИМВОЛА
+# в строке, а не колонки, keyed-доступ падал IndexError на проде)
+_КОЛОНКИ = ("id", "name", "sub", "owner_name", "department", "limit_rub_day",
+            "active", "created_at", "last_used_at", "pool", "allowed_models")
+_SQL_КОЛОНКИ = ", ".join(_КОЛОНКИ)
 
 
 def _строка(r, ключи: tuple) -> dict:
@@ -131,7 +134,7 @@ async def найти(id_: str) -> dict | None:
         from .db import _conn
         async with _conn() as conn:
             cur = await conn.execute(
-                f"SELECT {_КОЛОНКИ} FROM llm_keys WHERE id=%s", (str(id_),))
+                f"SELECT {_SQL_КОЛОНКИ} FROM llm_keys WHERE id=%s", (str(id_),))
             r = await cur.fetchone()
         if not r:
             return None
@@ -150,7 +153,7 @@ async def найти_по_хэшу(хэш: str) -> dict | None:
         from .db import _conn
         async with _conn() as conn:
             cur = await conn.execute(
-                f"SELECT {_КОЛОНКИ} FROM llm_keys WHERE key_hash=%s AND active", (хэш,))
+                f"SELECT {_SQL_КОЛОНКИ} FROM llm_keys WHERE key_hash=%s AND active", (хэш,))
             r = await cur.fetchone()
         if not r:
             return None
@@ -204,7 +207,7 @@ async def _все() -> list[dict]:
         from .db import _conn
         async with _conn() as conn:
             cur = await conn.execute(
-                f"SELECT {_КОЛОНКИ} FROM llm_keys ORDER BY created_at DESC LIMIT 300")
+                f"SELECT {_SQL_КОЛОНКИ} FROM llm_keys ORDER BY created_at DESC LIMIT 300")
             rs = await cur.fetchall()
         return [_строка(r, _КОЛОНКИ) for r in rs]
     return [dict(v) for v in _MEM.values()]

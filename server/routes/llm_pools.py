@@ -12,18 +12,21 @@
   'key' и 'pool', окно суток одно на всех). `model` = имя пула | «auto» (автороутинг:
   лёгкое/сложное по объёму запроса) | точная модель. Без ключа — 401, если политика
   `llmAllowNoKey` не разрешает.
-* Границы v1 (честные, DEPLOY-журнал 11.12): стрим не поддержан (stream=true → 422);
+* Границы v1 (честные, DEPLOY-журнал 11.12): стрим — SSE OpenAI-чанками (16.12: клиенты
+  шлюза — opencode в воркспейсе — стримят всегда, 422 на stream=true их ломал);
   прогоны по дефолту на профилях, перевод на пул — осознанная ручка
   `PUT /api/llm/runs-route` (11.12, «полный пункт 2»); исчерпан дневной бюджет пула →
   downgrade на локальную модель (если есть), не отказ.
 """
 from __future__ import annotations
 
+import json
 import re
 import secrets
 import time
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import StreamingResponse
 
 from .. import admin_store, audit_store, clients, llm_keys, observability as obs
 from ..deps import require_level, user
@@ -301,14 +304,20 @@ async def v1_models(request: Request) -> dict:
     return {"object": "list", "data": data}
 
 
-@router.post("/api/llm/v1/chat/completions")
-async def v1_chat(body: dict, request: Request) -> dict:
-    """Chat completion. model: имя пула (каскад его членов) | «auto» (автороутинг:
-    лёгкое/сложное по объёму запроса — до ~6 000 символов промпта считается лёгким) |
-    точная модель | пусто → дефолтный пул. Ответ — OpenAI-формат, usage честный."""
+async def _вернуть_резерв(ключ: dict | None, резерв: float) -> None:
+    """Upstream не ответил — деньги не списаны (анти-R11): возврат оценки."""
+    if ключ and резерв > 0:
+        try:
+            await llm_keys.довыполнить(ключ["id"], 0.0, резерв)
+        except Exception:  # noqa: BLE001 — возврат резерва не важнее отказа
+            pass
+
+
+async def _v1_префлайт(body: dict, request: Request):
+    """Общие проверки v1_chat (гейт-ключ → сообщения → пул/модель → политика → квота):
+    стрим и нестрим идут одним путём до первого токена.
+    Возврат: (ключ, сообщения, model, пул, каскад, резерв)."""
     ключ = await _гейт(request)
-    if (body or {}).get("stream"):
-        raise HTTPException(422, "стрим пока не поддержан — повторите с stream=false")
     сообщения = []
     for m in ((body or {}).get("messages") or []):
         if not isinstance(m, dict):
@@ -407,12 +416,19 @@ async def v1_chat(body: dict, request: Request) -> dict:
         except llm_keys.QuotaExceeded as ex:
             raise HTTPException(402, str(ex), headers={"Retry-After": str(ex.retry_after)}) from ex
 
-    async def _вернуть_резерв() -> None:
-        if ключ and резерв > 0:      # upstream не ответил — деньги не списаны
-            try:
-                await llm_keys.довыполнить(ключ["id"], 0.0, резерв)
-            except Exception:  # noqa: BLE001 — возврат резерва не важнее отказа
-                pass
+    return ключ, сообщения, model, пул, каскад, резерв
+
+
+@router.post("/api/llm/v1/chat/completions")
+async def v1_chat(body: dict, request: Request) -> dict:
+    """Chat completion. model: имя пула (каскад его членов) | «auto» (автороутинг:
+    лёгкое/сложное по объёму запроса — до ~6 000 символов промпта считается лёгким) |
+    точная модель | пусто → дефолтный пул. Ответ — OpenAI-формат, usage честный.
+    stream=true — SSE-чанки chat.completion.chunk: тот же префлайт, квота до стрима,
+    факт траты — по usage последнего чанка (usage нет — оценка возвращается)."""
+    if (body or {}).get("stream"):
+        return await _v1_chat_stream(body, request)
+    ключ, сообщения, model, пул, каскад, резерв = await _v1_префлайт(body, request)
 
     try:
         out = await clients.chat(
@@ -420,10 +436,10 @@ async def v1_chat(body: dict, request: Request) -> dict:
             temperature=float((body or {}).get("temperature") or 0.2),
             max_tokens=int((body or {}).get("max_tokens") or 4096))
     except RuntimeError as ex:      # весь каскад недоступен — честный 502
-        await _вернуть_резерв()
+        await _вернуть_резерв(ключ, резерв)
         raise HTTPException(502, f"LLM не ответил: {str(ex)[:200]}") from ex
     except Exception:
-        await _вернуть_резерв()
+        await _вернуть_резерв(ключ, резерв)
         raise
 
     from ..pricing import cost_rub
@@ -456,3 +472,87 @@ async def v1_chat(body: dict, request: Request) -> dict:
                   # без второго запроса в биллинг; не-OpenAI поля игнорируются клиентами
                   "cost_rub": round(руб, 4)},
     }
+
+
+async def _v1_chat_stream(body: dict, request: Request) -> StreamingResponse:
+    """SSE-ветка v1_chat (stream=true, 16.12): дельты — OpenAI-чанки chat.completion.chunk,
+    в конце — чанк с finish_reason (+usage, если провайдер прислал) и [DONE]. Политика,
+    каскад пула и квота — те же (префлайт до отправки заголовков: отказы честные, не
+    посреди потока). clients.chat_stream уже несёт пулы учёток/обезличивание/фолбэк."""
+    ключ, сообщения, model, пул, каскад, резерв = await _v1_префлайт(body, request)
+    ид = "chatcmpl-" + secrets.token_hex(8)
+    создан = int(time.time())
+    показ = model or ""
+
+    def _чанк(delta: dict, finish: str | None = None) -> str:
+        d = {"id": ид, "object": "chat.completion.chunk", "created": создан, "model": показ,
+             "choices": [{"index": 0, "delta": delta, "finish_reason": finish}]}
+        return "data: " + json.dumps(d, ensure_ascii=False) + "\n\n"
+
+    async def _ген():
+        первый = True
+        usage: dict | None = None
+        finish: str | None = None
+        модель_факт = ""
+        ошибка = ""
+        try:
+            async for чанк in clients.chat_stream(
+                    сообщения, каскад=каскад, model=(None if каскад else (model or None)),
+                    temperature=float((body or {}).get("temperature") or 0.2),
+                    max_tokens=int((body or {}).get("max_tokens") or 4096)):
+                if чанк.get("delta"):
+                    д: dict = {"content": str(чанк["delta"])}
+                    if первый:
+                        д["role"] = "assistant"     # первый чанк несёт роль — как OpenAI
+                        первый = False
+                    yield _чанк(д)
+                elif чанк.get("done"):
+                    finish = str(чанк.get("finish_reason") or "stop") or "stop"
+                    модель_факт = str(чанк.get("model") or "")
+                    if чанк.get("input_tokens") is not None:
+                        usage = {"prompt_tokens": int(чанк.get("input_tokens") or 0),
+                                 "completion_tokens": int(чанк.get("output_tokens") or 0)}
+                elif чанк.get("error"):
+                    ошибка = str(чанк["error"])
+            # траты/квота — по факту usage; usage нет — оценку вернуть (как нестрим)
+            from ..pricing import cost_rub
+            if usage:
+                руб = float(cost_rub(модель_факт, usage["prompt_tokens"],
+                                     usage["completion_tokens"]) or 0)
+            else:
+                руб = 0.0
+            if руб > 0:
+                if ключ:
+                    await llm_keys.довыполнить(ключ["id"], руб, резерв)
+                if пул:
+                    from .. import model_pools as mp
+                    await mp.записать_трату(руб=руб, scope_kind="pool", scope_id=пул["id"])
+            elif ключ and резерв > 0:
+                await llm_keys.довыполнить(ключ["id"], 0.0, резерв)
+            if ключ:
+                await llm_keys.отметить_использование(ключ["id"])
+            obs.log_event("info", "llm.v1.chat.stream", model=модель_факт or показ,
+                          key=(ключ or {}).get("id", "no-key"), rub=round(руб, 4))
+            if ошибка or первый:
+                # каскад не дал текста (или политика зарезала стрим) — OpenAI-клиенты
+                # понимают error-чанк; тихий пустой ответ хуже честной ошибки
+                yield "data: " + json.dumps(
+                    {"error": ошибка or "LLM не ответил"}, ensure_ascii=False) + "\n\n"
+            else:
+                yield _чанк({}, finish=finish)
+                if usage:
+                    yield "data: " + json.dumps(
+                        {"id": ид, "object": "chat.completion.chunk", "created": создан,
+                         "model": показ, "choices": [], "usage": {
+                             **usage, "total_tokens": usage["prompt_tokens"]
+                             + usage["completion_tokens"], "cost_rub": round(руб, 4)}},
+                        ensure_ascii=False) + "\n\n"
+            yield "data: [DONE]\n\n"
+        except Exception as ex:  # noqa: BLE001 — заголовки уже ушли: ошибка чанком
+            await _вернуть_резерв(ключ, резерв)
+            yield "data: " + json.dumps({"error": str(ex)[:200]}, ensure_ascii=False) + "\n\n"
+            yield "data: [DONE]\n\n"
+
+    return StreamingResponse(_ген(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache",
+                                      "X-Accel-Buffering": "no"})
