@@ -141,6 +141,34 @@ async def сменить_пароль(body: dict, request: Request, u: dict = De
     return {"ok": True}
 
 
+@router.post("/api/me/profile")
+async def профиль_имя(body: dict, u: dict = Depends(user)) -> dict:
+    """Правка СВОЕГО имени/фамилии. Пишется в Keycloak через admin-мост по своему sub
+    (чужого тронуть нельзя — sub из токена), Account REST не подходит: он требует
+    полный профиль с email, а email есть не у всех. Аудит — без значений, только факт."""
+    b = body or {}
+    first = str(b.get("firstName") or "").strip()
+    last = str(b.get("lastName") or "").strip()
+    if not (first or last):
+        raise HTTPException(422, "нужно хотя бы имя или фамилию")
+    if len(first) > 60 or len(last) > 60:
+        raise HTTPException(422, "слишком длинно (максимум 60 символов)")
+    if not kc_admin.configured():
+        raise HTTPException(503, "вход без Keycloak (режим разработки) — профиль менять негде")
+    r = await kc_admin.call("GET", f"/admin/realms/{kc_admin.realm()}/users/{_sub(u)}")
+    if r.status != 200 or not isinstance(r.body, dict):
+        raise HTTPException(502, f"Keycloak не отдал профиль (HTTP {r.status})")
+    payload = dict(r.body)
+    payload["firstName"], payload["lastName"] = first, last
+    rp = await kc_admin.call("PUT", f"/admin/realms/{kc_admin.realm()}/users/{_sub(u)}",
+                             json=payload)
+    if rp.status not in (200, 204):
+        raise HTTPException(502, f"Keycloak не сохранил профиль (HTTP {rp.status})")
+    await audit_store.record(_кто(u), "me.profile", _sub(u), {})
+    obs.log_event("info", "me.profile", who=_кто(u))
+    return {"ok": True, "name": (first + " " + last).strip()}
+
+
 @router.put("/api/admin/access/2fa")
 async def политика_2fa(body: dict, u: dict = Depends(user)) -> dict:
     """«Обязать всех» (admin): required-action CONFIGURE_TOTP с defaultAction — при

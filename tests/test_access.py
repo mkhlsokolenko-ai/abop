@@ -144,6 +144,20 @@ def test_отзыв_сессий_другого_админом(client, kc):
     assert ("POST", "/admin/realms/abop/users/u7/logout", None) in kc.лог
 
 
+def test_профиль_имя_пишется_в_свой_sub(client, kc):
+    """POST /api/me/profile: имя/фамилия уходят в СВОЙ профиль Keycloak (sub из токена),
+    пусто — 422 до сети, длинно — 422."""
+    assert client.post("/api/me/profile", json={"firstName": "", "lastName": ""}).status_code == 422
+    assert client.post("/api/me/profile",
+                       json={"firstName": "И" * 61}).status_code == 422
+    r = client.post("/api/me/profile", json={"firstName": "Иван", "lastName": "Грозный"})
+    assert r.status_code == 200, r.text
+    assert r.json()["name"] == "Иван Грозный"
+    put = [x for x in kc.лог if x[0] == "PUT" and "/users/" in x[1]][-1]
+    assert put[1].endswith(f"/users/{SUB}")          # свой sub, не чужой
+    assert put[2]["firstName"] == "Иван" and put[2]["lastName"] == "Грозный"
+
+
 def test_смена_пароля_проверки_до_сети(client, kc):
     assert client.post("/api/me/password", json={"current": "x", "next": "123"}).status_code == 422
     assert client.post("/api/me/password", json={"current": "", "next": "12345678"}).status_code == 422

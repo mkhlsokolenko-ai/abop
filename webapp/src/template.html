@@ -2348,6 +2348,10 @@
                 <button sc-camel-on-click="{{ closeDlg7 }}" aria-label="Закрыть" style="margin-left: auto; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--w14); background: var(--w5); color: var(--ink); font-size: 12px;">✕</button>
               </div>
               <div style="display: flex; flex-direction: column; gap: 10px; font-size: 12.5px;">
+                <div style="display: flex; gap: 10px;">
+                  <label style="flex: 1; display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">имя<input value="{{ accFirst }}" onInput="{{ setAccFirst }}" placeholder="имя" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px;" /></label>
+                  <label style="flex: 1; display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">фамилия<input value="{{ accLast }}" onInput="{{ setAccLast }}" placeholder="фамилия" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px;" /></label>
+                </div>
                 <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">уровень<select value="{{ accLevel }}" onChange="{{ setAccLevel }}" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px;"><sc-for list="{{ accLevels }}" as="lv" hint-placeholder-count="4"><option value="{{ lv.v }}">{{ lv.label }}</option></sc-for></select></label>
                 <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">группа / отдел (ABAC)<select value="{{ accDept }}" onChange="{{ setAccDept }}" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px;"><sc-for list="{{ accDeptOptions }}" as="d" hint-placeholder-count="6"><option value="{{ d.v }}">{{ d.label }}</option></sc-for></select><span style="font-size: 11px; color: var(--w45);">перевод в другую группу меняет пулы и модельную политику отдела — вместе с новым входом</span></label>
                 <label style="display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: var(--w62);"><input type="checkbox" checked="{{ accEnabled }}" onChange="{{ setAccEnabled }}" style="width: 15px; height: 15px;" />учётка активна — отзыв гасит вход, права остаются в Keycloak</label>
@@ -2844,6 +2848,17 @@
                         </sc-for>
                       </div>
                       <div style="margin-top: 10px; font-size: 12px; color: var(--w55); line-height: 1.5;">Время — UTC Keycloak. Отзыв гасит входы сразу; этот экран держит токен до истечения — потом вход заново.</div>
+                    </div>
+                    <div style="padding: 18px 20px; border-radius: 16px; background: var(--w5); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 12px;">
+                      <div style="display: flex; align-items: center; gap: 10px;">
+                        <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase; color: var(--w62);">профиль · имя</span>
+                      </div>
+                      <div style="font-size: 12.5px; color: var(--w55); line-height: 1.5;">Имя и фамилия живут в Keycloak и приезжают в токен: после смены на экранах появится новое имя со следующего входа.</div>
+                      <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                        <input value="{{ meFirst }}" onInput="{{ setMeFirst }}" placeholder="имя" style="flex: 1; min-width: 150px; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--w14); background: var(--s70); color: var(--ink); font-size: 12.5px;" />
+                        <input value="{{ meLast }}" onInput="{{ setMeLast }}" placeholder="фамилия" style="flex: 1; min-width: 150px; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--w14); background: var(--s70); color: var(--ink); font-size: 12.5px;" />
+                        <button sc-camel-on-click="{{ saveMyProfile }}" title="Живая ручка: POST /api/me/profile — имя пишется в Keycloak" style="padding: 9px 16px; border: none; border-radius: 10px; background: linear-gradient(135deg,#6366f1,#8b5cf6); color: #fff; font-size: 12.5px; font-weight: 700;">сохранить</button>
+                      </div>
                     </div>
                     <div style="padding: 18px 20px; border-radius: 16px; background: var(--w5); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 12px;">
                       <div style="display: flex; align-items: center; gap: 10px;">
@@ -6236,9 +6251,29 @@ class Component extends DCLogic {
     fetch('/api/me/access').then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
       if (d) self.setState({ accessInfo: d });
     }).catch(function () {});
+    var имя = String((this.state.me || {}).name || '').trim();
+    if (!(this.state.meDraft || null) && имя) {
+      var части = имя.split(' ');
+      this.setState({ meDraft: { first: части[0] || '', last: части.slice(1).join(' ') || '' } });
+    }
   }
   setPwCur(v) { this.setState({ pwCur: v }); }
   setPwNext(v) { this.setState({ pwNext: v }); }
+  setMeFirst(v) { this.setState({ meDraft: Object.assign({}, this.state.meDraft, { first: v }) }); }
+  setMeLast(v) { this.setState({ meDraft: Object.assign({}, this.state.meDraft, { last: v }) }); }
+  saveMyProfile() {
+    var self = this, d = this.state.meDraft || {};
+    if (!(d.first || '').trim() && !(d.last || '').trim()) { this.showToast('Введите имя или фамилию'); return; }
+    fetch('/api/me/profile', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ firstName: (d.first || '').trim(), lastName: (d.last || '').trim() }) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (x) {
+        if (!x.ok) throw new Error((x.j && x.j.detail) || 'сервер отказал');
+        self.showToast('Имя сохранено: ' + (x.j.name || '') + ' — на экранах со следующего входа');
+        self.loadMe();
+      })
+      .catch(function (e) { self.showToast('Не сохранено: ' + ((e && e.message) || e)); });
+  }
   saveMyPassword() {
     var self = this, cur = String(this.state.pwCur || ''), nxt = String(this.state.pwNext || '');
     if (!cur || !nxt) { this.showToast('Заполните текущий и новый пароль'); return; }
@@ -6300,7 +6335,8 @@ class Component extends DCLogic {
   openAccess(uid) {
     var u = (this.state.adminUsers || []).filter(function (x) { return x.id === uid; })[0];
     if (!u) return;
-    this.setState({ modal: 'access', accDlg: { id: u.id, username: u.username, name: u.name || u.username, level: u.level || 'analyst', department: (u.department === '—' ? '' : u.department) || '', enabled: u.enabled !== false, password: '', logout: false } });
+    var имя = String(u.name || u.username || '').split(' ');
+    this.setState({ modal: 'access', accDlg: { id: u.id, username: u.username, name: u.name || u.username, level: u.level || 'analyst', department: (u.department === '—' ? '' : u.department) || '', enabled: u.enabled !== false, password: '', logout: false, first: имя[0] || '', last: имя.slice(1).join(' ') || '' } });
     if (!(this.state.famOptions || []).length) {
       var self = this;
       fetch('/api/families').then(function (r) { return r.ok ? r.json() : { families: [] }; })
@@ -6315,7 +6351,8 @@ class Component extends DCLogic {
     if ((d.password || '').length && (d.password || '').length < 8) {
       this.showToast('Пароль короче 8 символов'); return;
     }
-    var тело = { role: d.level, department: d.department, enabled: d.enabled };
+    var тело = { role: d.level, department: d.department, enabled: d.enabled,
+      firstName: (d.first || '').trim(), lastName: (d.last || '').trim() };
     if (d.logout) тело.logout = true;
     fetch('/api/admin/users/' + encodeURIComponent(d.id), {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' },
@@ -6335,7 +6372,8 @@ class Component extends DCLogic {
       })
       .then(function (y) {
         if (!y.ok) throw new Error((y.j && y.j.detail) || 'пароль не принят');
-        self.showToast('Права сохранены: ' + d.name + ' · ' + d.level + (d.department ? ' · ' + d.department : '') + y.хвост + ((d.password || '').length ? ' · пароль сменён' : ''));
+        var имя = ((d.first || '') + ' ' + (d.last || '')).trim() || d.name;
+        self.showToast('Права сохранены: ' + имя + ' · ' + d.level + (d.department ? ' · ' + d.department : '') + y.хвост + ((d.password || '').length ? ' · пароль сменён' : ''));
         self.setState({ modal: null, accDlg: null });
         self.loadAdmin();
       })
@@ -11221,6 +11259,11 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
       // хендлеры dc-резолвит только из renderVals-скопа: без обёрток кнопки вкладки мёртвые
       setPwCur: (e) => this.setPwCur(e.target.value),
       setPwNext: (e) => this.setPwNext(e.target.value),
+      meFirst: (s.meDraft || {}).first || '',
+      meLast: (s.meDraft || {}).last || '',
+      setMeFirst: (e) => this.setMeFirst(e.target.value),
+      setMeLast: (e) => this.setMeLast(e.target.value),
+      saveMyProfile: () => this.saveMyProfile(),
       saveMyPassword: () => this.saveMyPassword(),
       revokeMySessions: () => this.revokeMySessions(),
       openKcAccount: () => this.openKcAccount(),
@@ -11296,6 +11339,10 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
       accName: (s.accDlg || {}).name || '',
       accLevel: (s.accDlg || {}).level || 'analyst',
       setAccLevel: (e) => this.setState({ accDlg: Object.assign({}, s.accDlg, { level: e.target.value }) }),
+      accFirst: (s.accDlg || {}).first || '',
+      setAccFirst: (e) => this.setState({ accDlg: Object.assign({}, s.accDlg, { first: e.target.value }) }),
+      accLast: (s.accDlg || {}).last || '',
+      setAccLast: (e) => this.setState({ accDlg: Object.assign({}, s.accDlg, { last: e.target.value }) }),
       accDept: (s.accDlg || {}).department || '',
       setAccDept: (e) => this.setState({ accDlg: Object.assign({}, s.accDlg, { department: e.target.value }) }),
       accDeptOptions: (function () {

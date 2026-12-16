@@ -1020,3 +1020,27 @@ async def admin_grants_revoke(body: dict, u: dict = Depends(user)) -> dict:
                              {"кому": снятая.get("sub"), "login": снятая.get("login"),
                               "было_до": снятая.get("until")})
     return {"отозвано": True, "grant": снятая}
+
+
+@router.post("/api/admin/mail/test")
+async def admin_mail_test(body: dict, u: dict = Depends(user)) -> dict:
+    """Тестовое письмо на адрес {to} через релей server-1 (ops/mailrelay).
+
+    Проверка доставки «из платформы»: письмо идёт с DKIM-подписью и платформенным
+    оформлением — то, чем будет пользоваться бот онбординга. Ошибка релея — словами
+    в {diag}, а не 500: инфраструктура, не бизнес-логика.
+    """
+    require_level(u, "admin")
+    кому = str(body.get("to") or "").strip()
+    if "@" not in кому or "." not in кому.split("@")[-1]:
+        raise HTTPException(422, "укажите адрес получателя (to)")
+    from .. import mail
+    ок, диагн = await mail.отправить(
+        кому, "ABOP: проверка доставки",
+        "<h3 style='margin:0 0 12px;color:#17142b'>Проверка доставки</h3>"
+        "<p>Это тестовое письмо платформы ABOP, отправленное через релей "
+        "<b>mail.engineer-ai.pro</b>.</p>"
+        "<p>Если оно у вас во «Входящих» (а не в спаме) — записи SPF/DKIM работают.</p>")
+    await audit_store.record(u.get("name") or "dev", "admin.mail.test",
+                             "ок" if ок else f"отказ: {диагн}", {"кому": кому})
+    return {"ok": ок, "diag": диагн}
