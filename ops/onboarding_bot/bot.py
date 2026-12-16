@@ -284,11 +284,7 @@ def обработать(msg: dict) -> None:
 
     if текст.startswith("/start"):
         if админ(chat):
-            say(chat, "<b>ABOP · панель онбординга</b>\n\n"
-                      "Вы администратор: очередь подтверждённых заявок и выдача прав — "
-                      "кнопками на карточке заявки. Запасной канал — текстом "
-                      "<code>/pend</code> и <code>/grant &lt;id&gt; &lt;роль&gt; [отдел]</code>.",
-                kb([("📋 Очередь заявок", "queue")]))
+            панель(chat)
             return
         say(chat, "<b>ABOP · доступ к платформе</b>\n\n"
                   "Платформа инженерных агентов: агенты, отделы, прогоны, отчёты.\n\n"
@@ -298,12 +294,17 @@ def обработать(msg: dict) -> None:
         return
 
     # текстовые команды — запасной канал (кнопки основной)
-    if текст.startswith("/pend"):
-        if админ(chat):
-            очередь(chat)
+    if текст.startswith("/pend") and админ(chat):
+        очередь(chat)
         return
     if текст.startswith("/grant") and админ(chat):
         текстовый_grant(chat, текст)
+        return
+    if текст.startswith(("/list", "/users")) and админ(chat):
+        список_юзеров(chat)
+        return
+    if текст.startswith("/stats") and админ(chat):
+        сводка(chat)
         return
 
     з = заявка_по(tid)
@@ -387,33 +388,103 @@ def обработать_callback(cb: dict) -> None:
     if not chat:
         return
 
-    # админская панель — проверка на нажавшего, не на чат
-    if data == "queue":
-        if админ(from_id):
-            очередь(chat)
-        else:
-            answer(cbid, "Очередь — только для администратора.")
-        return
-    if data.startswith("grant:"):
-        if not админ(from_id):
-            answer(cbid, "Выдача прав — только администратору.")
-            return
-        _, ид, роль = data.split(":", 2)
-        выдать(chat, int(ид), роль, cbid)
-        return
-    if data.startswith("deny:"):
+    # админская панель и управление пользователями — проверка на нажавшего
+    if data.split(":")[0] in ("l", "u", "ur", "ud", "ue", "ul", "up") or data in (
+            "stats", "home", "noop", "queue") or data.startswith(("grant:", "deny:")):
         if not админ(from_id):
             answer(cbid, "Только администратору.")
             return
-        _, ид = data.split(":", 1)
-        with db() as con:
-            row = con.execute("SELECT tg_id FROM requests WHERE id=?", (int(ид),)).fetchone()
-            con.execute("DELETE FROM requests WHERE id=?", (int(ид),))
-        if row:
-            say(row[0], "Заявку отклонили. Если это ошибка — подайте заново: /start.")
-        answer(cbid, "Заявка отклонена.")
-        return
+        if data == "noop":
+            answer(cbid)
+            return
+        if data == "home":
+            answer(cbid)
+            панель(chat)
+            return
+        if data == "stats":
+            answer(cbid)
+            сводка(chat)
+            return
+        префикс = data.split(":", 1)[0]
+        if префикс == "l":
+            _, стр, роль, отл = (data.split(":", 3) + ["-", "-"])[:4]
+            answer(cbid)
+            try:
+                список_юзеров(chat, int(стр), роль, отл)
+            except ValueError:
+                список_юзеров(chat)
+            return
+        if префикс == "u":
+            answer(cbid)
+            карточка_юзера(chat, data[2:])
+            return
+        if префикс == "ur":
+            _, uid, роль = data.split(":", 2)
+            answer(cbid, f"Роль → {роль}")
+            if _патч(chat, uid, {"role": роль}, cbid, "Смена роли"):
+                карточка_юзера(chat, uid)
+            return
+        if префикс == "ud":
+            _, uid, отл = data.split(":", 2)
+            answer(cbid, "Отдел обновлён")
+            if _патч(chat, uid, {"department": отл}, cbid, "Смена отдела"):
+                карточка_юзера(chat, uid)
+            return
+        if префикс == "ue":
+            _, uid, вкл = data.split(":", 2)
+            answer(cbid, "Включён" if вкл == "1" else "Отключён")
+            if _патч(chat, uid, {"enabled": вкл == "1"}, cbid, "Статус"):
+                карточка_юзера(chat, uid)
+            return
+        if префикс == "ul":
+            uid = data[3:]
+            answer(cbid, "Сессии погашены")
+            try:
+                ПЛАТФОРМА.call("POST", f"/api/admin/users/{uid}/logout", {})
+                say(chat, "🚪 Сессии пользователя погашены — при входе перевыпустятся права.")
+            except Exception as ex:  # noqa: BLE001
+                say(chat, f"Отзыв сессий не удался: {str(ex)[:200]}")
+            return
+        if префикс == "up":
+            uid = data[3:]
+            pw = новый_пароль()
+            try:
+                ПЛАТФОРМА.call("POST", f"/api/admin/users/{uid}/password",
+                               {"password": pw})
+            except Exception as ex:  # noqa: BLE001
+                answer(cbid, "Не удалось")
+                say(chat, f"Сброс пароля не удался: {str(ex)[:200]}")
+                return
+            try:
+                ответ = юзеры_платформы()
+                лог = next((x.get("username") for x in ответ if x.get("id") == uid), uid)
+            except Exception:                                  # noqa: BLE001
+                лог = uid
+            say(chat, f"🔑 Новый пароль <b>{esc(лог)}</b>:\n"
+                      f"<code>{esc(pw)}</code>\n\n"
+                      "Передайте сотруднику лично и попросите сменить в кабинете "
+                      "(раздел «Доступ»). В переписке не хранить.")
+            answer(cbid, "Пароль выдан — в чат")
+            return
+        if data == "queue":
+            очередь(chat)
+            return
+        if data.startswith("grant:"):
+            _, ид, роль = data.split(":", 2)
+            выдать(chat, int(ид), роль, cbid)
+            return
+        if data.startswith("deny:"):
+            _, ид = data.split(":", 1)
+            with db() as con:
+                row = con.execute("SELECT tg_id FROM requests WHERE id=?",
+                                  (int(ид),)).fetchone()
+                con.execute("DELETE FROM requests WHERE id=?", (int(ид),))
+            if row:
+                say(row[0], "Заявку отклонили. Если это ошибка — подайте заново: /start.")
+            answer(cbid, "Заявка отклонена.")
+            return
 
+    # ниже — заявочная навигация (go/submit/skip/…): работает по заявителю
     # заявка — смотрим по нажавшему (в личном чате он и владелец заявки)
     з = заявка_по(from_id)
     if data == "go":
@@ -482,6 +553,131 @@ def обработать_callback(cb: dict) -> None:
             спросить_шаг(з, chat)
         return
     answer(cbid)
+
+
+# ── админ: пользователи платформы — существующие ручки (GET/PATCH/logout/password) ──
+СТР_ЮЗЕРОВ = 6
+РОЛИ_ФИЛЬТР = ("-",) + ROLES
+
+
+def юзеры_платформы() -> list[dict]:
+    отв = ПЛАТФОРМА.call("GET", "/api/admin/users")
+    return [ю for ю in (отв.get("users") or []) if isinstance(ю, dict)]
+
+
+def отделы_из(юз: list[dict]) -> list[str]:
+    вс = {(ю.get("department") or "").strip() for ю in юз}
+    вс -= {"*", "—", ""}
+    return sorted(вс)
+
+
+def панель(chat: str) -> None:
+    say(chat, "<b>ABOP · панель онбординга</b>\n\n"
+              "Вы администратор.\n"
+              "👥 Пользователи — список с фильтрами, правка роли/отдела/статуса, "
+              "сброс пароля и отзыв сессий кнопками.\n"
+              "📋 Очередь — заявки на доступ, выдача кнопкой роли.\n"
+              "Текстом: <code>/list</code>, <code>/pend</code>, "
+              "<code>/grant &lt;id&gt; &lt;роль&gt; [отдел]</code>, <code>/stats</code>.",
+        kb([("👥 Пользователи", "l:0:-:-"), ("📋 Очередь заявок", "queue")],
+           [("📊 Сводка", "stats")]))
+
+
+def список_юзеров(chat: str, стр: int = 0, роль: str = "-", отл: str = "-") -> None:
+    юз = юзеры_платформы()
+    ф = [ю for ю in юз
+         if (роль == "-" or (ю.get("level") or "") == роль)
+         and (отл == "-" or (ю.get("department") or "").strip() == отл)]
+    стр_всего = max(1, -(-len(ф) // СТР_ЮЗЕРОВ))
+    стр = max(0, min(стр, стр_всего - 1))
+    ряд = [[(f"👤 {esc((ю.get('name') or ю.get('username') or '?')[:28])} · "
+             f"{ю.get('level') or '—'} · {esc((ю.get('department') or '—')[:14])}",
+             f"u:{ю['id']}")] for ю in ф[стр * СТР_ЮЗЕРОВ:(стр + 1) * СТР_ЮЗЕРОВ]]
+    нав = []
+    if стр > 0:
+        нав.append(("◀", f"l:{стр - 1}:{роль}:{отл}"))
+    нав.append((f"{стр + 1}/{стр_всего}", "noop"))
+    if стр < стр_всего - 1:
+        нав.append(("▶", f"l:{стр + 1}:{роль}:{отл}"))
+    # фильтры листаются кнопкой: в callback — СЛЕДУЮЩЕЕ значение;
+    # длинные отделы не влезают в лимит callback_data (64 байта) — в цикл не идут
+    и_р = РОЛИ_ФИЛЬТР.index(роль) if роль in РОЛИ_ФИЛЬТР else 0
+    след_р = РОЛИ_ФИЛЬТР[(и_р + 1) % len(РОЛИ_ФИЛЬТР)]
+    ц_отд = ("-",) + tuple(о for о in отделы_из(юз)
+                            if len(f"l:0:{роль}:{о}".encode()) < 63)
+    и_о = ц_отд.index(отл) if отл in ц_отд else 0
+    след_о = ц_отд[(и_о + 1) % len(ц_отд)]
+    say(chat, f"<b>👥 Пользователи · {len(ф)}</b>",
+        kb(*ряд, нав,
+           [(f"Роль: {роль if роль != '-' else 'все'} ▸", f"l:0:{след_р}:{отл}"),
+            (f"Отдел: {отл if отл != '-' else 'все'} ▸", f"l:0:{роль}:{след_о}")],
+           [("⟳ Обновить", f"l:{стр}:{роль}:{отл}"), ("◀ Панель", "home")]))
+
+
+def карточка_юзера(chat: str, uid: str) -> None:
+    юз = юзеры_платформы()
+    ю = next((x for x in юз if x.get("id") == uid), None)
+    if not ю:
+        say(chat, "Пользователь не найден (удалён?). Список: /list")
+        return
+    отдел = (ю.get("department") or "").strip()
+    вкл = bool(ю.get("enabled", True))
+    текст = (f"<b>{esc(ю.get('name') or ю.get('username') or '')}</b>\n"
+             f"📧 {esc(ю.get('email') or '—')}\n"
+             f"🔑 {esc(ю.get('level') or '—')} · 🏢 {esc(отдел or '—')}\n"
+             f"{'✅ активен' if вкл else '⏸ отключён'}\n\n"
+             "Роль и отдел применятся при следующем входе; «сессии» — погасить входы сразу.")
+    роль_кнопки = [[(f"{РОЛЬ_ЭМОДЗИ[р]}{'' if (ю.get('level') or '') != р else ' ✔'} {р}",
+                     f"ur:{uid}:{р}") for р in ряд] for ряд in (ROLES[:2], ROLES[2:])]
+    отл_кнопки, строка = [], []
+    for о in отделы_из(юз) + [""]:
+        if len(f"ud:{uid}:{о}".encode()) >= 63:     # лимит callback_data
+            continue
+        строка.append((f"{esc(о) or '— без отдела'}{'' if отдел != о else ' ✔'}",
+                       f"ud:{uid}:{о}"))
+        if len(строка) == 2:
+            отл_кнопки.append(строка)
+            строка = []
+    if строка:
+        отл_кнопки.append(строка)
+    say(chat, текст, kb(*роль_кнопки, *отл_кнопки,
+                        [(("▶ Включить" if not вкл else "⏸ Отключить"),
+                          f"ue:{uid}:{0 if вкл else 1}")],
+                        [("🔑 Новый пароль", f"up:{uid}"), ("🚪 Отозвать сессии", f"ul:{uid}")],
+                        [("⟳", f"u:{uid}"), ("◀ К списку", "l:0:-:-")]))
+
+
+def _патч(chat: str, uid: str, тело: dict, cbid, что: str) -> bool:
+    try:
+        ПЛАТФОРМА.call("PATCH", f"/api/admin/users/{uid}", тело)
+    except Exception as ex:  # noqa: BLE001
+        answer(cbid, f"{что} не удалось")
+        say(chat, f"{что}: платформа отказала — {str(ex)[:200]}")
+        return False
+    return True
+
+
+def сводка(chat: str) -> None:
+    юз = юзеры_платформы()
+    по_р: dict[str, int] = {}
+    по_о: dict[str, int] = {}
+    for ю in юз:
+        по_р[ю.get("level") or "—"] = по_р.get(ю.get("level") or "—", 0) + 1
+        о = (ю.get("department") or "").strip() or "—"
+        по_о[о] = по_о.get(о, 0) + 1
+    with db() as con:
+        в_очереди = con.execute("SELECT count(*) FROM requests WHERE code_ok=1").fetchone()[0]
+    роли = "\n".join(f"  {РОЛЬ_ЭМОДЗИ.get(р, '·')} {р}: {n}" for р, n in
+                     sorted(по_р.items(), key=lambda x: -x[1]))
+    отделы = "\n".join(f"  🏢 {esc(о)}: {n}" for о, n in sorted(по_о.items(), key=lambda x: -x[1]))
+    say(chat, f"<b>📊 Сводка</b>\n\nПользователи ({len(юз)}) по уровням:\n{роли}\n\n"
+              f"По отделам:\n{отделы}\n\n📋 Заявки в ожидании: {в_очереди}",
+        kb([("👥 Пользователи", "l:0:-:-"), ("◀ Панель", "home")]))
+
+
+def новый_пароль() -> str:
+    алф = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+    return "".join(_rnd.choice(алф) for _ in range(20))
 
 
 # ── админ: очередь и выдача ───────────────────────────────────────────────────

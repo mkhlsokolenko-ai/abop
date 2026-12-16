@@ -19,11 +19,25 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ops" / "onboarding
 import bot as b  # noqa: E402
 
 
+ЮЗЕРЫ = [  # 7 штук: 2 страницы по 6, разнобой ролей/отделов
+    {"id": f"uid-{i}", "username": f"user{i}", "email": f"user{i}@firma.ru",
+     "name": f"Сотрудник {i}", "enabled": True,
+     "level": уровень, "department": отл}
+    for i, (уровень, отл) in enumerate([
+        ("analyst", "audit"), ("analyst", "finance"), ("analyst", ""),
+        ("analyst", "audit"), ("manager", "finance"), ("manager", ""),
+        ("admin", "audit"),
+    ], start=1)
+]
+
+
 class ФейкПлатформа:
     вызовы: list = []
 
     def call(self, method, path, body=None):
         self.вызовы.append((method, path, body))
+        if method == "GET" and path == "/api/admin/users":
+            return {"users": [dict(ю) for ю in ЮЗЕРЫ]}
         if path == "/api/families":
             return {"families": ["audit", "finance"]}
         return {"password": "ПАРОЛЬ-ХХХ"}
@@ -74,6 +88,12 @@ def кнопки(сообщение):
     """callback_data всех inline-кнопок сообщения."""
     к = (сообщение.get("reply_markup") or {}).get("inline_keyboard") or []
     return [б["callback_data"] for строка in к for б in строка]
+
+
+def лейблы(сообщение):
+    """Надписи всех inline-кнопок сообщения (пагинация «2/2» и т.п.)."""
+    к = (сообщение.get("reply_markup") or {}).get("inline_keyboard") or []
+    return [б["text"] for строка in к for б in строка]
 
 
 def подать_заявку(бот, кто="2", почта="ivan@firma.ru", отдел="audit"):
@@ -143,7 +163,7 @@ def test_полный_круг_кнопками(бот):
 
 def test_не_админ_не_видит_очередь(бот):
     b.обработать_callback(cb("queue", "2"))
-    assert бот["ответы"] and "администратора" in бот["ответы"][-1]["text"]
+    assert бот["ответы"] and "администратору" in бот["ответы"][-1]["text"]
     assert not [m for m in бот["посланные"] if "Заявки" in m["text"]]
 
 
@@ -194,3 +214,83 @@ def test_сбой_платформы_не_молчит(бот):
     b.обработать_callback(cb("grant:1:analyst", "1"))
     assert any("отказала" in m["text"] for m in бот["посланные"])
     assert b.заявка_по("2") is not None                    # заявка не потерялась
+
+
+# ── v3: пользователи платформы (/list, карточка, управление) ───────────────────
+
+
+def test_старт_админа_панель(бот):
+    b.обработать(msg("/start", "1"))
+    assert "панель онбординга" in посл(бот)["text"]
+    assert {"l:0:-:-", "queue", "stats"} <= set(кнопки(посл(бот)))
+
+
+def test_лист_пагинация_и_фильтры(бот):
+    b.обработать(msg("/list", "1"))
+    assert "👥 Пользователи · 7" in посл(бот)["text"]
+    assert "u:uid-1" in кнопки(посл(бот)) and "l:1:-:-" in кнопки(посл(бот))
+
+    b.обработать_callback(cb("l:1:-:-", "1"))              # страница 2
+    assert "u:uid-7" in кнопки(посл(бот)) and "2/2" in лейблы(посл(бот))
+    assert "l:0:-:-" in кнопки(посл(бот))                   # назад
+
+    b.обработать_callback(cb("l:0:analyst:-", "1"))         # фильтр роли
+    assert "Пользователи · 4" in посл(бот)["text"]
+    assert "u:uid-5" not in кнопки(посл(бот))
+
+    b.обработать_callback(cb("l:0:analyst:audit", "1"))     # фильтр отдела
+    assert "Пользователи · 2" in посл(бот)["text"]
+
+    b.обработать_callback(cb("home", "1"))                  # назад к панели
+    assert "панель онбординга" in посл(бот)["text"]
+
+
+def test_карточка_и_смена_роли_отдела(бот):
+    b.обработать_callback(cb("u:uid-2", "1"))
+    к = кнопки(посл(бот))
+    assert "Сотрудник 2" in посл(бот)["text"] and "finance" in посл(бот)["text"]
+    assert {"ur:uid-2:manager", "ud:uid-2:audit", "ue:uid-2:0",
+            "up:uid-2", "ul:uid-2"} <= set(к)
+
+    b.обработать_callback(cb("ur:uid-2:admin", "1"))
+    патчи = [в[:3] for в in ФейкПлатформа.вызовы if в[0] == "PATCH"]
+    assert ("PATCH", "/api/admin/users/uid-2", {"role": "admin"}) in патчи
+    assert "Сотрудник 2" in посл(бот)["text"]               # карточка перерисована
+
+    b.обработать_callback(cb("ud:uid-2:", "1"))             # «без отдела»
+    assert ("PATCH", "/api/admin/users/uid-2", {"department": ""}) in \
+        [в[:3] for в in ФейкПлатформа.вызовы if в[0] == "PATCH"]
+
+    b.обработать_callback(cb("ue:uid-2:0", "1"))            # отключить
+    assert ("PATCH", "/api/admin/users/uid-2", {"enabled": False}) in \
+        [в[:3] for в in ФейкПлатформа.вызовы if в[0] == "PATCH"]
+
+    b.обработать_callback(cb("ul:uid-2", "1"))              # сессии
+    assert ("POST", "/api/admin/users/uid-2/logout", {}) in \
+        [в[:3] for в in ФейкПлатформа.вызовы]
+    assert "погашены" in посл(бот)["text"]
+
+
+def test_новый_пароль_в_чат_админа(бот):
+    b.обработать_callback(cb("up:uid-1", "1"))
+    вызов = next(в for в in ФейкПлатформа.вызовы
+                 if в[:2] == ("POST", "/api/admin/users/uid-1/password"))
+    pw = вызов[2]["password"]
+    assert len(pw) == 20
+    в_личку = [m for m in бот["посланные"] if pw in m["text"]]
+    assert в_личку and в_личку[-1]["chat_id"] == "1"        # только админу
+    assert "user1" in в_личку[-1]["text"]
+
+
+def test_сводка_и_не_админ_лист(бот):
+    подать_заявку(бот)
+    b.обработать(msg("/stats", "1"))
+    assert "📊 Сводка" in посл(бот)["text"]
+    assert "analyst: 4" in посл(бот)["text"] and "audit: 3" in посл(бот)["text"]
+    assert "Заявки в ожидании: 1" in посл(бот)["text"]
+
+    b.обработать_callback(cb("l:0:-:-", "2"))               # не-админ кнопкой
+    assert "администратору" in бот["ответы"][-1]["text"]
+    assert not [m for m in бот["посланные"] if "👥 Пользователи" in m["text"]]
+    b.обработать(msg("/list", "2"))                          # не-админ текстом
+    assert not [m for m in бот["посланные"] if "👥 Пользователи" in m["text"]]
