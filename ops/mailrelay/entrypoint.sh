@@ -1,8 +1,11 @@
 #!/bin/sh
 # Релей ABOP: postfix (отправка только из mynetworks) + opendkim (selector abop).
 # Домен/hostname можно перекрыть env: MAIL_DOMAIN (умолчание engineer-ai.pro).
+# MAIL_TRUSTED — внешний IP, которому разрешена отправка через релей (платформа);
+# на проде платформа ходила локально (127.0.0.1), на выделенном релее — с прода.
 set -eu
 DOMAIN="${MAIL_DOMAIN:-engineer-ai.pro}"
+TRUSTED="${MAIL_TRUSTED:-}"
 SELECTOR="abop"
 KEYDIR="/etc/opendkim/keys/$DOMAIN"
 
@@ -27,13 +30,14 @@ UserID          opendkim
 InternalHosts   refile:/etc/opendkim/TrustedHosts
 ExternalIgnoreList refile:/etc/opendkim/TrustedHosts
 EOF
-printf '127.0.0.1\n' > /etc/opendkim/TrustedHosts
+# TrustedHosts: чьи письма opendkim ПОДПИШЕТ (прод-хост, если релей удалённый)
+{ echo 127.0.0.1; [ -n "$TRUSTED" ] && echo "$TRUSTED"; } > /etc/opendkim/TrustedHosts
 
 cat > /etc/postfix/main.cf <<EOF
 myhostname = mail.$DOMAIN
 myorigin = $DOMAIN
 mydestination =
-mynetworks = 127.0.0.0/8 [::1]/128
+mynetworks = 127.0.0.0/8 [::1]/128 $TRUSTED
 relay_domains =
 inet_interfaces = all
 inet_protocols = ipv4
