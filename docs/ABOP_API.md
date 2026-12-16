@@ -744,11 +744,13 @@ CORS открыт для dev; в проде сузить до домена ср�
 |---|---|---|
 | `GET /api/me/access` | любой вход | сводка: `kc`/`kc_error`, `sessions[{id, ip, start, last, clients}]`, `twofa {on, enforced}` (on — otp-креда есть; enforced — defaultAction CONFIGURE_TOTP), `session_life` («7 дн»)/`session_life_hours`, `account_url` (настроить 2FA у себя), `scim_on` |
 | `POST /api/me/sessions/revoke` | любой вход | выйти со ВСЕХ устройств: `POST /admin/realms/{r}/users/{sub}/logout`. Dev-вход (нет токена) — `503`: гасить нечего |
+| `POST /api/me/profile` `{firstName, lastName}` | любой вход | своё имя/фамилия в Keycloak (PUT по своему sub; пусто/длиннее 60 — `422`). На экранах — со следующего входа: JWT кэшируется до конца сессии. Account REST не годится: он требует полный профиль с email. Аудит `me.profile` без значений |
 | `POST /api/me/password` `{current, next}` | любой вход | смена своего пароля через Account REST. Bearer из запроса (dev — `503`); ≥8 символов (`422` до сети); KC 400 — `422 словами` («старый не подошёл или слабее политики»). KC сам гасит сессии при смене. Аудит `me.password` БЕЗ значений |
 | `PUT /api/admin/access/2fa` `{enforced}` | admin | «обязать всех»: defaultAction required-action CONFIGURE_TOTP — при следующем входе realm спросит настройку OTP. PUT обязан нести полный объект (alias/name/providerId/priority), иначе KC стирает поля |
 | `PUT /api/admin/access/token-life` `{hours: 1\|168\|720}` | admin | SSO Idle (`ssoSessionIdleTimeout`): как долго живёт вход без обращения. Access-токен всегда короткий — это не про него. Только из селекта (`422`) — политика среды, не менеджера отдела |
 | `POST /api/admin/users/{uid}/logout` | admin | карточка «Пользователи»: погасить сессии юзера, учётку не трогая |
 | `POST /api/admin/users/{uid}/password` | admin | выдать юзеру пароль `{password, temporary?}`; значение живёт только в Keycloak — в ответ/аудит не попадает |
+| `POST /api/admin/mail/test` `{to}` | admin | проверка доставки почты: письмо с DKIM через релей `ops/mailrelay` (server-1, `127.0.0.1:25`). Релей недоступен — `200 {ok:false, diag}` словами, а не 500 |
 | `GET /api/admin/grants` | support+ | §5.10 персональные надбавки прав: `{grants[{sub,login,level,until,by,at,expired}]}` (и протухшие — показать, что было) |
 | `POST /api/admin/grants` `{sub,login?,level,until}` | admin | выдать/продлить надбавку («лично до 31.12»): уровень выше роли, **только со сроком** (≤366 дней), не `admin` (админа назначает IdP) и не задним числом — **422**; запись на sub одна; ABAC-области не расширяет; применяется сразу через `deps.user` (кэш 30с); аудит `grant.grant` |
 | `POST /api/admin/grants/revoke` `{sub}` | admin | снять надбавку; **404**, если её не было; аудит `grant.revoke` |
