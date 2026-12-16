@@ -21,7 +21,7 @@ import bot as b  # noqa: E402
 
 ЮЗЕРЫ = [  # 7 штук: 2 страницы по 6, разнобой ролей/отделов
     {"id": f"uid-{i}", "username": f"user{i}", "email": f"user{i}@firma.ru",
-     "name": f"Сотрудник {i}", "enabled": True,
+     "name": f"Сотрудник {i}", "enabled": True, "totp": i == 7,
      "level": уровень, "department": отл}
     for i, (уровень, отл) in enumerate([
         ("analyst", "audit"), ("analyst", "finance"), ("analyst", ""),
@@ -280,6 +280,30 @@ def test_новый_пароль_в_чат_админа(бот):
     в_личку = [m for m in бот["посланные"] if pw in m["text"]]
     assert в_личку and в_личку[-1]["chat_id"] == "1"        # только админу
     assert "user1" in в_личку[-1]["text"]
+
+
+def test_двухфактор_и_поиск(бот):
+    b.обработать_callback(cb("u:uid-1", "1"))
+    assert "2FA нет" in посл(бот)["text"] and "ut:uid-1:1" in кнопки(посл(бот))
+
+    b.обработать_callback(cb("ut:uid-1:1", "1"))
+    assert ("PATCH", "/api/admin/users/uid-1", {"totp": True}) in \
+        [в[:3] for в in ФейкПлатформа.вызовы if в[0] == "PATCH"]
+
+    b.обработать_callback(cb("u:uid-7", "1"))
+    assert "2FA требуется" in посл(бот)["text"] and "ut:uid-7:0" in кнопки(посл(бот))
+
+    b.обработать(msg("/find сотрудник 2", "1"))            # одно совпадение → карточка
+    assert "Сотрудник 2" in посл(бот)["text"]
+    b.обработать(msg("/find user", "1"))                    # много → список кнопками
+    assert "🔍 Нашёл 7" in посл(бот)["text"] and "u:uid-3" in кнопки(посл(бот))
+    b.обработать(msg("/find", "1"))                         # пустой запрос
+    assert "Формат" in посл(бот)["text"]
+    b.обработать(msg("/find неттакого", "1"))
+    assert "Не нашёл" in посл(бот)["text"]
+    бот["посланные"].clear()                                # не-админ: тишина
+    b.обработать(msg("/find user", "2"))
+    assert not [m for m in бот["посланные"] if "🔍" in m["text"]]
 
 
 def test_сводка_и_не_админ_лист(бот):

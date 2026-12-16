@@ -59,7 +59,10 @@ web_api НЕ дублирует логику — только выставляе
 действующий и возвращает его ОДИН раз (в БД/аудит значение не попадает; НЕ временный —
 password grant с required action не пускает, смена — `/api/me/password`). PATCH понимает
 `{"logout": true}` — погасить живые сессии сразу, права (роль/отдел) применяются следующим
-входом; ответ говорит `rights_changed` / `sessions_killed`. Сброс пароля админом:
+входом; ответ говорит `rights_changed` / `sessions_killed`. `{"totp": true|false}` —
+required-action CONFIGURE_TOTP (2FA): при следующем входе Keycloak проведёт настройку
+приложения-аутентификатора, `false` снимает требование; ответ несёт `totp`, список юзеров
+(`GET`) — поле `totp` на каждого. Сброс пароля админом:
 `POST /api/admin/users/{uid}/password` `{password, temporary?}` (умолчание — действующий;
 `temporary=true` — только для каналов с браузерным входом, PKCE-десктоп). Пароль админа
 Keycloak читается из env `KC_ADMIN_PASS` или секрета `keycloak/admin-pass` менеджера секретов

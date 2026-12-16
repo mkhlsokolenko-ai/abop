@@ -303,6 +303,25 @@ def обработать(msg: dict) -> None:
     if текст.startswith(("/list", "/users")) and админ(chat):
         список_юзеров(chat)
         return
+    if текст.startswith("/find") and админ(chat):
+        q = текст[5:].strip()
+        if not q:
+            say(chat, "Формат: <code>/find &lt;строка&gt;</code> — поиск по ФИО, логину, почте.")
+            return
+        юз = юзеры_платформы()
+        q = q.lower()
+        найд = [ю for ю in юз
+                if q in " ".join(str(ю.get(k) or "") for k in ("name", "username", "email")).lower()]
+        if not найд:
+            say(chat, f"Не нашёл «{esc(q)}». Весь список: /list.")
+            return
+        if len(найд) == 1:
+            карточка_юзера(chat, str(найд[0].get("id")))
+            return
+        ряд = [[(f"👤 {esc((ю.get('name') or ю.get('username') or '?')[:28])} · "
+                 f"{ю.get('level') or '—'}", f"u:{ю['id']}")] for ю in найд[:9]]
+        say(chat, f"<b>🔍 Нашёл {len(найд)}</b>", kb(*ряд, [("◀ Панель", "home")]))
+        return
     if текст.startswith("/stats") and админ(chat):
         сводка(chat)
         return
@@ -389,7 +408,7 @@ def обработать_callback(cb: dict) -> None:
         return
 
     # админская панель и управление пользователями — проверка на нажавшего
-    if data.split(":")[0] in ("l", "u", "ur", "ud", "ue", "ul", "up") or data in (
+    if data.split(":")[0] in ("l", "u", "ur", "ud", "ue", "ul", "up", "ut") or data in (
             "stats", "home", "noop", "queue") or data.startswith(("grant:", "deny:")):
         if not админ(from_id):
             answer(cbid, "Только администратору.")
@@ -434,6 +453,12 @@ def обработать_callback(cb: dict) -> None:
             _, uid, вкл = data.split(":", 2)
             answer(cbid, "Включён" if вкл == "1" else "Отключён")
             if _патч(chat, uid, {"enabled": вкл == "1"}, cbid, "Статус"):
+                карточка_юзера(chat, uid)
+            return
+        if префикс == "ut":
+            _, uid, вкл = data.split(":", 2)
+            answer(cbid, "2FA включена" if вкл == "1" else "2FA снята")
+            if _патч(chat, uid, {"totp": вкл == "1"}, cbid, "2FA"):
                 карточка_юзера(chat, uid)
             return
         if префикс == "ul":
@@ -577,7 +602,7 @@ def панель(chat: str) -> None:
               "👥 Пользователи — список с фильтрами, правка роли/отдела/статуса, "
               "сброс пароля и отзыв сессий кнопками.\n"
               "📋 Очередь — заявки на доступ, выдача кнопкой роли.\n"
-              "Текстом: <code>/list</code>, <code>/pend</code>, "
+              "Текстом: <code>/list</code>, <code>/find &lt;строка&gt;</code>, <code>/pend</code>, "
               "<code>/grant &lt;id&gt; &lt;роль&gt; [отдел]</code>, <code>/stats</code>.",
         kb([("👥 Пользователи", "l:0:-:-"), ("📋 Очередь заявок", "queue")],
            [("📊 Сводка", "stats")]))
@@ -622,11 +647,14 @@ def карточка_юзера(chat: str, uid: str) -> None:
         return
     отдел = (ю.get("department") or "").strip()
     вкл = bool(ю.get("enabled", True))
+    тотп = bool(ю.get("totp"))
     текст = (f"<b>{esc(ю.get('name') or ю.get('username') or '')}</b>\n"
              f"📧 {esc(ю.get('email') or '—')}\n"
              f"🔑 {esc(ю.get('level') or '—')} · 🏢 {esc(отдел or '—')}\n"
-             f"{'✅ активен' if вкл else '⏸ отключён'}\n\n"
-             "Роль и отдел применятся при следующем входе; «сессии» — погасить входы сразу.")
+             f"{'✅ активен' if вкл else '⏸ отключён'} · "
+             f"{'🔐 2FA требуется' if тотп else '2FA нет'}\n\n"
+             "Роль и отдел применятся при следующем входе; «сессии» — погасить входы сразу.\n"
+             "2FA: при следующем входе Keycloak проведёт настройку приложения (QR-код).")
     роль_кнопки = [[(f"{РОЛЬ_ЭМОДЗИ[р]}{'' if (ю.get('level') or '') != р else ' ✔'} {р}",
                      f"ur:{uid}:{р}") for р in ряд] for ряд in (ROLES[:2], ROLES[2:])]
     отл_кнопки, строка = [], []
@@ -643,6 +671,8 @@ def карточка_юзера(chat: str, uid: str) -> None:
     say(chat, текст, kb(*роль_кнопки, *отл_кнопки,
                         [(("▶ Включить" if not вкл else "⏸ Отключить"),
                           f"ue:{uid}:{0 if вкл else 1}")],
+                        [(("🔐 2FA: требовать" if not тотп else "🔐 2FA: снять"),
+                          f"ut:{uid}:{0 if тотп else 1}")],
                         [("🔑 Новый пароль", f"up:{uid}"), ("🚪 Отозвать сессии", f"ul:{uid}")],
                         [("⟳", f"u:{uid}"), ("◀ К списку", "l:0:-:-")]))
 

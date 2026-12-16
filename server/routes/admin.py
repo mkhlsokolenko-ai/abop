@@ -142,7 +142,8 @@ async def admin_users(u: dict = Depends(user)) -> dict:
             name = (usr.get("firstName", "") + " " + usr.get("lastName", "")).strip() or usr.get("username")
             out.append({"id": uid, "username": usr.get("username"), "email": usr.get("email"),
                         "name": name, "enabled": usr.get("enabled", True),
-                        "roles": roles, "level": level, "department": dept or "—"})
+                        "roles": roles, "level": level, "department": dept or "—",
+                        "totp": "CONFIGURE_TOTP" in (usr.get("requiredActions") or [])})
     out.sort(key=lambda x: (_LEVELS.index(x["level"]) * -1, x["username"] or ""))
     return {"users": out, "realm": realm}
 
@@ -255,12 +256,15 @@ async def admin_user_create(body: dict, u: dict = Depends(user)) -> dict:
 
 @router.patch("/api/admin/users/{uid}")
 async def admin_user_patch(uid: str, body: dict, u: dict = Depends(user)) -> dict:
-    """Изменить человека: роль, отдел, статус, почту, имя (admin+). Пустая роль снимает уровень —
-    действует умолчание кода (analyst). Остальные уровни при смене роли снимаются: уровень один.
+    """Изменить человека: роль, отдел, статус, почту, имя, 2FA (admin+). Пустая роль снимает
+    уровень — действует умолчание кода (analyst). Остальные уровни при смене роли снимаются:
+    уровень один.
 
     Права (роль/отдел) приезжают в токене: они применяются при СЛЕДУЮЩЕМ входе человека. Ответ
     честно говорит `rights_changed`, а тело `{"logout": true}` гасит живые сессии сразу —
-    Keycloak перевыпустит токен уже с новыми правами, человеку достаточно перелогиниться."""
+    Keycloak перевыпустит токен уже с новыми правами, человеку достаточно перелогиниться.
+    `{"totp": true}` — required-action CONFIGURE_TOTP: при следующем входе KC проведёт
+    настройку приложения-аутентификатора (QR), `{"totp": false}` — снимает требование."""
     require_level(u, "admin")
     b = body or {}
     if not _kc_configured():
@@ -284,6 +288,16 @@ async def admin_user_patch(uid: str, body: dict, u: dict = Depends(user)) -> dic
             payload["attributes"]["department"] = [d]
         else:
             payload["attributes"].pop("department", None)
+    if "totp" in b:
+        # 2FA: required-action CONFIGURE_TOTP — KC спросит код при следующем входе
+        действия = [str(x) for x in (cur.get("requiredActions") or [])]
+        if b.get("totp"):
+            if "CONFIGURE_TOTP" not in действия:
+                действия.append("CONFIGURE_TOTP")
+        else:
+            действия = [x for x in действия if x != "CONFIGURE_TOTP"]
+        if действия:
+            payload["requiredActions"] = действия
     if not payload["attributes"]:
         payload.pop("attributes")
     r = await kc_admin.call("PUT", f"/admin/realms/{kc_admin.realm()}/users/{uid}", json=payload)
@@ -306,8 +320,10 @@ async def admin_user_patch(uid: str, body: dict, u: dict = Depends(user)) -> dic
     if права_менялись and b.get("logout"):
         rl = await kc_admin.call("POST", f"/admin/realms/{kc_admin.realm()}/users/{uid}/logout")
         сессии_погашены = rl.status < 400
+    действия_итог = payload.get("requiredActions", cur.get("requiredActions") or [])
     return {"ok": True, "id": uid, "username": payload["username"],
             "roles": await _роли_пользователя(uid),
+            "totp": "CONFIGURE_TOTP" in действия_итог,
             "rights_changed": права_менялись, "sessions_killed": сессии_погашены}
 
 
