@@ -40,7 +40,9 @@ mydestination =
 mynetworks = 127.0.0.0/8 [::1]/128 $TRUSTED
 relay_domains =
 inet_interfaces = all
-inet_protocols = ipv4
+# IPv6 обязателен: Google фильтрует IPv4-подсети облачных хостеров на сетевом
+# уровне (connect timeout), AAAA-канал чист — письма уходят по v6
+inet_protocols = all
 message_size_limit = 20480000
 smtpd_banner = \$myhostname ESMTP ABOP
 smtpd_recipient_restrictions = permit_mynetworks, reject_unauth_destination
@@ -50,6 +52,7 @@ smtp_tls_loglevel = 1
 non_smtpd_milters = inet:127.0.0.1:12301
 smtpd_milters = inet:127.0.0.1:12301
 milter_default_action = accept
+maillog_file = /dev/stdout
 EOF
 
 # очередь на диск переживает рестарт контейнера

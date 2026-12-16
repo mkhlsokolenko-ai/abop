@@ -19,7 +19,7 @@ import asyncio
 import os
 import smtplib
 from email.message import EmailMessage
-from email.utils import formatdate
+from email.utils import formatdate, make_msgid
 
 HOST = os.getenv("ABOP_SMTP_HOST", "127.0.0.1")
 PORT = int(os.getenv("ABOP_SMTP_PORT", "25"))
@@ -51,6 +51,7 @@ def письмо(кому: str, тема: str, тело_html: str) -> EmailMessa
     m["To"] = кому
     m["Subject"] = тема
     m["Date"] = formatdate(localtime=False)
+    m["Message-ID"] = make_msgid(domain=FROM.rsplit("@", 1)[-1])
     m.set_content("Включите HTML-режим, чтобы прочитать письмо ABOP.")
     m.add_alternative(_КАРКАС.format(header=_ЦВЕТ_ХЕДЕРА, body=тело_html), subtype="html")
     return m
