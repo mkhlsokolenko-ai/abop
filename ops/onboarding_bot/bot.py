@@ -148,6 +148,9 @@ _token = ""
 
 
 def tg(method: str, **kw) -> dict:
+    # Telegram-контракт: None-параметры (reply_markup без клавиатуры, text без
+    # ответа) уходят как null → 400 «object expected as reply markup». Выкидываем.
+    kw = {k: v for k, v in kw.items() if v is not None}
     r = httpx.post(f"{TG_API}{_token}/{method}", json=kw, timeout=70)
     if r.status_code != 200:
         print("[bot] tg", method, r.status_code, r.text[:200], flush=True)
