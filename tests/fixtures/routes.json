@@ -1710,5 +1710,9 @@
  [
   "POST",
   "/api/admin/mail/test"
+ ],
+ [
+  "POST",
+  "/api/auth/logout"
  ]
 ]

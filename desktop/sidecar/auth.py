@@ -1,4 +1,8 @@
-"""Аутентификация: loopback-PKCE вход через GitHub (порт из CLI `ape`), хранение токенов.
+"""Аутентификация: организационный вход (логин/пароль через ABOP) и loopback-PKCE через GitHub.
+
+Организационный вход — основной канал: платформа обменивает логин/пароль на токены realm abop
+(`POST /api/auth/login`), Keycloak организации наружу не торчит. PKCE на курсовом realm остался
+запасной веткой (браузер + GitHub). Пароль в файлах/конфиге не живёт — только токены, файл 600.
 
 Только stdlib (+ опционально certifi для корней TLS — см. config.ssl_context) — чтобы
 сайдкар легко паковался PyInstaller'ом без тяжёлых зависимостей.
@@ -45,16 +49,51 @@ def _post_form(url: str, data: bytes) -> dict:
         return json.load(r)
 
 
-def _store_tokens(tok: dict) -> None:
+def _store_tokens(tok: dict, org: bool = False, refresh: str | None = None) -> None:
     cfg = load_cfg()
+    cfg["org"] = org
     cfg["access_token"] = tok["access_token"]
-    if tok.get("refresh_token"):
-        cfg["refresh_token"] = tok["refresh_token"]
+    # «Не запоминать» = не хранить refresh: сессия умрёт с access-токеном (~5 минут), зато
+    # на диске не остаётся долгоживущего ключа. Молча сохранять его вопреки галке — ложь UX.
+    if refresh:
+        cfg["refresh_token"] = refresh
+    else:
+        cfg.pop("refresh_token", None)
     cfg["expires_at"] = time.time() + int(tok.get("expires_in", 300)) - 30
+    cfg["запомнили"] = bool(refresh)
     # Удача снимает пометки о сбое: иначе интерфейс продолжал бы просить вход у вошедшего.
     for k in ("нужен_вход", "почему", "когда", "пауза_до"):
         cfg.pop(k, None)
     save_cfg(cfg)
+
+
+def org_login(username: str, password: str, запомнить: bool = True) -> dict:
+    """Вход логином и паролем через платформу (realm abop). Пароль дальше этой функции не живёт.
+
+    Возвращает {ok, user, запомнили} либо {ok:False, error} словами — серверные 401/501/502
+    превращаются в понятные причины, а не в сырые тела. Как и PKCE-ветка, снимает пометки
+    «нужен_вход/почему»: человек только что вошёл успешно.
+    """
+    from . import abop_client as abop
+    un = str(username or "").strip()
+    pw = str(password or "")
+    if not un or not pw:
+        return {"ok": False, "error": "укажите почту и пароль"}
+    try:
+        tok = abop.org_login(un, pw)
+    except Exception as ex:  # noqa: BLE001 — платформа за сетью: состояние, а не поломка
+        статус = int(getattr(ex, "status", 0) or 0)
+        if статус == 401:
+            return {"ok": False, "error": "неверный логин или пароль"}
+        if статус == 501:
+            return {"ok": False, "error": "организационный вход не заведён — обратитесь к администратору"}
+        if статус == 422:
+            return {"ok": False, "error": "укажите почту и пароль"}
+        причина = str(getattr(ex, "detail", None) or ex)
+        return {"ok": False, "error": f"сервер входа недоступен ({причина[:120]})"}
+    _store_tokens(tok, org=True, refresh=tok.get("refresh_token") if запомнить else None)
+    return {"ok": True, "user": claims().get("preferred_username") or un,
+            "запомнили": bool(load_cfg().get("запомнили"))}
 
 
 # Обновление токена — одно в полёте. Прежде каждый вызывающий звал Keycloak сам: в логе стенда
@@ -116,6 +155,30 @@ def _почему_отказ(ex: urllib.error.HTTPError) -> tuple:
     return окончательный, причина
 
 
+def _refresh_org(cfg: dict, rt: str) -> bool:
+    """Продление организационной сессии: платформа → Keycloak, не напрямую.
+
+    401 — сессия умерла окончательно (токены стираем, причину покажем); сеть/5xx — пауза,
+    токены НЕ трогаем: офлайн кончится, и сессия должна его пережить.
+    """
+    from . import abop_client as abop
+    try:
+        tok = abop.org_refresh(rt)
+    except Exception as ex:  # noqa: BLE001
+        статус = int(getattr(ex, "status", 0) or 0)
+        причина = str(getattr(ex, "detail", None) or ex)
+        if статус in (400, 401):
+            _сессия_мертва("Войдите заново: " + (причина[:160] or "сессия истекла"))
+            return False
+        cfg["пауза_до"] = time.time() + ПАУЗА_ПОСЛЕ_СБОЯ_С
+        cfg["почему"] = "Сервер входа отвечает ошибкой: " + причина[:160] \
+            if причина else "нет связи с сервером входа"
+        save_cfg(cfg)
+        return False
+    _store_tokens(tok, org=True, refresh=tok.get("refresh_token") or rt)
+    return True
+
+
 def refresh() -> bool:
     with _ЗАМОК_ОБНОВЛЕНИЯ:
         cfg = load_cfg()
@@ -127,6 +190,8 @@ def refresh() -> bool:
             return False
         if time.time() < cfg.get("пауза_до", 0):
             return False
+        if cfg.get("org"):
+            return _refresh_org(cfg, rt)
         try:
             tok = _post_form(config.KC + "/token", urllib.parse.urlencode({
                 "grant_type": "refresh_token", "client_id": config.CLIENT,
@@ -146,7 +211,7 @@ def refresh() -> bool:
             cfg["почему"] = "Нет связи с сервером входа (%s)" % type(ex).__name__
             save_cfg(cfg)
             return False
-        _store_tokens(tok)
+        _store_tokens(tok, refresh=tok.get("refresh_token"))
         return True
 
 
@@ -278,7 +343,7 @@ def login(idp: str = "github", timeout_s: int = 300, on_url=None,
         tok = _post_form(config.KC + "/token", urllib.parse.urlencode({
             "grant_type": "authorization_code", "client_id": config.CLIENT,
             "code": holder["code"], "redirect_uri": redirect, "code_verifier": verifier}).encode())
-        _store_tokens(tok)
+        _store_tokens(tok, refresh=tok.get("refresh_token"))
         cfg = load_cfg()
         # Что Keycloak ВЫДАЛ, а не что мы просили: offline-область могла быть не разрешена
         # клиенту, и обещать «запомнили» в этом случае — ложь, которая вскроется через сутки.
@@ -300,7 +365,20 @@ def logout() -> dict:
     cfg = load_cfg()
     rt = cfg.get("refresh_token")
     отозван, почему = False, ""
-    if rt:
+    if cfg.get("org"):
+        # Организационная сессия: отзыв через платформу (/api/auth/logout). «Не запоминали»
+        # (refresh не хранили) — отзывать нечего, это честный успех.
+        if not rt:
+            отозван = True
+        else:
+            from . import abop_client as abop
+            try:
+                итог = abop.org_logout(rt)
+                отозван = bool(итог.get("отозван"))
+                почему = str(итог.get("почему") or "")
+            except Exception as ex:  # noqa: BLE001 — офлайн: локально выйдем, на сервере нет
+                почему = "нет связи с сервером входа (%s)" % type(ex).__name__
+    elif rt:
         try:
             _post_form(config.KC + "/logout", urllib.parse.urlencode({
                 "client_id": config.CLIENT, "refresh_token": rt}).encode())
@@ -312,7 +390,7 @@ def logout() -> dict:
         except Exception as ex:  # noqa: BLE001 — офлайн: локально выйдем, на сервере нет
             почему = "нет связи с сервером входа (%s)" % type(ex).__name__
     for k in ("access_token", "refresh_token", "expires_at", "нужен_вход", "почему", "когда",
-              "пауза_до", "запомнили"):
+              "пауза_до", "запомнили", "org"):
         cfg.pop(k, None)
     save_cfg(cfg)
     return {"отозван": отозван, "почему": почему}

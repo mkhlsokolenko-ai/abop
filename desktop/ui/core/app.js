@@ -403,6 +403,50 @@ async function startLogin(запомнить) {
   await renderAuth();
   reloadAll();
 }
+// Вход организацией: логин и пароль той же учётки, что в веб-платформе (realm abop), — без
+// браузера. PKCE через GitHub остался запасной веткой той же модалки. Пароль живёт только
+// в поле ввода: после обмена сайдкар держит токены (файл 600), пароль не сохраняется.
+async function loginDialog() {
+  const ov = modal("Вход в ABOP",
+    `<div style="display:flex;flex-direction:column;gap:10px;max-width:340px">
+      <div class="lbl">Почта</div>
+      <input id="loginEmail" type="email" autocomplete="username" placeholder="name@company.ru"
+        style="width:100%;box-sizing:border-box">
+      <div class="lbl">Пароль</div>
+      <input id="loginPass" type="password" autocomplete="current-password"
+        style="width:100%;box-sizing:border-box">
+      <label for="loginRemember" style="display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--ink-2);cursor:pointer">
+        <input type="checkbox" id="loginRemember" checked style="margin:0">Запомнить меня
+        <span style="color:var(--ink-3)">— иначе сессия живёт минуты</span></label>
+      <button class="btn primary" id="doLoginBtn" style="justify-content:center">${icon("key")}Войти</button>
+      <div style="display:flex;align-items:center;gap:8px;color:var(--ink-3);font-size:11px">
+        <span style="flex:1;height:1px;background:var(--ink-3);opacity:.35"></span>или
+        <span style="flex:1;height:1px;background:var(--ink-3);opacity:.35"></span></div>
+      <button class="btn sm" id="browserLoginBtn" style="justify-content:center">${icon("ext")}Войти через браузер (GitHub)</button>
+    </div>`, null, "Закрыть", { width: "400px" });
+  const поля = { e: ov.querySelector("#loginEmail"), p: ov.querySelector("#loginPass") };
+  const отправить = async () => {
+    const btn = ov.querySelector("#doLoginBtn");
+    btn.disabled = true; btn.textContent = "Входим…";
+    try {
+      const res = await api("/api/auth/org-login", { method: "POST", body: JSON.stringify({
+        username: поля.e.value.trim(), password: поля.p.value,
+        "запомнить": ov.querySelector("#loginRemember").checked }) });
+      if (res && res.ok) {
+        toast("Вы вошли в ABOP", "ok"); ov.close(true);
+        await renderAuth(); reloadAll(); return;
+      }
+      toast("Вход не удался: " + ((res && res.error) || "попробуйте ещё раз"), "danger");
+    } catch (e) { toast("Вход не удался: " + humanError(e), "danger"); }
+    btn.disabled = false; btn.innerHTML = icon("key") + "Войти";
+  };
+  ov.querySelector("#doLoginBtn").onclick = отправить;
+  поля.p.onkeydown = (ev) => { if (ev.key === "Enter") отправить(); };
+  ov.querySelector("#browserLoginBtn").onclick = async () => {
+    ov.close(true); await startLogin(ov.querySelector("#loginRemember").checked);
+  };
+  поля.e.focus();
+}
 // Переключатель представления: у консультанта вертикалей несколько, и выбор — его, а не сборки.
 // Кнопка показывается ТОЛЬКО когда есть из чего выбирать: единственная установленная вертикаль
 // (обычный случай у заказчика) не нуждается в переключателе и не должна его показывать.
@@ -491,10 +535,8 @@ function renderAuthBox(me) {
     const цвет = me["нужен_вход"] && почему ? "var(--warn, #fbbf24)" : "var(--ink-3)";
     box.innerHTML = `<span style="display:flex;flex-direction:column;align-items:flex-end;gap:3px">
         <button class="btn primary sm" id="loginBtn">${icon("key")}Войти в ABOP</button>
-        <label for="rememberMe" style="display:flex;align-items:center;gap:5px;font-size:11px;color:var(--ink-3);cursor:pointer">
-          <input type="checkbox" id="rememberMe" checked style="margin:0">Запомнить меня</label>
         <span style="font-size:11px;color:${цвет};max-width:260px;text-align:right">${esc(подпись)}</span></span>`;
-    $("loginBtn").onclick = () => startLogin($("rememberMe") ? $("rememberMe").checked : true);
+    $("loginBtn").onclick = () => loginDialog();
   }
 }
 async function renderAuth() {

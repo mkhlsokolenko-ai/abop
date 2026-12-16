@@ -86,3 +86,29 @@ async def auth_refresh(body: dict) -> dict:
     claims = claims_без_подписи(tokens["access_token"])
     return {"access_token": tokens["access_token"], "refresh_token": tokens.get("refresh_token") or rt,
             "expires_in": int(tokens.get("expires_in") or 0), "user": _identity(claims)}
+
+
+@router.post("/api/auth/logout")
+async def auth_logout(body: dict) -> dict:
+    """Отзыв refresh-токена (Keycloak realm abop) — «выйти» не «забыть локально».
+
+    Долгоживущий refresh — ключ ко всем системам: пока он жив на сервере, стёртый локально
+    файл настроек ничего не значит. Тонкий клиент и десктоп зовут это при выходе; пароль при
+    этом нигде не участвует, отзыв идёт клиентом `abop-web` без секрета (public client).
+    """
+    import httpx
+    rt = str((body or {}).get("refresh_token", "")).strip()
+    if not rt:
+        return {"ok": False, "отозван": False, "почему": "refresh_token нет — локальная сессия"}
+    iss = os.getenv("KEYCLOAK_ISSUER") or "http://localhost:8811/realms/abop"
+    try:
+        async with httpx.AsyncClient(timeout=15) as c:
+            r = await c.post(iss + "/protocol/openid-connect/token/revoke",
+                             data={"client_id": "abop-web", "token": rt,
+                                   "token_type_hint": "refresh_token"})
+    except Exception as ex:  # noqa: BLE001
+        return {"ok": False, "отозван": False, "почему": f"Keycloak недоступен: {ex}"}
+    # Спека revocation: 2xx = токен отозван (или его уже нет — для выхода это успех).
+    отозван = 200 <= r.status_code < 300
+    return {"ok": True, "отозван": отозван,
+            "почему": "" if отозван else f"Keycloak ответил HTTP {r.status_code}"}

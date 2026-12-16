@@ -24,7 +24,7 @@
 │ Python sidecar (sidecar/) — FastAPI движок   │
 │  app.py — ядро: auth + реестр модулей        │
 │  registry.py — авто-обнаружение modules/*    │
-│  auth.py — вход (Keycloak / loopback-PKCE)    │
+│  auth.py — вход (org логин/пароль / PKCE)      │
 │  abop_client.py — вызовы ABOP /api/* (JWT)    │
 │  db.py — локальный SQLite (треды/сообщения)   │
 │  modules/<id>/module.py — MANIFEST + router  │

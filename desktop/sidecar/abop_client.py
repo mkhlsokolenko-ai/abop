@@ -14,6 +14,24 @@ import urllib.request
 from . import auth, config
 
 
+# ── Организационный вход: логин/пароль через платформу (realm abop), не через браузер ───────────
+# Keycloak организации не публичный, браузерный PKCE остался на курсовом realm — второй веткой.
+
+def org_login(username: str, password: str) -> dict:
+    """Обмен логина и пароля на токены (POST /api/auth/login). Пароль дальше этой функции не идёт."""
+    return _req("POST", "/api/auth/login", {"username": username, "password": password}, timeout=30)
+
+
+def org_refresh(refresh_token: str) -> dict:
+    """Продление сессии по refresh-токену (POST /api/auth/refresh)."""
+    return _req("POST", "/api/auth/refresh", {"refresh_token": refresh_token}, timeout=30)
+
+
+def org_logout(refresh_token: str) -> dict:
+    """Отзыв refresh-токена на сервере (POST /api/auth/logout) — выход, а не «забыл локально»."""
+    return _req("POST", "/api/auth/logout", {"refresh_token": refresh_token}, timeout=30)
+
+
 # ── Вендорский переход на данные клиента ───────────────────────────────────────────────────────
 # Поддержка вендора (admin/support) вправе посмотреть установку клиента. Решает это СЕРВЕР: он
 # пустит переход только вендору и запишет его в журнал. Здесь лежит только просьба — и живёт она в

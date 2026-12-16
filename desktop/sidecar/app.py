@@ -295,6 +295,27 @@ def set_tenant(body: dict | None = None) -> dict:
     return _арендатор()
 
 
+@app.post("/api/auth/org-login")
+def do_org_login(body: dict | None = None) -> dict:
+    """Организационный вход: логин/пароль через платформу (realm abop), без браузера.
+
+    Основной канал с релиза org-входа: PKCE-браузер остался запасной веткой. Пароль не
+    возвращается и не сохраняется — после обмена в конфиге живут только токены.
+    """
+    b = body or {}
+    res = auth.org_login(str(b.get("username") or ""), str(b.get("password") or ""),
+                         запомнить=bool(b.get("запомнить", True)))
+    if res.get("ok"):
+        try:
+            from .modules.chat import store as _чат
+            перенесено = _чат.перенести_старые_области()
+            if перенесено:
+                res["перенесено_вложений"] = перенесено
+        except Exception:  # noqa: BLE001 — перенос не повод не пустить человека в приложение
+            pass
+    return res
+
+
 @app.post("/api/auth/login")
 def do_login(body: dict | None = None) -> dict:
     """Блокирующий loopback-PKCE вход; браузер открываем на стороне сайдкара.
