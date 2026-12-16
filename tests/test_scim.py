@@ -7,6 +7,7 @@
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import sys
@@ -95,6 +96,21 @@ class ФейкKeycloak:
                     self.членство[имя].add(uid)
                 elif method == "DELETE":
                     self.членство[имя].discard(uid)
+            return kc_admin.Resp(204, None)
+        m = re.match(r"^/users/([^/]+)/reset-password$", p)
+        if m and method == "PUT":
+            uid = m.group(1)
+            if uid not in self.пользователи:
+                return kc_admin.Resp(404, {})
+            self.пользователи[uid]["пароль"] = (json or {}).get("value")
+            self.пользователи[uid]["пароль_временный"] = (json or {}).get("temporary")
+            return kc_admin.Resp(204, None)
+        m = re.match(r"^/users/([^/]+)/logout$", p)
+        if m and method == "POST":
+            uid = m.group(1)
+            if uid not in self.пользователи:
+                return kc_admin.Resp(404, {})
+            self.выходов = getattr(self, "выходов", 0) + 1
             return kc_admin.Resp(204, None)
         m = re.match(r"^/roles/([^/]+)$", p)
         if m:
@@ -260,6 +276,13 @@ def test_админка_заводит_и_правит_пользователя(
     uid = r.json()["id"]
     assert kc.пользователи[uid]["attributes"]["department"] == ["finance"]
     assert kc.роли_людей(uid) == ["manager"]
+    # Пароль не передан — сервер сгенерировал действующий и вернул один раз (в БД его нет);
+    # НЕ временный: password grant с required action не пускает, смена — в профиле платформы
+    пароль = r.json()["password"]
+    assert r.json()["generated"] is True
+    assert len(пароль) == 12 and пароль.isalnum()
+    assert kc.пользователи[uid]["credentials"][0]["value"] == пароль
+    assert kc.пользователи[uid]["credentials"][0]["temporary"] is False
 
     r = client.patch(f"/api/admin/users/{uid}",
                      json={"role": "support", "enabled": False, "department": "audit"})
@@ -282,3 +305,34 @@ def test_админка_правка_чужой_ролью_ниже(client, kc):
         web_api.app.dependency_overrides.pop(user_dep, None)
     assert r.status_code == 403
     assert kc.роли_людей(uid) == []
+
+
+def test_админка_сброс_пароля_и_применение_сразу(client, kc):
+    """Сброс пароля: значение живёт только в Keycloak, в ответ/аудит не попадает. Смена прав с
+    logout=true гасит сессии — права применяются следующим входом, а не «когда-нибудь»."""
+    uid = kc.добавить("olga")
+    r = client.post(f"/api/admin/users/{uid}/password", json={"password": "korotko"})
+    assert r.status_code == 422
+    r = client.post(f"/api/admin/users/{uid}/password", json={"password": "NovyiParol2026"})
+    assert r.status_code == 200, r.text
+    j = r.json()
+    assert j["temporary"] is False  # умолчание — действующий (password grant пустит сразу)
+    assert "password" not in json.dumps(j) and "NovyiParol" not in json.dumps(j)
+    assert kc.пользователи[uid]["пароль"] == "NovyiParol2026"
+    assert kc.пользователи[uid]["пароль_временный"] is False
+
+    r = client.post(f"/api/admin/users/{uid}/password",
+                    json={"password": "Vremennyy2026", "temporary": True})
+    assert r.status_code == 200 and r.json()["temporary"] is True
+    assert kc.пользователи[uid]["пароль_временный"] is True
+
+    kc.выходов = 0
+    r = client.patch(f"/api/admin/users/{uid}", json={"department": "audit", "logout": True})
+    assert r.status_code == 200, r.text
+    assert r.json()["rights_changed"] is True
+    assert r.json()["sessions_killed"] is True
+    assert kc.выходов == 1
+
+    r = client.patch(f"/api/admin/users/{uid}", json={"enabled": False})
+    assert r.json()["rights_changed"] is False
+    assert kc.выходов == 1  # logout не про статус учётки — сессии не трогаем

@@ -2349,8 +2349,10 @@
               </div>
               <div style="display: flex; flex-direction: column; gap: 10px; font-size: 12.5px;">
                 <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">уровень<select value="{{ accLevel }}" onChange="{{ setAccLevel }}" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px;"><sc-for list="{{ accLevels }}" as="lv" hint-placeholder-count="4"><option value="{{ lv.v }}">{{ lv.label }}</option></sc-for></select></label>
-                <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">отдел (ABAC)<input value="{{ accDept }}" onInput="{{ setAccDept }}" placeholder="finance · audit · * не пишется" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px; font-family: 'JetBrains Mono', monospace;"></label>
+                <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">группа / отдел (ABAC)<select value="{{ accDept }}" onChange="{{ setAccDept }}" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px;"><sc-for list="{{ accDeptOptions }}" as="d" hint-placeholder-count="6"><option value="{{ d.v }}">{{ d.label }}</option></sc-for></select><span style="font-size: 11px; color: var(--w45);">перевод в другую группу меняет пулы и модельную политику отдела — вместе с новым входом</span></label>
                 <label style="display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: var(--w62);"><input type="checkbox" checked="{{ accEnabled }}" onChange="{{ setAccEnabled }}" style="width: 15px; height: 15px;" />учётка активна — отзыв гасит вход, права остаются в Keycloak</label>
+                <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">новый пароль<input value="{{ accPass }}" onInput="{{ setAccPass }}" placeholder="оставьте пустым — пароль не меняется" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px; font-family: 'JetBrains Mono', monospace;" /><span style="font-size: 11px; color: var(--w45);">действующий пароль — человек сменит сам в профиле; значение живёт в Keycloak, ABOP его не хранит</span></label>
+                <label style="display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: var(--w62);"><input type="checkbox" checked="{{ accLogout }}" onChange="{{ setAccLogout }}" style="width: 15px; height: 15px;" />применить сразу — выгнать живые сессии (права придут со следующим входом)</label>
               </div>
               <div style="display: flex; gap: 10px; justify-content: flex-end;">
                 <button sc-camel-on-click="{{ closeDlg7 }}" style="padding: 9px 16px; border: 1px solid var(--w14); border-radius: 10px; background: var(--w5); color: var(--ink); font-size: 12.5px; font-weight: 600;">Отмена</button>
@@ -2385,7 +2387,7 @@
               <input value="{{ invEmail }}" onInput="{{ setInvEmail }}" placeholder="почта (необязательно)" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px;">
               <div style="display: flex; gap: 10px;">
                 <label style="flex: 1; display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">роль<select value="{{ invRole }}" onChange="{{ setInvRole }}" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px;"><sc-for list="{{ invRoles }}" as="lv" hint-placeholder-count="4"><option value="{{ lv.v }}">{{ lv.label }}</option></sc-for></select></label>
-                <label style="flex: 1; display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">отдел<input value="{{ invDept }}" onInput="{{ setInvDept }}" placeholder="finance" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px; font-family: 'JetBrains Mono', monospace;"></label>
+                <label style="flex: 1; display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">группа / отдел<select value="{{ invDept }}" onChange="{{ setInvDept }}" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px;"><sc-for list="{{ invDeptOptions }}" as="d" hint-placeholder-count="6"><option value="{{ d.v }}">{{ d.label }}</option></sc-for></select></label>
               </div>
               <div style="display: flex; gap: 10px; justify-content: flex-end;">
                 <button sc-camel-on-click="{{ closeDlg7 }}" style="padding: 9px 16px; border: 1px solid var(--w14); border-radius: 10px; background: var(--w5); color: var(--ink); font-size: 12.5px; font-weight: 600;">Отмена</button>
@@ -2509,7 +2511,7 @@
               <span style="font-size: 12px; font-weight: 600; color: var(--w72);">Завести пользователя:</span>
               <input value="{{ adminNew.username }}" onInput="{{ setAdminNewUsername }}" placeholder="логин" style="padding: 8px 10px; border-radius: 9px; border: 1px solid var(--w14); background: var(--s70); color: var(--ink); font-size: 12px; width: 130px;"/>
               <input value="{{ adminNew.name }}" onInput="{{ setAdminNewName }}" placeholder="имя" style="padding: 8px 10px; border-radius: 9px; border: 1px solid var(--w14); background: var(--s70); color: var(--ink); font-size: 12px; width: 160px;"/>
-              <input value="{{ adminNew.department }}" onInput="{{ setAdminNewDepartment }}" placeholder="отдел (ABAC)" style="padding: 8px 10px; border-radius: 9px; border: 1px solid var(--w14); background: var(--s70); color: var(--ink); font-size: 12px; width: 130px;"/>
+              <select value="{{ adminNew.department }}" onChange="{{ setAdminNewDepartment }}" style="padding: 8px 10px; border-radius: 9px; border: 1px solid var(--w14); background: var(--s70); color: var(--ink); font-size: 12px; width: 150px;"><sc-for list="{{ adminDeptOptions }}" as="d" hint-placeholder-count="6"><option value="{{ d.v }}">{{ d.label }}</option></sc-for></select>
               <select value="{{ adminNew.role }}" onChange="{{ setAdminNewRole }}" style="padding: 8px 10px; border-radius: 9px; border: 1px solid var(--w14); background: var(--s70); color: var(--ink); font-size: 12px;">
                 <option value="analyst">analyst</option><option value="manager">manager</option><option value="support">support</option><option value="admin">admin</option>
               </select>
@@ -6213,7 +6215,15 @@ class Component extends DCLogic {
   // ── v9-Настройки (экран #7): сайдбар-подсекции, B1 accessEditor-копия, B2 массовый отзыв ──
   setWsub(k) {
     var up = { settingsSub: k };
-    if (k === 'people') { if (!(this.state.adminUsers || []).length) this.loadAdmin(); }
+    if (k === 'people') {
+      if (!(this.state.adminUsers || []).length) this.loadAdmin();
+      if (!(this.state.famOptions || []).length) {
+        var _self = this;
+        fetch('/api/families').then(function (r) { return r.ok ? r.json() : { families: [] }; })
+          .then(function (fd) { _self.setState({ famOptions: (fd.families || []).map(function (f) { return { v: f.id, label: f.title || f.id }; }) }); })
+          .catch(function () {});
+      }
+    }
     if (k === 'models') up.settingsTab = 'Модели';
     if (k === 'access') { if (!this.state.accessInfo) this.loadAccess(); if (this.state.scimOn === undefined) this.loadAdmin(); }
     if (k === 'conn') { up.settingsTab = 'Подключения'; if (!(this.state.systemsList || []).length) this.loadSystems(); }
@@ -6290,18 +6300,42 @@ class Component extends DCLogic {
   openAccess(uid) {
     var u = (this.state.adminUsers || []).filter(function (x) { return x.id === uid; })[0];
     if (!u) return;
-    this.setState({ modal: 'access', accDlg: { id: u.id, username: u.username, name: u.name || u.username, level: u.level || 'analyst', department: (u.department === '—' ? '' : u.department) || '', enabled: u.enabled !== false } });
+    this.setState({ modal: 'access', accDlg: { id: u.id, username: u.username, name: u.name || u.username, level: u.level || 'analyst', department: (u.department === '—' ? '' : u.department) || '', enabled: u.enabled !== false, password: '', logout: false } });
+    if (!(this.state.famOptions || []).length) {
+      var self = this;
+      fetch('/api/families').then(function (r) { return r.ok ? r.json() : { families: [] }; })
+        .then(function (fd) {
+          self.setState({ famOptions: (fd.families || []).map(function (f) { return { v: f.id, label: f.title || f.id }; }) });
+        }).catch(function () {});
+    }
   }
   saveAccess() {
     var self = this, d = this.state.accDlg;
     if (!d) return;
+    if ((d.password || '').length && (d.password || '').length < 8) {
+      this.showToast('Пароль короче 8 символов'); return;
+    }
+    var тело = { role: d.level, department: d.department, enabled: d.enabled };
+    if (d.logout) тело.logout = true;
     fetch('/api/admin/users/' + encodeURIComponent(d.id), {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ role: d.level, department: d.department, enabled: d.enabled })
+      body: JSON.stringify(тело)
     }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
       .then(function (x) {
         if (!x.ok) throw new Error((x.j && x.j.detail) || 'сервер отказал');
-        self.showToast('Права сохранены: ' + d.name + ' · ' + d.level + (d.department ? ' · ' + d.department : ''));
+        var хвост = (x.j && x.j.sessions_killed) ? ' · сессии погашены — права сразу' :
+          ((x.j && x.j.rights_changed) ? ' · применятся при следующем входе' : '');
+        if ((d.password || '').length) {
+          return fetch('/api/admin/users/' + encodeURIComponent(d.id) + '/password', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ password: d.password })
+          }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j, хвост: хвост }; }); });
+        }
+        return { ok: true, j: x.j, хвост: хвост };
+      })
+      .then(function (y) {
+        if (!y.ok) throw new Error((y.j && y.j.detail) || 'пароль не принят');
+        self.showToast('Права сохранены: ' + d.name + ' · ' + d.level + (d.department ? ' · ' + d.department : '') + y.хвост + ((d.password || '').length ? ' · пароль сменён' : ''));
         self.setState({ modal: null, accDlg: null });
         self.loadAdmin();
       })
@@ -6367,7 +6401,16 @@ class Component extends DCLogic {
       .catch(function () { self.showToast('ABOP недоступен'); });
   }
 
-  openInvite() { this.setState({ modal: 'invite', inviteDraft: { username: '', email: '', role: 'analyst', department: '' } }); }
+  openInvite() {
+    this.setState({ modal: 'invite', inviteDraft: { username: '', email: '', role: 'analyst', department: '' } });
+    if (!(this.state.famOptions || []).length) {
+      var self = this;
+      fetch('/api/families').then(function (r) { return r.ok ? r.json() : { families: [] }; })
+        .then(function (fd) {
+          self.setState({ famOptions: (fd.families || []).map(function (f) { return { v: f.id, label: f.title || f.id }; }) });
+        }).catch(function () {});
+    }
+  }
   saveInvite() {
     var self = this, d = this.state.inviteDraft;
     if (!d || !d.username) { this.showToast('Нужен логин'); return; }
@@ -6377,7 +6420,8 @@ class Component extends DCLogic {
     }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
       .then(function (x) {
         if (!x.ok) throw new Error((x.j && x.j.detail) || 'сервер отказал');
-        self.showToast('Приглашение создано: ' + d.username + ' · пароль временный, сменит при входе');
+        var pw = (x.j && x.j.password) || '';
+        self.showToast('Приглашение создано: ' + d.username + (pw ? ' · пароль: ' + pw + ' — покажите один раз; смена в профиле' : ''));
         self.setState({ modal: null, inviteDraft: null });
         self.loadAdmin();
       })
@@ -8143,6 +8187,12 @@ class Component extends DCLogic {
       setAdminNewUsername: (e) => this.setState({adminNew: Object.assign({}, s.adminNew||{}, {username: e.target.value})}),
       setAdminNewName: (e) => this.setState({adminNew: Object.assign({}, s.adminNew||{}, {name: e.target.value})}),
       setAdminNewDepartment: (e) => this.setState({adminNew: Object.assign({}, s.adminNew||{}, {department: e.target.value})}),
+      adminDeptOptions: (function () {
+        var opts = [{ v: '', label: '— без отдела —' }].concat(s.famOptions || []);
+        var cur = (s.adminNew || {}).department || '';
+        if (cur && !opts.some(function (o) { return o.v === cur; })) opts.push({ v: cur, label: cur });
+        return opts;
+      })(),
       setAdminNewRole: (e) => this.setState({adminNew: Object.assign({}, s.adminNew||{}, {role: e.target.value})}),
       createAdminUser: () => {
         var n = s.adminNew || {}, self = this;
@@ -8152,7 +8202,9 @@ class Component extends DCLogic {
           .then(function(r){ return r.json().then(function(j){ return { ok: r.ok, j: j || {} }; }); })
           .then(function(res){ if (!res.ok) { self.showToast('Не заведён: ' + (res.j.detail || 'ошибка')); return; }
             self.setState({ adminNew: {username:'',name:'',department:'',role:'analyst'} });
-            self.showToast('Пользователь заведён — роль и область в Keycloak'); self.loadAdmin(); })
+            var pw = res.j.password || '';
+            self.showToast('Пользователь заведён' + (pw ? ' · пароль: ' + pw + ' — покажите один раз; смена в профиле' : ''));
+            self.loadAdmin(); })
           .catch(function(){ self.showToast('ABOP недоступен'); });
       },
       adminUsers: (s.adminUsers||[]).map(x => { var c={admin:['rgba(139,92,246,.16)','var(--vio-ink)'],support:['rgba(59,130,246,.16)','#93c5fd'],manager:['rgba(245,158,11,.16)','var(--warn-ink)'],analyst:['rgba(52,211,153,.16)','var(--ok-ink)']}[x.level] || ['var(--w8)','var(--ink)']; return { id: x.id, username: x.username, email: x.email || '—', department: x.department || '—', level: x.level, enabled: x.enabled !== false, toggleLabel: x.enabled === false ? 'включить' : 'отключить', levelLabel: {admin:'администратор',support:'поддержка',manager:'менеджер',analyst:'аналитик'}[x.level] || x.level, roleBg: c[0], roleFg: c[1], statusDot: x.enabled ? '#34d399' : '#6b7280', checked: !!((s.massSel||{})[x.id]), tgMass: () => this.toggleMassUser(x.id), openAcc: () => this.openAccess(x.id),
@@ -11246,6 +11298,16 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
       setAccLevel: (e) => this.setState({ accDlg: Object.assign({}, s.accDlg, { level: e.target.value }) }),
       accDept: (s.accDlg || {}).department || '',
       setAccDept: (e) => this.setState({ accDlg: Object.assign({}, s.accDlg, { department: e.target.value }) }),
+      accDeptOptions: (function () {
+        var opts = [{ v: '', label: '— без отдела —' }].concat(s.famOptions || []);
+        var cur = (s.accDlg || {}).department || '';
+        if (cur && !opts.some(function (o) { return o.v === cur; })) opts.push({ v: cur, label: cur });
+        return opts;
+      })(),
+      accPass: (s.accDlg || {}).password || '',
+      setAccPass: (e) => this.setState({ accDlg: Object.assign({}, s.accDlg, { password: e.target.value }) }),
+      accLogout: (s.accDlg || {}).logout === true,
+      setAccLogout: () => this.setState({ accDlg: Object.assign({}, s.accDlg, { logout: ((s.accDlg || {}).logout !== true) }) }),
       accEnabled: (s.accDlg || {}).enabled !== false,
       setAccEnabled: () => this.setState({ accDlg: Object.assign({}, s.accDlg, { enabled: ((s.accDlg || {}).enabled === false) }) }),
       accLevels: ['admin', 'support', 'manager', 'analyst'].map(lv => ({
@@ -11262,6 +11324,12 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
       setInvRole: (e) => this.setState({ inviteDraft: Object.assign({}, s.inviteDraft, { role: e.target.value }) }),
       invDept: (s.inviteDraft || {}).department || '',
       setInvDept: (e) => this.setState({ inviteDraft: Object.assign({}, s.inviteDraft, { department: e.target.value }) }),
+      invDeptOptions: (function () {
+        var opts = [{ v: '', label: '— без отдела —' }].concat(s.famOptions || []);
+        var cur = (s.inviteDraft || {}).department || '';
+        if (cur && !opts.some(function (o) { return o.v === cur; })) opts.push({ v: cur, label: cur });
+        return opts;
+      })(),
       invRoles: ['analyst', 'manager', 'support', 'admin'].map(lv => ({
         v: lv, label: ({ admin: 'администратор', support: 'поддержка', manager: 'менеджер', analyst: 'аналитик' })[lv],
         sel: ((s.inviteDraft || {}).role || 'analyst') === lv ? 'true' : 'false'

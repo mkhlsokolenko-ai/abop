@@ -1033,6 +1033,10 @@
   ],
   [
     "POST",
+    "/api/admin/users/{uid}/password"
+  ],
+  [
+    "POST",
     "/api/agents"
   ],
   [

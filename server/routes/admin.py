@@ -23,6 +23,7 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException
 
 from .. import admin_store, audit_store, cachebus, clients, dlq_store, hitl_store, kc_admin
+from .. import secrets as server_secrets
 from .. import observability as obs
 from .. import pipeline_store, rbac_map, run_bus, run_queue, run_store, runner
 from ..deps import _LEVELS, _role_level, require_level, user
@@ -85,21 +86,43 @@ def _kc_base() -> str:
     return iss.split("/realms/")[0].rstrip("/")
 
 
-_KC_НЕ_НАСТРОЕН = ("админ-API Keycloak не настроено: не задан KC_ADMIN_PASS. "
-                   "Пользователи, роли и штат ведутся в Keycloak — без доступа к нему читать нечего.")
+_KC_НЕ_НАСТРОЕН = ("админ-API Keycloak не настроено: нет KC_ADMIN_PASS (env) и секрета "
+                   "keycloak/admin-pass в менеджере секретов. Пользователи, роли и штат ведутся "
+                   "в Keycloak — без доступа к нему читать нечего.")
+
+# Секрет Keycloak: env — переходный канал, канон — OpenBao (`keycloak/admin-pass`, контракт
+# secrets.py). Кэш на процесс: креденшенл не меняется в рантайме, новый — рестарт контейнера.
+_KC_PASS_КЭШ: str | None = None
+
+
+def _kc_pass() -> str:
+    """Пароль админа Keycloak: env KC_ADMIN_PASS или секрет keycloak/admin-pass из менеджера.
+    Значение нигде не логируется и не попадает в ответы/аудит — только в token-запрос KC."""
+    global _KC_PASS_КЭШ
+    if os.getenv("KC_ADMIN_PASS", ""):
+        return os.getenv("KC_ADMIN_PASS", "")
+    if _KC_PASS_КЭШ is not None:
+        return _KC_PASS_КЭШ
+    if server_secrets.бэкенд() != "vault":
+        return ""
+    try:
+        _KC_PASS_КЭШ = server_secrets.прочитать("keycloak/admin-pass") or ""
+    except server_secrets.SecretStoreError:
+        return ""  # READ-ручки честно скажут «не настроено»; мутации словят 501 ниже по коду
+    return _KC_PASS_КЭШ
 
 
 def _kc_configured() -> bool:
     """Настроено ли админ-API Keycloak. READ-ручки при `false` отвечают 200 с пустым телом и
     причиной: 501 «не реализовано» было неправдой — ручка реализована, просто не настроена, и
     браузер писал ошибку в консоль на каждой загрузке."""
-    return bool(os.getenv("KC_ADMIN_PASS", ""))
+    return bool(_kc_pass())
 
 
 async def _kc_admin_token(client) -> str:
     """Токен админа Keycloak (realm master, client admin-cli) по KC_ADMIN_USER/KC_ADMIN_PASS."""
     usr = os.getenv("KC_ADMIN_USER", "admin")
-    pw = os.getenv("KC_ADMIN_PASS", "")
+    pw = _kc_pass()
     if not pw:
         raise HTTPException(501, "KC_ADMIN_PASS не задан на сервере (нужен для админ-панели)")
     r = await client.post(_kc_base() + "/realms/master/protocol/openid-connect/token",
@@ -220,7 +243,19 @@ async def admin_user_create(body: dict, u: dict = Depends(user)) -> dict:
         payload["attributes"] = attrs
     if str(b.get("password") or ""):
         payload["credentials"] = [{"type": "password", "value": str(b["password"]),
-                                   "temporary": True}]
+                                   "temporary": False}]
+    пароль_сгенерирован = ""
+    if not payload.get("credentials"):
+        # Пароль не передали — генерируем действующий сами: человек без пароля не вошёл бы,
+        # а «завести руками в Keycloak» — ровно то, от чего экран избавляет. НЕ временный:
+        # password grant (веб и тонкий клиент) не пускает с required action — смена пароля
+        # живёт в профиле платформы (/api/me/password, Account REST проверит старый).
+        # Значение возвращается ОДИН раз в ответе (в БД/аудит не попадает).
+        import secrets as _sec
+        алфавит = "23456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz"
+        пароль_сгенерирован = "".join(_sec.choice(алфавит) for _ in range(12))
+        payload["credentials"] = [{"type": "password", "value": пароль_сгенерирован,
+                                   "temporary": False}]
 
     r = await kc_admin.call("POST", f"/admin/realms/{kc_admin.realm()}/users", json=payload)
     if r.status == 409:
@@ -233,13 +268,21 @@ async def admin_user_create(body: dict, u: dict = Depends(user)) -> dict:
     editor = u.get("name") or u.get("sub") or "dev"
     await audit_store.record(editor, "admin.user.create", username,
                              {"department": str(b.get("department") or ""), "role": role})
-    return {"ok": True, "id": uid, "username": username, "role": role or "analyst"}
+    return {"ok": True, "id": uid, "username": username, "role": role or "analyst",
+            "password": пароль_сгенерирован or str(b.get("password") or ""),
+            "generated": bool(пароль_сгенерирован),
+            "note": "действующий пароль — показывается один раз; сменит сам в профиле платформы"
+                    if пароль_сгенерирован else ""}
 
 
 @router.patch("/api/admin/users/{uid}")
 async def admin_user_patch(uid: str, body: dict, u: dict = Depends(user)) -> dict:
     """Изменить человека: роль, отдел, статус, почту, имя (admin+). Пустая роль снимает уровень —
-    действует умолчание кода (analyst). Остальные уровни при смене роли снимаются: уровень один."""
+    действует умолчание кода (analyst). Остальные уровни при смене роли снимаются: уровень один.
+
+    Права (роль/отдел) приезжают в токене: они применяются при СЛЕДУЮЩЕМ входе человека. Ответ
+    честно говорит `rights_changed`, а тело `{"logout": true}` гасит живые сессии сразу —
+    Keycloak перевыпустит токен уже с новыми правами, человеку достаточно перелогиниться."""
     require_level(u, "admin")
     b = body or {}
     if not _kc_configured():
@@ -280,8 +323,14 @@ async def admin_user_patch(uid: str, body: dict, u: dict = Depends(user)) -> dic
     editor = u.get("name") or u.get("sub") or "dev"
     await audit_store.record(editor, "admin.user.update", payload["username"],
                              {"fields": sorted(b.keys()), "role": b.get("role")})
+    права_менялись = any(k in b for k in ("role", "department"))
+    сессии_погашены = False
+    if права_менялись and b.get("logout"):
+        rl = await kc_admin.call("POST", f"/admin/realms/{kc_admin.realm()}/users/{uid}/logout")
+        сессии_погашены = rl.status < 400
     return {"ok": True, "id": uid, "username": payload["username"],
-            "roles": await _роли_пользователя(uid)}
+            "roles": await _роли_пользователя(uid),
+            "rights_changed": права_менялись, "sessions_killed": сессии_погашены}
 
 
 @router.post("/api/admin/users/{uid}/logout")
@@ -299,6 +348,32 @@ async def admin_user_logout(uid: str, u: dict = Depends(user)) -> dict:
     editor = u.get("name") or u.get("sub") or "dev"
     await audit_store.record(editor, "admin.user.logout", str(cur.get("username") or uid), {})
     return {"ok": True, "id": uid, "username": cur.get("username") or ""}
+
+
+@router.post("/api/admin/users/{uid}/password")
+async def admin_user_password(uid: str, body: dict, u: dict = Depends(user)) -> dict:
+    """Выдать человеку новый пароль (admin+). Значение живёт только в Keycloak: ABOP его не
+    хранит, не логирует и не возвращает — в аудит попадает сам факт сброса, без секрета.
+    Умолчание — действующий пароль: password grant (веб и тонкий клиент) не пускает с
+    required action, смена живёт в профиле платформы. `temporary=true` — для каналов
+    с браузерным входом (PKCE-десктоп): Keycloak сам покажет смену."""
+    require_level(u, "admin")
+    b = body or {}
+    pw = str(b.get("password") or "")
+    if len(pw) < 8:
+        raise HTTPException(422, "пароль короче 8 символов")
+    if not _kc_configured():
+        raise HTTPException(503, _KC_НЕ_НАСТРОЕН)
+    cur = await _kc_user(uid)
+    temporary = bool(b.get("temporary", False))
+    r = await kc_admin.call("PUT", f"/admin/realms/{kc_admin.realm()}/users/{uid}/reset-password",
+                            json={"type": "password", "value": pw, "temporary": temporary})
+    if r.status not in (200, 204):
+        raise HTTPException(502, f"Keycloak не принял пароль (HTTP {r.status})")
+    editor = u.get("name") or u.get("sub") or "dev"
+    await audit_store.record(editor, "admin.user.password", str(cur.get("username") or uid),
+                             {"temporary": temporary})  # значение — никуда, только факт
+    return {"ok": True, "id": uid, "username": cur.get("username") or "", "temporary": temporary}
 
 
 @router.get("/api/admin/staff")

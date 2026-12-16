@@ -55,7 +55,15 @@ web_api НЕ дублирует логику — только выставляе
 
 **Онбординг из админки** (пока IdP не подключён): `POST /api/admin/users`
 `{username,email,name,department,role,password?}` и `PATCH /api/admin/users/{uid}` — только
-`admin`, каждое действие пишется в аудит.
+`admin`, каждое действие пишется в аудит. Без переданного пароля сервер генерирует
+действующий и возвращает его ОДИН раз (в БД/аудит значение не попадает; НЕ временный —
+password grant с required action не пускает, смена — `/api/me/password`). PATCH понимает
+`{"logout": true}` — погасить живые сессии сразу, права (роль/отдел) применяются следующим
+входом; ответ говорит `rights_changed` / `sessions_killed`. Сброс пароля админом:
+`POST /api/admin/users/{uid}/password` `{password, temporary?}` (умолчание — действующий;
+`temporary=true` — только для каналов с браузерным входом, PKCE-десктоп). Пароль админа
+Keycloak читается из env `KC_ADMIN_PASS` или секрета `keycloak/admin-pass` менеджера секретов
+(OpenBao; env — переходный канал, канон — менеджер).
 
 **Идемпотентность (P2-3):** заголовок `X-Request-ID` на мутациях (`POST/PUT/PATCH/DELETE`
 `/api/*`, `/scim/*`). Повтор с тем же ID → сохранённый ответ + `X-Idempotent-Replay: 1`,
@@ -740,6 +748,7 @@ CORS открыт для dev; в проде сузить до домена ср�
 | `PUT /api/admin/access/2fa` `{enforced}` | admin | «обязать всех»: defaultAction required-action CONFIGURE_TOTP — при следующем входе realm спросит настройку OTP. PUT обязан нести полный объект (alias/name/providerId/priority), иначе KC стирает поля |
 | `PUT /api/admin/access/token-life` `{hours: 1\|168\|720}` | admin | SSO Idle (`ssoSessionIdleTimeout`): как долго живёт вход без обращения. Access-токен всегда короткий — это не про него. Только из селекта (`422`) — политика среды, не менеджера отдела |
 | `POST /api/admin/users/{uid}/logout` | admin | карточка «Пользователи»: погасить сессии юзера, учётку не трогая |
+| `POST /api/admin/users/{uid}/password` | admin | выдать юзеру пароль `{password, temporary?}`; значение живёт только в Keycloak — в ответ/аудит не попадает |
 | `GET /api/admin/grants` | support+ | §5.10 персональные надбавки прав: `{grants[{sub,login,level,until,by,at,expired}]}` (и протухшие — показать, что было) |
 | `POST /api/admin/grants` `{sub,login?,level,until}` | admin | выдать/продлить надбавку («лично до 31.12»): уровень выше роли, **только со сроком** (≤366 дней), не `admin` (админа назначает IdP) и не задним числом — **422**; запись на sub одна; ABAC-области не расширяет; применяется сразу через `deps.user` (кэш 30с); аудит `grant.grant` |
 | `POST /api/admin/grants/revoke` `{sub}` | admin | снять надбавку; **404**, если её не было; аудит `grant.revoke` |
