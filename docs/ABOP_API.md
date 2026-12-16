@@ -72,7 +72,10 @@ Keycloak читается из env `KC_ADMIN_PASS` или секрета `keyclo
 sub пользователя), `GET /api/admin/workspaces`, `DELETE /api/admin/workspaces/{uid}` —
 support+, пишутся в аудит. Тонкий мост к фабрике fabric-gateway (отдельный репо/контейнер
 с docker.sock на том же хосте): `POST` идемпотентен — существующий воркспейс вернёт тот же
-доступ `{url, login, password, port, exists}`. Без env `ABOP_WS_FACTORY` + `ABOP_WS_FACTORY_TOKEN`
+доступ `{url, login, password, port, exists}`. Воркспейс — оболочка VS Code в браузере
+(code-server) с выбором ИИ-инструмента (Codex коммунальный / Claude Code своим ключом);
+вход паролем, поле `login` оставлено для совместимости, интерфейсом не используется.
+Без env `ABOP_WS_FACTORY` + `ABOP_WS_FACTORY_TOKEN`
 GET отвечает `{configured: false}` с причиной, мутации — 501. Контур пилотный «без обвязки»:
 квот/TTL/шлюзов нет, подписка ≠ API (ToS-риск — банку не обещать, ROADMAP_2027 R-05).
 
