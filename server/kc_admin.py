@@ -33,7 +33,30 @@ def realm() -> str:
 
 def configured() -> bool:
     """Задан ли пароль админа Keycloak — без него Admin REST недоступен."""
-    return bool(os.getenv("KC_ADMIN_PASS", ""))
+    return bool(_pass())
+
+
+# Пароль админа KC: env KC_ADMIN_PASS — переходный канал, канон — секрет keycloak/admin-pass
+# в менеджере секретов (OpenBao, контракт server/secrets.py). Кэш на процесс: значение
+# не перечитывается в рантайме, смена — запись секрета + рестарт контейнера.
+_PASS_КЭШ: str | None = None
+
+
+def _pass() -> str:
+    """Пароль админа KC: env или секрет менеджера. В логи/ответы не попадает."""
+    global _PASS_КЭШ
+    if os.getenv("KC_ADMIN_PASS", ""):
+        return os.getenv("KC_ADMIN_PASS", "")
+    if _PASS_КЭШ is not None:
+        return _PASS_КЭШ
+    if os.getenv("ABOP_SECRETS_BACKEND", "db") != "vault":
+        return ""
+    try:
+        from . import secrets as _sec
+        _PASS_КЭШ = _sec.прочитать("keycloak/admin-pass") or ""
+    except _sec.SecretStoreError:
+        return ""  # ручки скажут «не настроено»; fail-soft на чтении, мутация не пройдёт
+    return _PASS_КЭШ
 
 
 @dataclass
@@ -53,9 +76,9 @@ async def _token(client: httpx.AsyncClient) -> str:
     if _ТОКЕН["value"] and time.time() < _ТОКЕН["exp"]:
         return str(_ТОКЕН["value"])
     usr = os.getenv("KC_ADMIN_USER", "admin")
-    pw = os.getenv("KC_ADMIN_PASS", "")
+    pw = _pass()
     if not pw:
-        raise RuntimeError("KC_ADMIN_PASS не задан — Keycloak Admin REST недоступен")
+        raise RuntimeError("нет KC_ADMIN_PASS и секрета keycloak/admin-pass — Keycloak Admin REST недоступен")
     r = await client.post(base() + "/realms/master/protocol/openid-connect/token",
                           data={"client_id": "admin-cli", "grant_type": "password",
                                 "username": usr, "password": pw})

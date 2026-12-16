@@ -23,7 +23,6 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException
 
 from .. import admin_store, audit_store, cachebus, clients, dlq_store, hitl_store, kc_admin
-from .. import secrets as server_secrets
 from .. import observability as obs
 from .. import pipeline_store, rbac_map, run_bus, run_queue, run_store, runner
 from ..deps import _LEVELS, _role_level, require_level, user
@@ -90,39 +89,18 @@ _KC_НЕ_НАСТРОЕН = ("админ-API Keycloak не настроено: �
                    "keycloak/admin-pass в менеджере секретов. Пользователи, роли и штат ведутся "
                    "в Keycloak — без доступа к нему читать нечего.")
 
-# Секрет Keycloak: env — переходный канал, канон — OpenBao (`keycloak/admin-pass`, контракт
-# secrets.py). Кэш на процесс: креденшенл не меняется в рантайме, новый — рестарт контейнера.
-_KC_PASS_КЭШ: str | None = None
-
-
-def _kc_pass() -> str:
-    """Пароль админа Keycloak: env KC_ADMIN_PASS или секрет keycloak/admin-pass из менеджера.
-    Значение нигде не логируется и не попадает в ответы/аудит — только в token-запрос KC."""
-    global _KC_PASS_КЭШ
-    if os.getenv("KC_ADMIN_PASS", ""):
-        return os.getenv("KC_ADMIN_PASS", "")
-    if _KC_PASS_КЭШ is not None:
-        return _KC_PASS_КЭШ
-    if server_secrets.бэкенд() != "vault":
-        return ""
-    try:
-        _KC_PASS_КЭШ = server_secrets.прочитать("keycloak/admin-pass") or ""
-    except server_secrets.SecretStoreError:
-        return ""  # READ-ручки честно скажут «не настроено»; мутации словят 501 ниже по коду
-    return _KC_PASS_КЭШ
-
 
 def _kc_configured() -> bool:
     """Настроено ли админ-API Keycloak. READ-ручки при `false` отвечают 200 с пустым телом и
     причиной: 501 «не реализовано» было неправдой — ручка реализована, просто не настроена, и
     браузер писал ошибку в консоль на каждой загрузке."""
-    return bool(_kc_pass())
+    return kc_admin.configured()
 
 
 async def _kc_admin_token(client) -> str:
     """Токен админа Keycloak (realm master, client admin-cli) по KC_ADMIN_USER/KC_ADMIN_PASS."""
     usr = os.getenv("KC_ADMIN_USER", "admin")
-    pw = _kc_pass()
+    pw = kc_admin._pass()
     if not pw:
         raise HTTPException(501, "KC_ADMIN_PASS не задан на сервере (нужен для админ-панели)")
     r = await client.post(_kc_base() + "/realms/master/protocol/openid-connect/token",
