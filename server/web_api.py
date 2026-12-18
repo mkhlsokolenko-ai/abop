@@ -34,6 +34,7 @@ from . import budget_store
 from . import usage_store
 from . import access, admin_store, agent_store, arbiter, assembly, audit_store, backlog_store, blackboard, canon_store, dept_tasks, planner, cachebus, channel_tokens, charts, clients, compute, contract_store, cost_estimate, dataplane_store, decisions, delivery as delivery_mod, dlq_store, families_store, lexicon, matrix_store, ncr_store, nlu, finding_store, findings, hitl_store, identity_store, ingress, knowledge_store, langfuse_trace, layout_store, observability as obs, bpmn_import, dataplane_records, mcp_server, personal_kb, pipeline_store, process_deploy, process_store, rbac_map, reglament_store, chat_store, orchestrator, report_compose, report_store, choice_store, doclink, rules_store, run_cache_store, run_parts_store, run_store, runner, safety, pipeline_graph, schema_store, skill_contract, skill_store, skill_templates, skill_tools, slava, systems_store, trigger_store, triggers, run_bus, run_queue, supervisor, userdata_store  # noqa: E402
 from .config import settings  # noqa: E402
+from .rights import store as _rights_store  # noqa: E402  (шаг 0 прав: стор и резолвер, без гейтов)
 from .vectors import cosine as _cosine  # noqa: E402
 from .nlu import nlu_config  # noqa: E402  (пороги подбора переехали к разбору фразы)
 
@@ -596,6 +597,7 @@ async def _startup() -> None:
     await run_store.init()
     await layout_store.init()
     await audit_store.init()
+    await _rights_store.init()      # шаг 0 прав: таблицы rights_* (гейты и заявки — следующие шаги)
     await skill_store.init()
     await admin_store.init()
     await userdata_store.init()
