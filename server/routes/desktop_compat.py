@@ -63,6 +63,10 @@ _КАРТА: list[tuple[str, str, str]] = [
     # прогоны: список и один прогон — те же данные, что у сайдкара через /api/runs/*
     ("GET", "/api/modules/runs/list", "/api/runs"),
     ("GET", "/api/modules/runs/item/{rid}", "/api/runs/{rid}"),
+    ("GET", "/api/modules/findings/list", "/api/findings"),
+    ("POST", "/api/modules/findings/mark", "/api/registry/findings/decide-batch"),
+    ("GET", "/api/modules/findings/canon", "/api/data/canon"),
+    ("GET", "/api/modules/findings/canon/{key}", "/api/data/canon/{key}"),
 ]
 
 

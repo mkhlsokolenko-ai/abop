@@ -292,7 +292,38 @@ def card_from_finding(run: dict, f: dict, label: dict | None) -> dict:
         },
         "norm": {"title": norm.get("title") or "", "section": norm.get("section") or "", "url": norm.get("url") or "", "file": norm.get("file") or ""},
         "label": label,
+        **({"registry_id": str(f["registry_id"])} if f.get("registry_id") else {}),
+        **_evidence(f),
     }
+
+
+def _evidence(result: dict) -> dict:
+    # Только явные данные результата проверки: статус группы не подтверждает эффект.
+    raw = result.get("evidence")
+    if not isinstance(raw, dict):
+        return {}
+    fields = {
+        "numbers": ("label", "value", "source"),
+        "objects": ("id", "title", "meta", "details", "url", "date"),
+        "timeline": ("date", "event", "object_id"),
+        "defects": ("id", "title", "status", "cause", "facts", "check", "conclusion", "object_ids"),
+        "effect": ("type", "status", "amount", "unit", "basis", "object_id", "received_amount"),
+    }
+
+    def select(row: dict, keys: tuple) -> dict:
+        return {key: value for key in keys if isinstance(value := row.get(key), (str, int, float))
+                or (key == "object_ids" and isinstance(value, list) and all(isinstance(x, str) for x in value))}
+
+    evidence = select(raw, ("first", "calculation", "scope"))
+    if isinstance(raw.get("missing"), list):
+        evidence["missing"] = [x for x in raw["missing"] if isinstance(x, str)]
+    for key, keys in fields.items():
+        value = raw.get(key)
+        if key == "effect" and isinstance(value, dict):
+            evidence[key] = select(value, keys)
+        elif key != "effect" and isinstance(value, list):
+            evidence[key] = [select(x, keys) for x in value if isinstance(x, dict)]
+    return {"evidence": evidence}
 
 
 def card_from_investigation(run: dict, iv: dict, label: dict | None) -> dict:
@@ -367,8 +398,9 @@ def _co_defects(cards: list[dict]) -> None:
         uuid = str(((c.get("doc") or {}).get("uuid")) or "")
         соседи = [x for x in по_документу.get(uuid, []) if x is not c] if uuid else []
         c["co_defects"] = [{"id": x["id"], "check": x["check"], "kind": x["kind"],
-                            "severity": x["severity"],
-                            "amount": (x["amount_text"] if x.get("amount") is not None else "")}
+                            "severity": x["severity"], "amount": x["amount_text"] if x.get("amount") is not None else "",
+                            **{key: x[key] for key in ("правило", "explain", "broken_link", "chain", "label",
+                                                       "doc_line", "doc_url")}}
                            for x in соседи]
 
 

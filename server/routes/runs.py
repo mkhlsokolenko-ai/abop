@@ -32,7 +32,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse
 
 from .. import admin_store, agent_store, arbiter, assembly, audit_store, blackboard, channel_tokens, chat_store, contract_store, finding_store
-from .. import findings, hitl_store, identity_store, levels, llm_keys
+from .. import access, findings, findings_registry, hitl_store, identity_store, levels, llm_keys, systems_store
 from .. import observability as obs
 from .. import pipeline_graph, report_store, resume_store, run_bus, run_explain, run_queue, run_store, runner, schema_store
 from .. import skill_contract
@@ -855,6 +855,16 @@ async def run_queue_stats(u: dict = Depends(user)) -> dict:
     return st
 
 
+async def _finding_system_visible(run: dict, u: dict, cache: dict) -> bool:
+    sid = (run.get("audit_scope") or {}).get("граница_расчёта")
+    family = u.get("department")
+    if not sid or family in (None, "*"):
+        return True
+    if sid not in cache:
+        cache[sid] = await systems_store.get(sid) or {}
+    return access.can_reach_system(family, cache[sid])[0]
+
+
 async def _run_visible(run_id: str, u: dict) -> dict:
     run = await run_store.get(run_id)
     if not run:
@@ -862,6 +872,8 @@ async def _run_visible(run_id: str, u: dict) -> dict:
     ag = await agent_store.get(run.get("agent_id") or "")
     if ag and not can_see_family(u, ag.get("family")):
         raise HTTPException(403, "прогон другого отдела")
+    if not await _finding_system_visible(run, u, {}):
+        raise HTTPException(403, "нет доступа к системе клиента")
     run = dict(run)
     run["run_id"] = run.get("run_id") or run.get("id") or run_id
     run["agent_name"] = (ag or {}).get("name")
@@ -917,7 +929,8 @@ async def run_finding_unlabel(run_id: str, finding_id: str, u: dict = Depends(us
 
 
 @router.get("/api/findings")
-async def findings_journal(limit: int = 60, runs: int = 12, agent_id: str = "", u: dict = Depends(user)) -> dict:
+async def findings_journal(limit: int = 60, runs: int = 12, agent_id: str = "", u: dict = Depends(user),
+                           cls: str = "", severity: str = "", cross: int = 0, q: str = "") -> dict:
     """Журнал находок пилота 1С по последним прогонам аудитора/следователя (ABAC по семье) + метрики пилота."""
     briefs = {a["id"]: a for a in await agent_store.list_for(None, limit=500)}
     briefs.update({a["id"]: a for a in await agent_store.list_for(None, limit=500, archived=True)})
@@ -932,14 +945,17 @@ async def findings_journal(limit: int = 60, runs: int = 12, agent_id: str = "", 
         picked.append((it, ag))
         if len(picked) >= max(1, min(50, runs)):
             break
-    run_ids = [it["id"] for it, _ in picked]
+    systems: dict = {}
+    visible = []
+    for it, ag in picked:
+        full = await run_store.get(it["id"])
+        if full and await _finding_system_visible(full, u, systems):
+            visible.append((it, ag, full))
+    run_ids = [it["id"] for it, _, _ in visible]
     labels = await finding_store.labels_for_runs(run_ids)
     cards: list[dict] = []
     seen: dict[str, dict] = {}   # одна и та же находка в повторных прогонах — показываем свежую, разметку берём откуда есть
-    for it, ag in picked:        # picked — от свежих к старым
-        full = await run_store.get(it["id"])
-        if not full:
-            continue
+    for it, ag, full in visible:  # от свежих к старым
         full = dict(full); full["run_id"] = it["id"]; full["agent_name"] = ag.get("name")
         for c in findings.cards_for_run(full, labels.get(it["id"], {})):
             c["agent_name"] = ag.get("name")
@@ -951,7 +967,27 @@ async def findings_journal(limit: int = 60, runs: int = 12, agent_id: str = "", 
             elif not prev.get("label") and c.get("label"):
                 prev["label"] = dict(c["label"], from_run=c["run_id"])
     metrics = findings.pilot_metrics(cards)
-    return {"items": cards[:max(1, min(500, limit))], "total": len(cards), "runs": run_ids, "metrics": metrics}
+    shown = cards[:max(1, min(500, limit))]
+    classes = sorted({c["cls"] for c in shown if c["cls"]})
+    severities = sorted({c["severity"] for c in shown if c["severity"]})
+    words = q.lower().split()
+
+    def matches(c: dict) -> bool:
+        if (cls and cls != c["cls"]) or (severity and severity != c["severity"]) or (cross and not c["cross"]):
+            return False
+        text = " ".join(str(c.get(k) or "") for k in
+                        ("id", "check", "kind", "doc_line", "agent_name", "клиент", "организация"))
+        rule = c["правило"]
+        text += " " + " ".join((str(c["explain"].get("what") or ""), rule["код"], rule["набор"]))
+        return all(word in text.lower() for word in words)
+
+    shown = [c for c in shown if matches(c)]
+    states = await _aio.to_thread(findings_registry.состояния, {c["registry_id"] for c in shown if c.get("registry_id")})
+    for c in shown:
+        if c.get("registry_id") in states:
+            c["group_status"] = states[c["registry_id"]]
+    return {"items": shown, "total": len(cards), "shown": len(shown), "runs": run_ids,
+            "metrics": metrics, "classes": classes, "severities": severities}
 
 
 @router.get("/api/runs")
@@ -1076,9 +1112,7 @@ def шаги_с_источниками(run: dict) -> list[dict]:
 @router.get("/api/runs/{run_id}")
 async def run_get(run_id: str, u: dict = Depends(user)) -> dict:
     """Полная запись прогона (волны, доска, вердикт, run_metrics)."""
-    r = await run_store.get(run_id)
-    if not r:
-        raise HTTPException(404, "нет такого прогона")
+    r = await _run_visible(run_id, u)
     # «Источники шага» собираем здесь, а не в браузере: данные были в записи всё это время, но
     # разбросаны по findings и run_metrics, и каждый клиент собирал бы их по-своему.
     return {**r, "step_sources": шаги_с_источниками(r)}
