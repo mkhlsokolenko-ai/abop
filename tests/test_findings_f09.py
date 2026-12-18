@@ -9,7 +9,7 @@ from fastapi import HTTPException
 
 from server import web_api  # noqa: F401 — инициализирует путь CLI для роутов
 from server import findings
-from server.routes import runs
+from server.routes import desktop_compat, inbox, runs
 
 
 @pytest.fixture
@@ -91,3 +91,37 @@ for (const effect of [
 assert.equal(safeSource09("javascript:void(0)"), "");
 assert.equal(evidence09({group_status: "исправлено"}).effect.status, "Эффект не установлен");
 ''', encoding="utf-8", timeout=20)
+
+
+def test_registry_card_route(monkeypatch):
+    """«История решений» карточки: запись реестра по id находки, чужой id — честные 404."""
+    rows = [{"id": "f1", "состояние": "отложено", "кем": "Дима", "отложено_до": "2026-12-31"}]
+    monkeypatch.setattr(inbox.реестр, "список", lambda *a, **k: rows)
+    assert asyncio.run(inbox.findings_card("f1", {}))["finding"] == rows[0]
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(inbox.findings_card("nope", {}))
+    assert exc.value.status_code == 404
+
+
+def test_card_routes_in_thin_client_map():
+    """Тонкий клиент: «Проверить повторно» и «История решений» — те же ручки реестра, что в приложении."""
+    подобрать = desktop_compat._подобрать
+    assert подобрать("POST", "/api/modules/findings/verify/f-1") == "/api/registry/findings/f-1/verify"
+    assert подобрать("GET", "/api/modules/findings/history/f-1") == "/api/registry/findings/f-1"
+    assert подобрать("GET", "/api/modules/findings/canon/B1") == "/api/data/canon/B1"
+
+
+def test_card_decision_is_primary_action():
+    """Подвал карточки — как в inspect13 и мокапе F09: решение основной кнопкой, пакет доказательств
+    второстепенной; цикл «признать → исправление → проверить повторно» и «Отложить» на месте."""
+    wire = (Path(__file__).resolve().parents[1] / "desktop/ui/core/wire113.js").read_text(encoding="utf-8")
+    card = wire[wire.index("function liveFindingCard13"):wire.index("async function liveDecideOne13")]
+    assert 'decide("подтверждено", "Признать группу")' in card
+    assert 'decide("исправлено", "Сообщить об исправлении")' in card
+    assert 'primary("verify09:"' in card and '"Проверить повторно"' in card
+    assert '"Отложить"' in card and '"История решений"' in card
+    # скачивание становится основной кнопкой только когда решать некому (нет права или записи в реестре)
+    assert card.count('primary("export09"') == 1 and card.count('out("export09"') == 1
+    assert '"Контекст"' in card                                           # раздел скрыт на экране, в TXT остался
+    assert '"Вернуть в работу"' in card and '"Открыть повторно"' in card
+    assert 'state === "исправлено") { main = primary("verify09:"' in card   # после исправления — проверка

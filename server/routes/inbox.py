@@ -161,6 +161,19 @@ async def findings_list(project: str = "", process: str = "", state: str = "",
             "сводка": реестр.сводка(project, process, organisation, строки=строки)}
 
 
+@router.get("/api/registry/findings/{finding_id}")
+async def findings_card(finding_id: str, u: dict = Depends(user)) -> dict:
+    """Запись реестра по одной находке — «История решений» карточки доказательств.
+
+    Снимка карточки на момент решения реестр не хранит: здесь только то, что записано, —
+    кто, когда и почему решал, факт исправления и прежние исправления.
+    """
+    н = next((s for s in реестр.список() if str(s.get("id")) == finding_id), None)
+    if not н:
+        raise HTTPException(404, "находки с таким id в реестре нет")
+    return {"finding": н}
+
+
 @router.post("/api/registry/findings/{finding_id}/decide")
 async def findings_decide(finding_id: str, body: dict | None = None,
                           u: dict = Depends(user)) -> dict:

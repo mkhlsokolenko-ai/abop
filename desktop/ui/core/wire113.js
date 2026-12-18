@@ -1418,30 +1418,83 @@ function liveFindingCard13(x) {
     const i = objects.findIndex(o => o.id === k);
     return i < 0 ? "" : ln("object09:" + i, esc(objects[i].title || "Реквизиты объекта"), "doc");
   };
-  const rows = rs => rs.map(r => r.rows
-    ? '<article class="stack"><h3>' + esc(r.title) + '</h3>' + rows(r.rows) + '</article>'
-    : (r.label || r.text ? help8([r.label, r.text].filter(Boolean).join(": ")) : "")
-      + (r.refs.length ? row10(r.refs.map(openObject).join('')) : "")).join('');
-  const sections = evidenceSections09(m).map(({ title, rows: rs, key }) => {
-    const heading = key === "deviations" ? "Отклонения" : title;
-    if (!key || rs.length <= 2) return box10(heading, '<div class="stack">' + rows(rs) + '</div>');
-    const tail = "evidence09-" + key;
-    return box10(heading, '<div class="stack">' + rows(rs.slice(0, 2))
-      + '<div id="' + tail + '" hidden><div class="stack">' + rows(rs.slice(2)) + '</div></div>'
-      + row10('<button type="button" class="outline" aria-expanded="false" aria-controls="' + tail
-        + '" data-evidence-more="' + (rs.length - 2) + '">Показать ещё · ' + (rs.length - 2) + '</button>')
-      + '</div>', tag("Всего: " + rs.length));
-  });
+  // Короткие «метка — значение» — строками основания, как basis111 инспектора (R01 брифа);
+  // длинные пояснения — абзацем. На экране только заполненное: «Нет данных» остаётся в TXT-пакете,
+  // а в карточке не занимает первый экран раньше эффекта и «Что проверить первым» (слово 18.12).
+  const short = t => t.length <= 80 && !/\S{25,}/.test(t);
+  const filled = r => r.text !== "Нет данных";
+  const refs = r => r.refs.length ? row10(r.refs.map(openObject).join('')) : "";
+  const line = r => (r.text ? (r.label && short(r.text)
+    ? '<div class="row basisRow"><small>' + esc(r.label) + '</small>' + sp + '<span>' + esc(r.text) + '</span></div>'
+    : help8(r.label ? r.label + ": " + r.text : r.text)) : "") + refs(r);
+  const rows = rs => rs.filter(r => r.rows ? r.rows.some(filled) : filled(r))
+    .map(r => r.rows ? '<article class="stack"><h3>' + esc(r.title) + '</h3>' + rows(r.rows) + '</article>' : line(r)).join('');
+  const all = evidenceSections09(m);
+  const take = title => (all.find(s => s.title === title) || {}).rows || [];
+  const block = (title, body) => body ? box10(title, body) : "";
+  // первый экран — как в мокапе F09: суть → отклонение → эффект → что проверить первым;
+  // «Контекст» (id, прогон, организация) дублирует шапку, ссылки и тег — остаётся в TXT
+  // строки обзора — живой платёжный ряд (payline, как rowsF13): название, пояснение, сумма справа
+  const brief = v => v.length <= 24 && !/\S{17,}/.test(v);
+  const payline = (name, extra, tone, value) => '<div class="payline"><div class="col"><b>' + esc(name) + '</b>'
+    + (extra ? '<small class="' + tone + '">' + esc(extra) + '</small>' : '') + '</div>'
+    + (value ? '<strong>' + esc(value) + '</strong>' : '') + '</div>';
+  const расчёт = (take("Отклонение").find(r => r.label === "Расчёт") || {}).text;
+  const numbers = m.numbers.map(n => {
+    const v = n.value == null || n.value === "" ? "" : String(n.value);
+    return brief(v) ? payline(n.label, n.source, "", v) : help8([n.label, [v, n.source].filter(Boolean).join(" · ")].filter(Boolean).join(": "));
+  }).join("") + (расчёт && расчёт !== "Нет данных" ? help8("Расчёт: " + расчёт) : "");
+  const [статус, тип, величина, основание] = ["Состояние", "Тип", "Величина", "Основание"]
+    .map(l => take("Эффект").find(r => r.label === l) || { label: l, text: "", refs: [] });
+  const эффект = !m.effect.type
+    ? box10("Эффект", help8("Эффект не установлен. Для этой группы доступны сведения исходного прогона."))
+    : box10("Эффект", '<div class="paytable">' + payline(тип.text, статус.text, m.effect.status === "Подтверждён" ? "ok" : "warn",
+        brief(величина.text) && величина.text !== "Нет данных" ? величина.text : "") + '</div>'
+      + (brief(величина.text) || величина.text === "Нет данных" ? "" : help8("Величина: " + величина.text))
+      + (основание.text === "Нет данных" ? "" : help8("Основание: " + основание.text) + refs(основание)));
+  const first = (take("Что проверить первым")[0] || {}).text;
+  const sections = all.filter(s => !["Контекст", "Отклонение", "Эффект", "Что проверить первым"].includes(s.title))
+    .map(({ title, rows: rs, key }) => {
+      const shown = rs.filter(r => r.rows ? r.rows.some(filled) : filled(r));
+      if (!shown.length) return "";
+      const heading = key === "deviations" ? "Отклонения" : title;
+      const lead = key === "sources" && m.scope ? help8("Объекты и период: " + m.scope) : "";
+      if (!key || shown.length <= 2) return box10(heading, '<div class="stack">' + lead + rows(shown) + '</div>');
+      const tail = "evidence09-" + key;
+      return box10(heading, '<div class="stack">' + lead + rows(shown.slice(0, 2))
+        + '<div id="' + tail + '" hidden><div class="stack">' + rows(shown.slice(2)) + '</div></div>'
+        + row10('<button type="button" class="outline" aria-expanded="false" aria-controls="' + tail
+          + '" data-evidence-more="' + (shown.length - 2) + '">Показать ещё · ' + (shown.length - 2) + '</button>')
+        + '</div>', tag("Всего: " + shown.length));
+    }).join('');
   const state = c.group_status || c.label?.["состояние"];
+  const check = String(c.check || "Находка");
   const intro = '<div class="caseTop"><div><small>' + esc([client09(c), c["период"]].filter(Boolean).join(" · "))
-    + '</small><h2>' + esc(m.deviation) + '</h2></div>' + sp + (state ? tag(state) : "") + '</div>';
+    + '</small>' + (c.amount == null ? "" : '<h2>' + esc(m.deviation) + '</h2>') + '</div>' + sp + (state ? tag(state) : "") + '</div>'
+    + (m.symptom && m.symptom !== check ? '<div class="desc13">' + esc(m.symptom) + '</div>' : '');
+  // решение — основная кнопка листа (как в inspect13), скачивание пакета — второстепенной;
+  // без права решать скачивание остаётся единственным действием карточки (§10 брифа: одна основная)
   const mark = (s, title) => out("markOne13:" + x + ":" + s, title);
+  const decide = (s, title) => primary("markOne13:" + x + ":" + s, title, "check");
+  const defer = out("defer09:" + x, "Отложить", "clock");
+  const download = out("export09", "Скачать пакет доказательств", "download");
+  let main = primary("export09", "Скачать пакет доказательств", "download"), side = "";
+  if (ME?.can_approve && c.group_status) {
+    if (!state || state === "найдено") { main = decide("подтверждено", "Признать группу"); side = mark("отклонено", "Отклонить") + defer; }
+    else if (state === "подтверждено") { main = decide("исправлено", "Сообщить об исправлении"); side = out("verify09:" + x, "Проверить повторно") + defer; }
+    else if (state === "исправлено") { main = primary("verify09:" + x, "Проверить повторно", "check"); side = mark("подтверждено", "Открыть повторно"); }
+    else if (state === "отложено") main = mark("подтверждено", "Вернуть в работу");
+    else if (state === "отклонено") main = mark("подтверждено", "Открыть повторно");
+    side = download + side;
+  }
   const origin = origin12 || document.activeElement;
-  evidencePanel09(c.check || "Находка", intro + sections.join('')
-    + row10((c.run_id ? out("findingRun09:" + c.run_id, "Исходный прогон") : "") + ln("norms", "Нормативная база")),
-    primary("export09", "Скачать пакет доказательств", "download")
-    + (ME?.can_approve && c.group_status ? (state === "подтверждено" ? mark("исправлено", "Сообщить об исправлении")
-      : (!state || state === "найдено" ? mark("подтверждено", "Признать группу") + mark("отклонено", "Отклонить") : "")) : ""));
+  // обзор «Отклонение | Эффект» — в две колонки, как в мокапе F09; на узком листе колонка одна
+  const обзор = numbers ? '<div class="cols13">' + block("Отклонение", numbers) + эффект + '</div>' : эффект;
+  evidencePanel09(check, intro + обзор
+    + block("Что проверить первым", first && first !== "Нет данных" ? note(first) : "") + sections
+    + row10((c.run_id ? out("findingRun09:" + c.run_id, "Исходный прогон") : "")
+      + (c.registry_id ? ln("findingHistory09:" + x, "История решений", "clock") : "") + ln("norms", "Нормативная база")),
+    main + side);
   const sheet = modal.firstElementChild;
   sheet.querySelectorAll('[data-evidence-more]').forEach(button => button.addEventListener("click", () => {
     const tail = id(button.getAttribute("aria-controls"));
@@ -1470,27 +1523,106 @@ function liveFindingCard13(x) {
   }, { once: true });
 }
 
-// Одиночная разметка находки: та же серверная ручка /findings/mark, что и пакетная, —
-// одна карточка, одно состояние, без «почему» (его заполнит пакетная разметка или веб).
-async function liveMarkOne13(x, состояние) {
-  const c = liveFindings13?.items[x]; if (!c?.registry_id) return;
-  const panel = modal.firstElementChild;
+// Решение по одной находке: та же серверная ручка /findings/mark, что и пакетная, — одна
+// карточка, одно состояние. Бросает Error словами сервера (дата для «отложено», уровень, «нет в реестре»).
+async function liveDecideOne13(x, состояние, почему = "", до = "") {
+  const c = liveFindings13?.items[x];
+  if (!c?.registry_id) throw new Error("запись не найдена в реестре");
   const р = await api("/api/modules/findings/mark", { method: "POST",
-    body: JSON.stringify({ ids: [c.registry_id], состояние, почему: "" }) }).catch((e) => e);
+    body: JSON.stringify({ ids: [c.registry_id], состояние, почему, до }) }).catch((e) => e);
   if (р instanceof Error || !р?.решено?.includes(c.registry_id)) {
-    const message = "Не разметилось: " + (р?.message || р?.error || "запись не найдена в реестре");
-    if (modal.open && modal.firstElementChild === panel) warn(message); else notify12(message);
-    return;
+    throw new Error(р?.message || р?.error || "запись не найдена в реестре");
   }
-  if (modal.open && modal.firstElementChild === panel) modal.close();
-  notify12("Находка размечена: " + состояние);
-  const active = document.activeElement?.dataset.a;
-  const page = id("page"), scroll = page.scrollTop;
   c.group_status = состояние;
   if (issues[x]?.live === x) Object.assign(issues[x], liveIssue13(c, x));
+  return р;
+}
+// после решения: лист закрывается, список перерисовывается, фокус и скролл — строке находки
+function liveDecided13(text) {
+  if (modal.open) modal.close();
+  notify12(text);
+  const active = document.activeElement?.dataset.a;
+  const page = id("page"), scroll = page.scrollTop;
   render(view);
   page.scrollTop = scroll;
   if (active && !modal.open) [...page.querySelectorAll("button[data-a]")].find(el => el.dataset.a === active)?.focus({ preventScroll: true });
+}
+// одиночная разметка находки из карточки — без «почему» (его заполнит «Отложить» или веб)
+async function liveMarkOne13(x, состояние) {
+  const c = liveFindings13?.items[x]; if (!c) return;
+  const panel = modal.firstElementChild;
+  const р = await liveDecideOne13(x, состояние).catch((e) => e);
+  if (р instanceof Error) {
+    const message = "Не разметилось: " + р.message;
+    if (modal.open && modal.firstElementChild === panel) warn(message); else notify12(message);
+    return;
+  }
+  liveDecided13("Находка размечена: " + состояние);
+}
+// «Отложить» (R03 брифа и inspect13): реестр требует дату возврата — срок спрашиваем здесь,
+// слой поверх карточки, «Назад» возвращает к ней со скроллом.
+function liveDefer13(x) {
+  const c = liveFindings13?.items[x]; if (!c) return;
+  evidencePanel09("Отложить находку", help8(String(c.check || "находка"))
+    + '<label>До какой даты ждать<input id="deferUntil09" type="date"></label>'
+    + '<label>Почему<textarea id="deferWhy09" rows="3" placeholder="Например: дождёмся закрывающих документов от контрагента"></textarea></label>'
+    + help8("Отложенная находка вернётся в реестр к этой дате. Запись уйдёт в журнал: кто, когда и почему."),
+    primary("deferGo09:" + x, "Отложить") + out("pop111", "Отмена"));
+}
+async function liveDeferGo13(x) {
+  const до = String(id("deferUntil09")?.value || "").trim();
+  const почему = String(id("deferWhy09")?.value || "").trim();
+  if (!до) return warn("Укажите дату — до какого числа находка может ждать");
+  const р = await liveDecideOne13(x, "отложено", почему, до).catch((e) => e);
+  if (р instanceof Error) return warn("Не отложилось: " + р.message);
+  liveDecided13("Находка отложена до " + до.split("-").reverse().join("."));
+}
+// «Проверить повторно» (петля доведения): сервер перечитывает данные клиента и сверяет
+// детерминированно — не воспроизводится → находка «исправлено», воспроизводится → остаётся
+// подтверждённой с записью в журнале. Проверяется только подтверждённая находка: закрытую
+// перед проверкой возвращаем в работу тем же решением реестра, прежний факт уходит в историю.
+async function liveVerify13(x, button) {
+  const c = liveFindings13?.items[x]; if (!c?.registry_id) return;
+  const was = c.group_status, text = button?.textContent;
+  if (button) { button.disabled = true; button.textContent = "Проверяю…"; }
+  notify12("Проверяю повторно — вычитка клиента и сверка, до трёх минут");
+  const р = await (async () => {
+    if (was === "исправлено") await liveDecideOne13(x, "подтверждено", "возвращена в работу для повторной проверки");
+    return api("/api/modules/findings/verify/" + encodeURIComponent(c.registry_id), { method: "POST" });
+  })().catch((e) => e);
+  if (р instanceof Error) {
+    const stale = /^not found$/i.test(р.message) ? "нужна новая версия приложения — ручка приедет с обновлением" : р.message;
+    if (button?.isConnected) { button.disabled = false; button.textContent = text; }
+    if (c.group_status !== was) render(view);
+    return warn("Не удалось проверить повторно: " + stale);
+  }
+  await loadFindings13();              // состояние решил сервер — перечитываем список
+  liveDecided13(р.вердикт === "исправлено" ? "Проверено повторно: не воспроизводится — находка исправлена"
+    : "Проверено повторно: ещё воспроизводится — проверьте документ в 1С");
+}
+// «История решений» (R02 брифа): запись реестра по находке — кто, когда и почему решал, факт
+// исправления и прежние исправления. Снимка карточки на момент решения реестр не хранит.
+async function liveFindingHistory13(x) {
+  const c = liveFindings13?.items[x]; if (!c?.registry_id) return;
+  const р = await api("/api/modules/findings/history/" + encodeURIComponent(c.registry_id)).catch((e) => e);
+  // 404 «Not Found» — сайдкар этой версии ручку не знает (не путать с «нет в реестре»)
+  if (р instanceof Error) return notify12("История решений недоступна: "
+    + (/^not found$/i.test(р.message) ? "нужна новая версия приложения — ручка приедет с обновлением" : р.message));
+  const r = р.finding || {};
+  const day = t => String(t || "").replace(/^(\d{4})-(\d\d)-(\d\d)$/, "$3.$2.$1");
+  const stamp = t => String(t || "").replace(/^(\d{4})-(\d\d)-(\d\d)T(\d\d:\d\d).*$/, "$3.$2.$1 $4");
+  const kv = (l, t) => t ? '<div class="row basisRow"><small>' + l + '</small>' + sp + '<span>' + esc(t) + '</span></div>' : "";
+  const fix = f => [f["кем"], stamp(f["когда"]), f["основание"], f["прогон"] ? "прогон " + f["прогон"] : ""].filter(Boolean).join(" · ");
+  const fixes = [...(r["прошлые_исправления"] || [])];
+  evidencePanel09("История решений",
+    r["когда_решение"] || r["исправление"]?.["когда"]
+      ? help8("Запись реестра находок: последнее решение и факты исправления.")
+        + kv("Состояние", [r["состояние"], r["отложено_до"] ? "до " + day(r["отложено_до"]) : ""].filter(Boolean).join(" "))
+        + kv("Кем", [r["кем"], stamp(r["когда_решение"])].filter(Boolean).join(" · "))
+        + kv("Почему", r["решение"]) + kv("Исправление", r["исправление"]?.["когда"] ? fix(r["исправление"]) : "")
+        + fixes.map(f => kv("Прежнее исправление", fix(f) + (f["вернулась"] ? " · вернулась " + stamp(f["вернулась"]) : ""))).join("")
+      : empty("Решений по этой находке в реестре пока нет."),
+    out("pop111", "Вернуться в карточку"));
 }
 // разметка находок пакетом (слово владельца 14.12 «делай что осталось»): состояние, причина и
 // срок уходят в реестр через decide-batch — в журнале окажется КАЖДАЯ находка, а не клик
@@ -2830,6 +2962,10 @@ function liveAct(key) {
   if (a === "find13" && liveFindings13) { liveFindingCard13(+n); return true; }
   // одиночная разметка находки из её карточки (markOne13:индекс:состояние)
   if (a === "markOne13" && liveFindings13) { void liveMarkOne13(+n, k || ""); return true; }
+  if (a === "defer09" && liveFindings13) { liveDefer13(+n); return true; }
+  if (a === "deferGo09" && liveFindings13) { void liveDeferGo13(+n); return true; }
+  if (a === "verify09" && liveFindings13) { void liveVerify13(+n, modal.querySelector('button[data-a="verify09:' + n + '"]')); return true; }
+  if (a === "findingHistory09" && liveFindings13) { void liveFindingHistory13(+n); return true; }
   if (a === "issue" && liveFind13Index.has(+n)) { liveFindingCard13(liveFind13Index.get(+n)); return true; }
   if (key === "bulkAll" && liveFindings13) {
     sel = new Set(findingRows09().filter(({ c }) => c.group_status).map(({ x }) => 1000 + x));

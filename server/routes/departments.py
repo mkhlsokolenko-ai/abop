@@ -12,6 +12,7 @@ import datetime as _dt
 import json as _json
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import StreamingResponse
 
 from .. import audit_store, autonomy, budget_store, dept_screen, dept_tasks, ika, matrix_store, methodology, ncr_store, quality_audit, run_store, supervisor
 from ..deps import can_see_family, require_level, user
@@ -458,12 +459,11 @@ async def status_board(u: dict = Depends(user)) -> dict:
 
 
 @router.get("/api/events/stream")
-async def events_stream(u: dict = Depends(user)) -> "StreamingResponse":  # noqa: F821
+async def events_stream(u: dict = Depends(user)) -> StreamingResponse:
     """SSE-лента событий вживую (ADR-092): dispatch.conflict, llm.cascade_fallback,
     dept.dod, run_queue.requeued_stale… — всё, что идёт через obs.log_event.
     Веб-консоль видит поток без Grafana; фильтр — query ?только=llm,dispatch.
     manager+ (эксплуатационная лента)."""
-    from fastapi.responses import StreamingResponse as _SR
     require_level(u, "manager")
     from .. import observability as obs
     q = obs.подписаться()
@@ -479,5 +479,5 @@ async def events_stream(u: dict = Depends(user)) -> "StreamingResponse":  # noqa
                 continue
             yield f"data: {_json.dumps(rec, ensure_ascii=False)}\n\n"
 
-    return _SR(_gen(), media_type="text/event-stream",
+    return StreamingResponse(_gen(), media_type="text/event-stream",
                headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})

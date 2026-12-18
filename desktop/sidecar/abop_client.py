@@ -751,6 +751,11 @@ def finding_decide(finding_id: str, состояние: str, почему: str =
                 тело, timeout=30) or {}
 
 
+def finding_history(finding_id: str) -> dict:
+    """Запись реестра по одной находке: последнее решение, факт исправления, прежние исправления."""
+    return _req("GET", "/api/registry/findings/" + urllib.parse.quote(str(finding_id)), timeout=25) or {}
+
+
 def findings_decide_batch(ids: list, состояние: str, почему: str = "", до: str = "") -> dict:
     """Решение по группе находок сразу: один вопрос руководителя — одно нажатие.
 

@@ -681,6 +681,10 @@
 ],
 [
 "GET",
+"/api/registry/findings/{finding_id}"
+],
+[
+"GET",
 "/api/registry/fix-methods"
 ],
 [

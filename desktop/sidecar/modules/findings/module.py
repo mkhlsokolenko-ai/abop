@@ -65,6 +65,25 @@ def findings_mark(body: MarkIn) -> dict:
         return _err(e)
 
 
+@router.post("/verify/{finding_id}")
+def findings_verify(finding_id: str) -> dict:
+    """«Проверить повторно» карточки доказательств: сервер перечитывает клиента и сверяет
+    детерминированно (до трёх минут). Право manager+ и «только подтверждённая» решает сервер."""
+    try:
+        return {"ok": True, **(abop.findings_verify(finding_id) or {})}
+    except abop.AbopError as e:
+        return _err(e)
+
+
+@router.get("/history/{finding_id}")
+def findings_history(finding_id: str) -> dict:
+    """«История решений» карточки: запись реестра по одной находке — кто, когда и почему решал."""
+    try:
+        return {"ok": True, **(abop.finding_history(finding_id) or {})}
+    except abop.AbopError as e:
+        return _err(e)
+
+
 @router.get("/list")
 def findings_list(limit: int = 120, runs: int = 12, agent_id: str = "",
                   cls: str = "", severity: str = "", cross: int = 0, q: str = ""):

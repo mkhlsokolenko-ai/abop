@@ -65,6 +65,9 @@ _КАРТА: list[tuple[str, str, str]] = [
     ("GET", "/api/modules/runs/item/{rid}", "/api/runs/{rid}"),
     ("GET", "/api/modules/findings/list", "/api/findings"),
     ("POST", "/api/modules/findings/mark", "/api/registry/findings/decide-batch"),
+    # карточка доказательств: «Проверить повторно» и «История решений» — те же ручки реестра
+    ("POST", "/api/modules/findings/verify/{fid}", "/api/registry/findings/{fid}/verify"),
+    ("GET", "/api/modules/findings/history/{fid}", "/api/registry/findings/{fid}"),
     ("GET", "/api/modules/findings/canon", "/api/data/canon"),
     ("GET", "/api/modules/findings/canon/{key}", "/api/data/canon/{key}"),
 ]

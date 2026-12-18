@@ -99,7 +99,7 @@ body .caseBar span,body .caseBar strong{flex-shrink:0}
 body .caseBar .caseInfo{flex-shrink:1}
 @media(max-height:740px) and (min-width:1000px){body #page .start111 .apeHero{width:44px;margin-bottom:4px}body #page .start111 p{margin-block:4px 10px}body #page .start111 .compose textarea{min-height:40px}}
 @media(max-width:620px){
-body #dlg.sheet13:not(.rail111):not(.pop12){max-height:98dvh;border-radius:16px 16px 0 0}
+body #dlg.sheet13:not(.rail111):not(.pop12){max-height:98dvh;border-radius:16px 16px 0 0}#dlg .cols13{grid-template-columns:minmax(0,1fr)}
 #dlg.sheet13>.stack>.row:last-child{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:8px 14px}
 #dlg.sheet13>.stack>.row:last-child>button{padding:6px;overflow-wrap:normal;word-break:normal;white-space:normal}
 #dlg.sheet13>.stack>.row:last-child>button.primary{grid-column:1/-1;grid-row:1}
