@@ -340,3 +340,103 @@ R‑04 «Маршрутизация» в мокапе доступа на v7: п
 1. Спросить владельца: fine-grained PAT на `mkhlsokolenko-ai/Test` (файл `/opt/fabric-gateway/git-secrets/github.patk`, uid 1000, 600), маппинг роли developer, окно `systemctl restart docker`.
 2. Выкатка: build образа на server-1 → мост (`docker cp` sso.py, `-v …/homes`, policy) → шаблон по канону DEPLOY.md (docker cp → push → pull+grep → delete + volume rm + create) → e2e с одноразовым юзером (клон Test, gh, `~/persist`, квота).
 3. `fabric-gateway/DEPLOY.md` + `docs/DEPLOY.md` §6у; коммиты — только по слову владельца. Ревизия док Test-репо по TASKS.md.
+
+## 2026-12-18 19:50 · session-20261218-1950.md
+
+### Решения
+- «Делай по наблюдаемости» = Loki на bridge с портом на 127.0.0.1 + datasource Loki (сделано); анонимный Viewer в Grafana отвергнут.
+- Сброс пароля Grafana и сброс пароля Coder `owner` автоклассификатор блокирует без поимённого слова — не сделано, жду.
+- Образ отдельным тегом `:2` (`:1` остаётся фабрике и воркспейсу owner); Codex через `latest` (у 0.178.0 нет ресурсов релиза).
+- PAT — только файлом на хосте (RO в воркспейс), не в образе.
+
+### Исправления
+- Compose не пересоздал Grafana после добавления datasource (provisioning — bind-каталог) → `docker restart abop-grafana`.
+- 404 на `rust-v0.178.0`/`rust-v0.179.0` в Dockerfile → `--build-arg CODEX_VER=latest`.
+- Повторный `cp -a` затирал бэкап исходников → бэкап только при первом прогоне; восстановлен из git-блобов (md5 совпали с продом).
+
+### Саммери
+# Сессия 2026-12-18, вечер (окно 18:50–19:50 МСК) — наблюдаемость доделана, GitHub в воркспейсах: прод готов наполовину
+
+## Goal
+Инженерная часть воркспейсов (GitHub/GitLab в образе, репозитории по роли, «вшитый» PAT, persist истории 500 МБ) + «делай по наблюдаемости» + проверка кнопок телеметрии. Прошлое окно — session-20261218-1900.md.
+
+## Done
+- Наблюдаемость (прод): Loki на bridge — `/opt/loki/docker-compose.yml` заменён на `C:\Temp\abopops\loki-docker-compose.yml` (3100 только 127.0.0.1, сети loki_default + ops_default; из интернета закрыт); datasource `Loki` (`ops/grafana/provisioning/datasources/loki.yml` → `/opt/abop/ops/grafana/provisioning/datasources/`, uid P8E80F9AEF21F6940); Grafana перезапущен; 5 целей Prometheus up; webapi шлёт в Loki. Скрипты: `C:\Temp\abopops\obs_fix*.sh`.
+- `docs/DEPLOY.md`: §3 (Loki datasource/сеть, пароль Grafana; :173, :176), §6у абзац «GitHub/GitLab по роли + persist» (:2865), «Журнал решений» +1 строка (:950).
+- fabric-gateway, прод: PAT `/opt/fabric-gateway/git-secrets/github.patk` (1000:1000, 400), политика `coder-sso-data/git-policy.json`, каталог `homes/`; мост `abop-coder-sso:2` (добавлен `-v /opt/fabric-gateway/homes:/data/homes`; `_git_access` проверен → `homes/owner/gitaccess.json`); образ `abop-codex-ws:2` (codex 0.179.0, gh 2.23, glab 1.58, jq; смоук без Coder: gh по PAT, симлинки persist, цикл квоты, `codex exec` на коммунальном входе — ок); исходники в `/opt/fabric-gateway`, бэкап HEAD в `/root/backup-20261218/fabric-gateway-{workspace,coder-sso}`.
+- fabric-gateway, рабочая копия (не закоммичено): `coder-template/main.tf` — image `:2`, `host_gateway` default `172.17.0.1`; `factory/deploy.sh`, `README.md`, `DEPLOY.md`, `factory.env.example`, `factory.py` → `:2`; DEPLOY.md — раздел «GitHub/GitLab и persist (18.12)», абзац про админ-токен, строка журнала.
+- Memory: `server1-observability-logs.md`, `fabric-gateway-repo.md`, MEMORY.md.
+
+## In progress
+Жду от владельца: (1) PAT с **Contents: Read and write** — выданный читает только метаданные репозитория (clone → 403), правка прав токена в GitHub значение не меняет, пересборка не нужна; (2) «да» на сброс пароля Coder `owner` + личный токен без срока (админ-токен = браузерная сессия, истёк 17.12 19:14 UTC: CLI 401, мост не заводит новых юзеров); (3) «да» на сброс пароля Grafana (новый — в `/opt/grafana-admin-secret.txt`, 600); (4) слово на пересоздание воркспейса `owner/demo` и перевод фабрики (`WS_IMAGE`) на `:2`.
+
+## Next steps
+- После (1)+(2): scp `coder-template/` → `docker cp /opt/fabric-gateway/coder-template coder:/tmp/coder-template` → `coder templates push ai-factory --directory /tmp/coder-template --yes` (CLI: `docker exec -e CODER_URL=http://127.0.0.1:8080 -e CODER_SESSION_TOKEN=$(cat /opt/fabric-gateway/coder-admin-token) coder coder …`) → `templates pull` + grep `abop-codex-ws:2` → e2e с одноразовым kc-юзером (вход через мост :7081 → gitaccess.json → create workspace → клон Test, `gh auth status`, `~/persist`).
+- `docs/API_ENDPOINTS_PORTS.md:18` (admin/admin) — после решения по паролю Grafana.
+- Коммиты abop/fabric-gateway — только по слову; диск server-1 83% (образ `:2` +6 ГБ; `:1` удалить после перевода фабрики и воркспейса).
+
+## 2026-12-18 20:06 · session-20261218-2006.md
+
+### Решения
+- 18.12 (слово владельца «переходим к реализации этапа 0»): один стор `rights_*` + чистый резолвер без гейтов — прод ведёт себя как раньше; отвергнуто править старые гейты сразу (сначала неделя тени — шаг 1) и выдавать `role=admin` строками.
+- Потолочные строки (dept/org + role) — ограничения, не выдачи: уровень = max(токен, применённые role-строки субъекта) в пределах потолка. Ограничение задокументировано: `deny` на роль@отдел закрывает ресурс всем носителям роли.
+- Сторож `layers111` починен сразу отдельным коммитом: дефект нашего же 5ba8a6e, правка — только объявление линтеру (CI smoke был бы красный до пуша).
+
+### Исправления
+- `server/rights/store.py:160` `_jsonable`: в JSONB аудита попадали datetime (`granted_at`) → все даты ISO-строками (падало только на PG).
+- `tests/test_rights_store.py:27` PG-тесты ходили с пустым DSN — `pg_dsn` frozen-settings правкой класса не меняется → `object.__setattr__` + финализатор; `:137` SelectorEventLoop на Windows; `:151` init до TRUNCATE; ожидания под модель.
+
+### Саммери
+# Сессия 2026-12-18, вечер (окно 19:50–20:10 МСК) — этап 0 прав доступа сделан и закоммачен (18c459e)
+
+## Goal
+«Переходим к реализации этапа 0 по доступам на беке» — шаг 0 плана прав (`docs/ACCESS_RIGHTS_IMPL_PLAN.md` §9): стор `rights_*` + чистый резолвер, тесты, без смены поведения прода. Моё прошлое окно — session-20261218-1838.md (файлы 1900/1950 — соседней сессии по наблюдаемости).
+
+## Done
+- `server/rights/resolver.py` — `effective()`/`check()`: слои org → отдел-потолок → роль@отдел → субъект; `narrow` = ∩, `deny` терминален, `admin` только из Keycloak, агент — цепочкой через владельца.
+- `server/rights/store.py` — схема шести таблиц `rights_*` (аудит append-only триггером `rights_audit_ro`), CRUD по арендатору, ревизия в одной транзакции с записью, память без PG, кэш эффекта по ревизии.
+- `server/web_api.py:37` (импорт) и `:615` (`await _rights_store.init()` в `_startup()`) — только вставки, гейтов нет.
+- Тесты: `tests/test_rights_resolver.py` (13), `tests/test_rights_store.py` (4 память + 4 настоящий PG по `ABOP_TEST_PG_DSN`) — 21/21; вся цепочка `_startup()` на локальном PG создаёт 6 таблиц и триггер.
+- Коммиты: `72a6d26` fix(desktop) `layers111` в `/*global */` (сторож no-undef был красный с 5ba8a6e); `18c459e` feat(rights) шаг 0 + `docs/ACCESS_RIGHTS_IMPL_PLAN.md`, `docs/ABOP_V7_ACCESS_PLAN.md`, мокап; `docs/DEPLOY.md` — частично, 1 строка журнала (:949). main впереди origin на 4, не запушено, не выкачано.
+- Полный набор `pytest tests`: 3 failed / 3771 passed до фикса сторожа, после — 2 заранее известных (см. Next). Коммит в чистом worktree: 57 passed; `webapp/build.py check` ок. Memory: `rights-local-pg-tests.md` (новый), `prod-drift-check.md`, `access-rights-live-audit.md`.
+
+## In progress
+Сверх шага 0 ничего не начато. Локальный PG остановлен (`C:/Temp/abop-pg` сохранён), worktree `C:/temp/abop-verify` удалён. В дереве — некоммиченные правки соседней сессии (наблюдаемость, llm_policy, DEPLOY.md, web_api.py:211-251) — не трогать.
+
+## Next steps
+- Жду слова владельца: пуш (main +4), выкат на прод 78b2edc…18c459e полным архивом (`.env` не трогать; `rights_*` создадутся пустыми при старте), релиз десктопа 1.0.71, шаг 1 «Тень».
+- Закоммитить `devlog.md` после записи хука (отдельным docs-коммитом).
+- Доложить: 2 падающих теста на 9493bee не по F09 и не по правам (`test_kartochka_resheniya.py::test_запись_сверки_переносит_инструкцию`, `test_pervichka_akt_sverki.py::test_находки_учёта_и_актов_пишутся_одним_вызовом_реестра`) — чинить по слову.
+- `pytest` без пути с корня падает о копию тестов в `_deck_tmp/_main_untracked_backup_20261218-1705/` — запускать `pytest tests`; бэкап не мой, не удалял.
+
+## 2026-12-18 20:10 · session-20261218-2010.md
+
+### Решения
+- 18.12 «авторефреш делаем, как сделаешь сделаем пересоздание воркспейса»: админ-токен = сессия owner, продлевается таймером учётными данными моста из users.json; сброс пароля owner + вечный токен отвергнуты (гасил бы коммунальный доступ, не был поимённо разрешён).
+- Коммунальный доступ Coder сохранён (вопрос владельца): пароль owner не менялся, communальный auth.json в `:2` проверен ранее (`codex exec` → ок).
+
+### Исправления
+- `coder-admin-refresh.sh`: curl Basic-auth с email → 401; переписан на JSON-логин (python urllib) → 201.
+- `template_push.sh`: `docker cp` поверх существующей папки вкладывался вложенно (в контейнере уже лежала), rm от не-root → Permission denied; теперь `docker exec -u root coder rm -rf` перед копией.
+- `coder create` без tty спрашивает параметры, шорта `-p` нет → `--parameter имя=значение`.
+
+### Саммери
+# Сессия 2026-12-18, 19:50 → 20:10 МСК (после компакции)
+
+## Goal
+Инженерная часть R-05 (слово владельца 18.12): GitHub/GitLab по роли + PAT + persist 500 МБ + наблюдаемость; в этом окне — авторефреш админ-токена Coder и пересоздание owner/demo.
+
+## Done
+- Авторефреш админ-токена: `fabric-gateway/coder-sso/coder-admin-refresh.sh` (JSON-логин из users.json → запись токена на место), `.service`/`.timer` установлены и включены на server-1 (загрузка + 6 ч; следующий 22:58 UTC); проверка `me` 200, `templates list` ок.
+- `sso.py:66` `_load_admin_token` (вызовы `:155` `_ensure_user`, `:545` старт) — мост перечитывает файл; `abop-coder-sso:2` пересобран и развёрнут (`/tmp/s1/bridge_deploy.sh`, org resolved True).
+- Шаблон `ai-factory` запушен: активная версия `exciting_norman72`, маркеры `:2` ×2 и `host_gateway=172.17.0.1` подтверждены pull-ом (`/tmp/s1/template_push.sh`).
+- `owner/demo` пересоздан на `:2` (`ws_recreate.sh` → `ws_create.sh`): `~/work` = клон Test @1f3d331, gh по PAT, симлинки persist, квота 500 МБ, codex 0.179.0; история opencode старого воркспейса → `homes/owner/opencode/data`; бэкап старого тома `/root/backup-20261218/ws-owner-demo-home-777bd01c.tgz`.
+- e2e прав токена изнутри моста: `POST /api/v2/users` 201 → `DELETE` 200 (`/tmp/s1/e2e_create.py`), остатка нет.
+- Docs: `fabric-gateway/DEPLOY.md` (админ-токен → авторефреш, канон push/create, troubleshooting, состояние выкатки, скоуп PAT, журнал 20:0x), `abop/docs/DEPLOY.md` §6у + журнал (сброс пароля Coder снят), `docs/API_ENDPOINTS_PORTS.md:18` (Grafana). Memory `fabric-gateway-repo.md`, `MEMORY.md`.
+
+## In progress
+- Наблюдаемость: пароль админа Grafana неизвестен (admin/admin → 401) — сброс ждёт «да» владельца.
+
+## Next steps
+- Доклад владельцу: PAT «только на Test» фактически читает все 5 репо (ограничить Only select repositories, значение не изменится); утечка пароля owner в мой вывод при `bash -x` (маска sed без `\|`) — ротация только по слову (сначала новая пара в users.json, иначе таймер 401); 2 сервис-коммита на Test main от tok_check3; диск server-1 83%; фабрика на `:1` (перевод на `:2` по слову); коммиты abop/fabric-gateway — по слову.
+- Опционально: e2e нового юзера через Keycloak (kcadm + allowed.txt).
