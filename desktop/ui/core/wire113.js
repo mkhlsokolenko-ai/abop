@@ -1,6 +1,7 @@
 // core/wire113.js — живой слой мокап-оболочки v11.3 (разворот 14.12, слово владельца:
 // «взять мокап полностью и прикрутить ручки там, где они есть»).
 import { printDocument } from "./print.js";
+import { evidence09, evidenceSections09, evidenceText09, safeSource09 } from "./evidence09.js";
 //
 // Глобальная лексика boot113 (классический скрипт) — объявлена линтеру: модуль её
 // читает и подменяет, ESLint по умолчанию её не видит (sourceType: module).
@@ -1321,11 +1322,11 @@ async function liveDeptTaskCard13(x) {
 let liveFindings13 = null;            // ответ /findings/list {items, total, metrics}
 const liveFind13Index = new Map();    // мокаповский id (1000+x) → индекс живой карточки
 function liveIssue13(c, x) {
-  const л = ((c["label"] || {})["состояние"]) || "";
+  const л = c.group_status || c.label?.["состояние"] || "";
   const ст = л === "исправлено" ? 3 : л === "подтверждено" ? 1 : л === "отклонено" ? 4 : 0;
   return { title: String(c["check"] || "находка"), org: -1, sum: c["amount"] == null ? null : +c["amount"],
     rest: null, stage: ст, id: 1000 + x, run: String(c["run_id"] || ""), lines: null, f28: false,
-    count: ((c["co_defects"] || []).length || 0) + 1, closed: л === "исправлено", live: x };
+    count: defectCount09(c), closed: л === "исправлено", live: x };
 }
 async function loadFindings13() {
   const р = await api("/api/modules/findings/list").catch(() => null);
@@ -1337,30 +1338,45 @@ async function loadFindings13() {
   if (typeof sel !== "undefined") sel.clear();
 }
 const superFindings = findings;
+let findingClient09 = "";
+const client09 = c => c["клиент"] || c["организация"] || "";
+const defectCount09 = c => c.evidence?.defects?.length || (c.co_defects?.length || 0) + 1;
+function findingRows09() {
+  const xs = (liveFindings13?.items || []).map((c, x) => ({ c, x }))
+    .filter(({ c }) => !findingClient09 || client09(c) === findingClient09);
+  return sort10 ? xs.sort((a, b) => (+b.c.amount || 0) - (+a.c.amount || 0)) : xs;
+}
 findings = () => {
-  if (!liveFindings13) return superFindings();
-  let xs = liveFindings13.items.slice();
-  if (sort10) xs = xs.slice().sort((a, b) => (+b["amount"] || 0) - (+a["amount"] || 0));
-  // чекбоксы/клики несут индекс по items (как их ждут liveFind13Index и карточка), а порядок
-  // строк — сортированный: иначе «по сумме» открывал чужую находку и размечал чужие id
-  const liveIdxOf13 = new Map(liveFindings13.items.map((c, x) => [String(c["id"]), x]));
-  return row10(out("sort", sort10 ? "По порядку" : "По сумме", "filter") + sp + ln("bulkAll", "Выбрать все") + primary("bulk", "Обработать · " + sel.size))
-    + '<div class="block10">' + xs.map((c) => {
-      const л = ((c["label"] || {})["состояние"]) || "";
-      const x = liveIdxOf13.get(String(c["id"]));
+  if (!liveFindings13) return ME?.authed ? empty("Не удалось загрузить реестр находок.") : superFindings();
+  const xs = findingRows09();
+  const clients = [...new Set(liveFindings13.items.map(client09).filter(Boolean))].sort();
+  const filter = '<select id="findingClient09" aria-label="Клиент"><option value="">Все клиенты</option>'
+    + clients.map(n => '<option' + (n === findingClient09 ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</select>';
+  return row10(filter + out("sort", sort10 ? "По порядку" : "По сумме", "filter") + sp
+    + (ME?.can_approve ? ln("bulkAll", "Выбрать все") + primary("bulk", "Обработать · " + sel.size) : ""))
+    + '<div class="block10">' + xs.map(({ c, x }) => {
+      const state = c.group_status || c.label?.["состояние"];
       const id = 1000 + x;
-      return '<div class="strip10"><input type="checkbox" class="issue" aria-label="' + esc(String(c["check"] || "находка")) + '" data-issue="' + id + '" ' + (sel.has(id) ? "checked" : "") + ">"
-        + b("find13:" + x, '<span class="col">' + esc(String(c["check"] || "находка"))
-        + " × " + (((c["co_defects"] || []).length || 0) + 1) + "<small>"
-        // клиент (fOrg паритета): реестр собирается по всем прогонам — «у кого» не сошлось,
-        // читается из строки, не из карточки прогона
-        + esc([c["клиент"] || c["организация"], c["cls"], c["agent_name"]].filter(Boolean).join(" · "))
-        + (л ? " · " + л : "") + "</small></span>")
-        + '<span class="currency">' + (c["amount_text"] || (c["amount"] != null ? money(+c["amount"]) : "—")) + "</span><small>"
-        + esc(String(c["severity"] || "")) + "</small></div>";
-    }).join("") + (xs.length ? "" : empty("Находок нет — запустите агента аудита по клиенту.")) + "</div>"
+      return '<div class="strip10" data-finding-row>' + (ME?.can_approve && c.group_status
+        ? '<input type="checkbox" class="issue" aria-label="' + esc(String(c.check || "Находка")) + '" data-issue="' + id + '" ' + (sel.has(id) ? "checked" : "") + '>' : '<span aria-hidden="true"></span>')
+        + b("find13:" + x, '<span class="col">' + esc(String(c.check || "Находка"))
+          + " × " + defectCount09(c) + "<small>" + esc([client09(c), c.cls, c.agent_name, state].filter(Boolean).join(" · ")) + "</small></span>")
+        + '<span class="currency">' + esc(c.amount_text || (c.amount != null ? money(+c.amount) : "—")) + '</span><small>'
+        + esc(String(c.severity || "")) + '</small></div>';
+    }).join("") + (xs.length ? "" : empty("Находок нет.")) + '</div>'
     + row10(out("edo", "Очередь первички") + ln("exportIssues", "Выгрузить CSV"));
 };
+document.addEventListener("click", e => {
+  const row = e.target.closest("[data-finding-row]");
+  if (row && !e.target.closest("button,input,a")) row.querySelector("button[data-a]")?.click();
+});
+document.addEventListener("change", e => {
+  if (e.target.id !== "findingClient09") return;
+  findingClient09 = e.target.value;
+  sel.clear();
+  render(view);
+  id("findingClient09")?.focus({ preventScroll: true });
+});
 // Сервер шлёт документ находки ОБЪЕКТОМ {тип, Номер, Дата, Контрагент} (+ готовый doc_line);
 // конкатенация объекта прямо в строку давала «Документ: [object Object]» (жалоба 15.12).
 function docLine13(д) {
@@ -1369,68 +1385,101 @@ function docLine13(д) {
   const ч = [д["тип"] || "Документ", "№ " + (д["Номер"] || "—"), "от " + (д["Дата"] || "—")];
   return ч.join(" ") + (д["Контрагент"] ? " · " + String(д["Контрагент"]) : "");
 }
-function liveFindingCard13(x) {
-  const c = (liveFindings13 && liveFindings13.items[x]); if (!c) return;
-  const л = ((c["label"] || {})["состояние"]) || "";
+function evidencePanel09(title, body, foot) {
   liveRoute13("find13");
-  const пр = c["правило"] || {};
-  // «Как получено» (мокап: case 'issue'): цепочка звеньев — живые данные прогона, каждое
-  // звено с документом и ссылкой в 1С; разрыв подсвечен жёлтым тоном
-  const цепь = (c["chain"] || []).map((з) =>
-    '<div class="log13 ' + (з["broken"] ? "gold13" : "green13") + '"><div class="stream13"><span>'
-    + esc(String(з["label"] || "")) + (з["status"] ? " · " + esc(String(з["status"])) : "")
-    + "</span><small>" + esc(з["doc_line"] || docLine13(з["doc"]) || "") + "</small></div>"
-    + (з["url"] ? '<a class="sys13" target="_blank" rel="noopener" href="' + esc(з["url"]) + '">1С</a>' : "")
-    + "</div>").join("");
-  display8("Находка · " + (c["id"] || ""),
-    row10(tag(c["severity"] || "") + sp + tag(c["cls"] || "") + sp + tag(c["kind"] || "") + (л ? sp + tag(л) : ""))
-    + "<b>" + esc(String(c["check"] || "находка")) + "</b>"
-    // чьи данные (fOrg паритета): клиент и период сверки из прогона; без сверки строк нет
-    + (c["клиент"] || c["организация"]
-      ? help8("Клиент: " + (c["клиент"] || c["организация"]) + (c["период"] ? " · период " + c["период"] : ""))
-      : "")
-    + (c["amount_text"] ? "<p class='details'>" + esc(c["amount_text"]) + "</p>" : "")
-    + (c["explain"] ? help8("Что: " + (c["explain"]["what"] || "—") + (c["explain"]["where"] ? " · где: " + c["explain"]["where"] : "")) : "")
-    + (пр["код"] ? help8("Правило " + пр["код"] + (пр["набор"] ? " · набор «" + пр["набор"] + "»" : "")) : "")
-    + (c["doc"] ? help8("Документ: " + (c["doc_line"] || docLine13(c["doc"]))) : "")
-    + (цепь ? "<b>Как получено</b>" + цепь : "")
-    + ((c["co_defects"] || []).length ? help8("Сопутствующих расхождений: " + c["co_defects"].length) : "")
-    + (c["agent_name"] ? help8("Агент: " + c["agent_name"]) : ""),
-    row10((c["run_id"] ? b("origin13:" + c["run_id"], "Прогон", "", "outline", "Основания и карточка прогона") : "") + sp
-      + ln("norms", "Нормативная база", "", "doc") + sp
-      + (c["doc_url"] ? '<a class="sys13" target="_blank" rel="noopener" href="' + esc(String(c["doc_url"])) + '">'
-        + "Открыть в 1С</a>" : "")
-      + sp + out("close", "Закрыть")
-    // разметка одной находки — те же состояния, что и пакетная (мокаповские стадии находки);
-    // уже размеченная (есть состояние) повторных кнопок не предлагает
-    + (л ? "" : row10(primary("markOne13:" + x + ":подтверждено", "Подтвердить")
-      + out("markOne13:" + x + ":исправлено", "Исправлено")
-      + out("markOne13:" + x + ":отклонено", "Отклонено")))));
+  display8(title, body, foot);
+  modal.classList.remove("rail111");
+  modal.classList.add("sheet13");
+  modal.setAttribute("aria-labelledby", "heading");
+  modal.querySelector('[data-a="close"]').focus({ preventScroll: true });
+}
+function liveFindingCard13(x) {
+  const c = liveFindings13?.items[x]; if (!c) return;
+  const m = evidence09({ ...c, doc_line: c.doc_line || docLine13(c.doc) });
+  const objects = [...m.objects.values()];
+  const openObject = k => {
+    const i = objects.findIndex(o => o.id === k);
+    return i < 0 ? "" : ln("object09:" + i, esc(objects[i].title || "Реквизиты объекта"), "doc");
+  };
+  const rows = rs => rs.map(r => r.rows
+    ? '<article class="stack"><h3>' + esc(r.title) + '</h3>' + rows(r.rows) + '</article>'
+    : (r.label || r.text ? help8([r.label, r.text].filter(Boolean).join(": ")) : "")
+      + (r.refs.length ? row10(r.refs.map(openObject).join('')) : "")).join('');
+  const sections = evidenceSections09(m).map(({ title, rows: rs, key }) => {
+    const heading = key === "deviations" ? "Отклонения" : title;
+    if (!key || rs.length <= 2) return box10(heading, '<div class="stack">' + rows(rs) + '</div>');
+    const tail = "evidence09-" + key;
+    return box10(heading, '<div class="stack">' + rows(rs.slice(0, 2))
+      + '<div id="' + tail + '" hidden><div class="stack">' + rows(rs.slice(2)) + '</div></div>'
+      + row10('<button type="button" class="outline" aria-expanded="false" aria-controls="' + tail
+        + '" data-evidence-more="' + (rs.length - 2) + '">Показать ещё · ' + (rs.length - 2) + '</button>')
+      + '</div>', tag("Всего: " + rs.length));
+  });
+  const state = c.group_status || c.label?.["состояние"];
+  const intro = '<div class="caseTop"><div><small>' + esc([client09(c), c["период"]].filter(Boolean).join(" · "))
+    + '</small><h2>' + esc(m.deviation) + '</h2></div>' + sp + (state ? tag(state) : "") + '</div>';
+  const mark = (s, title) => out("markOne13:" + x + ":" + s, title);
+  const origin = origin12 || document.activeElement;
+  evidencePanel09(c.check || "Находка", intro + sections.join('')
+    + row10((c.run_id ? out("findingRun09:" + c.run_id, "Исходный прогон") : "") + ln("norms", "Нормативная база")),
+    primary("export09", "Скачать пакет доказательств", "download")
+    + (ME?.can_approve && c.group_status ? (state === "подтверждено" ? mark("исправлено", "Сообщить об исправлении")
+      : (!state || state === "найдено" ? mark("подтверждено", "Признать группу") + mark("отклонено", "Отклонить") : "")) : ""));
+  const sheet = modal.firstElementChild;
+  sheet.querySelectorAll('[data-evidence-more]').forEach(button => button.addEventListener("click", () => {
+    const tail = id(button.getAttribute("aria-controls"));
+    const expanded = tail.hidden;
+    tail.hidden = !expanded;
+    button.setAttribute("aria-expanded", String(expanded));
+    button.textContent = expanded ? "Свернуть список" : "Показать ещё · " + button.dataset.evidenceMore;
+  }));
+  sheet.querySelector('[data-a="export09"]').addEventListener("click", () => {
+    try {
+      const name = String(c.id || "finding").replace(/[^a-zA-Z0-9_-]/g, "_");
+      id("err8").textContent = "";
+      download10("ABOP-" + name + "-evidence.txt", evidenceText09(m));
+    } catch { warn("Не удалось сформировать пакет. Попробуйте скачать ещё раз."); }
+  });
+  sheet.querySelectorAll('[data-a^="object09:"]').forEach(button => button.addEventListener("click", e => {
+    e.stopPropagation();
+    const o = objects[+button.dataset.a.split(":")[1]];
+    const url = safeSource09(o.url);
+    evidencePanel09(o.title || "Объект 1С", help8([o.meta, o.date, o.details].filter(Boolean).join("\n") || "Дополнительных реквизитов нет.")
+      + (url ? '<a class="sys13" target="_blank" rel="noopener noreferrer" href="' + esc(url) + '">Открыть в 1С</a>'
+        : help8("Прямая ссылка на объект 1С недоступна.")), out("pop111", "Вернуться в карточку"));
+  }));
+  modal.addEventListener("close", () => {
+    if (!modal.open && origin?.isConnected) origin.focus({ preventScroll: true });
+  }, { once: true });
 }
 
 // Одиночная разметка находки: та же серверная ручка /findings/mark, что и пакетная, —
 // одна карточка, одно состояние, без «почему» (его заполнит пакетная разметка или веб).
 async function liveMarkOne13(x, состояние) {
-  const c = (liveFindings13 && liveFindings13.items[x]); if (!c) return;
+  const c = liveFindings13?.items[x]; if (!c?.registry_id) return;
+  const panel = modal.firstElementChild;
   const р = await api("/api/modules/findings/mark", { method: "POST",
-    body: JSON.stringify({ ids: [String(c["id"])], состояние, почему: "" }) }).catch((e) => e);
-  if (р instanceof Error || !р || р["ok"] === false)
-    return warn("Не разметилось: " + (р && р.status === 404
-      ? "нужна новая версия приложения — ручка приедет с обновлением" : (р.message || (р && р["error"]) || "сеть")));
-  document.querySelector("#dlg")?.close();
+    body: JSON.stringify({ ids: [c.registry_id], состояние, почему: "" }) }).catch((e) => e);
+  if (р instanceof Error || !р?.решено?.includes(c.registry_id)) {
+    const message = "Не разметилось: " + (р?.message || р?.error || "запись не найдена в реестре");
+    if (modal.open && modal.firstElementChild === panel) warn(message); else notify12(message);
+    return;
+  }
+  if (modal.open && modal.firstElementChild === panel) modal.close();
   notify12("Находка размечена: " + состояние);
-  await loadFindings13();               // перечитаем реестр — состояние уехало на сервер
+  const active = document.activeElement?.dataset.a;
+  const page = id("page"), scroll = page.scrollTop;
+  c.group_status = состояние;
+  if (issues[x]?.live === x) Object.assign(issues[x], liveIssue13(c, x));
   render(view);
+  page.scrollTop = scroll;
+  if (active && !modal.open) [...page.querySelectorAll("button[data-a]")].find(el => el.dataset.a === active)?.focus({ preventScroll: true });
 }
 // разметка находок пакетом (слово владельца 14.12 «делай что осталось»): состояние, причина и
 // срок уходят в реестр через decide-batch — в журнале окажется КАЖДАЯ находка, а не клик
 function liveBulkSelect13() {
   if (!liveFindings13) return [];
-  const xs = liveFindings13.items.slice();
-  if (sort10) xs = xs.slice().sort((a, b) => (+b["amount"] || 0) - (+a["amount"] || 0));
-  const liveIdxOf13 = new Map(liveFindings13.items.map((c, x) => [String(c["id"]), x]));
-  return [...sel].map((mid) => xs[mid - 1000]).filter(Boolean)
-    .map((c) => liveFindings13.items[liveIdxOf13.get(String(c["id"]))]).filter(Boolean);
+  return findingRows09().filter(({ c, x }) => c.group_status && sel.has(1000 + x)).map(({ c }) => c);
 }
 function liveBulk13() {
   const выбр = liveBulkSelect13();
@@ -1458,13 +1507,18 @@ async function liveMarkGo13() {
   if (состояние === "отложено" && !до) { warn("Для «отложено» укажите дату — до какого числа находка может ждать"); return; }
   notify12("Размечаю " + выбр.length + " находок в реестре…");
   const р = await api("/api/modules/findings/mark", { method: "POST",
-    body: JSON.stringify({ ids: выбр.map((c) => String(c["id"])), состояние, почему, до }) }).catch((e) => e);
+    body: JSON.stringify({ ids: выбр.map((c) => c.registry_id), состояние, почему, до }) }).catch((e) => e);
   if (р instanceof Error || !р || р["ok"] === false) {
     return warn("Не разметилось: " + (р && р.status === 404
       ? "нужна новая версия приложения — ручка приедет с обновлением" : (р.message || (р && р["error"]) || "сеть")));
   }
+  // Сервер отвечает списком решённых: пакет из «не найденных в реестре» не выглядит успехом.
+  const сделано = Array.isArray(р["решено"]) ? р["решено"].length
+    : (р["обновлено"] != null ? р["обновлено"] : выбр.length);
+  if (!сделано) return warn("Не разметилось: записи не найдены в реестре");
   document.querySelector("#dlg")?.close();
-  notify12("Размечено: " + (р["обновлено"] != null ? р["обновлено"] : выбр.length) + " · реестр обновлён");
+  notify12("Размечено: " + сделано + " · реестр обновлён"
+    + (сделано < выбр.length ? " · не найдено в реестре: " + (выбр.length - сделано) : ""));
   sel.clear();
   await loadFindings13();              // перечитаем список — состояния уехали на сервер
   render(view);
@@ -2706,6 +2760,7 @@ function liveAct(key) {
     void liveRunCard(n);
     return true;
   }
+  if (a === "findingRun09") { void liveRunCard(n); return true; }
   if (a === "origin13") { void liveOrigin(n); return true; }
   if (a === "findingInfo") { return true; }        // строка находки: расшифровки пока нет
   if (a === "deptSwitch" && ME && ME.authed) {
@@ -2759,6 +2814,11 @@ function liveAct(key) {
   // одиночная разметка находки из её карточки (markOne13:индекс:состояние)
   if (a === "markOne13" && liveFindings13) { void liveMarkOne13(+n, k || ""); return true; }
   if (a === "issue" && liveFind13Index.has(+n)) { liveFindingCard13(liveFind13Index.get(+n)); return true; }
+  if (key === "bulkAll" && liveFindings13) {
+    sel = new Set(findingRows09().filter(({ c }) => c.group_status).map(({ x }) => 1000 + x));
+    render(view);
+    return true;
+  }
   if (key === "bulk" && liveFindings13) { liveBulk13(); return true; }
   if (key === "exportIssues" && liveFindings13) { liveExportIssues13(); return true; }
   // ── навыки чата ──
@@ -3412,7 +3472,11 @@ async function initLive() {
     loadFindings13(), loadIka13(), loadDeptTasks13(), loadSkills13(), loadPipelines13(), loadKb13(), loadRights13(),
     loadModel13(), loadTools13(), loadNorms13()]);
   loadSrc13();          // источники композера: КБ + клиенты (оба уже загружены выше)
-  render(view || "chat");
+  // Реестр уже доступен, пока остальные запросы старта догружаются.
+  // Полный render закрыл бы открытую карточку (или её вложенную панель).
+  const evidenceOpen = modal.open && (modal.querySelector('[data-a="export09"]')
+    || layers111.some(({ node }) => node.querySelector('[data-a="export09"]')));
+  if (!evidenceOpen) render(view || "chat");
   // очередь решений приходит сама (раз в минуту, свёрнутая вкладка пропускает такт):
   // новые пункты всплывают тостом, а не ждут перезапуска
   livePollSeen13 = new Set((liveQueue || []).map((з) => String(з.id)));

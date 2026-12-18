@@ -759,14 +759,14 @@ function finish111(m){
 function stack111(title){
  if(!modal.open)layers111.length=0
  else if(modal.firstElementChild&&id('heading')?.textContent!==title){
-  layers111.push({node:modal.firstElementChild,css:modal.getAttribute('style')||'',cls:modal.className,menu:modal.dataset.menu,run:modal.dataset.run,y:modal.scrollTop,focus:document.activeElement})
+  layers111.push({node:modal.firstElementChild,css:modal.getAttribute('style')||'',cls:modal.className,menu:modal.dataset.menu,run:modal.dataset.run,y:modal.scrollTop,innerY:modal.firstElementChild.scrollTop,focus:document.activeElement})
   if(layers111.length>18)layers111.shift()
  }
 }
 function pop111(){
  let l=layers111.pop();if(!l)return modal.close()
  modal.replaceChildren(l.node);modal.className=l.cls;modal.setAttribute('style',l.css);modal.dataset.menu=l.menu;route12=l.menu;delete modal.dataset.run;if(l.run)modal.dataset.run=l.run
- modal.scrollTop=l.y;if(l.focus?.isConnected)l.focus.focus({preventScroll:true})
+ modal.scrollTop=l.y;l.node.scrollTop=l.innerY;if(l.focus?.isConnected)l.focus.focus({preventScroll:true})
 }
 modal.addEventListener('cancel',e=>{if(layers111.length){e.preventDefault();pop111()}})
 modal.addEventListener('close',()=>{if(!modal.open){layers111.length=0;rail111=false}})
