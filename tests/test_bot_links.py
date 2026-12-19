@@ -365,3 +365,71 @@ def test_письма_экранируют_данные():
     assert "&lt;отдел&gt;" in тело
     т2, п2 = bl.письмо_пароля("Иван", "ABCDE-23456", 15)
     assert "ABCDE-23456" in п2 and "15 минут" in п2
+
+
+# ── настоящий PostgreSQL: грабля прод-старта 19.12 ──────────────────────────────────────────────
+PG_DSN = os.getenv("ABOP_TEST_PG_DSN", "")
+pg = pytest.mark.skipif(not PG_DSN, reason="ABOP_TEST_PG_DSN не задан — нужен настоящий PostgreSQL")
+
+
+@pg
+def test_init_и_круг_привязки_на_настоящем_pg():
+    """`init()` обязан проходить на пустой настоящей базе: индексы по `(tenant, …)` создаются
+    ПОСЛЕ миграции ключа, добавляющей `tenant` (19.12 прод падал на старте `column "tenant" does
+    not exist`, а память и тесты без DSN SCHEMA не выполняют вовсе). Дальше — весь круг SQL-веток."""
+    import psycopg
+    from server import config
+    if sys.platform == "win32":
+        asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+    old = config.settings.pg_dsn
+    with psycopg.connect(PG_DSN) as c:
+        c.execute("DROP TABLE IF EXISTS bot_bindings, bot_invites CASCADE")
+        c.commit()
+    object.__setattr__(config.settings, "pg_dsn", PG_DSN)
+    почта = Почта()
+    try:
+        asyncio.run(bl.init())
+        with psycopg.connect(PG_DSN) as c:
+            cols = {r[0] for r in c.execute(
+                "SELECT column_name FROM information_schema.columns "
+                "WHERE table_name IN ('bot_invites','bot_bindings')")}
+            idx = {r[0] for r in c.execute(
+                "SELECT indexname FROM pg_indexes WHERE tablename LIKE 'bot_%'")}
+            pk = {r[0] for r in c.execute(
+                "SELECT conname FROM pg_constraint WHERE conname LIKE 'bot_%_tenant_pkey'")}
+        assert "tenant" in cols and {"idx_botinv_sub", "idx_botbind_sub", "idx_botbind_tg"} <= idx
+        assert pk == {"bot_invites_tenant_pkey", "bot_bindings_tenant_pkey"}
+
+        пр = asyncio.run(bl.создать_приглашение(ЦЕЛЬ, кем="admin", отправитель=почта.отправить))
+        нач = asyncio.run(bl.начать_привязку(пр["токен"], "777", "ivan_tg",
+                                            отправитель=почта.отправить))
+        assert нач["ok"], нач
+        пароль = _пароль_из_письма(почта.письма[-1][2])
+        итог = asyncio.run(bl.подтвердить_привязку(пр["токен"], "777", пароль))
+        assert итог["ok"] and итог["scopes"] == bl.список_областей("manager"), итог
+
+        личность = bl.личность_по_токену(итог["token"])    # синхронная ветка _из_pg
+        assert личность and личность["bot_id"] == итог["binding_id"]
+        assert личность["tenant"] == tenancy.ПО_УМОЛЧАНИЮ
+
+        н = asyncio.run(bl.обновить_настройки(
+            итог["binding_id"], tenancy.ПО_УМОЛЧАНИЮ, {"prefs": {"mode": "decisions"}}))
+        assert н["prefs"]["mode"] == "decisions"
+        asyncio.run(bl.отметить_обращение(итог["binding_id"], tenancy.ПО_УМОЛЧАНИЮ))
+        сп = asyncio.run(bl.список(tenancy.ПО_УМОЛЧАНИЮ))
+        assert [п["статус"] for п in сп["приглашения"]] == ["привязано"]
+        assert [п["tg_id"] for п in сп["привязки"]] == ["777"]
+        assert сп["привязки"][0]["последнее"] is not None
+
+        assert asyncio.run(bl.отвязать(итог["binding_id"], tenancy.ПО_УМОЛЧАНИЮ)) is True
+        assert bl.личность_по_токену(итог["token"]) is None
+    finally:
+        def _чистка() -> None:
+            with psycopg.connect(PG_DSN) as c:
+                c.execute("DROP TABLE IF EXISTS bot_bindings, bot_invites CASCADE")
+                c.commit()
+        try:
+            _чистка()
+        finally:
+            object.__setattr__(config.settings, "pg_dsn", old)
+            bl._МЕМ_ТОКЕНЫ.clear()

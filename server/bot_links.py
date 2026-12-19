@@ -70,6 +70,9 @@ _ОБЛАСТИ_УРОВНЯ = {
 РЕЖИМЫ_УВЕДОМЛЕНИЙ = ("all", "decisions", "off")
 ФЛАГИ_УВЕДОМЛЕНИЙ = ("decisions", "runs", "rights", "reports", "digest")
 
+# Порядок обязателен: таблицы → миграция ключа (добавляет колонку `tenant`) → индексы по
+# `(tenant, …)`. Если индексы поставить в CREATE INDEX до миграции, старт на настоящей PG падает
+# `column "tenant" does not exist` — память и тесты без DSN этого не видели (грабля прода 19.12).
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS bot_invites (
     id            TEXT PRIMARY KEY,
@@ -92,7 +95,6 @@ CREATE TABLE IF NOT EXISTS bot_invites (
     pw_sent_at    DOUBLE PRECISION,
     binding_id    TEXT NOT NULL DEFAULT ''
 );
-CREATE INDEX IF NOT EXISTS idx_botinv_sub ON bot_invites(tenant, sub);
 CREATE TABLE IF NOT EXISTS bot_bindings (
     id            TEXT PRIMARY KEY,
     token_hash    TEXT NOT NULL,
@@ -112,12 +114,15 @@ CREATE TABLE IF NOT EXISTS bot_bindings (
     last_used_at  DOUBLE PRECISION,
     revoked       BOOLEAN NOT NULL DEFAULT FALSE
 );
+"""
+SCHEMA += tenancy.миграция_ключа("bot_invites", "id")
+SCHEMA += tenancy.миграция_ключа("bot_bindings", "id")
+SCHEMA += """
+CREATE INDEX IF NOT EXISTS idx_botinv_sub ON bot_invites(tenant, sub);
 CREATE INDEX IF NOT EXISTS idx_botbind_hash ON bot_bindings(token_hash);
 CREATE INDEX IF NOT EXISTS idx_botbind_sub ON bot_bindings(tenant, sub);
 CREATE INDEX IF NOT EXISTS idx_botbind_tg ON bot_bindings(tenant, tg_id);
 """
-SCHEMA += tenancy.миграция_ключа("bot_invites", "id")
-SCHEMA += tenancy.миграция_ключа("bot_bindings", "id")
 
 _МЕМ_ПРИГЛАШЕНИЯ: dict[str, dict] = {}
 _МЕМ_ПРИВЯЗКИ: dict[str, dict] = {}
