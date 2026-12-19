@@ -1429,8 +1429,8 @@ def _рабочий_стол(chat: str, mid=None, прив: dict | None = None) 
     ряды: list[list[tuple]] = [
         [("Ждёт решения · " + str(решений), "in:home"), ("Прогоны · " + str(прогонов), "runs")],
         [("Права · " + str(заявок), "rights"), ("Профиль", "profile")],
-        [("Отчёты", "reports"), ("Уведомления", "notify")],
-        [("Помощь", "help")],
+        [("Рабочее место", "wsm"), ("Отчёты", "reports")],
+        [("Уведомления", "notify"), ("Помощь", "help")],
     ]
     области = _области(прив)
     if "admin_users" in области:
@@ -1459,7 +1459,8 @@ def _профиль(chat: str, mid, прив: dict) -> None:
              f"Привязка создана {esc(дата_мск(прив.get('created')))}.\n"
              f"Уведомления: {esc(_режим_рус(пред.get('mode') or 'all'))}.")
     разметка = kb([("Открыть ABOP", ABOP_WEB, "url")],
-                  [("Уведомления", "notify"), ("Отвязать Telegram", "unbind")],
+                  [("Рабочее место", "wsm"), ("Уведомления", "notify")],
+                  [("Отвязать Telegram", "unbind")],
                   [("Рабочий стол", "menu")])
     if mid:
         edit(chat, mid, текст, разметка)
@@ -3989,6 +3990,40 @@ def _сессии_карточка(chat: str, uid: str, mid, прив: dict) -> 
         say(chat, текст, разметка)
 
 
+def _моё_рабочее_место(chat: str, mid, прив: dict) -> None:
+    """Личная карточка «Рабочее место»: ссылка и пароль своего воркспейса."""
+    try:
+        отв = _платформа(прив, "GET", "/api/me/workspace-access", tg_id=chat)
+    except RuntimeError as ex:
+        _ответ_ошибкой(chat, mid, "Рабочее место", ex, "wsm")
+        return
+    ws = отв if isinstance(отв, dict) else {}
+    url = str(ws.get("url") or "")
+    if not ws.get("exists") or not url.startswith(("http://", "https://")):
+        причина = str(ws.get("reason") or "рабочее место ещё не создано — попросите администратора ABOP")
+        текст = ("<b>Рабочее место</b>\n\n"
+                 f"{esc(причина)}.\n\n"
+                 "Когда рабочее место появится, откройте эту карточку ещё раз.")
+        разметка = kb([("Повторить", "wsm"), ("Рабочий стол", "menu")])
+        if mid:
+            edit(chat, mid, текст, разметка)
+        else:
+            say(chat, текст, разметка)
+        return
+    строки = ["<b>Рабочее место</b>", "", f"Ссылка: {esc(url)}"]
+    if ws.get("password"):
+        строки.append(f"Пароль: <code>{esc(ws.get('password'))}</code> (логин не нужен)")
+        строки.append("Это личный чат: пароль виден только вам. После входа удалите сообщение.")
+    строки.append("VS Code в браузере: Codex, Claude Code и открытые терминалы — всё в одном месте.")
+    разметка = kb([("Открыть рабочее место", url, "url")],
+                  [("Обновить", "wsm"), ("Рабочий стол", "menu")])
+    текст = "\n".join(строки)
+    if mid:
+        edit(chat, mid, текст, разметка)
+    else:
+        say(chat, текст, разметка)
+
+
 def _воркспейс_карточка(chat: str, uid: str, mid, прив: dict) -> None:
     try:
         отв = _платформа(прив, "POST", "/api/admin/workspaces", {"uid": uid}, tg_id=chat)
@@ -4880,6 +4915,10 @@ def _обработать_callback(cb: dict) -> None:
         if первый == "profile":
             answer(cb_id)
             _профиль(chat, mid, прив)
+            return
+        if первый == "wsm":
+            answer(cb_id)
+            _моё_рабочее_место(chat, mid, прив)
             return
         if первый == "unbind":
             answer(cb_id)

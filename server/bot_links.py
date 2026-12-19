@@ -662,6 +662,7 @@ def _правила():
     добавить("GET", r"/api/me", "me")
     добавить("GET", r"/api/me/access", "me")
     добавить("GET", r"/api/me/prefs", "me")
+    добавить("GET", r"/api/me/workspace-access", "me")
     добавить("POST", r"/api/me/sessions/revoke", "me")
     добавить("GET", r"/api/families", "me")
     # inbox: чтение ленты решений

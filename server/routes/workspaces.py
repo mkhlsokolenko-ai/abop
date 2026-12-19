@@ -7,8 +7,10 @@
 
 Ручки зеркалят фабрику: создать (идемпотентно — второй вызов вернёт тот же доступ),
 список, удалить. Доступ юзеру (URL + пароль ttyd) выдаёт админ руками — бот
-онбординга показывает его в карточке юзера. Квот, TTL и шифрования нет — контур
-осознанно «без обвязки» до демо холдинга; подписка ≠ API (ToS-риск, банку не обещать).
+онбординга показывает его в карточке юзера и в личной карточке «Рабочее место»
+(GET /api/me/workspace-access — только свой воркспейс, без админских прав).
+Квот, TTL и шифрования нет — контур осознанно «без обвязки» до демо холдинга;
+подписка ≠ API (ToS-риск, банку не обещать).
 """
 from __future__ import annotations
 
@@ -55,6 +57,30 @@ async def workspaces_list(u: dict = Depends(user)) -> dict:
     if not _configured():
         return {"items": [], "configured": False, "reason": _НЕ_НАСТРОЕН}
     return await _factory("GET", "/ws")
+
+
+@router.get("/api/me/workspace-access")
+async def my_workspace_access(u: dict = Depends(user)) -> dict:
+    """Свой воркспейс: ссылка и пароль для входа — без админских прав.
+
+    Только собственный sub из JWT; чужой не показываем и новый воркспейс не
+    поднимаем: если его ещё нет, отвечаем exists=False с причиной (создаёт админ).
+    """
+    if not _configured():
+        return {"exists": False, "configured": False, "reason": _НЕ_НАСТРОЕН}
+    uid = str(u.get("sub") or "").strip()
+    if not _UID_OK.match(uid):
+        return {"exists": False, "configured": True,
+                "reason": "учётная запись без подходящего идентификатора (sub)"}
+    список = await _factory("GET", "/ws")
+    мои = [x for x in (список.get("items") or [])
+           if isinstance(x, dict) and x.get("uid") == uid and x.get("url")]
+    if not мои:
+        return {"exists": False, "configured": True,
+                "reason": "рабочее место ещё не создано — попросите администратора ABOP"}
+    # POST к фабрике идемпотентен для живого контейнера и отдаёт пароль из WS_PASS
+    out = await _factory("POST", "/ws", {"uid": uid})
+    return {**out, "configured": True}
 
 
 @router.post("/api/admin/workspaces")

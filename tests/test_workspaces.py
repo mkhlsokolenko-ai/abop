@@ -19,8 +19,8 @@ def client():
         yield c
 
 
-def _токен(роли: list[str]) -> str:
-    return _jwt.encode({"sub": "u-тест", "preferred_username": "u.тест",
+def _токен(роли: list[str], sub: str = "u-тест") -> str:
+    return _jwt.encode({"sub": sub, "preferred_username": "u.тест",
                         "realm_access": {"roles": роли}, "department": "audit"},
                        "test", algorithm="HS256")
 
@@ -125,3 +125,54 @@ def test_удаление_зовёт_фабрику(client, настроено):
                       headers={"Authorization": "Bearer " + _токен(["support"])})
     assert r.status_code == 200 and r.json() == {"ok": True}
     assert настроено.вызвано[-1][0] == "DELETE"
+
+
+# ── своя карточка «Рабочее место» (без админских прав) ─────────────────────────
+def test_свой_воркспейс_без_конфигурации(client, monkeypatch):
+    monkeypatch.delenv("ABOP_WS_FACTORY", raising=False)
+    monkeypatch.delenv("ABOP_WS_FACTORY_TOKEN", raising=False)
+    r = client.get("/api/me/workspace-access",
+                   headers={"Authorization": "Bearer " + _токен(["viewer"], sub="u-1")})
+    assert r.status_code == 200
+    тело = r.json()
+    assert тело["exists"] is False and тело["configured"] is False and тело["reason"]
+
+
+def test_свой_воркспейс_отдаёт_ссылку_и_пароль(client, настроено):
+    настроено.ответы[("GET", "/ws")] = (200, {"items": [
+        {"uid": "u-1", "port": 9105, "url": "http://5.129.192.63:9105/"},
+        {"uid": "u-2", "port": 9106, "url": "http://5.129.192.63:9106/"},
+    ]})
+    настроено.ответы[("POST", "/ws")] = (200, {
+        "uid": "u-1", "port": 9105, "url": "http://5.129.192.63:9105/",
+        "login": "ws", "password": "ab12cd", "exists": True})
+    r = client.get("/api/me/workspace-access",
+                   headers={"Authorization": "Bearer " + _токен(["viewer"], sub="u-1")})
+    assert r.status_code == 200
+    тело = r.json()
+    assert тело["exists"] is True and тело["configured"] is True
+    assert тело["url"] == "http://5.129.192.63:9105/" and тело["password"] == "ab12cd"
+    assert [(м, п, т) for м, п, т, _ in настроено.вызвано] == [
+        ("GET", "/ws", None), ("POST", "/ws", {"uid": "u-1"})]
+    assert all(х["X-Factory-Token"] == "фабричный-секрет" for _, _, _, х in настроено.вызвано)
+
+
+def test_свой_воркспейс_не_создаётся_сам(client, настроено):
+    настроено.ответы[("GET", "/ws")] = (200, {"items": [
+        {"uid": "u-2", "port": 9106, "url": "http://5.129.192.63:9106/"}]})
+    r = client.get("/api/me/workspace-access",
+                   headers={"Authorization": "Bearer " + _токен(["viewer"], sub="u-1")})
+    assert r.status_code == 200
+    тело = r.json()
+    assert тело["exists"] is False and тело["configured"] is True
+    assert "не создано" in тело["reason"] and "password" not in тело
+    assert [м for м, _, _, _ in настроено.вызвано] == ["GET"]
+
+
+def test_свой_воркспейс_кривой_sub(client, настроено):
+    r = client.get("/api/me/workspace-access",
+                   headers={"Authorization": "Bearer " + _токен(["viewer"])})
+    assert r.status_code == 200
+    тело = r.json()
+    assert тело["exists"] is False and тело["configured"] is True and тело["reason"]
+    assert настроено.вызвано == []

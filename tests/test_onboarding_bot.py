@@ -88,6 +88,10 @@ class ФейкПлатформа:
         self.workspace_ответ: dict = {"uid": "uid-1", "url": "http://5.129.192.63:9100/",
                                       "login": "ws", "password": "ab12cd34ef56",
                                       "port": 9100, "exists": False}
+        self.my_workspace_ответ: dict = {"exists": True, "configured": True,
+                                         "uid": "sub-1", "url": "http://5.129.192.63:9105/",
+                                         "login": "ws", "password": "fe98dc76ba54",
+                                         "port": 9105}
         self.invites = {"приглашения": [], "привязки": []}
         self.invite_ответ: dict | None = None
         self.invite_error: Exception | None = None
@@ -214,6 +218,8 @@ class ФейкПлатформа:
             return {"ok": True, "id": uid, "username": ю.get("username"),
                     "roles": [{"role": ю.get("level")}], "totp": ю.get("totp"),
                     "rights_changed": True, "sessions_killed": 0, "bot_revoked": 0}
+        if path == "/api/me/workspace-access":
+            return _глуб(self.my_workspace_ответ)
         if path == "/api/admin/workspaces":
             return _глуб(self.workspace_ответ)
         if path == "/api/bot/invites":
@@ -559,6 +565,37 @@ def test_рабочий_стол_счётчики_и_кнопки(среда):
     кб = кнопки_из(разметка_последнего(среда.tg))
     assert ("Пользователи", "l:0:0:0") in кб
     assert ("Пригласить", "iv:new") in кб and ("Приглашения", "inv") in кб
+
+
+def test_моё_рабочее_место(среда):
+    п = среда.платформа
+    среда.привязать()
+    b.обработать_callback(нажатие("menu"))
+    кб = кнопки_из(разметка_последнего(среда.tg))
+    assert ("Рабочее место", "wsm") in кб
+
+    среда.tg.очистить()
+    b.обработать_callback(нажатие("wsm"))
+    т = текст_последнего(среда.tg)
+    assert "Рабочее место" in т and "http://5.129.192.63:9105/" in т
+    assert "fe98dc76ba54" in т and "удалите сообщение" in т
+    assert вызовы_платформы(п, "GET", "/api/me/workspace-access")[-1]["token"] == ТОКЕН
+    кб = кнопки_из(разметка_последнего(среда.tg))
+    assert ("Открыть рабочее место", "http://5.129.192.63:9105/") in кб
+    assert ("Обновить", "wsm") in кб
+
+    среда.tg.очистить()
+    b.обработать_callback(нажатие("profile"))
+    assert ("Рабочее место", "wsm") in кнопки_из(разметка_последнего(среда.tg))
+
+    п.my_workspace_ответ = {"exists": False, "configured": True,
+                            "reason": "рабочее место ещё не создано — попросите администратора ABOP"}
+    среда.tg.очистить()
+    b.обработать_callback(нажатие("wsm"))
+    т = текст_последнего(среда.tg)
+    assert "Рабочее место" in т and "ещё не создано" in т
+    assert "Пароль" not in т
+    assert ("Повторить", "wsm") in кнопки_из(разметка_последнего(среда.tg))
 
 
 def test_входящие_карточка(среда):
