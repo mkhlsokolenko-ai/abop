@@ -100,6 +100,14 @@ def сузить(каскад: list[str] | None, allow: list[str] | None) -> lis
     return [m for m in (каскад or []) if m in ра]
 
 
+async def видимый_каскад(u: dict | None, каскад: list[str] | None) -> list[str]:
+    """Витрина для человека — баннер (/api/llm/status) и /api/models: каскад ∩ его allowlist,
+    ровно то, чем ответит чат (routes/chat.py сужает тем же сузить). Политики нет — каскад
+    как есть; пусто — человек видит честное «нет моделей», а не первую модель, которая ему
+    откажет. Модель и маршрут не выбирает — только срезает запретное."""
+    return list(сузить(каскад or [], await разрешённые(u=u)) or [])
+
+
 async def _конфиг() -> dict:
     from . import admin_store
     return await admin_store.all()

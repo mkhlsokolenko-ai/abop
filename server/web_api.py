@@ -208,12 +208,24 @@ async def _gpu_credit() -> dict | None:
     return data
 
 
+async def _кто_опционально(request: Request) -> dict | None:
+    """Личность, если запрос её несёт, иначе None — для открытых ручек: без Bearer отвечаем
+    как раньше (ручку не закрываем), с Bearer — витрина сужается политикой этого человека."""
+    try:
+        return await user(request)
+    except HTTPException:
+        return None
+
+
 @app.get("/api/llm/status")
 async def llm_status(u: dict = Depends(user)) -> dict:
     """Состояние модели для баннера: активный профиль и модель, свой бокс (доступен/нет, override или .env),
-    откаты каскада на облако (сколько и последний), тариф прогона, остаток на GPU (если ключ задан)."""
+    откаты каскада на облако (сколько и последний), тариф прогона, остаток на GPU (если ключ задан).
+    Каскад и `active` — витрина этого человека: под его модельной политикой (R-04), ровно то,
+    чем ответит чат; без политики — как раньше."""
+    from . import llm_policy as _lp
     act = clients.llm_active()
-    casc = clients.каскад_профиля("standard")   # как реально ходит чат: выбор человека (modelCfg) первым
+    casc = await _lp.видимый_каскад(u, clients.каскад_профиля("standard"))   # как реально ходит чат: выбор человека (modelCfg) первым
     active = casc[0] if casc else None
     health = await clients.local_health()
     fb_total = obs.counter_total("abop_llm_fallback_total") if hasattr(obs, "counter_total") else 0.0
@@ -227,13 +239,16 @@ async def llm_status(u: dict = Depends(user)) -> dict:
 
 
 @app.get("/api/models")
-def models() -> dict:
+async def models(request: Request, u: dict | None = Depends(_кто_опционально)) -> dict:
     """РЕАЛЬНЫЕ модели по профилям — чтобы UI показывал фактическую модель узла,
     а не хардкод. Каскад как у исполнителя: выбор человека (modelCfg) первым, дальше env.
-    `active` профиля = первая в каскаде (её и берут чат и прогоны). local — self-host инстанс."""
+    `active` профиля = первая в каскаде (её и берут чат и прогоны). local — self-host инстанс.
+    С Bearer каскады сужены модельной политикой этого человека (R-04: веб показывает то, чем
+    ему ответят); без Bearer ручка открытая — каскад среды целиком, как раньше."""
+    from . import llm_policy as _lp
     profiles = {}
     for p in ("standard", "research", "code"):
-        casc = clients.каскад_профиля(p)
+        casc = await _lp.видимый_каскад(u, clients.каскад_профиля(p))
         profiles[p] = {"cascade": casc, "active": (casc[0] if casc else None)}
     act = clients.llm_active()   # override поверх env (1-клик из UI)
     return {"profiles": profiles,

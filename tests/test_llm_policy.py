@@ -221,6 +221,51 @@ def test_v1_models_показывает_только_разрешённое(monk
     assert "deepseek-v4-flash" in имена and "deepseek-v4-pro" not in имена
 
 
+# ── витрина для человека: веб показывает то, чем ему ответят (17.12) ───────────────────────
+
+def _витрина(monkeypatch):
+    from server import web_api
+    monkeypatch.setattr(clients, "каскад_профиля",
+                        lambda p: ["deepseek-v4-pro", "deepseek-v4-flash"])
+
+    async def _health():
+        return {"ok": False}
+
+    async def _gpu():
+        return None
+    monkeypatch.setattr(clients, "local_health", _health)
+    monkeypatch.setattr(web_api, "_gpu_credit", _gpu)
+    return web_api
+
+
+def test_модели_витрина_сужена_политикой_человека(monkeypatch):
+    web_api = _витрина(monkeypatch)
+    _политика(roles={"manager": ["deepseek-v4-flash"]})
+    d = asyncio.run(web_api.models(_Req(), МГР))
+    assert d["profiles"]["standard"] == {"cascade": ["deepseek-v4-flash"], "active": "deepseek-v4-flash"}
+    assert "configured" in d["local"]                        # блок своего бокса — как был
+    # без Bearer ручка открытая: каскад среды целиком, как раньше
+    d2 = asyncio.run(web_api.models(_Req(), None))
+    assert d2["profiles"]["standard"]["cascade"] == ["deepseek-v4-pro", "deepseek-v4-flash"]
+
+
+def test_модели_без_политики_как_раньше(monkeypatch):
+    web_api = _витрина(monkeypatch)
+    _политика()
+    d = asyncio.run(web_api.models(_Req(), МГР))
+    assert d["profiles"]["standard"]["cascade"] == ["deepseek-v4-pro", "deepseek-v4-flash"]
+
+
+def test_баннер_показывает_модель_которая_ответит(monkeypatch):
+    web_api = _витрина(monkeypatch)
+    _политика(roles={"manager": ["deepseek-v4-flash"]})
+    d = asyncio.run(web_api.llm_status(МГР))
+    assert d["cascade"] == ["deepseek-v4-flash"] and d["active"] == "deepseek-v4-flash"
+    _политика(roles={"manager": ["local/qwen3-30b-a3b"]})   # роли запрещён весь каскад — не врём первой моделью
+    d2 = asyncio.run(web_api.llm_status(МГР))
+    assert d2["cascade"] == [] and d2["active"] is None and d2["cost_per_1k_rub"] is None
+
+
 # ── анти-R11: атомарная квота — отказ ДО upstream ─────────────────────────────────────────
 
 def test_квота_резерв_отказ_до_провайдера(monkeypatch):

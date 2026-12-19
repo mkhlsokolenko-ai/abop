@@ -435,6 +435,14 @@ def test_llm_status_banner(client):
     assert obs.counter_total("abop_llm_fallback_total") >= 1
 
 
+def test_models_open_and_shaped(client):
+    """/api/models остаётся открытой ручкой (без Bearer — 200); форма та же: три профиля + local."""
+    r = client.get("/api/models")
+    assert r.status_code == 200
+    d = r.json()
+    assert set(d["profiles"]) == {"standard", "research", "code"} and "local" in d and "cascade" in d["profiles"]["standard"]
+
+
 def test_runner_context_only_skill_runs_and_skips_are_reported():
     """Навык без объявленного data-scope (письмо/БФТ) выполняется по контексту задачи, а не выпадает молча;
     навык с источниками, но без данных в store, отмечается как «пропущен» в прогрессе."""
