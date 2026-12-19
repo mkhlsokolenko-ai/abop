@@ -1432,3 +1432,57 @@ def test_неизвестное_и_устаревшая_кнопка(среда)
     b.обработать_callback(нажатие("zzz:что-то"))
     т = текст_последнего(среда.tg)
     assert "Кнопка устарела" in т
+
+
+def test_напоминание_о_онбординге_через_24_часа_один_раз(среда):
+    среда.привязать(onboarding_done=False)
+    b.обработать_callback(нажатие("ob:pwd"))          # один шаг пройден
+    среда.tg.очистить()
+    import time as _time
+    сейчас = _time.time()
+    assert b.напомнить_о_онбординге(сейчас + 23 * 3600) == 0
+    assert not среда.tg.вызовы
+
+    assert b.напомнить_о_онбординге(сейчас + 25 * 3600) == 1
+    отпр = [kw for м, kw in среда.tg.вызовы if м == "sendMessage"]
+    assert len(отпр) == 1 and отпр[0]["chat_id"] == "1"
+    текст = отпр[0]["text"]
+    assert "Настройка не закончена" in текст
+    assert "Пароль" not in текст and "○ 2FA" in текст and "○ Уведомления" in текст
+    кнопки = кнопки_из(отпр[0]["reply_markup"])
+    assert ("Продолжить настройку", "ob:back") in кнопки
+    assert ("Пропустить", "ob:skip") in кнопки
+    patch = вызовы_платформы(среда.платформа, "PATCH", "/api/bot/me")[-1]
+    assert patch["body"]["onboarding"]["reminded"] is True
+    assert b.привязка("1")["onboarding"]["reminded"] is True
+
+    среда.tg.очистить()
+    assert b.напомнить_о_онбординге(сейчас + 48 * 3600) == 0
+    assert not среда.tg.вызовы          # второе напоминание не уходит
+
+    # завершённая настройка тоже не получает напоминания
+    среда.платформа.bot_onboarding = {"done": True, "steps": {}}
+    b.обновить_привязку("1", onboarding={"done": True, "steps": {}})
+    assert b.напомнить_о_онбординге(сейчас + 72 * 3600) == 0
+
+
+def test_напоминание_при_сбое_отправки_повторяется(среда, monkeypatch):
+    среда.привязать(onboarding_done=False)
+    среда.tg.очистить()
+    import time as _time
+    сейчас = _time.time() + 25 * 3600
+    настоящий = среда.tg
+
+    def tg_сбой(method, **kw):
+        if method == "sendMessage":
+            return {}
+        return настоящий(method, **kw)
+
+    monkeypatch.setattr(b, "tg", tg_сбой)
+    assert b.напомнить_о_онбординге(сейчас) == 0
+    assert b.привязка("1")["onboarding"].get("reminded") is not True
+
+    monkeypatch.setattr(b, "tg", настоящий)
+    среда.tg.очистить()
+    assert b.напомнить_о_онбординге(сейчас) == 1
+    assert len([м for м, _ in среда.tg.вызовы if м == "sendMessage"]) == 1
