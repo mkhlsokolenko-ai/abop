@@ -8,13 +8,26 @@
 #   * ABOP Postgres — что сделали ЛЮДИ и их агенты: прогоны, стоимость, решения (дашборд
 #     «ABOP — срезы руководителя»). Нужна роль только на чтение, см. grafana/provisioning/
 #     datasources/postgres.yml; пароль — в переменной GF_DS_PG_PASSWORD.
+#
+# Логи контейнеров: без лимита json-file растёт без конца (18.12.2026 — 50 контейнеров, 618 МБ,
+# диск 94%). Задано явно, а не только в daemon.json: default-лог-опты dockerd действуют лишь для
+# контейнеров, созданных после его перезапуска. Повёрнутые сегменты старше TTL убирает
+# abop-log-guard.timer (хост): Docker лимитирует объём, но не время хранения.
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "20m", max-file: "5" }
+
 services:
   prometheus:
     image: prom/prometheus:latest
     container_name: abop-prometheus
     restart: unless-stopped
+    logging: *logging
+    # host-gateway — портативное значение, но после `systemctl reload docker` (29.1.3) демон теряет
+    # адрес шлюза и подставляет «invalid IP», пока его не перезапустить. На такое время адрес задаётся
+    # переменной: ABOP_HOST_GATEWAY=172.17.0.1 docker compose -f ops/docker-compose.observability.yml up -d
     extra_hosts:
-      - "host.docker.internal:host-gateway"
+      - "host.docker.internal:${ABOP_HOST_GATEWAY:-host-gateway}"
     volumes:
       - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./alerts.yml:/etc/prometheus/alerts.yml:ro
@@ -30,6 +43,7 @@ services:
     image: python:3.12-slim
     container_name: abop-container-metrics
     restart: unless-stopped
+    logging: *logging
     command: ["python", "-u", "/app/container_metrics_exporter.py"]
     volumes:
       - ./container_metrics_exporter.py:/app/container_metrics_exporter.py:ro
@@ -39,16 +53,22 @@ services:
 
   # node-exporter — метрики самого хоста: загрузка, память, диск. Нужен, чтобы отличить
   # «один контейнер сошёл с ума» от «на машине кончились ресурсы».
+  # textfile — то, что больше никто не отдаёт: состояние всех контейнеров, включая остановленные,
+  # размер их логов, место воркспейсов и показатели server-2. Пишет abop-infra-metrics.timer (хост).
   node-exporter:
     image: prom/node-exporter:latest
     container_name: abop-node-exporter
     restart: unless-stopped
+    logging: *logging
     command: ["--path.rootfs=/host", "--collector.disable-defaults",
               "--collector.cpu", "--collector.loadavg", "--collector.meminfo",
-              "--collector.filesystem", "--collector.netdev"]
+              "--collector.filesystem", "--collector.netdev",
+              "--collector.stat",
+              "--collector.textfile", "--collector.textfile.directory=/var/lib/node-exporter/textfile_collector"]
     pid: host
     volumes:
       - /:/host:ro,rslave
+      - /var/lib/node-exporter/textfile_collector:/var/lib/node-exporter/textfile_collector:ro
     mem_limit: 128m
 
   # Трейсы прогонов (P1-7): спаны хода/инференса/тула со стоимостью в рублях.
@@ -58,6 +78,7 @@ services:
     image: grafana/tempo:2.6.1
     container_name: abop-tempo
     restart: unless-stopped
+    logging: *logging
     command: ["-config.file=/etc/tempo/config.yml"]
     volumes:
       - ./tempo-config.yml:/etc/tempo/config.yml:ro
@@ -71,15 +92,19 @@ services:
     image: grafana/grafana:latest
     container_name: abop-grafana
     restart: unless-stopped
+    logging: *logging
     # Датасорс журнала прогонов ходит в Postgres хоста (`host.docker.internal:5433`). Без этой
     # строки имя в контейнере Grafana не разрешается, и панели срезов руководителя показывают
     # ошибку подключения — у Prometheus такая строка была, а у Grafana её не было.
     extra_hosts:
-      - "host.docker.internal:host-gateway"
+      - "host.docker.internal:${ABOP_HOST_GATEWAY:-host-gateway}"
     environment:
       GF_SECURITY_ADMIN_USER: admin
       GF_SECURITY_ADMIN_PASSWORD: admin
       GF_USERS_ALLOW_SIGN_UP: "false"
+      # Уровень info по умолчанию даёт ~99% шума лога (bleve-индекс дашбордов, проверка
+      # обновлений плагинов) — 130 МБ за месяц. На warn остаются ошибки и предупреждения.
+      GF_LOG_LEVEL: warn
       # Пароль роли только на чтение к журналу прогонов (датасорс ABOP Postgres). В репозитории
       # его нет: берётся из среды сервера. Не задан — панели срезов руководителя покажут ошибку
       # подключения, и это честнее, чем пустые графики, которые читаются как «работы не было».

@@ -260,7 +260,7 @@ def test_каждая_панель_называет_свой_источник_д
     """
     import json as _json
 
-    for файл in ("abop-manager.json", "abop-overview.json"):
+    for файл in ("abop-manager.json", "abop-overview.json", "abop-infrastructure.json"):
         d = _json.loads((ДАШБОРД_ПУТЬ.parent / файл).read_text(encoding="utf-8"))
         безымянные = [п.get("title") for п in d["panels"]
                       if п.get("type") != "text" and not (п.get("datasource") or {}).get("uid")]
@@ -286,7 +286,7 @@ def test_тип_источника_это_идентификатор_плаги�
         "в провижининге устаревший тип источника — фронт его не найдёт")
     import json as _json
 
-    for файл in ("abop-manager.json", "abop-overview.json"):
+    for файл in ("abop-manager.json", "abop-overview.json", "abop-infrastructure.json"):
         d = _json.loads((ДАШБОРД_ПУТЬ.parent / файл).read_text(encoding="utf-8"))
         узлы = ([п.get("datasource") for п in d["panels"]]
                 + [т.get("datasource") for п in d["panels"] for т in (п.get("targets") or [])]

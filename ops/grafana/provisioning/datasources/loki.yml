@@ -1,0 +1,12 @@
+apiVersion: 1
+
+# Имя «Loki» фиксировано: на него смотрит ссылка «Loki» в рейле ABOP
+# (webapp/src/template.html, obsLinks.loki → Grafana Explore, LogQL {job="abop"} с фильтром
+# по trace_id последнего прогона). Loki — отдельный compose (/opt/loki), подключён к сети
+# ops_default под именем сервиса, чтобы Grafana видел его по имени, а не через шлюз хоста.
+datasources:
+  - name: Loki
+    type: loki
+    access: proxy
+    url: http://loki:3100
+    editable: true

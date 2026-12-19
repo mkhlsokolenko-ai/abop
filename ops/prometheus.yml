@@ -24,7 +24,10 @@ scrape_configs:
           node: server-1
 
   # Метрики хоста: загрузка, память, диск — чтобы отличать нагрузку контейнера от общей.
+  # honor_labels: textfile-коллектор отдаёт abop_host_*/abop_container_* с собственной меткой node
+  # (server-1 и server-2); без этого флага метка цели затёрла бы её и server-2 превратился в server-1.
   - job_name: node
+    honor_labels: true
     static_configs:
       - targets: ['node-exporter:9100']
         labels:
