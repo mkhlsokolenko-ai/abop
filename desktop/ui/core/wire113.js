@@ -613,7 +613,8 @@ function patchContextRow13() {
   const пусто = c.org === liveNoOrg13 && c.per === liveAnyPer13 && !source111().length;
   document.querySelectorAll('.compose [data-a="context"]').forEach((el) => {
     const row = el.closest(".row");
-    if (row) row.style.display = пусто ? "none" : "";
+    // класс вместо nth-child(4): чипы инструментов под полем сдвигали нумерацию детей композера
+    if (row) { row.classList.add("ctxRow13"); row.style.display = пусто ? "none" : ""; }
   });
   // «Сбросить контекст» — дублируем иконкой в тулбар композера (рядом с источниками): кнопка
   // жила только в меню «Исполнителя» — ради сброса приходилось открывать меню (слово владельца 15.12)
@@ -1974,7 +1975,9 @@ function patchToolChips13() {
   div.className = "skillChips13 toolChips13";
   div.innerHTML = (чипы.length ? "<small>Инструменты к вопросу</small>" + чипы.join("") : "")
     + b("toolPick13", '<span class="row">' + ic("plus") + "<b>+ инструмент</b></span>", "", "chip13", "Подключить инструмент к этому вопросу");
-  zone.prepend(div);
+  // кнопка — под полем ввода (слово владельца 19.12): prepend ставил её над полем и ломал порядок детей
+  const поле = zone.querySelector("textarea");
+  if (поле) поле.insertAdjacentElement("afterend", div); else zone.append(div);
 }
 async function liveToolPick13() {
   liveRoute13("toolPick13");
@@ -1983,7 +1986,7 @@ async function liveToolPick13() {
   display8("Инструменты к вопросу" + (msgTools13.length ? " · " + msgTools13.length : ""),
     help8("Подключённый инструмент модель вызывает сама, когда он нужен для ответа: посчитает, прочитает источник, сверит с данными. Из чата доступны только чтение и расчёты. Выбор действует на одно сообщение.")
     + (список.length
-      ? список.map((т, i) => entry("toolOn13:" + i, т.title, (т.desc || "").slice(0, 90), т.иконка || "gear", "", on(т.id) ? "on" : "")).join("")
+      ? список.map((т, i) => entry("toolOn13:" + i, т.title, (т.desc || "").slice(0, 130), т.иконка || "gear", "", on(т.id) ? "on" : "")).join("")
       : empty("Подключать нечего: у вашего отдела и навыков чата нет инструментов чтения и расчёта.")),
     out("close", "Готово"));
 }
@@ -2542,8 +2545,10 @@ async function liveLogout13() {
 let liveTools13 = null;                // [{id,title,desc,контракт,иконка,чат,args_schema}] — тулы отдела из токена
 async function loadTools13() {
   const р = await api(M + "/abop-tools").catch((e) => e);
-  if (р instanceof Error || !Array.isArray(р)) return;
-  liveTools13 = р.map((т) => ({ id: String(т["id"] || ""), title: String(т["название"] || т["id"] || "тул"),
+  // сайдкар отдаёт массив, веб-релей — {tools}; без второго формата шторка в тонком клиенте была пуста
+  const список = Array.isArray(р) ? р : (р && Array.isArray(р.tools) ? р.tools : null);
+  if (!список) return;
+  liveTools13 = список.map((т) => ({ id: String(т["id"] || ""), title: String(т["название"] || т["id"] || "тул"),
     desc: String(т["описание"] || ""), контракт: String(т["контракт"] || ""), иконка: String(т["иконка"] || ""),
     чат: т["чат"] === true, форма: (т && typeof т["args_schema"] === "object" && т["args_schema"]) || {} }));
 }
@@ -2553,7 +2558,7 @@ async function liveToolsModal13() {
   display8("Инструменты отдела",
     (liveTools13 || []).length
       ? liveTools13.map((т, i) => entry("tool13:" + i, т.title,
-        ((т.desc || "").slice(0, 90) || "тул отдела") + (т.чат && liveCaps13.tools ? " · можно подключить к вопросу в чате" : ""),
+        ((т.desc || "").slice(0, 130) || "тул отдела") + (т.чат && liveCaps13.tools ? " · можно подключить к вопросу в чате" : ""),
         т.иконка || "control")).join("")
       : empty("Каталог пуст: видимость тулов определяет ваш отдел из входа."),
     help8("Запуск идёт в той же песочнице и с тем же гейтом, что у агентов: тул работает от вашего отдела, артефакт падает в «Загрузки»."),

@@ -383,6 +383,7 @@ def test_инструменты_отдела_живые():
     каталог /abop-tools, запуск в песочнице POST /abop-tools/run, артефакт — в «Загрузки»."""
     assert 'key === "toolList" && ME && ME.authed' in WIRE, "каталог не перехвачен"
     assert 'api(M + "/abop-tools")' in WIRE and 'api(M + "/abop-tools/run"' in WIRE, "нет живых ручек каталога/запуска"
+    assert "Array.isArray(р.tools)" in WIRE, "каталог в тонком клиенте не понимает форму {tools} веб-релея"
     assert "toolGo13" in WIRE and "toolSave13" in WIRE, "нет запуска/сохранения артефакта"
     assert '"/abop-artifact/"' in WIRE, "артефакт не забирается через сайдкар"
 
@@ -396,6 +397,7 @@ def test_инструмент_к_вопросу_в_чате():
     assert 'api(M + "/capabilities")' in WIRE and '"/abop-tools?чат=1"' in WIRE, "нет рукояток возможностей/каталога чипов"
     assert 'd["tool_start"]' in WIRE and 'd["tool_done"]' in WIRE and "тулЖурнал13" in WIRE, "журнал инструмента не рисуется"
     assert "toolPick13" in WIRE and "toolOn13" in WIRE and "chipTool13" in WIRE, "нет чипов «+ инструмент»"
+    assert 'insertAdjacentElement("afterend", div)' in WIRE and "ctxRow13" in WIRE, "кнопка «+ инструмент» не под полем ввода"
     assert "{ tools: msgTools13.map((т) => т.id) }" in WIRE and "tools: тулы" not in WIRE, "выбор не уходит в send-stream"
     assert 'т["args_schema"]' in WIRE and "toolFields13" in WIRE and "toolInputs13" in WIRE, "форма запуска не из каталога"
     assert "ТУЛ_" not in WIRE, "форма/иконка тулов — на сервере, в клиенте копий нет"
