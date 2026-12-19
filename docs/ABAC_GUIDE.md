@@ -110,7 +110,29 @@ GET /api/departments/<отдел>/tasks/<tid>
 Каждая стрелка — потенциальная точка отказа. Пройдите цепочку сверху вниз при
 настройке нового отдела — это быстрее, чем дебажить «почему пусто» в прогоне.
 
-## 6. Связано
+## 6. Связка с LUDA (Люда): что делает и с какими правами
+
+Два сервисных аккаунта-шва работают в обе стороны (налажено 12.12; решение владельца 18.12 — связка остаётся):
+
+| направление | аккаунт | что делает | права сегодня |
+|---|---|---|---|
+| **LUDA → ABOP** | `luda-seam`, realm `abop`, client_credentials | принимает аудит LUDA: `POST /api/contracts/ingest` — handoff-бандл `capability_request` · `deployment_contract` · `baseline_measurement` · `evidence_pack`, схемы `luda.*/1.0` → ContractSet; из него агент получает `contract_audit_id` и потолок автономии (ADR-013); заведение агентов `/api/agents/author` + `/status`; доступно ему же `dept_tool_run` по MCP | роль `manager`, отдела нет → «*» (все семьи) |
+| **ABOP → LUDA** | `abop-seam`, realm `luda` | ночной автопуш RunMetrics в консоль LUDA (03:00 МСК, окно — сутки, `server/run_metrics_push.py`) + pull-ручка `GET /api/contracts/{audit_id}/run-metrics`; наружу только агрегаты и run_ids | сервис-аккаунт approved/auditor в approvals.json LUDA |
+
+Приём контракта — мутация среды: нужен уровень ≥ manager, невалидный бандл → 422 со списком
+ошибок, каждый приём — запись `contract.ingest` в аудит. По модели прав 18.12 оба аккаунта
+становятся сервисными: отдел-владелец обязателен, права — allow-list в пределах потолка отдела,
+срок ≤ 365 дней; «*» у `luda-seam` уходит.
+
+Где что: секрет `luda-seam` — `/opt/luda-seam-secret.txt` (600, root) на server-1, env luda-v2
+`ABOP_TOKEN_URL` / `ABOP_SEAM_CLIENT_ID` / `ABOP_SEAM_SECRET`; секрет `abop-seam` —
+`/opt/abop-luda-seam-secret.txt`, env ABOP `LUDA_INGEST_URL` / `LUDA_TOKEN_URL` /
+`LUDA_SEAM_CLIENT_ID` / `LUDA_SEAM_SECRET` (нет любого — петля молчит).
+
+Что ломается: 401 — секрет или `*_TOKEN_URL`; 403 — роль ниже manager; 422 — мажор схемы не 1
+или нет обязательных полей; утром в LUDA пусто — `docker logs abop-webapi | grep run_metrics.push`.
+
+## 7. Связано
 
 - docs/OTDELY_AGENTOV.md — план и статус «Отделов агентов»
 - ADR-079 (аудитор назначения), ADR-083 (супервайзер), ADR-084 (методолог), ADR-085 (автономия)
