@@ -1,0 +1,308 @@
+"""Гейты прав и тень — шаг 1 плана (docs/ACCESS_RIGHTS_IMPL_PLAN.md §4).
+
+Все проверки идут через одну точку `gate(имя, …)`: по эффекту субъекта считается новый вердикт,
+по режиму гейта наружу отдаётся тот или другой:
+  off      → старый вердикт (legacy): ничего не считается и не пишется;
+  shadow   → новый вердикт только считается; при расхождении — строка `rights_shadow`, наружу — старый;
+  enforce  → новый вердикт; отказ — с причиной (код вердикта) и записью в аудит прав (`gate_deny`).
+Режимы — ключ `rightsGates` в app_config ({имя: {mode, since, by}}), читается на вызов (кэш 5 с);
+меняет только admin (`POST /api/rights/gates/{имя}`, аудит `gate_switch`). В `enforce` гейт уходит
+только после N чистых дней тени (ABOP_RIGHTS_SHADOW_DAYS, по умолчанию 7), назад — всегда; по слову
+владельца — `{mode: enforce, force: true}` сразу, с пометкой `forced` в записи и аудите. Гейт
+систем (G6) до шага 4 — только тень: его проверяет исполнитель прогона, а не запрос.
+Эффект субъекта считает `prepare(u)` в `deps.user` — один раз на запрос, из кэша стора; дальше гейты
+синхронны, их вызовы по коду остаются на месте. Эффект привязан к задаче запроса: воркер, фон и CLI
+его не видят — там живёт legacy.
+"""
+from __future__ import annotations
+
+import asyncio
+import os
+import time
+from contextvars import ContextVar
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+
+from ..tenancy import текущий
+from . import resolver, store
+
+GATES = {"level": "G1 · уровень", "dept": "G2 · область по отделу", "system": "G6 · системы в прогоне"}
+SHADOW_ONLY = ("system",)   # enforce этих гейтов приезжает со шагом 4 («Агенты»)
+MODES = ("off", "shadow", "enforce")
+KEY = "rightsGates"
+TTL = 5.0             # кэш режимов, секунды: рубильник действует без перезапуска
+DEDUPE = 600.0        # одна строка тени на (гейт, субъект, ресурс, вердикты) за 10 минут
+PRUNE_DAYS = 30
+SHADOW_DAYS = max(1, int(os.getenv("ABOP_RIGHTS_SHADOW_DAYS", "7")))
+
+_cache: dict = {"ts": 0.0, "raw": {}, "modes": {}}
+_recent: dict = {}    # ключ строки тени → monotonic последней записи
+_tasks: set = set()
+_BIND: ContextVar = ContextVar("rights_bind", default=None)   # (задача запроса, цикл запроса, эффект)
+
+
+@dataclass
+class Decision:
+    allow: bool
+    verdict: resolver.Verdict | None   # None — гейт off или эффекта нет: живёт legacy
+
+
+class NotClean(Exception):
+    """В enforce пока нельзя: тень идёт меньше N дней или были расхождения. `why` — строки причины."""
+
+    def __init__(self, *why: str):
+        super().__init__("; ".join(why))
+        self.why = [w for w in why if w]
+
+
+# ── режимы ────────────────────────────────────────────────────────────────────────────────────
+
+def _norm(raw) -> dict[str, str]:
+    out = {}
+    for name in GATES:
+        v = raw.get(name) if isinstance(raw, dict) else None
+        mode_ = v.get("mode") if isinstance(v, dict) else v
+        out[name] = mode_ if mode_ in MODES else "off"
+    return out
+
+
+def reset_cache() -> None:
+    _cache.update(ts=0.0, raw={}, modes={})
+    _recent.clear()
+
+
+async def raw_modes() -> dict:
+    """Значение ключа из app_config (свежее) + прогретый кэш режимов."""
+    now = time.monotonic()
+    if now - _cache["ts"] < TTL:
+        return _cache["raw"]
+    from .. import admin_store
+    raw = (await admin_store.all()).get(KEY) or {}
+    raw = dict(raw) if isinstance(raw, dict) else {}
+    _cache.update(ts=now, raw=raw, modes=_norm(raw))
+    return raw
+
+
+async def modes() -> dict[str, str]:
+    return _norm(await raw_modes())
+
+
+def mode(name: str) -> str:
+    """Режим по последнему прочитанному состоянию — синхронно, для гейтов в горячем пути."""
+    return _cache["modes"].get(name, "off")
+
+
+async def set_mode(name: str, new: str, *, by: str, force: bool = False) -> dict:
+    """Сменить режим гейта: в shadow и обратно — всегда; в enforce — только после N чистых дней
+    тени (иначе NotClean). `force` — в enforce сразу, без чистых дней: только по слову владельца,
+    в записи режима и аудите — `forced`. Гейт из SHADOW_ONLY силой не включается. Пишет app_config
+    и аудит `gate_switch`, сбрасывает кэш режимов."""
+    if name not in GATES:
+        raise LookupError(f"гейт {name!r} не из {sorted(GATES)}")
+    if new not in MODES:
+        raise ValueError(f"режим {new!r} не из {MODES}")
+    raw = dict(await raw_modes())
+    old = raw.get(name) if isinstance(raw.get(name), dict) else {}
+    was = old.get("mode") if old.get("mode") in MODES else "off"
+    if was == new:                        # тот же режим — не событие: ни записи, ни аудита
+        return {"mode": new, "was": was, "by": by, "since": old.get("since")}
+    forced = False
+    if new == "enforce":
+        st = await clean_status(name, raw)
+        if not st["ok"]:
+            if not (force and name not in SHADOW_ONLY):
+                raise NotClean(*st["why"])
+            forced = True
+    rec = {"mode": new, "by": by, "was": was}
+    if forced:
+        rec["forced"] = True
+    if new != "off":
+        # shadow → enforce держит начало тени: отчёт показывает ту же чистую полосу
+        rec["since"] = old.get("since") if (new == "enforce" and was == "shadow" and old.get("since")) \
+            else _now().isoformat()
+    raw[name] = rec
+    from .. import admin_store
+    await admin_store.save(KEY, raw, editor=by)
+    reset_cache()
+    await store.audit(actor_sub=by, action="gate_switch", resource_kind="gate", resource_id=name,
+                      before={"mode": was}, after={"mode": new, "forced": True} if forced else {"mode": new},
+                      reason="сразу, без чистых дней тени — по слову владельца" if forced else None, gate=name)
+    return rec
+
+
+async def clean_status(name: str, raw: dict | None = None) -> dict:
+    """Можно ли гейту в enforce: тень идёт ≥ N дней и с её начала нет расхождений."""
+    raw = dict(raw) if raw is not None else await raw_modes()
+    rec = raw.get(name) if isinstance(raw.get(name), dict) else {}
+    why = ["только тень до шага 4 «Агенты»: системы в прогоне проверяет исполнитель прогона"] \
+        if name in SHADOW_ONLY else []
+    since = None
+    if rec.get("since"):
+        try:
+            since = datetime.fromisoformat(str(rec["since"]))
+        except ValueError:
+            since = None
+    if since is not None and since.tzinfo is None:
+        since = since.replace(tzinfo=timezone.utc)
+    days = (_now() - since).total_seconds() / 86400 if since else 0.0
+    rows = await store.shadow_rows(gate=name, since=since) if since else []
+    if since is None:
+        why.append("гейт ещё не был в тени: сначала shadow")
+    elif days < SHADOW_DAYS:
+        why.append(f"тень идёт {days:.1f} дн. из {SHADOW_DAYS}")
+    if rows:
+        why.append(f"расхождений с начала тени: {len(rows)} (последнее — {rows[0]['code'] or '—'})")
+    return {"ok": not why, "since": since, "days_in_shadow": round(days, 1), "diverged": len(rows), "why": why}
+
+
+async def report() -> dict:
+    """`GET /api/rights/gates`: по гейту — режим, расхождения за 7 и 30 дней, можно ли в enforce;
+    плюс последние 20 расхождений с причинами. Здесь же уборка строк старше 30 дней (часовой
+    sweeper — шаг 5)."""
+    raw = dict(await raw_modes())
+    now = _now()
+    month = await store.shadow_rows(since=now - timedelta(days=30), limit=5000)
+    out = []
+    for name, title in GATES.items():
+        rec = raw.get(name) if isinstance(raw.get(name), dict) else {}
+        mine = [r for r in month if r["gate"] == name]
+        st = await clean_status(name, raw)
+        out.append({"name": name, "title": title, "mode": mode(name), "since": rec.get("since"),
+                    "by": rec.get("by"),
+                    "diverged_7": len([r for r in mine if r["ts"] >= now - timedelta(days=7)]),
+                    "diverged_30": len(mine), "shadow_days": SHADOW_DAYS,
+                    "days_in_shadow": st["days_in_shadow"], "can_enforce": st["ok"], "why": st["why"],
+                    "forced": bool(rec.get("forced"))})
+    pruned = await store.shadow_prune(days=PRUNE_DAYS)
+    return {"gates": out, "recent": await store.shadow_rows(limit=20), "pruned": pruned}
+
+
+# ── эффект запроса и точка гейта ─────────────────────────────────────────────────────────────
+
+async def prepare(u: dict) -> dict:
+    """Врезка `deps.user`: прочитать режимы и, если тень или enforce включены хоть где-то, — эффект
+    субъекта этого запроса. `u` не меняет: Effect не сериализуется, а `/api/me` отдаёт его целиком."""
+    if not u:
+        return u
+    eff = None
+    try:
+        if any(x != "off" for x in (await modes()).values()):
+            dept = u.get("department")
+            eff = await store.effective(kind="user", subject_id=str(u.get("sub") or u.get("name") or "dev"),
+                                        dept_ids=[dept] if dept and dept != "*" else [],
+                                        roles=u.get("roles") or [], base_level=u.get("level"))
+    except Exception:  # noqa: BLE001 — тень не роняет запрос: без эффекта гейты живут legacy
+        eff = None
+    _BIND.set((asyncio.current_task(), asyncio.get_running_loop(), eff))
+    return u
+
+
+def effect():
+    """Эффект субъекта текущего запроса или None. Контекст копируется и в дочерние задачи, и в потоки
+    пула, поэтому эффект привязан к задаче, где его посчитали: воркер, фон и CLI его не видят — там
+    живёт legacy. Синхронная ручка идёт в пуле потоков без текущей задачи — её контекст считаем своим."""
+    b = _BIND.get()
+    if b is None:
+        return None
+    try:
+        if b[0] is not None and asyncio.current_task() is not b[0]:
+            return None
+    except RuntimeError:
+        pass
+    return b[2]
+
+
+def gate(name: str, action: str, kind: str, res_id, legacy: bool, *, item=None) -> Decision:
+    """Точка гейта: вердикт, которым живёт запрос. `legacy` — что сказал старый код."""
+    if mode(name) == "off":
+        return Decision(legacy, None)
+    eff = effect()
+    if eff is None:
+        return Decision(legacy, None)
+    v = resolver.check(eff, action, kind, res_id, item=item)
+    return _decide(name, eff, legacy, v, action, kind, res_id)
+
+
+def level_gate(minimum: str, legacy: bool, *, point: bool = False) -> Decision:
+    """G1: уровень эффекта ≥ minimum (admin из Keycloak — высшая ступень лестницы)."""
+    if mode("level") == "off":
+        return Decision(legacy, None)
+    eff = effect()
+    if eff is None:
+        return Decision(legacy, None)
+    ok = resolver.LEVELS.index(eff.level) >= resolver.LEVELS.index(minimum)
+    return _decide("level", eff, legacy, resolver.Verdict(ok, "ok" if ok else "no_grant", eff.why_level),
+                   "allow", "role", minimum, point=point)
+
+
+def observe(name: str, action: str, kind: str, res_id, legacy: bool) -> None:
+    """Тень без enforce: вердикт наружу никогда не меняется (G6 до шага 4 — исполнителя прогона
+    меняет он, пока только считаем расхождения)."""
+    if mode(name) != "shadow":
+        return
+    eff = effect()
+    if eff is None:
+        return
+    v = resolver.check(eff, action, kind, res_id)
+    if v.allow != legacy:
+        _shadow(name, eff, legacy, v, action, kind, res_id)
+
+
+def _decide(name: str, eff, legacy: bool, v: resolver.Verdict, action: str, kind: str, res_id,
+            *, point: bool = False) -> Decision:
+    """Вердикт по режиму. `point` — точка принуждения (`require_level`): в enforce отказ пишется
+    в аудит всегда; предикаты и фильтры — только если новый вердикт изменил ответ. В тени наружу
+    уходит ровно прежний ответ — без кода гейта в тексте отказа."""
+    m = mode(name)
+    if m == "shadow":
+        if v.allow != legacy:
+            _shadow(name, eff, legacy, v, action, kind, res_id)
+        return Decision(legacy, None)
+    if not v.allow and (point or legacy):
+        _spawn(store.audit(eff.tenant, actor_sub=eff.subject_id, action="gate_deny", subject_kind=eff.kind,
+                           subject_id=eff.subject_id, resource_kind=kind, resource_id=str(res_id),
+                           before={"legacy": legacy}, after={"allow": False, "code": v.code},
+                           reason=v.code, gate=name))
+    return Decision(v.allow, v)
+
+
+def _shadow(name, eff, legacy: bool, v: resolver.Verdict, action: str, kind: str, res_id) -> None:
+    key = (eff.tenant, name, eff.subject_id, kind, str(res_id), legacy, v.allow, v.code)
+    now = time.monotonic()
+    if now - _recent.get(key, 0.0) < DEDUPE:
+        return
+    _recent[key] = now
+    if len(_recent) > 20000:
+        for k in [k for k, ts in _recent.items() if now - ts >= DEDUPE]:
+            _recent.pop(k, None)
+    _spawn(store.shadow_add(eff.tenant, gate=name, subject_kind=eff.kind, subject_id=eff.subject_id,
+                            dept_id=(eff.depts[0] if eff.depts else None), resource_kind=kind,
+                            resource_id=str(res_id), action=action, legacy=legacy, verdict=v.allow,
+                            code=v.code, revision=eff.revision))
+
+
+def _spawn(coro) -> None:
+    """Записать не дожидаясь: гейт не должен ждать базы. Задачу создаём в цикле запроса — синхронная
+    ручка идёт в пуле потоков, своего цикла там нет. Ссылку держим: задачу без ссылки сборщик
+    может убрать до выполнения."""
+    loop = _BIND.get()[1]
+
+    def start():
+        t = loop.create_task(coro)
+        _tasks.add(t)
+        t.add_done_callback(_tasks.discard)
+
+    try:
+        here = asyncio.get_running_loop()
+    except RuntimeError:
+        here = None                        # синхронная ручка в пуле потоков
+    if loop is here:
+        start()
+    elif not loop.is_closed():
+        loop.call_soon_threadsafe(start)
+    else:
+        coro.close()
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)

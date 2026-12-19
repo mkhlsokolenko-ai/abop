@@ -5,7 +5,7 @@ PG-часть запускается только с `ABOP_TEST_PG_DSN` (лок�
 import asyncio
 import os
 import sys
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
 
@@ -257,4 +257,30 @@ def test_pg_отзыв_и_уборка():
         e = await store.effective("acme", kind="user", subject_id="iss|u1", dept_ids=["finance"], roles=["admin"],
                                   today=TODAY)
         assert e.res == {}                                    # истёкшее, отозванное — не действует
+    run_pg(body)
+
+
+@pg
+@pytest.mark.usefixtures("pg_")
+def test_pg_тень_гейтов():
+    async def body(pool):
+        old = datetime.now(timezone.utc) - timedelta(days=40)
+        a = await store.shadow_add("acme", gate="dept", subject_id="u2", resource_kind="dept", resource_id="finance",
+                                   action="read", legacy=True, verdict=False, code="no_dept", revision=3)
+        b = await store.shadow_add("acme", gate="level", subject_id="u9", resource_kind="role",
+                                   resource_id="manager", action="allow", legacy=False, verdict=True, code="ok",
+                                   revision=3, ts=old)
+        await store.shadow_add("other", gate="dept", subject_id="zz", legacy=False, verdict=False, code="no_grant")
+        assert (a, b) == (1, 2)
+        rows = await store.shadow_rows("acme")
+        assert [(r["id"], r["gate"], r["subject_kind"], r["code"], r["legacy"], r["verdict"], r["dept_id"])
+                for r in rows] == [(2, "level", "user", "ok", False, True, None),
+                                   (1, "dept", "user", "no_dept", True, False, None)]
+        assert rows[0]["ts"].tzinfo is not None and rows[0]["ts"] >= old and rows[0]["revision"] == 3
+        assert [r["id"] for r in await store.shadow_rows("acme", gate="dept")] == [1]
+        assert [r["id"] for r in await store.shadow_rows("acme", since=old + timedelta(days=1))] == [1]
+        assert [r["id"] for r in await store.shadow_rows("acme", limit=1)] == [2]
+        assert await store.shadow_prune("acme", days=30) == 1 and await store.shadow_prune("acme", days=30) == 0
+        assert [r["id"] for r in await store.shadow_rows("acme")] == [1]        # чужой арендатор не тронут
+        assert len(await store.shadow_rows("other")) == 1
     run_pg(body)

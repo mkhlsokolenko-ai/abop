@@ -807,10 +807,15 @@ SCIM + фейк httpx для Account REST), срез-2 — `tests/test_llm_keys.
 | `PUT /api/rights/departments/{fid}/ceiling` `{rows:[{id, st, op?, seg?, lim?, till}], basis}` + `If-Match` | admin | уровень лестницы один (новый снимает прежний); `off` — снять строку с потолка |
 | `GET /api/rights/audit?subject=&kind=&limit=` | support+ | журнал `rights_audit`, новые сверху |
 | `GET /api/rights/check?subject=&kind=&res_kind=&res_id=&action=&item=` | support+; о себе — каждый | «Почему есть доступ»: `{allow, code, why[], level, revision}` (`resolver.check`) |
+| `GET /api/rights/gates` | support+ | гейты прав (шаг 1 «Тень»), по гейту `level · dept · system`: `mode` (`off\|shadow\|enforce`), `since`, `by`, `forced` (включён сразу, по слову владельца), `diverged_7`, `diverged_30`, `shadow_days`, `days_in_shadow`, `can_enforce`, `why[]`; ещё `recent[]` — последние 20 расхождений `rights_shadow` — и `pruned`. Ничего не включает |
+| `POST /api/rights/gates/{name}` `{mode, force?}` | admin | сменить режим гейта, аудит `gate_switch`; тот же режим — без записи. В `enforce` — только после N чистых дней тени (`ABOP_RIGHTS_SHADOW_DAYS`, 7), иначе 409 `shadow_not_clean`; `force: true` — сразу, по слову владельца (в записи и аудите `forced`, причина в аудите); назад — всегда. 404 `unknown_gate`, 422 `bad_mode`; гейт `system` до шага 4 — только тень, силой тоже |
 
-Ручки гейтов (`/gates`, `/gates/{name}`) приходят со шагом 1 «Тень». Сторожи —
+Гейты (`server/rights/gates.py`) включаются по одному, и пока гейт в `off` — API ведёт себя как
+прежде. `shadow` считает новый вердикт и при расхождении со старым пишет строку `rights_shadow`
+(наружу — старый); `enforce` отвечает новым вердиктом, отказ пишет в аудит `gate_deny`. Сторожи —
 `tests/test_rights_routes.py` (память, фейки Keycloak и сторов субъектов), стор/резолвер —
-`tests/test_rights_store.py`, `tests/test_rights_resolver.py`. План — `docs/ACCESS_RIGHTS_IMPL_PLAN.md`.
+`tests/test_rights_store.py`, `tests/test_rights_resolver.py`, гейты — `tests/test_rights_gates.py`.
+План — `docs/ACCESS_RIGHTS_IMPL_PLAN.md`.
 
 ## Веб-версия десктопа: слой совместимости `/api/modules/*`
 

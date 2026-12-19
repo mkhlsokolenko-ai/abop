@@ -2,7 +2,7 @@
 
 UI не считает права: читает view-model и шлёт пакет изменённых строк, сервер превращает пакет
 в гранты, отзывы и заявки. Ошибки — конверт `detail = {code, why: [...]}`, чтобы машинный код
-доходил до интерфейса. Ручки гейтов (§4) приходят со шагом 1 «Тень»."""
+доходил до интерфейса. Режимы гейтов и тень (§4, шаг 1) — `gates.py` и две ручки `/api/rights/gates`."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request
 
 from .. import kc_admin, llm_keys, mcp_registry, systems_store
 from ..deps import _LEVELS, _role_level, уровень_не_ниже, user
-from . import resolver, store, subjects
+from . import gates, resolver, store, subjects
 
 router = APIRouter()
 
@@ -431,6 +431,33 @@ async def rights_check(subject: str, kind: str, res_kind: str, res_id: str = "",
     eff = await _effect(kind, rec)
     v = resolver.check(eff, action, res_kind, res_id, item or None)
     return {"allow": v.allow, "code": v.code, "why": v.why, "level": eff.level, "revision": eff.revision}
+
+
+@router.get("/api/rights/gates")
+async def rights_gates(u: dict = Depends(user)) -> dict:
+    """Режимы гейтов (off|shadow|enforce), расхождения тени за 7 и 30 дней, можно ли в enforce и
+    последние 20 расхождений с причинами. Читают support и admin; ничего не включает."""
+    _read(u)
+    return await gates.report()
+
+
+@router.post("/api/rights/gates/{name}")
+async def rights_gate_mode(name: str, request: Request, u: dict = Depends(user)) -> dict:
+    """Сменить режим гейта — только admin: `{mode: off|shadow|enforce}` (аудит `gate_switch`).
+    В enforce — только после N чистых дней тени, иначе 409 `shadow_not_clean`; `{force: true}` —
+    сразу, по слову владельца (помечается `forced`); назад — всегда."""
+    _admin(u)
+    if name not in gates.GATES:
+        raise _err(404, "unknown_gate", f"гейт «{name}» не из: {', '.join(gates.GATES)}")
+    body = await _body(request)
+    want = str(body.get("mode") or "").strip()
+    if want not in gates.MODES:
+        raise _err(422, "bad_mode", f"режим — один из: {', '.join(gates.MODES)}")
+    try:
+        rec = await gates.set_mode(name, want, by=_actor(u), force=body.get("force") is True)
+    except gates.NotClean as ex:
+        raise _err(409, "shadow_not_clean", *ex.why)
+    return {"gate": {**rec, "name": name}}
 
 
 @router.get("/api/rights/departments/{fid}")

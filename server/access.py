@@ -14,6 +14,7 @@ from __future__ import annotations
 import re
 
 from . import systems_store
+from .deps import _гейты
 
 
 def scope_key(*, department: str | None = None, family: str | None = None) -> str:
@@ -23,17 +24,24 @@ def scope_key(*, department: str | None = None, family: str | None = None) -> st
 
 def can_reach_system(key: str, system: dict) -> tuple[bool, str]:
     """Вправе ли область `key` (отдел/семья) обращаться к системе? Пустой scope системы ⇒ всем;
-    '*' (admin/support) ⇒ везде; иначе key ∈ system.scope. Возвращает (allowed, причина)."""
+    '*' (admin/support) ⇒ везде; иначе key ∈ system.scope. Возвращает (allowed, причина).
+
+    Гейт G6 плана прав (шаг 1) — только тень: внутри запроса считается новый вердикт по эффекту
+    человека и при расхождении пишется строка `rights_shadow`; ответ всегда прежний."""
     if not system:
         return False, "нет такой системы"
     if systems_store.allowed_for(system, key):
         scope = system.get("scope") or []
         if not scope:
-            return True, "публичная (scope пуст)"
-        if key == "*":
-            return True, "сквозной доступ (admin/support)"
-        return True, f"«{key}» в scope {scope}"
-    return False, f"«{key}» вне scope {system.get('scope')}"
+            allowed, why = True, "публичная (scope пуст)"
+        elif key == "*":
+            allowed, why = True, "сквозной доступ (admin/support)"
+        else:
+            allowed, why = True, f"«{key}» в scope {scope}"
+    else:
+        allowed, why = False, f"«{key}» вне scope {system.get('scope')}"
+    _гейты().observe("system", "read", "system", system.get("id"), allowed)
+    return allowed, why
 
 
 async def manifest(key: str) -> dict:
@@ -57,8 +65,9 @@ def qdrant_tenant(key: str) -> str:
 
 def can_reach_family(department: str | None, family: str) -> bool:
     """ABAC-изоляция знания: отдел вправе читать/писать корпус семьи? admin/support ('*') ⇒ везде;
-    иначе department должен совпасть с family. Так аналитик не читает вектор-корпус архитектуры."""
-    return department in ("*", None) or department == family
+    иначе department должен совпасть с family. Так аналитик не читает вектор-корпус архитектуры.
+    Гейт G2 плана прав — тот же, что `deps.can_see_family`."""
+    return _гейты().gate("dept", "read", "dept", family, department in ("*", None) or department == family).allow
 
 
 async def audit_denial(actor: str, key: str, system_id: str, action: str, reason: str) -> None:

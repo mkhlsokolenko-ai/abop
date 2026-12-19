@@ -3,14 +3,14 @@
 Без Postgres (тесты, CLI) — те же операции в памяти; ключи памяти включают арендатора. Чтение
 эффекта (`effective()`) — резолвер с кэшем ≤60 с по ревизии: смена ревизии (любая запись) меняет
 ключ, окно реакции на отзыв — до TTL. План прав: docs/ACCESS_RIGHTS_IMPL_PLAN.md §3.2–3.3 (шаг 0);
-гейты, заявки и уборка срока по расписанию — следующие шаги.
+заявки — шаг 3, строки тени гейтов — `gates.py` (шаг 1); уборка срока по расписанию — следующие шаги.
 """
 from __future__ import annotations
 
 import json
 import time
 import uuid
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from ..config import settings
 from ..tenancy import текущий
@@ -23,7 +23,7 @@ SUBJECT_KINDS = ("org", "dept", "role", "user", "agent", "service")
 ACTIONS = resolver.GRANT_ACTIONS + ("narrow", "deny")
 SOURCES = ("migration", "admin", "request", "seed")
 AUDIT_ACTIONS = ("grant", "revoke", "expire", "request", "decide", "revoke_all", "ceiling_edit", "gate_switch",
-                 "session_close")
+                 "gate_deny", "session_close")
 STATES = ("active", "expired", "revoked")
 TTL = 60.0  # кэш эффекта, секунды
 
@@ -590,6 +590,77 @@ def clear_cache() -> None:
 def _drop_cache(tenant: str) -> None:
     for k in [k for k in _CACHE if k[0] == tenant]:
         _CACHE.pop(k, None)
+
+
+# ── тень (шаг 1) ──────────────────────────────────────────────────────────────────────────────
+# Расхождение старого и нового вердиктов гейта. Пишет gates.py только в режиме shadow и только при
+# расхождении; отчёт гейтов считает строки за 7 и 30 дней; старше 30 дней убирает shadow_prune.
+
+_SHADOW_COLS = ("id tenant ts gate subject_kind subject_id dept_id resource_kind resource_id action legacy verdict "
+                "code revision").split()
+_SHADOW_INS = tuple(c for c in _SHADOW_COLS if c != "id")   # id — BIGSERIAL
+
+
+async def shadow_add(tenant: str | None = None, *, gate: str, subject_kind: str = "user", subject_id: str = "",
+                     dept_id: str | None = None, resource_kind: str | None = None, resource_id: str | None = None,
+                     action: str | None = None, legacy: bool = False, verdict: bool = False, code: str = "",
+                     revision: int | None = None, ts: datetime | None = None) -> int:
+    tenant = tenant or текущий()
+    row = {"tenant": tenant, "ts": ts or _now(), "gate": gate, "subject_kind": subject_kind,
+           "subject_id": subject_id, "dept_id": dept_id, "resource_kind": resource_kind,
+           "resource_id": resource_id, "action": action, "legacy": bool(legacy), "verdict": bool(verdict),
+           "code": code, "revision": revision}
+    if not _has_pg():
+        shadow = _mem(tenant).setdefault("shadow", [])
+        shadow.append({**row, "id": len(shadow) + 1})
+        return len(shadow)
+    from ..db import _conn
+    async with _conn() as conn:
+        cur = await conn.execute(
+            "INSERT INTO rights_shadow (" + ", ".join(_SHADOW_INS) + ") VALUES ("
+            + ", ".join(["%s"] * len(_SHADOW_INS)) + ") RETURNING id", [row[c] for c in _SHADOW_INS])
+        return int((await cur.fetchone())[0])
+
+
+async def shadow_rows(tenant: str | None = None, *, gate: str = "", since: datetime | None = None,
+                      limit: int | None = None) -> list[dict]:
+    """Строки тени арендатора, новые первыми; отбор по гейту и дате."""
+    tenant = tenant or текущий()
+    if not _has_pg():
+        rows = [r for r in _mem(tenant).get("shadow", [])
+                if (not gate or r["gate"] == gate) and (since is None or r["ts"] >= since)]
+        return [dict(r) for r in reversed(rows)][:limit]
+    sql = ("SELECT " + ", ".join(_SHADOW_COLS) + " FROM rights_shadow WHERE tenant=%s")
+    args: list = [tenant]
+    if gate:
+        sql += " AND gate=%s"
+        args.append(gate)
+    if since is not None:
+        sql += " AND ts>=%s"
+        args.append(since)
+    sql += " ORDER BY id DESC"
+    if limit is not None:
+        sql += " LIMIT %s"
+        args.append(int(limit))
+    from ..db import _conn
+    async with _conn() as conn:
+        cur = await conn.execute(sql, args)
+        return await _rows(cur)
+
+
+async def shadow_prune(tenant: str | None = None, days: int = 30) -> int:
+    """Убрать строки тени старше `days`; возвращает, сколько убрано."""
+    tenant = tenant or текущий()
+    before = _now() - timedelta(days=days)
+    if not _has_pg():
+        shadow = _mem(tenant).get("shadow", [])
+        keep = [r for r in shadow if r["ts"] >= before]
+        _mem(tenant)["shadow"] = keep
+        return len(shadow) - len(keep)
+    from ..db import _conn
+    async with _conn() as conn:
+        cur = await conn.execute("DELETE FROM rights_shadow WHERE tenant=%s AND ts<%s", (tenant, before))
+        return cur.rowcount or 0
 
 
 # ── SQL и память: внутренние ────────────────────────────────────────────────────────────────

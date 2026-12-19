@@ -725,6 +725,10 @@
 ],
 [
 "GET",
+"/api/rights/gates"
+],
+[
+"GET",
 "/api/rights/me"
 ],
 [
@@ -1602,6 +1606,10 @@
 [
 "POST",
 "/api/report-templates/{tid}/reset"
+],
+[
+"POST",
+"/api/rights/gates/{name}"
 ],
 [
 "POST",

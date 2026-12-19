@@ -231,6 +231,9 @@ async def user(request: Request) -> dict:
     from . import access_grants
     u = await access_grants.применить(u)
     tenancy.установить(u.get("tenant_active") or u.get("tenant"))
+    # Гейты прав (шаг 1 плана, docs/ACCESS_RIGHTS_IMPL_PLAN.md §4): режимы и эффект субъекта —
+    # один раз на запрос (арендатор уже установлен), дальше гейты синхронны
+    u = await _гейты().prepare(u)
     await _записать_переход(u)
     return u
 
@@ -267,9 +270,26 @@ async def _записать_переход(u: dict) -> None:
         _obs.log_event("error", "tenant.switch.audit_failed", to_tenant=действует)
 
 
+_ГЕЙТЫ = None  # server.rights.gates — импорт по требованию: пакет прав сам импортирует deps
+
+
+def _гейты():
+    global _ГЕЙТЫ
+    if _ГЕЙТЫ is None:
+        from .rights import gates
+        _ГЕЙТЫ = gates
+    return _ГЕЙТЫ
+
+
+def _legacy_уровень(u: dict, minimum: str) -> bool:
+    return _LEVELS.index(u.get("level", "analyst")) >= _LEVELS.index(minimum)
+
+
 def can_see_family(u: dict, family: str) -> bool:
-    """ABAC: admin/support (область *) видят все семьи; иначе только свою (department == family)."""
-    return u.get("department") in ("*", None) or u.get("department") == family
+    """ABAC: admin/support (область *) видят все семьи; иначе только свою (department == family).
+    Гейт G2 плана прав (§4): в тени новый вердикт только считается, наружу — этот; в enforce — новый."""
+    legacy = u.get("department") in ("*", None) or u.get("department") == family
+    return _гейты().gate("dept", "read", "dept", family, legacy).allow
 
 
 def уровень_не_ниже(u: dict, minimum: str) -> bool:
@@ -279,14 +299,18 @@ def уровень_не_ниже(u: dict, minimum: str) -> bool:
     прогона не отказывает человеку без `manager`, а заводит ему заявку на подтверждение
     (`routes/runs`, PRD 2.3). Через `try/except HTTPException` такое читается как обработка сбоя,
     которым оно не является.
+
+    Гейт G1 плана прав: пока в тени — уровень токена с надбавками, в enforce — уровень эффекта.
     """
-    return _LEVELS.index(u.get("level", "analyst")) >= _LEVELS.index(minimum)
+    return _гейты().level_gate(minimum, _legacy_уровень(u, minimum)).allow
 
 
 def require_level(u: dict, minimum: str) -> None:
-    """RBAC-гейт мутаций: уровень пользователя ≥ minimum (иначе 403)."""
-    if not уровень_не_ниже(u, minimum):
-        raise HTTPException(403, f"нужен уровень доступа ≥ {minimum} (у вас {u.get('level')})")
+    """RBAC-гейт мутаций: уровень пользователя ≥ minimum (иначе 403; в enforce отказ — в аудит прав)."""
+    d = _гейты().level_gate(minimum, _legacy_уровень(u, minimum), point=True)
+    if not d.allow:
+        code = f" · гейт level: {d.verdict.code}" if d.verdict is not None and d.verdict.code != "ok" else ""
+        raise HTTPException(403, f"нужен уровень доступа ≥ {minimum} (у вас {u.get('level')}){code}")
 
 
 def _sub(u: dict) -> str:
