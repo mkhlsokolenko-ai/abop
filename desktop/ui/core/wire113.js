@@ -99,7 +99,7 @@ export async function api(path, opts = {}) {
       auth40113 = true;
       setTimeout(async () => {
         await checkMe();
-        if (ME && !ME.authed && !document.querySelector("#dlg[open]")) loginModal();
+        if (ME && !ME.authed) { gate13(true); if (!modal.open) loginModal(); }
         auth40113 = false;
       }, 400);
     }
@@ -298,6 +298,7 @@ function loginWeb13() {
     + '<label>Пароль<input id="lwPw13" type="password" autocomplete="current-password"></label>'
     + '<div id="lwErr13" class="note10" style="display:none;color:#c33"></div>',
     b("loginWebGo13", "Войти", "key", "primary"));
+  loginDlg13 = true;
   const go = document.querySelector('[data-a="loginWebGo13"]');
   if (!go) return;
   const поEnter = (e) => { if (e.key === "Enter") go.click(); };
@@ -336,6 +337,7 @@ function loginModal() {
     + ' прогоны будут на любой машине. Нажмите «Войти» и подтвердите вход в открывшемся окне.</div>'
     + '<div id="loginWait" style="display:none" class="note10">Ждём подтверждения входа…</div>',
     b("loginGo", "Войти через ABOP", "key", "primary"));
+  loginDlg13 = true;
   const go = document.querySelector('[data-a="loginGo"]');
   if (!go) return;
   go.onclick = async () => {
@@ -364,6 +366,40 @@ function loginModal() {
     catch { /* окно уже могло открыться — полл выше всё равно поймает вход */ }
   };
 }
+
+// ── врата входа (слово владельца 17.12): без входа оболочку не листать ────────────────────────
+// Гость раньше видел демо-слой мокапа во всех вкладках. Теперь без входа оболочка размыта и
+// не кликается (inert), поверх — плашка «Вы не авторизованы» и «Войти». Диалог входа живёт в
+// top layer и открывается над вратами. Закрыли его, не войдя, — в вебе уходит и вкладка
+// (тонкий клиент открывается из воркспейса ссылкой): браузер позволяет закрыть только вкладку
+// с одной страницей в истории, иначе остаются врата. Только по действию человека: программное
+// закрытие диалога (render() зовёт modal.close()) вкладку не трогает.
+let loginDlg13 = false;
+let dlgTouch13 = -1e9;
+function gate13(on) {
+  ["app", "edge14"].forEach((ключ) => { const э = document.getElementById(ключ); if (э) э.inert = !!on; });
+  document.body.classList.toggle("gate13", !!on);
+  if (!on || document.getElementById("gate13")) return;
+  const g = document.createElement("div");
+  g.id = "gate13";
+  g.setAttribute("role", "status");
+  g.innerHTML = '<div class="plate13"><b>Вы не авторизованы</b>'
+    + '<span>Чаты, прогоны и решения открываются после входа учётной записью организации.</span>'
+    + '<button class="primary" id="gateLogin13" type="button">Войти</button></div>';
+  document.body.appendChild(g);
+  g.querySelector("#gateLogin13").onclick = () => loginModal();
+}
+modal.addEventListener("pointerdown", () => { dlgTouch13 = performance.now(); });
+modal.addEventListener("keydown", (e) => { if (e.key === "Escape") dlgTouch13 = performance.now(); });
+modal.addEventListener("close", () => {
+  if (!loginDlg13) return;
+  loginDlg13 = false;
+  if (WEB && !(ME && ME.authed) && performance.now() - dlgTouch13 < 700) window.close();
+});
+document.addEventListener("keydown", (e) => {
+  // горячие клавиши мокапа (Ctrl K, Alt N…) за вратами не работают; открытый диалог — как раньше
+  if (document.body.classList.contains("gate13") && !modal.open) e.stopPropagation();
+}, true);
 
 // ── подмена данных ──────────────────────────────────────────────────────────────────────────────
 async function loadThreads() {
@@ -3582,7 +3618,8 @@ async function liveSend() {
 async function initLive() {
   ссоПодхват13();    // вход уже пройден через SSO-мост Coder — токены в cookie
   const me = await checkMe();
-  if (!me.authed) { patchProfile(); loginModal(); return; }
+  if (!me.authed) { gate13(true); patchProfile(); loginModal(); return; }
+  gate13(false);
   // ЛИЧНЫЕ СПИСКИ — ПЕРВЫМИ (localStorage → PG, 14.12): ниже initLive читает filter/urls
   // из localStorage и кормит projectNames из liveProj13 — к этому моменту серверные
   // значения уже должны лежать в localStorage (сервер сильнее, пустой сервер принимает
