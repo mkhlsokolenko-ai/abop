@@ -254,7 +254,7 @@ async def run_tool(sid: str, name: str, args: dict, *, actor: str = "", trace_id
 
 
 async def _mcp_call(sid: str, name: str, args: dict, *, actor: str, safety: dict | None,
-                    family: str) -> str:
+                    family: str, trace_id: str = "") -> str:
     """Внешний MCP-тул под теми же guardrails, что внутренние: решение принимает код,
     а не модель. Утверждение сервера проверяется в mcp_client на самом вызове."""
     from . import guardrails as _gr, mcp_client
@@ -265,7 +265,44 @@ async def _mcp_call(sid: str, name: str, args: dict, *, actor: str, safety: dict
                                    контекст=f"навык {sid} (MCP)")
     if not гр.get("allowed"):
         return json.dumps({"guardrail": "заблокировано", **гр}, ensure_ascii=False)[:4000]
-    return await mcp_client.вызвать_по_имени(name, args, family=family, actor=actor or "система")
+    res = await mcp_client.вызвать_по_имени(name, args, family=family, actor=actor or "система", сырой=True)
+    return await _mcp_конверт(res, тул=name, семья=family, прогон=trace_id, actor=actor or "система")
+
+
+async def _mcp_конверт(res, *, тул: str, семья: str, прогон: str, actor: str) -> str:
+    """Ответ MCP-тула → наблюдение. Конверт расчёта (structuredContent с ключом `detail`, как у
+    mira-calc): модели — компактный текст из content (сервер сам уложил его в лимит), полный
+    расчёт — артефакт Data Plane: id переживает лимит наблюдения, base64 — нет (ADR-101).
+    Следующий шаг берёт его data_get("артефакт", id). Сервер без конверта читается как раньше."""
+    import base64
+    from . import artifacts as _арт, mcp_client
+    if isinstance(res, str):
+        return res                                        # отказ — текст с причиной
+    данные = getattr(res, "data", None)
+    if not (isinstance(данные, dict) and "detail" in данные):
+        return mcp_client._ответ(res)
+    деталь = данные.pop("detail")
+    куски = [str(getattr(б, "text", "") or "") for б in (getattr(res, "content", None) or [])]
+    текст = "\n".join(к for к in куски if к).strip() or mcp_client._ответ(res)
+    ссылка = {}
+    if isinstance(деталь, (dict, list)):
+        имя = f"{тул.rsplit(':', 1)[-1]}-detail.json"
+        сохр = await asyncio.to_thread(
+            _арт.сохранить, {имя: base64.b64encode(json.dumps(деталь, ensure_ascii=False).encode("utf-8")).decode("ascii")},
+            отдел=str(семья or "общий"), тул=str(тул), прогон=str(прогон or ""), actor=str(actor or ""))
+        ссылка["артефакты"] = сохр["артефакты"]
+        if сохр["потеряны"]:
+            ссылка["артефакты_потеряны"] = сохр["потеряны"]
+    else:
+        ссылка["detail"] = деталь                          # мелочь (число, строка) — в наблюдении
+    try:
+        out = json.loads(текст)
+    except ValueError:
+        out = None
+    if isinstance(out, dict):
+        out.update(ссылка)
+        return json.dumps(out, ensure_ascii=False)[:4000]
+    return (текст + "\n" + json.dumps(ссылка, ensure_ascii=False))[:4000]
 
 
 async def _run_tool_core(sid: str, name: str, args: dict, *, actor: str = "", trace_id: str = "", safety: dict | None = None,
@@ -278,7 +315,8 @@ async def _run_tool_core(sid: str, name: str, args: dict, *, actor: str = "", tr
     # не frontmatter навыка): неутверждённый сервер отказывает внутри mcp_client. Guardrails
     # отрабатывают здесь, до сети, как у любого тула.
     if str(name).startswith("mcp:"):
-        return await _mcp_call(sid, str(name), args or {}, actor=actor, safety=safety, family=family)
+        return await _mcp_call(sid, str(name), args or {}, actor=actor, safety=safety, family=family,
+                               trace_id=trace_id)
     from . import department_tools
     свой_тул = department_tools.найти(name, family)
     if not свой_тул and name not in tools_for(sid):

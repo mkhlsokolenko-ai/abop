@@ -61,8 +61,10 @@ async def список_тулов(server: dict, timeout: float | None = None) ->
         return {"tools": [], "error": f"{type(ex).__name__}: {str(ex)[:300]}"}
 
 
-async def вызвать_по_имени(полное: str, args: dict, *, family: str = "", actor: str = "") -> str:
-    """Вызов `mcp:<сервер>:<тул>`. Отказ — текст с причиной; успех — JSON-ответ сервера."""
+async def вызвать_по_имени(полное: str, args: dict, *, family: str = "", actor: str = "",
+                          сырой: bool = False):
+    """Вызов `mcp:<сервер>:<тул>`. Отказ — текст с причиной; успех — JSON-ответ сервера.
+    `сырой=True` — сам CallToolResult: у вызывающего свой разбор (skill_tools._mcp_конверт)."""
     части = str(полное or "").split(":", 2)
     if len(части) != 3 or части[0] != "mcp" or not части[1] or not части[2]:
         return "mcp: имя вызова должно быть mcp:<сервер>:<тул>"
@@ -82,7 +84,7 @@ async def вызвать_по_имени(полное: str, args: dict, *, famil
         async with _клиент(сервер["url"], token, ТАЙМАУТ_ВЫЗОВА) as c:
             res = await c.call_tool(тул, dict(args or {}))
         _лог("mcp.call_done", server=sid, tool=тул, family=family or "", actor=actor or "")
-        return _ответ(res)
+        return res if сырой else _ответ(res)
     except ImportError:
         return "fastmcp не установлен в образе — выход к MCP недоступен"
     except Exception as ex:  # noqa: BLE001 — ошибка удалённого тула это наблюдение, не падение
@@ -95,8 +97,14 @@ def _ответ(res) -> str:
 
     Строка в .data (живой fastmcp 4.0.11 отдаёт её и для текстового тула, и для сервера,
     отвечающего JSON-строкой, как наш mcp_server) остаётся собой: JSON-обёртка с кавычками
-    и экранированием — двойное кодирование, агент читает ответ хуже (аудит 06.12)."""
+    и экранированием — двойное кодирование, агент читает ответ хуже (аудит 06.12).
+
+    Конверт расчёта (structuredContent с ключом `detail`, как у mira-calc): detail — это
+    полный расчёт для артефакта (skill_tools._mcp_конверт), в наблюдение он не едет — там
+    конверт без него, иначе лимит резал бы JSON посреди."""
     данные = getattr(res, "data", None)
+    if isinstance(данные, dict) and "detail" in данные:
+        данные = {k: v for k, v in данные.items() if k != "detail"}
     if isinstance(данные, str):
         return данные[:4000]
     if данные is not None:
