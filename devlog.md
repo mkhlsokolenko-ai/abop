@@ -393,3 +393,39 @@
 - Кнопка «Пригласить» в webapp (просьба владельца через abop-6b 21:56; бэкенд `/api/bot/invites*` в `1ec5917`, макет `docs/BOT_REDESIGN.md` §5.6/§13) — после повторного выката: на проде ручек пока нет.
 - Спросить владельца: чистка образов на проде (dangling 3, диск 85%).
 - По слову: `--apply` снимка прав (переснять dry-run: семья `product`, MCP mira-calc approved, scope `product`), руководители/`hr_key` 12 отделов, срок ключей LLM.
+
+## 2026-12-20 00:15 · session-20261220-0015.md
+
+### Решения
+- Гейты G4/G5/G7/G8 регистрируются в `off` — прод ведёт себя как прежде; тень включает админ (`POST /api/rights/gates/{имя}`), enforce — 7 чистых дней или `force` по слову владельца. Решение моё, владельцу доложено.
+- «Прогон без sub невозможен» держат гейты (маршрут G4, расписание G7, воркер G5), не `enqueue` — ошибка там ломает юнит-тесты очереди. Новая версия наследует владельца первой; правка чужого черновика владельца не меняет, пустое заполняется. «Отдел в версии» = `family` (колонки нет). Ручной запуск триггера — от человека (G4), крон/событие — от владельца (G7).
+- Соседи: abop-6b — прод = HEAD подтверждён (журнал не дублирую); abop-16 00:05 освободил `mcp_server.py` и `mcp_gateways.py` под G8, их незакоммиченные файлы не трогаю.
+
+### Исправления
+- Тест `test_гейты_выключены…` в полном прогоне падал (`dept: shadow` остался от чужого теста в `admin_store._MEM`) — фикстура `env` чистит `admin_store._MEM` (`tests/test_rights_step4.py:55`); до фикса 1 failed / 3989 passed.
+- Сверка прода: ssh `… 'cat > /tmp/x.sh; bash /tmp/x.sh'` без `< prod_md5.sh` висел ~20 мин (cat ждал stdin) — остановил, повторил со скриптом на stdin.
+- Тесты: `sys.path.insert(0, cli)` для `run_exec` (`ape` импортирует `checks` по имени); async-хелперы вместо `asyncio.run` внутри `go()`.
+
+### Саммери
+## Goal
+Слово владельца 19.12 23:28 «возвращайся к плану — что там дальше?» (до него — чистка диска C:, RedTeam не тронут). Я — `abop-44`; соседи в той же копии: `abop-16` (Продуктовая вертикаль, MCP), `abop-6b` (бот-кабинет). План — `docs/ACCESS_RIGHTS_IMPL_PLAN.md` §9, текущий шаг 4 «Агенты».
+
+## Done
+- Выкат `e2bde47` (делал abop-6b, строка журнала — их) перепроверен 20:51 UTC: прод и контейнер = HEAD (700 файлов, 0 расхождений; 53 файла вне образа — Dockerfile, docs/guide, ops), `.deployed-commit` = e2bde47, env 77 имён, md5 секретов прежние. main = origin/main = `2b920fb`.
+- Шаг 4 (a)–(c), (e) — в рабочей копии, без коммита:
+  - владелец версии: `agent_versions.created_by_sub` (`server/agent_store.py:40`), `owner_sub` (`:145`), чтение (`:225`, `:257`); запись — `routes/agents.py:197` (revise), `:1364/:1388/:1419` (новая версия наследует владельца), оба `save_draft`.
+  - владелец агента по sub: `rights/subjects.py:125 owner_sub_of`; `owner_of(…, created_by_sub)` — sub важнее имени (`rights/routes.py`).
+  - sub у всех источников: `run_queue.py:236/257` (`payload.actor_sub`), `triggers.py:204` (крон/событие — владелец, ручной — человек), `routes/{runs:294,pipelines:86,triggers:35,hitl:405-412,departments}.py`, `supervisor.py:167/212` (дефект «имя вместо sub» исправлен), `web_api.py:1052/1119/1230`.
+  - гейты вне запроса: `rights/gates.py:29` (GATES = 7: + `run_start`, `run`, `schedule`, `mcp`), `:256 _no_one`, `:263 subject_effect`, `:282 run_allowed`, `_spawn :360`; G4 `routes/runs.py:294`, G5 `run_exec.py:2545`, G7 `triggers.py:204` (enforce: `skipped` + аудит `trigger.paused_owner`, час на триггер).
+- Тесты: `tests/test_rights_step4.py` (12; PG — колонка и UPSERT), `tests/test_rights_gates.py` под 7 гейтов; полный pytest рабочей копии (без PG): **3990 passed, 9 skipped, 1 xfailed** (`C:\Temp\abopops\_t44_full2.txt`); PG по файлам с DSN: step4 11, agent_store_family 2, rights_store 9, families_registry 2, tenancy 35.
+- Доки: `docs/ABOP_API.md` (7 гейтов + абзац «Гейты вне запроса»), план — две датированные правки (строка шага 4, Приложение Б). Память: `access-rights-live-audit.md`, индекс.
+
+## In progress
+- Незакоммиченное моё (ждёт слова «коммит»): `server/{agent_store,triggers,run_queue,run_exec,supervisor,web_api}.py`, `server/routes/{agents,triggers,runs,pipelines,departments,hitl}.py`, `server/rights/{gates,routes,subjects}.py`, `tests/test_rights_{step4,gates}.py`, `docs/ABOP_API.md`, `docs/ACCESS_RIGHTS_IMPL_PLAN.md`. Соседское в копии — не моё.
+- devlog.md: незакоммиченная запись abop-16 (`session-20261219-2320`) — свою стажирую отдельно.
+
+## Next steps
+- Шаг 4 (d) G8 — оба файла свободны: `routes/mcp_gateways.py:288 client_create` — не копировать роли создателя (сейчас сервис-аккаунт получает admin): в Keycloak сервис-аккаунту атрибут `department` = отдел-владелец (обязателен; у создателя с `*` — из body) и роль лестницы не выше уровня создателя (admin не даётся), срок ≤365, аудит с отделом/уровнем/сроком; `mcp_server.py`: гейт `mcp` в `mcp_servers` (`:212`, tools/list — фильтр каталога по `resolver.check`) и `mcp_tool` (`:236`, tools/call), эффект на каждый вызов по sub → отзыв действует на открытой сессии; `_ворота_шлюза` (`:181`) остаётся legacy; субъект kind `service` (резолвер поддерживает), id = `service-account-<clientId>`. Сторож «клиент MCP не видит чужого каталога». Потом отчёт владельцу и коммит по слову; перед деплоем — полный pytest на экспорте WITH `ABOP_TEST_PG_DSN` (новая колонка).
+- «Пригласить» в webapp (просьба владельца через abop-6b; бэкенд `/api/bot/invites*`, `docs/BOT_REDESIGN.md` §5.6/§13, пересборка `webapp/index.html`) — сразу после шага 4, уведомить abop-6b.
+- Дальше по плану: шаг 5 «Человек», 6 «Модели», 7 «Экраны» — по одному, после каждого сверка с владельцем.
+- По слову: `--apply` снимка прав (переснять dry-run), руководители/`hr_key` 12 отделов, `ABOP_BOT_LINK_SECRET` в `.env` прода, образы `abop-codex-ws` ≈12 ГБ на проде.
