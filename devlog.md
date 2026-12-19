@@ -309,3 +309,32 @@
 - По слову на прод: запись mira-calc в реестре (discover → submit → approve, scope `["product"]`), образ, роль, выкат, `POST /api/verticals/product/install`, файл заявки в том `abop_ape`, первый прогон Оценщика; abop-44 предупредить ДО появления утверждённого сервера со scope product.
 - Вторая очередь локально: панель «Портфель», адаптеры `hf_catalog`/`ref_prices` + `schedule` рецептов, правила, `pm_maturity`, новые навыки; затем линия «MCP-серверы и их подключения».
 - Сообщить владельцу: readiness max 110 vs «Total = 100»; латентные баги pmhucks (DEFAULT_WACC, мутация снимков, валюта); семья product попадёт на прод со следующим деплоем.
+
+## 2026-12-19 21:56 · session-20261219-2156.md
+
+### Решения
+- DEPLOY 21:27–21:52: шаг 2 закоммачен `29bd43f` и выкачен с `9f2bc93`; Михаил/Дмитрий — уже суперпользователи. Отклонено: строки `admin` в сторе прав — по строкам не выдаётся, суперпользователь приходит только из Keycloak. Пуш не делал (не просил), `--apply` снимка — по слову.
+- Ранее сегодня (мои строки журнала 16:5x–20:4x): шаг 2 строится в рабочей копии, блок проверен живьём 25/25; dry-run снимка на проде — 41 строка, списки разведки у владельца; CI-фикс «молодых часов» — коммитом с шагом 2.
+
+### Исправления
+- `server/rights/gates.py`: `_cache["ts"] = None`, дубль тени — только по бывшему ключу (`last is not None`); CI на `origin/main` (`3988bfb`) красен 4 тестами gates — позеленеет после пуша.
+- `webapp/src/components/Rights.dc.html:171`: плейсхолдер обрезался в карточке → «department из кадров», `aria-label` на поле; бандл пересобран, `webapp/build.py check` ok.
+- Скрипт проверки от имени владельца: `/api/agents` отвечает ключом `agents` (не `items`) — «0 агентов» был артефакт скрипта, не гейт.
+
+### Саммери
+## Goal
+Права доступа, шаг 2 «Отделы» (план `docs/ACCESS_RIGHTS_IMPL_PLAN.md` §9) — до коммита и выката; слово владельца 19.12 21:27 «коммит и деплой и назначить Михаилу и Дмитрию с правами админ — полные права суперюзера, чтобы видели всё и могли всё». Я — `abop-44`; соседи в той же копии: `abop-16` (Продуктовая вертикаль, MCP), `abop-6b` (бот-кабинет).
+
+## Done
+- Коммит `29bd43f` (16 файлов, по pathspec): реестр отдела `server/families_store.py` (`set_registry`: `head_sub/status/hr_key`), `PATCH /api/rights/departments/{fid}` `server/rights/routes.py:901–944`, `/api/rights/me.head_of`, снимок `cli/rights_snapshot.py`, блок реестра `webapp/src/components/Rights.dc.html` (hr_key — `:171`), снимок маршрутов `tests/fixtures/routes.json` (+PATCH), `docs/ABOP_API.md`, план §9 (`:330`).
+- Фикс CI: `server/rights/gates.py` — тень не писалась на «молодых» часах (`monotonic < DEDUPE`); регресс `tests/test_rights_gates.py::test_тень_пишется_и_на_машине_с_малым_monotonic`. Дерево будущего коммита прогнано отдельно от чужих правок: 143 passed, 5 PG-skipped (`C:\Temp\abopops\precommit_tree_20261219.sh`).
+- Выкат один на двоих с `abop-16` (их `d04b493`, `9f2bc93` поверх моего): прод = `9f2bc93` с 21:45–21:47 МСК, образ-откат `abop-webapi:prev-4839a8f`. Проверено 21:46–21:52: `/opt/abop` = HEAD по 698 файлам, контейнер = HEAD по 664 (мои 8 файлов = HEAD), `/api/health` 200, tracebacks 0, md5 секретов прежние, `.deployed-commit` = 9f2bc93; гейты `level`/`dept` enforce, `system` shadow, расхождений 0.
+- Суперпользователи: Михаил и Дмитрий — в Keycloak realm-роль `admin` + `department=*`; резолвер `admin=True`, отказов нет по 12 отделам/18 системам/моделям (прод, только чтение: `C:\Temp\abopops\prod_admins_check_20261219.py` в контейнере, `owner_run.py _owner_me_20261219.txt owner_me_check_20261219.py` от имени владельца: `/api/rights/me` = admin, видит 12 отделов, 8 людей, 14 агентов, Лимб 27). Назначений не делал — не понадобилось.
+- Журнал: `docs/DEPLOY.md` строка 21:27–21:52 + правка строки шага 2 в плане §9 — коммит `586660f`.
+
+## In progress
+- Ничего не запущено: стенд `:8091` и локальный PG остановлены, фоновых задач нет. Жду слова владельца.
+
+## Next steps
+- По слову: «пуш» (`git fetch` перед push; HEAD `586660f` = `9f2bc93` + `1ec5917` (abop-6b, бот v4) + `586660f` (доки) — на проде `9f2bc93`, бот v4 не выкачен); `--apply` снимка `cli/rights_snapshot.py` — перед ним переснять dry-run (семья `product` на проде, `abop-16` заводит MCP mira-calc со scope `product` → появится строка product); руководители/`hr_key` 12 отделов на проде (сейчас пустые); срок для ключей LLM (у реестра нет поля); шаг 4 «Агенты» → `system` enforce после apply; LLM Proxy — позже.
+- Рабочие скрипты в `C:\Temp\abopops\`: `prod_vs_head_20261219.py <prod_md5> <head_md5>` (сверка после выката), `prod_admins_check_20261219.py`, `owner_me_check_20261219.py` (через `owner_run.py`), `pytest_small_clock_20261219.py` (`PYTHONPATH=.`), `dev_rights_server2.py` (:8091), `pw_registry_20261219.py` (25/25), `stage_deploy_line.py` (частичный staging своей строки журнала). Соседи перезаписывают `_head_md5.txt`/`_base_md5.txt`/`_prod_md5.txt` — держать свои копии под именем коммита.
