@@ -819,6 +819,23 @@ SCIM + фейк httpx для Account REST), срез-2 — `tests/test_llm_keys.
 `tests/test_rights_store.py`, `tests/test_rights_resolver.py`, гейты — `tests/test_rights_gates.py`.
 План — `docs/ACCESS_RIGHTS_IMPL_PLAN.md`.
 
+## Telegram-бот: привязка и личный кабинет (`/api/bot/*`, 19.12)
+
+Токен привязки `abopbt_` — узкий (области `me, inbox, findings_decide, hitl_approve, rights_request, rights_decide, runs, reports, notify, admin_users, admin_invites`), живёт в боте в SQLite зашифрованным. Приглашения создаёт админ (`POST /api/bot/invites`, кнопка в боте/веб-панели), письмо со ссылкой `t.me/<бот>?start=<id>` отправляет платформа; сотрудник вводит одноразовый пароль из письма. Ручки `/begin` и `/verify` — с секретом бота (`X-Bot-Secret`), остальные — с Bearer `abopbt_`; `/verify` пароль не логирует и возвращает токен один раз. Код — `server/routes/bot.py`, `server/bot_links.py`; дизайн — `docs/BOT_REDESIGN.md`.
+
+| Метод и путь | Кто | Что |
+|---|---|---|
+| `POST /api/bot/invites` `{email\|username}` | admin (область `admin_invites`) | завести приглашение (новый сотрудник — запись в Keycloak/ABOP по данным из запроса; существующий — по логину/почте) и выслать письмо; ответ `{ok, id, sub, username, name, email, level, department, mail_ok, diag, link?}` — при сбое почты `link` для передачи лично |
+| `GET /api/bot/invites` | admin (`admin_invites`) | `{приглашения:[{id, sub, username, имя, email, уровень, отдел, статус, создано, истекает, открыто, used_at, tg_id, tg_username, binding_id, кем}], привязки:[{id, sub, username, имя, email, tg_id, tg_username, уровень, отдел, создано, последнее, истекает}]}`; статусы: открыто/ждёт открытия/привязано/отозвано/истекло |
+| `POST /api/bot/invites/{invite_id}/revoke` | admin (`admin_invites`) | отозвать приглашение (и привязку, если уже привязано) |
+| `POST /api/bot/invites/{invite}/begin` `{tg_id, tg_username}` | секрет бота | шаг 1 привязки: проверить приглашение, отметить открытие, выслать одноразовый пароль на почту; `{ok:true, email_mask, name, expires_min}` или `{ok:false, code, message, retry_after?, attempts_left?, email_mask?, diag?}` (коды `invalid/revoked/used/expired/locked_other/too_often/mail_failed`) |
+| `POST /api/bot/invites/{invite}/verify` `{tg_id, password}` | секрет бота | шаг 2: сверить одноразовый пароль и выдать токен `abopbt_`: `{ok:true, token, binding_id, scopes, user{sub,username,name,display,email,level,department,tenant}, prefs, onboarding}` или `{ok:false, code, message, attempts_left?}` (`no_password/password_expired/wrong/locked/conflict/invalid/revoked/used/expired/locked_other`) |
+| `GET /api/bot/me` | Bearer `abopbt_` | кто я для бота: `{user, prefs, onboarding, bot{scopes}}` |
+| `PATCH /api/bot/me` `{prefs?, onboarding?}` | Bearer `abopbt_` | сохранить настройки уведомлений/онбординга: `{ok:true, prefs, onboarding}` |
+| `POST /api/bot/unbind` | Bearer `abopbt_` | отвязать Telegram: привязка и токен аннулируются |
+
+`PATCH /api/admin/users/{uid}` принимает `bot_unbind: true` — отвязать Telegram пользователя (ответ несёт `bot_revoked` — число снятых привязок).
+
 ## Веб-версия десктопа: слой совместимости `/api/modules/*`
 
 Слово владельца 15.12: «вход в веб-версию нашего десктопа» — то же рабочее место из браузера.
