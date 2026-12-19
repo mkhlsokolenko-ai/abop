@@ -133,6 +133,23 @@ def test_ape_читает_инжектированный_стор(стор):
         ape.set_record_store(None)
 
 
+def test_ape_читает_запись_по_полям_и_укладывается_в_потолок(стор):
+    """Заявка с длинным телом: без `fields` инструмент режет запись потолком (прогон 19.12 — три шага
+    Оценщика ушли на обрезанное чтение), с `fields` шапка заявки приходит целиком."""
+    стор.append("pm_intake", [_зап("pm-001", когда=5, название="Заявка", описание="тело " * 3000)])
+    ape.set_record_store(стор)
+    try:
+        инструмент = ape.AGENT_TOOLS["data_get"][0]
+        обрезано = json.loads(инструмент({"entity": "pm_intake", "id": "pm-001"}))
+        assert обрезано["truncated"] is True and обрезано["limit"] == ape.ПРЕДЕЛ_ОТВЕТА_ИНСТРУМЕНТА == 10000
+        шапка = json.loads(инструмент({"entity": "pm_intake", "id": "pm-001", "fields": ["id", "название"]}))
+        assert шапка == {"id": "pm-001", "название": "Заявка"}
+        assert ape.data_get("pm_intake", "pm-001", fields=["название"]) == {"название": "Заявка"}
+        assert ape.data_get("pm_intake", "нет-такой", fields=["название"]) is None
+    finally:
+        ape.set_record_store(None)
+
+
 def test_без_инъекции_ape_остаётся_файловым():
     """CLI без сервера не должен требовать Postgres."""
     ape.set_record_store(None)

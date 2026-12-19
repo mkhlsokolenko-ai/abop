@@ -5813,9 +5813,11 @@ CANONICAL_SCHEMAS = {
                             "(у каждого вывода цитата или адрес источника)/конкуренты/размер_рынка "
                             "с методом оценки"},
     "pm_assessment": {"required": ["id", "intake_id"],  "join": ["intake_id"],
-                    "hint": "оценка инициативы (Оценщик): initiative_score {итог, разбивка}, readiness "
-                            "{измерения, уровень}, ice/rice/wsjf, ранг в портфеле, условия («что должно "
-                            "быть правдой»), artifact_id, model_version, ref_synced_at"},
+                    "hint": "оценка инициативы (Оценщик): оценки девяти критериев 1–3 (критерий, код, "
+                            "балл), сумма 9–27, вердикт, конверт initiative_score (priority, "
+                            "квадрант, ice/rice, флаги, model_version), readiness {измерения, "
+                            "уровень}, ранг в портфеле (ICE), условия («что должно "
+                            "быть правдой»), artifact_id, ref_synced_at"},
     "pm_infra_plan": {"required": ["id", "intake_id"], "join": ["intake_id"],
                     "hint": "план инфраструктуры ИИ (Планировщик): deployment_type (cloud|on-prem), "
                             "модель, gpu_type, gpu_count, vram_gb, sla, cost_per_request, monthly_opex, "
@@ -6601,9 +6603,10 @@ def _data_compact(entity: str) -> int:
     return removed
 
 
-def data_get(entity: str, rec_id: str, include_stale: bool = False) -> dict | None:
-    """Одна каноническая запись по id (Data Contract data_get). Протухшую не отдаёт."""
-    hits = data_query(entity, {"id": rec_id}, limit=1, include_stale=include_stale)
+def data_get(entity: str, rec_id: str, include_stale: bool = False, fields: list | None = None) -> dict | None:
+    """Одна каноническая запись по id (Data Contract data_get). Протухшую не отдаёт.
+    `fields` — только нужные графы: длинное тело записи (файл заявки) не съест потолок ответа."""
+    hits = data_query(entity, {"id": rec_id}, fields=fields, limit=1, include_stale=include_stale)
     return hits[0] if hits else None
 
 
@@ -7892,7 +7895,9 @@ def _t_feed_scorecard(a):
 # чужой по MCP) не мог его разобрать и видел «данных нет», хотя данные были. Разница между «нет
 # записей» и «их слишком много» — ровно та, ради которой продукт и затевался, поэтому список
 # режется ПО ЗАПИСЯМ и заворачивается в объект, который прямо говорит об обрезке.
-ПРЕДЕЛ_ОТВЕТА_ИНСТРУМЕНТА = 4000
+# 20.12 (слово владельца: «увеличить до 10 тысяч знаков бюджет на наблюдение»): было 4000. То же число
+# держит цикл навыка (`server/skill_tools.py`, ПРЕДЕЛ_НАБЛЮДЕНИЯ; сторож равенства — в тестах потолка).
+ПРЕДЕЛ_ОТВЕТА_ИНСТРУМЕНТА = 10000
 
 
 def _json_в_пределе(данные, предел: int = ПРЕДЕЛ_ОТВЕТА_ИНСТРУМЕНТА) -> str:
@@ -11195,8 +11200,10 @@ AGENT_TOOLS = {
                    int(a.get("limit", 30)), False, int(a.get("offset", 0) or 0))) or "[]",
         'взять машиночитаемые данные из Data Plane (только свежие) — args: {"entity":"...","filter":{...},'
         '"fields":[...],"limit":30,"offset":0}; ответ обрезан (truncated) → повтори с offset=returned'),
-    "data_get": (lambda a: _json_в_пределе(data_get(a.get("entity", ""), str(a.get("id", "")))) or "null",
-                 'одна каноническая запись по id — args: {"entity":"...","id":"..."}'),
+    "data_get": (lambda a: _json_в_пределе(data_get(a.get("entity", ""), str(a.get("id", "")),
+                                                fields=a.get("fields") if isinstance(a.get("fields"), list) else None)) or "null",
+                 'одна каноническая запись по id — args: {"entity":"...","id":"...","fields":[...]}; '
+                 'fields — только нужные графы: длинная запись иначе обрежется'),
     "data_schema": (lambda a: json.dumps(data_schema(a.get("entity", "")), ensure_ascii=False),
                     'Data Contract сущности (обязательные поля) — args: {"entity":"..."}'),
     "close_check": (_t_close_check,

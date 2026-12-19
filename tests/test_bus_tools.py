@@ -63,6 +63,67 @@ def test_tool_loop_uniform_pattern():
     asyncio.run(flow())
 
 
+def test_tool_loop_несёт_наблюдения_целиком_журналу_и_итогу():
+    """Прогон 19.12: в выжимке 800 знаков модель видела весь конверт, кроме баллов. Слово 20.12 — «нужное
+    количество до 10000, если надо — больше»: журнал следующего шага и итоговый блок получают наблюдения
+    целиком; три полных наблюдения по 9000 знаков входят все, без обрезки."""
+    import json
+    from server import skill_tools as st
+    промпты = []
+    конверт = json.dumps({"model_version": "m", "tool": "initiative_score", "assumptions_used": ["я" * 3000],
+                          "result": {"total_score": 22, "priority": "high"}}, ensure_ascii=False)
+
+    async def chat_fn(messages, profile="standard", max_tokens=400, response_format=None):
+        промпты.append(messages[-1]["content"])
+        return {"text": json.dumps({"tool": "x", "args": {"n": len(промпты)}})}
+
+    async def фейк(sid, name, args, **kw):
+        return конверт if args["n"] == 3 else "z" * 9000 + f"<конец-{args['n']}>"
+
+    async def flow():
+        был = st.run_tool
+        st.run_tool = фейк
+        try:
+            block, log = await st.tool_loop("idea-scorer", "=== МЕТОДИКА ===\n...\n", chat_fn, safety={"mode": "read"}, steps=3)
+        finally:
+            st.run_tool = был
+        assert [ш["tool"] for ш in log] == ["x", "x", "x"]
+        assert "(пусто)" in промпты[0]
+        assert "<конец-1>" in промпты[1], "второй шаг решает, видя первую запись до конца"
+        assert "<конец-1>" in промпты[2] and "<конец-2>" in промпты[2]
+        assert len(block) > 20000 and block.count("z") == 2 * 9000 and block.count("<конец-") == 2
+        assert "total_score" in block and "начало обрезано" not in block
+        assert st._потолок_наблюдений(1) == 10500 and st._потолок_наблюдений(3) == 31500
+    asyncio.run(flow())
+
+
+def test_tool_loop_режет_наблюдение_общим_потолком():
+    """Слово 20.12: бюджет на наблюдение — 10000 знаков. Более длинное цикл режет и признаёт обрезанным,
+    более короткое проходит целиком."""
+    from server import skill_tools as st
+
+    async def chat_fn(messages, profile="standard", max_tokens=400, response_format=None):
+        chat_fn.шаг += 1
+        return {"text": '{"tool":"x","args":{}}' if chat_fn.шаг == 1 else '{"final": true}'}
+
+    async def прогнать(длина):
+        async def фейк(sid, name, args, **kw):
+            return "q" * длина
+        был, st.run_tool, chat_fn.шаг = st.run_tool, фейк, 0
+        try:
+            блок, _ = await st.tool_loop("idea-scorer", "=== МЕТОДИКА ===\n...\n", chat_fn, safety={"mode": "read"}, steps=1)
+        finally:
+            st.run_tool = был
+        return блок
+
+    async def flow():
+        длинное = await прогнать(12000)
+        assert длинное.count("q") == st.ПРЕДЕЛ_НАБЛЮДЕНИЯ == 10000 and "обрезано" in длинное
+        короткое = await прогнать(9500)
+        assert короткое.count("q") == 9500 and "обрезано" not in короткое
+    asyncio.run(flow())
+
+
 def test_worker_on_error_hook():
     from server import run_queue
     seen = []

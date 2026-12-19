@@ -253,3 +253,54 @@ def test_установка_ставит_контракт_рецепты_и_че
     finally:
         rules_store._MEM.clear()
         rules_store._MEM.update(правила_было)
+
+
+# Девять критериев 1–3 — вход mira-calc:initiative_score (fabric-gateway/mira-calc/src/glue.js: КРИТЕРИИ).
+КРИТЕРИИ = [("Бизнес-ценность", "business_value"), ("Наличие данных", "data_available"),
+            ("Сложность реализации", "complexity"), ("Влияние на процессы", "process_impact"),
+            ("Стоимость реализации", "cost"), ("Потенциал ROI", "roi_potential"),
+            ("Стратегическое соответствие", "strategic"), ("Риск реализации", "risk"),
+            ("Готовность команды", "team_readiness")]
+
+
+def _шаблон(sid: str) -> dict:
+    return json.loads((КОРЕНЬ / "skills" / sid / "template.json").read_text(encoding="utf-8"))
+
+
+def test_рубрика_оценщика_и_селектора_равна_шкале_калькулятора():
+    """Прежняя рубрика (восемь критериев 0–5, сумма из 40) калькулятором не считалась: навык
+    обещал числа, которых код не даёт. Метки — как в `weak` конверта, коды — как в полях criteria_*."""
+    метки, коды = [м[0] for м in КРИТЕРИИ], [м[1] for м in КРИТЕРИИ]
+    оценка = _шаблон("idea-scorer")["json_schema"]["properties"]["оценки"]["items"]
+    свойства = оценка["properties"]
+    assert (свойства["критерий"]["enum"], свойства["код"]["enum"]) == (метки, коды)
+    assert {"критерий", "код", "балл"} <= set(оценка["required"])
+    конверт = _шаблон("idea-scorer")["json_schema"]
+    assert "конверт" in конверт["required"] and "model_version" in конверт["properties"]["конверт"]["required"]
+    рубрика = (КОРЕНЬ / "skills" / "idea-scorer" / "references" / "rubric.md").read_text(encoding="utf-8")
+    for метка, код in КРИТЕРИИ:
+        assert f"**{метка}**" in рубрика and f"`{код}`" in рубрика, метка
+    for якорь in ("9–27", "≥22 high", "16–21 medium", "high_risk", "low_score", "pit"):
+        assert якорь in рубрика, якорь
+    селектор = _шаблон("idea-selector")["json_schema"]["properties"]
+    перенос = селектор["идеи"]["items"]["properties"]["оценки"]["items"]["properties"]
+    assert (перенос["критерий"]["enum"], перенос["код"]["enum"]) == (метки, коды)
+    assert селектор["сравнение_по_критериям"]["items"]["properties"]["критерий"]["enum"] == метки
+    assert {"ice", "квадрант", "ранг"} <= set(селектор["идеи"]["items"]["required"])
+
+
+def test_навыки_читают_заявку_по_полям_и_не_считают_недопрошенную():
+    """Прогон 19.12: шаги Оценщика ушли на обрезанное чтение заявки, до калькулятора дело не дошло.
+    Навыки читают с `fields`, вызывают калькулятор по его контракту, «новая» заявка без допроса
+    не оценивается — точка контракта «владелец подтверждает допущения до баллов»."""
+    тексты = {sid: (КОРЕНЬ / "skills" / sid / "SKILL.md").read_text(encoding="utf-8")
+              for sid in ("grill-me", "idea-scorer", "idea-selector")}
+    for sid, текст in тексты.items():
+        assert '"fields"' in текст, sid
+    for имя in ("mcp:mira-calc:initiative_score", "criteria_business_value", "criteria_team_readiness"):
+        assert имя in тексты["idea-scorer"], имя
+    assert "mcp:mira-calc:prioritize" in тексты["idea-selector"] and '"initiatives"' in тексты["idea-selector"]
+    assert "не допрошена" in тексты["idea-scorer"] and "Без собеседника" in тексты["grill-me"]
+    названия = {n["id"]: n.get("title", "") for n in _агент()["graph"]["nodes"]}
+    assert "карта пробелов" in названия["grill-me"]
+    assert "initiative_score" in названия["idea-scorer"] and "prioritize" in названия["idea-selector"]

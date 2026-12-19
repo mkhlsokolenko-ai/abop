@@ -23,6 +23,14 @@ from . import run_bus
 from . import safety as safety_mod
 
 TOOL_STEPS = max(0, int(os.getenv("ABOP_TOOL_STEPS", "2")))
+# Потолок одного наблюдения — 10000 знаков (слово владельца 20.12: «увеличить до 10 тысяч знаков бюджет
+# на наблюдение»; было 4000). Число одно на всех слоях: им режут ответ инструменты ядра (`cli/ape.py`,
+# ПРЕДЕЛ_ОТВЕТА_ИНСТРУМЕНТА — сторож равенства в tests/test_tool_output_cap.py), тулы отдела, MCP-конверт
+# и подстраховка цикла навыка. Наблюдения идут в модель ЦЕЛИКОМ — и в журнал следующего шага, и в итоговый
+# блок (слово 20.12: «нужное количество до 10000, если надо — больше»; выжимка 800 с начала ответа прятала
+# конверт mira-calc без баллов и заставляла решать шаг по обрывку записи). Потолок журнала один —
+# естественный: бюджет шагов (на проде 3 шага ≈ 31,5 тыс. знаков).
+ПРЕДЕЛ_НАБЛЮДЕНИЯ = 10000
 # doc_template в базе намеренно: документ организации собирают по форме организации, и это
 # касается любого навыка, который что-то пишет наружу, а не отдельного класса.
 READ_BASE = ["data_query", "data_get", "data_schema", "doc_template"]
@@ -72,7 +80,7 @@ DESCRIPTIONS = {
     "sandbox_exec": 'шаг в сессии песочницы — args: {"сессия":"sbx-...","код":"...","файлы":{имя:base64}(опц.)}; файлы прошлых шагов уже в /work, результаты клади в /work/out — их заберёт sandbox_close',
     "sandbox_close": 'закрыть сессию песочницы: файлы из /work/out вернутся артефактами Data Plane — args: {"сессия":"sbx-..."}; сессию закрывай сам, жнец успеет раньше — но файлы не потеряются',
     "data_query": 'выборка из Data Plane — args: {"entity":"...","filter":{...},"fields":[...],"limit":30}',
-    "data_get": 'одна запись по id — args: {"entity":"...","id":"..."}',
+    "data_get": 'одна запись по id — args: {"entity":"...","id":"...","fields":[...]}; fields — только нужные графы: длинная запись иначе обрежется',
     "data_schema": 'Data Contract сущности — args: {"entity":"..."}',
     "oddc_rollup": 'ДЕТЕРМИНИРОВАННАЯ раскладка ОДДС (форма 0710005): суммы по строкам, исключения по ПБУ 23/2011 п.6, свёртка НДС, реестр на дозаполнение, спорное — args: {"период_с":"...","период_по":"..."}',
     "doc_template": 'шаблон документа ОРГАНИЗАЦИИ из вики (форма, по которой собирать документ) — args: {"name":"письмо заказчику"}; без name — перечень',
@@ -264,7 +272,7 @@ async def _mcp_call(sid: str, name: str, args: dict, *, actor: str, safety: dict
     гр = await _gr.проверить_вызов(name, trust=тр, audience=ауд, actor=actor or "система",
                                    контекст=f"навык {sid} (MCP)")
     if not гр.get("allowed"):
-        return json.dumps({"guardrail": "заблокировано", **гр}, ensure_ascii=False)[:4000]
+        return json.dumps({"guardrail": "заблокировано", **гр}, ensure_ascii=False)[:ПРЕДЕЛ_НАБЛЮДЕНИЯ]
     res = await mcp_client.вызвать_по_имени(name, args, family=family, actor=actor or "система", сырой=True)
     return await _mcp_конверт(res, тул=name, семья=family, прогон=trace_id, actor=actor or "система")
 
@@ -301,8 +309,8 @@ async def _mcp_конверт(res, *, тул: str, семья: str, прогон
         out = None
     if isinstance(out, dict):
         out.update(ссылка)
-        return json.dumps(out, ensure_ascii=False)[:4000]
-    return (текст + "\n" + json.dumps(ссылка, ensure_ascii=False))[:4000]
+        return json.dumps(out, ensure_ascii=False)[:ПРЕДЕЛ_НАБЛЮДЕНИЯ]
+    return (текст + "\n" + json.dumps(ссылка, ensure_ascii=False))[:ПРЕДЕЛ_НАБЛЮДЕНИЯ]
 
 
 async def _run_tool_core(sid: str, name: str, args: dict, *, actor: str = "", trace_id: str = "", safety: dict | None = None,
@@ -333,7 +341,7 @@ async def _run_tool_core(sid: str, name: str, args: dict, *, actor: str = "", tr
     гр = await _gr.проверить_вызов(name, trust=тр, audience=ауд, actor=actor or "система",
                                     контекст=f"навык {sid}")
     if not гр.get("allowed"):
-        return json.dumps({"guardrail": "заблокировано", **гр}, ensure_ascii=False)[:4000]
+        return json.dumps({"guardrail": "заблокировано", **гр}, ensure_ascii=False)[:ПРЕДЕЛ_НАБЛЮДЕНИЯ]
     # общие расчётные туры — без сети и без действия
     if name in common_tools.TOOLS:
         return common_tools.run(name, args, sid=sid, actor=actor, trace_id=trace_id, family=family)
@@ -369,7 +377,7 @@ async def _run_tool_core(sid: str, name: str, args: dict, *, actor: str = "", tr
             return json.dumps({"error": str(ex)}, ensure_ascii=False)
         except Exception as ex:  # noqa: BLE001 — отказ инструмента — наблюдение, не падение
             return json.dumps({"error": f"{type(ex).__name__}: {ex}"[:400]}, ensure_ascii=False)
-        return json.dumps(out, ensure_ascii=False)[:4000]
+        return json.dumps(out, ensure_ascii=False)[:ПРЕДЕЛ_НАБЛЮДЕНИЯ]
     if name in ACTION_TOOLS:
         mode = (safety.get("mode") or "read")
         if mode not in ("write", "action"):
@@ -387,7 +395,7 @@ async def _run_tool_core(sid: str, name: str, args: dict, *, actor: str = "", tr
                 raise
             except BaseException as ex:  # noqa: BLE001 — отказ тулa это наблюдение, а не падение прогона
                 return f"тул «{name}»: {type(ex).__name__}: {ex}"
-            return json.dumps(out, ensure_ascii=False)[:4000]
+            return json.dumps(out, ensure_ascii=False)[:ПРЕДЕЛ_НАБЛЮДЕНИЯ]
         # Эфемерный тул: подъём на время вызова, смерть после ответа. Семья уже проверена в
         # найти(); сеть тулa по умолчанию выключена — наружу от него ничего не уходит само.
         if not _цпу_есть(trace_id):
@@ -418,13 +426,13 @@ async def _run_tool_core(sid: str, name: str, args: dict, *, actor: str = "", tr
             except BaseException:  # noqa: BLE001 — сбой хранения не прячет результат тулa
                 out["артефакты"] = []
                 out["артефакты_потеряны"] = [str(k) for k in файлы]
-        return json.dumps(out, ensure_ascii=False)[:4000]
+        return json.dumps(out, ensure_ascii=False)[:ПРЕДЕЛ_НАБЛЮДЕНИЯ]
     if name in ("search_tools", "run_tool"):
         # FR-10 (ADR-095): фасад поверх реестра — ABAC сужает поиск ДО показа модели
         if name == "search_tools":
             к = await поиск(str(args.get("запрос") or args.get("query") or ""),
                             семья=family, предел=int(args.get("предел") or 8))
-            return json.dumps(к, ensure_ascii=False)[:6000]
+            return json.dumps(к, ensure_ascii=False)[:ПРЕДЕЛ_НАБЛЮДЕНИЯ]
         return await вызвать(str(args.get("тул") or args.get("tool") or ""),
                              (args.get("args") if isinstance(args.get("args"), dict) else {}),
                              навык=sid, actor=actor or "система",
@@ -439,7 +447,7 @@ async def _run_tool_core(sid: str, name: str, args: dict, *, actor: str = "", tr
             return f"бюджет цпу-сек прогона исчерпан ({CPU_БЮДЖЕТ:.0f}) — исполнение отклонено"
         out = await sandbox.исполнить(код, таймаут=int(args.get("таймаут") or 0) or None)
         _цпу_списать(trace_id, out)
-        return json.dumps(out, ensure_ascii=False)[:6000]
+        return json.dumps(out, ensure_ascii=False)[:ПРЕДЕЛ_НАБЛЮДЕНИЯ]
     if name in ("sandbox_open", "sandbox_exec", "sandbox_close"):
         # Срез 3 (ADR-101): сессия песочницы — /work между шагами. Гейт прав тот же,
         # что у sandbox_python (guardrails выше); сессия принадлежит отделу навыка.
@@ -464,7 +472,7 @@ async def _run_tool_core(sid: str, name: str, args: dict, *, actor: str = "", tr
                 таймаут=int(args.get("таймаут") or 0) or None,
                 отдел_читателя=str(family or "общий"))
             _цпу_списать(trace_id, out)
-            return json.dumps(out, ensure_ascii=False)[:6000]
+            return json.dumps(out, ensure_ascii=False)[:ПРЕДЕЛ_НАБЛЮДЕНИЯ]
         out = await asyncio.to_thread(_ses.закрыть, ид, отдел_читателя=str(family or "общий"))
         return json.dumps(out, ensure_ascii=False)[:2000]
     if name == "bus_events":
@@ -473,7 +481,7 @@ async def _run_tool_core(sid: str, name: str, args: dict, *, actor: str = "", tr
             return "шина не подключена (ABOP_BUS=pg) — событий нет"
         topic = run_bus.system_topics(str(args.get("system") or ""))[0]
         rows = await b.tail(topic, int(args.get("limit") or 10))
-        return json.dumps([r.get("value") for r in rows], ensure_ascii=False)[:4000] or "[]"
+        return json.dumps([r.get("value") for r in rows], ensure_ascii=False)[:ПРЕДЕЛ_НАБЛЮДЕНИЯ] or "[]"
     if name == "bus_publish":
         if not getattr(run_bus.bus(), "active", False):
             return "шина не подключена (ABOP_BUS=pg) — команда не отправлена"
@@ -493,7 +501,7 @@ async def _run_tool_core(sid: str, name: str, args: dict, *, actor: str = "", tr
         raise
     except BaseException as ex:  # noqa: BLE001 — SystemExit/KeyboardInterrupt из CLI-кода не должны ронять сервер
         return f"ошибка инструмента {name}: {type(ex).__name__}: {ex}"
-    return str(out)[:4000]
+    return str(out)[:ПРЕДЕЛ_НАБЛЮДЕНИЯ]
 
 
 async def publish_command_governed(sid: str, system: str, ctype: str, payload: dict, *, actor: str, trace_id: str,
@@ -539,7 +547,7 @@ async def tool_loop(sid: str, head: str, chat_fn, *, safety: dict | None = None,
     if steps <= 0 or not names:
         return "", []
     log: list[dict] = []
-    trans = ""
+    trans = ""                # журнал следующего шага и итоговый блок — наблюдения целиком
     for step in range(steps):
         # правила инструментов — в system (рядом с методикой), журнал наблюдений — данные в user
         sys_msg = (system + "\n\n" if system else "") + prompt_block(sid, family=family)
@@ -559,13 +567,20 @@ async def tool_loop(sid: str, head: str, chat_fn, *, safety: dict | None = None,
         if name == "bus_publish":
             args = dict(args, _family=family, _agent_id=agent_id)
         obs_txt = safety_mod.untrusted(await run_tool(sid, name, args, actor=actor, trace_id=trace_id,
-                                                      safety=safety, family=family), 4000)
+                                                      safety=safety, family=family), ПРЕДЕЛ_НАБЛЮДЕНИЯ)
         log.append({"step": step + 1, "tool": name, "args": args, "observation": obs_txt[:1200],
                     "input_tokens": int((resp or {}).get("input_tokens") or 0), "output_tokens": int((resp or {}).get("output_tokens") or 0),
                     "model": (resp or {}).get("model") or ""})
-        trans += f"\nВызов: {json.dumps({'tool': name, 'args': args}, ensure_ascii=False)[:400]}\nНаблюдение: {obs_txt[:800]}\n"
-    block = safety_mod.data_block("НАБЛЮДЕНИЯ ИНСТРУМЕНТОВ (получены навыком по единому паттерну tool-calling; цитируй их)", trans, 8000) if trans else ""
+        trans += f"\nВызов: {json.dumps({'tool': name, 'args': args}, ensure_ascii=False)[:400]}\nНаблюдение: {obs_txt}\n"
+    block = safety_mod.data_block("НАБЛЮДЕНИЯ ИНСТРУМЕНТОВ (получены навыком по единому паттерну tool-calling; цитируй их)",
+                                  trans, _потолок_наблюдений(steps)) if trans else ""
     return block, log
+
+
+def _потолок_наблюдений(steps: int) -> int:
+    """Потолок журнала: steps наблюдений по ≤ ПРЕДЕЛ_НАБЛЮДЕНИЯ знаков с заголовком вызова — больше
+    наблюдений у навыка быть не может, так что это только страховка."""
+    return steps * (ПРЕДЕЛ_НАБЛЮДЕНИЯ + 500)
 
 
 # ── Прогрессивная выдача тулов (FR-10, ADR-095) ─────────────────────────────────────────────────
