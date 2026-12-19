@@ -317,3 +317,23 @@ def test_вход_приложения_неверный_пароль_внятн�
         refresh = c.post("/api/modules/auth/refresh", json={"refresh_token": "мусор"})
     assert ответ.status_code == 401 and "неверный логин или пароль" in ответ.text
     assert refresh.status_code == 401 and "сессия истекла" in refresh.text
+
+
+def test_с_организацией_вход_приложения_закрыт(клиент, monkeypatch):
+    """Организация заведена (ABOP_ORG_LOGIN) — вход и продление аккаунтом приложения закрыты (501):
+    слово 19.12 «перевести всех на кейлок АБОП». В Keycloak приложения при этом не ходим вовсе."""
+    monkeypatch.setenv("ABOP_ORG_LOGIN", "abop")
+    monkeypatch.setenv("ABOP_DESKTOP_KC", "https://kc.example/realms/ai")
+    звали = []
+
+    class Клиент:
+        def __init__(self, **_):
+            звали.append(1)
+
+    monkeypatch.setattr(desktop_compat.httpx, "AsyncClient", Клиент)
+    with TestClient(app) as c:
+        вход = c.post("/api/modules/auth/login", json={"username": "mikhail", "password": "пароль"})
+        refresh = c.post("/api/modules/auth/refresh", json={"refresh_token": "rt-1"})
+    assert вход.status_code == 501 and "организации" in вход.text
+    assert refresh.status_code == 501
+    assert not звали, "при закрытом входе в Keycloak приложения всё равно сходили"

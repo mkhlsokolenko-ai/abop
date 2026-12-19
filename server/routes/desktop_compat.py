@@ -316,6 +316,20 @@ def _десктоп_кц() -> tuple[str, str] | None:
     return (issuer, client) if issuer else None
 
 
+_ВХОД_ЗАКРЫТ = "вход аккаунтом приложения закрыт: все входят учётной записью организации ABOP"
+
+
+async def _вход_приложения_закрыт() -> None:
+    """Организация заведена (ABOP_ORG_LOGIN) — вход аккаунтом приложения закрыт.
+
+    Слово владельца 19.12: «перевести всех на кейлок АБОП» — одна учётка на веб-платформу, тонкий
+    клиент и десктоп, с общей историей чатов. 501 — тот же код, что «не настроено»: веб-клиент при
+    нём остаётся на входе учёткой организации, а не подменяет ей аккаунт приложения.
+    """
+    if os.getenv("ABOP_ORG_LOGIN"):
+        raise HTTPException(501, _ВХОД_ЗАКРЫТ)
+
+
 async def _обмен(запись: tuple[str, str], грант: dict) -> dict:
     """Password/refresh grant в Keycloak приложения; ответ — в форме ручек /api/auth/*."""
     issuer, client_id = запись
@@ -336,6 +350,7 @@ async def _обмен(запись: tuple[str, str], грант: dict) -> dict:
 
 @router.post("/api/modules/auth/login")
 async def веб_вход(тело: dict) -> dict:
+    await _вход_приложения_закрыт()
     з = _десктоп_кц()
     if not з:
         raise HTTPException(501, "вход приложения не настроен: задайте ABOP_DESKTOP_KC")
@@ -348,6 +363,7 @@ async def веб_вход(тело: dict) -> dict:
 
 @router.post("/api/modules/auth/refresh")
 async def веб_продление(тело: dict) -> dict:
+    await _вход_приложения_закрыт()
     з = _десктоп_кц()
     rt = str((тело or {}).get("refresh_token", "")).strip()
     if not з or not rt:
@@ -431,7 +447,9 @@ async def кто_я(запрос: Request) -> dict:
         return {"authed": False, "level": "", "can_approve": False, "user": "", "email": "",
                 "name": "", "department": "", "roles": []}
     уровень = str(идент.get("level") or "analyst")
+    # email/name — как у сайдкара (из claims): «Личный кабинет» тонкого клиента в вебе показывал
+    # пустую почту и «—» вместо роли (жалоба 19.12). user = логин, name = имя человека
     return {"authed": True, "level": уровень, "can_approve": уровень != "analyst",
-            "user": идент.get("name") or "", "email": "",
-            "name": идент.get("name") or "", "department": идент.get("department") or "",
+            "user": идент.get("name") or "", "email": идент.get("email") or "",
+            "name": идент.get("display") or идент.get("name") or "", "department": идент.get("department") or "",
             "roles": идент.get("roles") or []}

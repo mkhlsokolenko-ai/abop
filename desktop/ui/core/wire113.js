@@ -97,11 +97,7 @@ export async function api(path, opts = {}) {
     // не молотя модалкой на каждый запрос (флажок + «/api/auth/» не трогаем — там сам вход)
     if (r.status === 401 && !path.startsWith("/api/auth/") && !auth40113) {
       auth40113 = true;
-      setTimeout(async () => {
-        await checkMe();
-        if (ME && !ME.authed) { gate13(true); if (!modal.open) loginModal(); }
-        auth40113 = false;
-      }, 400);
+      setTimeout(async () => { await authRecover13(); auth40113 = false; }, 400);
     }
     const detail = (data && (data.error || data.detail || data.message)) || txt.slice(0, 200) || r.statusText;
     throw Object.assign(new Error(String(detail)), { status: r.status });
@@ -109,9 +105,29 @@ export async function api(path, opts = {}) {
   return data;
 }
 
+// 401 посреди работы: тихо перепроверяем и возвращаем экран входа, не молотя модалкой на каждый
+// запрос (флажок + «/api/auth/» не трогаем — там сам вход)
+async function authRecover13() {
+  await checkMe();
+  if (ME && !ME.authed) { gate13(true); if (!modal.open) loginModal(); return; }
+  if (ME && ME.authed && !WEB && !legacyOut13) {
+    // Сайдкар держит сессию, которую платформа не признаёт: старый вход аккаунтом приложения
+    // (курсовой Keycloak) при живом организационном. Сайдкар 1.0.71 этого не различает — «вошёл»,
+    // а каждая ручка отказывает, и человек не видит свои чаты (жалоба 19.12). Забываем сессию
+    // сами и просим войти учёткой организации (слово 19.12 «перевести всех на кейлок АБОП»)
+    legacyOut13 = true;
+    await api("/api/auth/logout", { method: "POST" }).catch(() => null);
+    ME = { authed: false };
+    gate13(true);
+    loginModal("Старый вход (аккаунт приложения) больше не действует: вход — только учётной записью "
+      + "организации ABOP. Войдите почтой и паролем ABOP — чаты и прогоны будут ваши.");
+  }
+}
+
 // ── состояние живого слоя ────────────────────────────────────────────────────────────────────────
 let ME = null;
 let auth40113 = false;                 // 401-восстановление входа уже взведено
+let legacyOut13 = false;               // чужую (курсовую) сессию сайдкара уже погасили
 const liveIds = new WeakMap();      // мокаповский тред → живой id
 const liveAIds13 = [];              // A[j] → agent_id (живые агенты; для запуска из чата)
 // Быстрый старт чата (слово владельца 14.12): недавние агенты + избранные звёздочкой.
@@ -295,8 +311,9 @@ function ссоПодхват13() {
 // Слово владельца 19.12 — «перевести всех на кейлок АБОП»: прежде десктоп входил PKCE-окном
 // сайдкара на курсовом Keycloak (GitHub), и кнопка «Войти через ABOP» вела не туда.
 // Ошибка — словами в диалоге, а не молчаливым закрытием: человек должен понять, что не так.
-function loginModal() {
-  display8("Вход в ABOP", '<div class="note10">Ваш аккаунт живёт на сервере ABOP — те же чаты'
+function loginModal(почему) {
+  display8("Вход в ABOP", (почему ? '<div class="note10" style="color:#c33">' + esc(почему) + '</div>' : "")
+    + '<div class="note10">Ваш аккаунт живёт на сервере ABOP — те же чаты'
     + ' и прогоны будут на любой машине.</div>'
     + '<label>Логин<input id="lwUn13" autocomplete="username" autocapitalize="none"></label>'
     + '<label>Пароль<input id="lwPw13" type="password" autocomplete="current-password"></label>'
@@ -477,6 +494,22 @@ const superChrome13 = chrome;
 chrome = () => { superChrome13(); patchHeader13(); };
 // Профиль в рейле мокапа захардкожен («Михаил Соколенко · Менеджмент») — вставляем живое имя;
 // гостю вместо демо-имени — чип «Войти» (клик открывает экран входа, не демо-«Настройки»)
+// Как звать человека: имя из токена (name / given_name), иначе логин без «@домена». Логин вида
+// «pm.manager» именем не считаем — лучше без имени, чем «С чем помочь, pm?»
+function liveFirstName13() {
+  if (!ME || !ME.authed) return "";
+  const имя = String(ME.name || ME.user || "").trim().split(/\s+/)[0].split("@")[0];
+  return /[.@]/.test(имя) ? "" : имя;
+}
+// Подпись человека: отдел, а у вендора (department «*») — уровень доступа словами
+const РОЛЬ_СЛОВАМИ13 = { admin: "администратор", support: "поддержка", manager: "менеджер", analyst: "аналитик" };
+function liveDeptName13(я) {
+  const d = String((я && я.department) || "");
+  return d && d !== "*" ? d : "";
+}
+function liveDeptLabel13(я) {
+  return liveDeptName13(я) || (РОЛЬ_СЛОВАМИ13[String((я && я.level) || "")] || "");
+}
 function patchProfile() {
   const btn = document.querySelector('#nav [data-a="profile"]');
   if (!btn || !ME) return;
@@ -485,8 +518,8 @@ function patchProfile() {
     return;
   }
   const имя = ME.name || ME.user || "Вы";
-  const инициалы = имя.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
-  const подпись = ME.department || ME.roles?.[0] || "";
+  const инициалы = имя.split(/\s+/).filter((w) => /[A-Za-zА-Яа-яЁё0-9]/.test(w[0])).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+  const подпись = liveDeptLabel13(ME) || ME.roles?.[0] || "";
   btn.innerHTML = '<span class="avatar">' + esc(инициалы) + "</span><span class=\"col\">"
     + esc(имя) + (подпись ? "<small>" + esc(подпись) + "</small>" : "") + "</span>";
 }
@@ -505,13 +538,16 @@ function patchCounts() {
 // лендинг «Быстрый старт»: карточки рисуются мокапом с демо-заголовками/подписями —
 // подменяем тексты в тех же узлах на имя и описание живого агента
 function patchLanding13() {
-  if (!liveAgents13 || view !== "chat" || c.messages.length) return;
-  // приветствие: имя живого пользователя вместо демо-«Михаила» (в мокапе был захардкожен)
+  if (view !== "chat" || c.messages.length) return;
+  // приветствие: имя живого пользователя вместо демо-«Михаила» (в мокапе был захардкожен).
+  // Не завязано на каталог агентов: в веб-версии его ручка отвечает 501, а человека звать по имени
+  // надо и там (жалоба 19.12 «чат меня не приветствует»)
   const h1 = document.querySelector(".landing.start111 h1");
   if (h1) {
-    const имя = ((ME && ME.authed && (ME.name || ME.user)) || "").trim().split(/\s+/)[0] || "";
+    const имя = liveFirstName13();
     h1.textContent = имя ? "С чем помочь, " + имя + "?" : "С чем помочь?";
   }
+  if (!liveAgents13) return;           // быстрые карточки — только при живом каталоге агентов
   // «Быстрый старт» = использованные последними + отмеченные звёздочкой, дальше —
   // остальные живые (слово владельца 14.12). Узлы и облик — мокаповские quick-карточки;
   // клик ведёт на scenario111:j — живой выбор исполнителя (см. liveAct)
@@ -654,7 +690,13 @@ const liveBodies = new Map();            // id решения → предмет
 let liveOpen = null;                     // id раскрытой карточки
 async function loadQueue() {
   const р = await api("/api/modules/decisions/queue?mine=1").catch(() => null);
-  if (!р) return;
+  if (!р) {
+    // вошедшему человеку отказ ручки (веб-версия: очередь решений живёт только в приложении) —
+    // пустая очередь, а не «гость»: признак гостя null возвращал на лендинг демо-дело F-28,
+    // а после подмены реестра находок это ронило render — человек оставался на демо-слое
+    if (ME && ME.authed) { liveQueue = []; liveCount = 0; patchCounts(); }
+    return;
+  }
   liveQueue = Array.isArray(р) ? р : (р["queue"] || []);
   liveCount = liveQueue.length;
   patchCounts();
@@ -727,7 +769,9 @@ resumeBar13 = () => {
 };
 const superInspect13 = inspect13;
 inspect13 = (x, proof, buttons, good) => {
-  if (liveQueue !== null && !lastCase13()) return notify12("Демо-дело недоступно в живом режиме");
+  // демо-дело ищем сами, без lastCase13(): тот читает issueF().latest, а после подмены реестра
+  // находок дела F-28 в issues нет — и обращение к нему роняло вызов
+  if (liveQueue !== null && !issues.some((з) => з.f28)) return notify12("Демо-дело недоступно в живом режиме");
   return superInspect13(x, proof, buttons, good);
 };
 
@@ -2284,8 +2328,13 @@ function liveOcr13() {
 let liveRights13 = null;              // {user, department, roles, level}
 async function loadRights13() {
   const р = await api("/api/modules/security/me").catch(() => null);
-  if (!р || р.ok === false) return;
-  liveRights13 = р;
+  if (р && р.ok !== false) { liveRights13 = р; return; }
+  // веб-версия: ручки security/me нет — «кто я» уже пришло из /api/auth/me; без этого кабинет
+  // вошедшего показывал «— · —» (жалоба 19.12 «модалка не пишет почту и роль»)
+  liveRights13 = ME && ME.authed
+    ? { ok: true, user: ME.user, name: ME.name, email: ME.email || "", level: ME.level,
+        roles: ME.roles || [], department: ME.department || "" }
+    : null;
 }
 async function livePrivacy13() {
   const [я, пол] = await Promise.all([
@@ -2370,9 +2419,11 @@ async function liveModel13() {
 function liveLK13() {
   liveRoute13("profile");
   const я = liveRights13 || {};
+  const уровень = String(я["level"] || (ME && ME.level) || "");
   display8("Личный кабинет",
-    row10(tag(я["level"] || "—") + sp + tag(я["department"] || "—"))
+    row10(tag(РОЛЬ_СЛОВАМИ13[уровень] || уровень || "—") + sp + tag(liveDeptName13(я) || liveDeptName13(ME) || "вся организация"))
     + "<b>" + esc((ME && (ME.name || ME.user)) || "") + "</b>"
+    + ((ME && ME.email) ? "<p>" + esc(ME.email) + "</p>" : "")
     + ((я["roles"] || []).length ? help8("Роли: " + (я["roles"] || []).join(", ")) : "")
     + entry("budget", "Расходы", spend ? "₽ " + Math.round(spend["всего_руб"] || 0) + " за сутки · статистика и прогоны"
       : "статистика по дням, токены и прогоны", "ruble")
@@ -2388,9 +2439,11 @@ function liveRole13() {
   liveRoute13("role111");
   const я = liveRights13 || {};
   const роли = (я["roles"] || []).join(", ");
+  const уровень = String(я["level"] || (ME && ME.level) || "");
   display8("Профиль",
-    row10(tag(я["level"] || "—") + sp + tag(я["department"] || "—"))
-    + "<b>Вы</b><p>" + esc(я["user"] || (ME && (ME.name || ME.user)) || "") + "</p>"
+    row10(tag(РОЛЬ_СЛОВАМИ13[уровень] || уровень || "—") + sp + tag(liveDeptName13(я) || liveDeptName13(ME) || "вся организация"))
+    + "<b>Вы</b><p>" + esc(я["user"] || (ME && (ME.name || ME.user)) || "")
+    + ((ME && ME.email) ? " · " + esc(ME.email) : "") + "</p>"
     + (роли ? "<b>Роли</b><p>" + esc(роли) + "</p>" : "")
     + (я["department"] ? "<b>Отдел</b><p>" + esc(я["department"]) + "</p>" : "")
     + help8("Профиль приходит из токена ABOP и проверяется сервером на каждой ручке. Демо-переключатель ролей выключен: подмена прав в десктопе ничего не меняет."),
@@ -3152,7 +3205,8 @@ async function openThread(i) {
     api(M + "/threads/" + id + "/files").catch(() => []),
   ]);
   if (actSeq13 !== тик) return;         // человек уже щёлкнул дальше — не затираем его экран
-  t.messages = toMessages(история);
+  // сайдкар отдаёт список сообщений, веб-версия (платформенный /api/chat) — конверт {messages}
+  t.messages = toMessages(Array.isArray(история) ? история : ((история && история.messages) || []));
   // вложения нити = то, что сейчас в контексте разговора (чипы в композере)
   t.files = (файлы || []).map((f) => f.name);
   liveAttIds13.clear();
@@ -3594,6 +3648,16 @@ async function liveSend() {
 }
 
 // ── старт живого слоя ────────────────────────────────────────────────────────────────────────────
+// render живого слоя — с страховкой: упавший render (демо-данные мокапа, на которые больше нечего
+// опереться) не должен оставлять человека на демо-слое; шапку, профиль и приветствие ставим и так
+function liveRender13() {
+  try { return render(view || "chat"); }
+  catch (о) {
+    console.error("старт: render отказал", о);
+    try { patchProfile(); patchLanding13(); patchHeader13(); } catch (е) { console.error("старт: патчи отказали", е); }
+  }
+}
+
 async function initLive() {
   ссоПодхват13();    // вход уже пройден через SSO-мост Coder — токены в cookie
   const me = await checkMe();
@@ -3637,16 +3701,19 @@ async function initLive() {
   // из-за чего строка контекста и liveCtx13 врут. Слово владельца 14.12: не выбран —
   // не показывать и не отправлять
   c.org = liveNoOrg13; c.per = liveAnyPer13;
-  // демо-данные мокапа уходят: оставляем только то, что живое
+  // демо-данные мокапа уходят: оставляем только то, что живое.
+  // Отказ одного загрузчика не должен ронять старт: вошедший человек оставался на демо-слое
+  // мокапа (жалоба 19.12 «вижу чужие чаты» — это была демо-лента мокапа поверх живого входа)
   await Promise.all([loadThreads(), loadAgents(), loadQueue(), loadSpend(), loadQuota13(), loadRuns(), loadSchedules(),
     loadFindings13(), loadIka13(), loadDeptTasks13(), loadSkills13(), loadPipelines13(), loadKb13(), loadRights13(),
-    loadModel13(), loadTools13(), loadNorms13()]);
+    loadModel13(), loadTools13(), loadNorms13()]
+    .map((з) => Promise.resolve(з).catch((о) => console.warn("старт: загрузчик отказал", о))));
   loadSrc13();          // источники композера: КБ + клиенты (оба уже загружены выше)
   // Реестр уже доступен, пока остальные запросы старта догружаются.
   // Полный render закрыл бы открытую карточку (или её вложенную панель).
   const evidenceOpen = modal.open && (modal.querySelector('[data-a="export09"]')
     || layers111.some(({ node }) => node.querySelector('[data-a="export09"]')));
-  if (!evidenceOpen) render(view || "chat");
+  if (!evidenceOpen) liveRender13();
   // очередь решений приходит сама (раз в минуту, свёрнутая вкладка пропускает такт):
   // новые пункты всплывают тостом, а не ждут перезапуска
   livePollSeen13 = new Set((liveQueue || []).map((з) => String(з.id)));

@@ -116,6 +116,12 @@ def _identity(claims: dict, dev: bool = False) -> dict:
     if level in ("admin", "support"):
         dept = "*"
     return {"sub": claims.get("sub", "dev"), "name": claims.get("preferred_username") or claims.get("name") or "dev",
+            # почта и имя человека — из токена (realm abop кладёт email/given_name в access-токен):
+            # приветствие и «Личный кабинет» читают их через /api/auth/me; name остаётся логином —
+            # на нём лежат именные сторы (runs.actor, agent_versions.created_by)
+            "email": str(claims.get("email") or ""),
+            "display": str(claims.get("name") or " ".join(
+                filter(None, (claims.get("given_name"), claims.get("family_name"))))),
             "roles": roles, "level": level, "department": dept or "*", "dev": dev,
             # Арендатор — из токена, а не выбор пользователя: работодатель у человека один.
             # Фильтруют по нему СТОРЫ (server/tenancy.py), поэтому ручка не может прочитать чужое,
@@ -174,6 +180,13 @@ def личность(request: Request) -> dict:
                 unv = jwt.decode(token, options={"verify_signature": False})  # issuer до верификации
                 iss = unv.get("iss") or ""
                 if iss in extra:                       # доп. доверенный realm (desktop) → его JWKS
+                    if os.getenv("ABOP_ORG_LOGIN"):
+                        # Организация заведена — вход только её учётками (слово владельца 19.12
+                        # «перевести всех на кейлок АБОП»): токен доп. realm не пускаем, даже пока
+                        # его JWKS ещё в ABOP_EXTRA_JWKS. Иначе десктоп со старой запомненной сессией
+                        # аккаунта приложения молча остаётся «вошедшим» чужой учёткой без своей
+                        # истории чатов. 401 оболочка понимает: гасит старую сессию и просит войти
+                        raise HTTPException(401, "вход — только учётной записью организации: войдите заново")
                     jwks_url, exp_iss = extra[iss], iss
                 else:                                   # свой realm ABOP
                     jwks_url, exp_iss = _jwks_url(), (os.getenv("KEYCLOAK_ISSUER") or None)
