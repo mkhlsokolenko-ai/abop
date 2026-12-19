@@ -365,7 +365,7 @@ def test_каталог(env):
     assert _client(ANALYST).get("/api/rights/catalog").status_code == 403
 
 
-def test_настроить_живой_опрос_и_без_агентов(env):
+def test_настроить_живой_опрос_и_без_агентов(env, monkeypatch):
     # при открытии шторки сервер спрашивает реестры, что есть и что подключено; строка-«агент» в потолке
     # (историческая) карточку не роняет и в разделы не попадает
     _ceiling(resource_kind="agent", resource_id="ag1")
@@ -377,6 +377,11 @@ def test_настроить_живой_опрос_и_без_агентов(env):
     assert all(r.get("kind") != "agent" for s in card["secs"] for r in s["rows"])
     # клиенты MCP — только mcp-*: посторонний клиент realm в каталог не попадает
     assert [c["id"] for c in _client(SUPPORT).get("/api/rights/catalog?kind=mcp_client").json()["items"]] == ["mcp-luda"]
+    # одно короткое имя у двух систем («клиент реестра») — различаются полной заметкой
+    monkeypatch.setattr(routes.systems_store, "all", lambda: _a([
+        {"id": "c1", "note": "клиент реестра: Жигулёва А. → остатки"}, {"id": "c2", "note": "клиент реестра: МАЙ ДЕНТАЛ → остатки"}]))
+    names = [c["name"] for c in _client(SUPPORT).get("/api/rights/catalog?kind=system").json()["items"]]
+    assert names == ["клиент реестра: Жигулёва А. → остатки", "клиент реестра: МАЙ ДЕНТАЛ → остатки"]
 
 
 def test_разделы_настроить_по_видам():
@@ -385,5 +390,12 @@ def test_разделы_настроить_по_видам():
     assert {"Инструменты", "Системы", "Подключения", "Клиенты"} <= {s[1] for s in routes.SECS}
     assert "agent" not in {k for v in routes.SEC_KINDS.values() for k in v} and routes.HIDDEN_KINDS == ("agent",)
     assert routes._коротко("Трекер задач (аналог Jira) → issue. Хедер. /issues.json") == "Трекер задач (аналог Jira)"
+    # правило имени: самый ранний разделитель, ≥ 3 знаков, скобки сбалансированы (прода 19.12: «Canonical store /
+    # агенты / контрак», «1С:…», «No-code БД (как база 1С: …)», «Почта → …»)
+    assert routes._коротко("Canonical store / агенты / контракты / прогоны (persist)") == "Canonical store"
+    assert routes._коротко("1С:Бухгалтерия (снимок, учебная)") == "1С:Бухгалтерия (снимок, учебная)"
+    assert routes._коротко("No-code БД/таблицы (как база 1С: invoices/payments/vendors)") == "No-code БД/таблицы (как база 1С: invoices/payments/vendors)"
+    assert routes._коротко("Почта → email. /api/v1/messages (без auth). SMTP :1025") == "Почта"
+    assert routes._коротко("ERP Dolibarr 24: счета, платежи, контрагенты") == "ERP Dolibarr 24"
     assert (routes._n(1, "инструмент", "инструмента", "инструментов"), routes._n(2, "инструмент", "инструмента", "инструментов"),
             routes._n(11, "инструмент", "инструмента", "инструментов")) == ("1 инструмент", "2 инструмента", "11 инструментов")

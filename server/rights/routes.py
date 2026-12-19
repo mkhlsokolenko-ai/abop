@@ -160,12 +160,15 @@ def _n(n: int, one: str, few: str, many: str) -> str:
 
 
 def _коротко(text: str) -> str:
-    """Имя системы — первое предложение заметки реестра («Трекер задач (аналог Jira) → issue. …» →
-    «Трекер задач (аналог Jira)»): в шторке длинная заметка и есть «куча мусора»."""
-    for sep in (" → ", ". ", "; ", " — "):
-        i = text.find(sep)
-        if i > 0:
-            text = text[:i]
+    """Имя системы — имя до описания в заметке реестра: режем по самому раннему разделителю (« → », «. »,
+    «; », « — », «: », « / »), но так, чтобы осталось ≥ 3 знаков со сбалансированными скобками; иначе вся
+    заметка до 60 знаков. «Трекер задач (аналог Jira) → issue. …» → «Трекер задач (аналог Jira)»,
+    «1С:Бухгалтерия (снимок…)» и «No-code БД (как база 1С: …)» остаются целыми."""
+    cuts = sorted({i for sep in (" → ", ". ", "; ", " — ", ": ", " / ") for i in [text.find(sep)] if i > 0})
+    for i in cuts:
+        head = text[:i].strip()
+        if len(head) >= 3 and head.count("(") == head.count(")"):
+            return head[:60]
     return text.strip()[:60]
 
 
@@ -203,9 +206,13 @@ async def _catalog() -> dict[tuple[str, str], dict]:
             add("role", r["id"], ladder=r["ladder"], level=r["level"])
     for d in await subjects.departments():
         add("dept", d["id"], d["title"])
-    for s in await systems_store.all():
+    systems = await systems_store.all()
+    names = [_коротко(s.get("note") or s["id"]) for s in systems]
+    for s, nm in zip(systems, names):
+        if names.count(nm) > 1:  # одинаковое короткое имя («клиент реестра: …») — различает только заметка
+            nm = (s.get("note") or s["id"]).strip()[:60]
         scope = [str(x) for x in (s.get("scope") or [])]
-        add("system", s["id"], _коротко(s.get("note") or s["id"]),
+        add("system", s["id"], nm,
             live={"on": True, "txt": f"{s.get('kind') or 'rest'} · " + ("область: " + ", ".join(scope) if scope else "всем")})
     for s in await mcp_registry.all():
         if s.get("status") != "approved":
