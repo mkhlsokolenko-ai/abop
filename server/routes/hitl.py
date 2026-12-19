@@ -399,13 +399,17 @@ async def hitl_approve(item_id: str, body: dict = None, u: dict = Depends(user))
         # то, что подтвердили, и это было бы хуже отказа.
         запуск = payload.get("запуск") if isinstance(payload.get("запуск"), dict) else {}
         чей = str(запуск.get("actor") or "") or actor
+        # Прогон — прогон инициатора, а не подтвердившего: sub едет с заявкой; у заявок, созданных
+        # до шага 4 прав, его нет — инициатор автономного запуска владелец агента (шаг 4 прав).
+        from ..rights import subjects as _subjects
+        _sub_запуска = str(запуск.get("actor_sub") or "") or await _subjects.owner_sub_of(ag)
         job = await run_queue.enqueue(agent_id=ag["id"], actor=чей, kind="run", priority=3,
                                       family=str(ag.get("family") or ""),
                                       payload={"contract_audit_id": запуск.get("contract_audit_id")
                                                or ag.get("contract_audit_id"), "use_cache": False,
                                                "user_context": str(запуск.get("user_context") or ""),
                                                "deliver_filter": str(запуск.get("deliver_filter") or ""),
-                                               "actor_sub": запуск.get("actor_sub") or None,
+                                               "actor_sub": _sub_запуска,
                                                "trigger": payload.get("trigger_node"), "trace_id": obs.current_trace_id()})
         await run_bus.bus().publish_request(job, obs.current_trace_id())
         await hitl_store.decide(item_id, "approved", actor, reason)

@@ -814,7 +814,7 @@ SCIM + фейк httpx для Account REST), срез-2 — `tests/test_llm_keys.
 | `PATCH /api/rights/departments/{fid}` `{head_sub?, status?, hr_key?, basis?}` + `If-Match` | admin | реестр отдела (шаг 2, 19.12): руководитель (`sub` действующего пользователя realm), `status` — `active\|archived`, кадровый ключ (строка до 120 знаков, у отдела один). `null` очищает поле, не переданное — остаётся; пишутся только изменённые (`changed[]`). Аудит прав `dept_edit` (было/стало, основание — `basis`). 404 `not_found` (отдел, руководитель), 422 `bad_request` (выключенный руководитель, неизвестный статус, длинный ключ), 409 `hr_key_taken`. Через отдел в архиве новые строки и заявки не заводятся: 422 `dept_archived` в `POST grants`, `PUT subjects/{id}` и заявках |
 | `GET /api/rights/audit?subject=&kind=&limit=` | support+ | журнал `rights_audit`, новые сверху |
 | `GET /api/rights/check?subject=&kind=&res_kind=&res_id=&action=&item=` | support+; о себе — каждый | «Почему есть доступ»: `{allow, code, why[], level, revision}` (`resolver.check`) |
-| `GET /api/rights/gates` | support+ | гейты прав (шаг 1 «Тень»), по гейту `level · dept · system`: `mode` (`off\|shadow\|enforce`), `since`, `by`, `forced` (включён сразу, по слову владельца), `diverged_7`, `diverged_30`, `shadow_days`, `days_in_shadow`, `can_enforce`, `why[]`; ещё `recent[]` — последние 20 расхождений `rights_shadow` — и `pruned`. Ничего не включает |
+| `GET /api/rights/gates` | support+ | гейты прав (шаг 1 «Тень»), по гейту `level · dept · system · run_start · run · schedule · mcp`: `mode` (`off\|shadow\|enforce`), `since`, `by`, `forced` (включён сразу, по слову владельца), `diverged_7`, `diverged_30`, `shadow_days`, `days_in_shadow`, `can_enforce`, `why[]`; ещё `recent[]` — последние 20 расхождений `rights_shadow` — и `pruned`. Ничего не включает |
 | `POST /api/rights/gates/{name}` `{mode, force?}` | admin | сменить режим гейта, аудит `gate_switch`; тот же режим — без записи. В `enforce` — только после N чистых дней тени (`ABOP_RIGHTS_SHADOW_DAYS`, 7), иначе 409 `shadow_not_clean`; `force: true` — сразу, по слову владельца (в записи и аудите `forced`, причина в аудите); назад — всегда. 404 `unknown_gate`, 422 `bad_mode`; гейт `system` до шага 4 — только тень, силой тоже |
 
 Гейты (`server/rights/gates.py`) включаются по одному, и пока гейт в `off` — API ведёт себя как
@@ -823,6 +823,18 @@ SCIM + фейк httpx для Account REST), срез-2 — `tests/test_llm_keys.
 `tests/test_rights_routes.py` (память, фейки Keycloak и сторов субъектов), стор/резолвер —
 `tests/test_rights_store.py`, `tests/test_rights_resolver.py`, гейты — `tests/test_rights_gates.py`.
 План — `docs/ACCESS_RIGHTS_IMPL_PLAN.md`.
+
+Гейты вне запроса (шаг 4 «Агенты», 19.12): `run_start` — создание прогона (`POST /api/runs`,
+ручной запуск триггера; инициатор — человек из токена), `schedule` — запуск по расписанию и
+событию (инициатор — владелец агента: `created_by_sub` версии, у заведённых до 19.12 — имя
+создателя в realm), `run` — перепроверка на старте воркера, `mcp` — G8 (заготовка). Все четыре
+зарегистрированы в `off`. Правило: отдел семьи агента ∈ `eff.depts` инициатора; личный агент
+(без семьи) — владельцу и admin; инициатор без sub или выключенный в realm — отказ. В `enforce`
+лишённый владелец → прогон не ставится: у срабатывания `status = skipped`, причина в `note`,
+аудит `trigger.paused_owner` (не чаще часа на триггер); воркер отказывает до старта навыков.
+В версии агента появилось `created_by_sub` (только чтение: наследуется от первой версии, правка
+чужого черновика владельца не меняет), в задании очереди — `payload.actor_sub`. Сторожи —
+`tests/test_rights_step4.py`.
 
 ## Telegram-бот: привязка и личный кабинет (`/api/bot/*`, 19.12)
 

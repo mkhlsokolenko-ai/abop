@@ -103,10 +103,27 @@ async def departments_map() -> dict[str, str]:
     return {d["id"]: d["title"] for d in await departments()}
 
 
-def owner_of(created_by: str, people: list[dict]) -> dict | None:
-    """Владелец агента по `created_by`: sub, username или имя — как совпало. Не найден — None
+def owner_of(created_by: str, people: list[dict], created_by_sub: str = "") -> dict | None:
+    """Владелец агента: по `created_by_sub` (устойчивый id), у версий до 19.12 — по `created_by`
+    (sub, username или имя — как совпало). Не найден — None
     (агент остаётся на строках org и потолке отдела, без звена владельца)."""
+    sb = (created_by_sub or "").strip()
+    if sb:
+        hit = next((p for p in people if sb == p["id"]), None)
+        if hit:
+            return hit
     cb = (created_by or "").strip()
     if not cb or cb == "dev":
         return None
     return next((p for p in people if cb in (p["id"], p.get("username"), p.get("name"), p.get("email"))), None)
+
+
+async def owner_sub_of(agent: dict) -> str:
+    """sub владельца агента — инициатор автономного прогона (шаг 4, G7): `created_by_sub` версий,
+    у заведённых до 19.12 — по имени `created_by` через realm. Не найден — пусто."""
+    audit_id = agent.get("contract_audit_id") or str(agent.get("id") or "").split(".v")[0]
+    sb = await agent_store.owner_sub(audit_id)
+    if sb:
+        return sb
+    hit = owner_of(agent.get("created_by") or "", await users())
+    return hit["id"] if hit else ""

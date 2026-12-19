@@ -30,6 +30,8 @@ TICK_SEC = int(os.getenv("ABOP_SCHEDULER_TICK", "45"))
 MIN_INTERVAL_SEC = int(os.getenv("ABOP_SCHEDULER_MIN_INTERVAL", "60"))
 MAX_FIRES_PER_TICK = int(os.getenv("ABOP_SCHEDULER_MAX_FIRES", "3"))
 SCHEDULER_ON = os.getenv("ABOP_SCHEDULER", "1") != "0"
+PAUSED_NOTE_SEC = 3600.0   # запись в аудит о паузе расписания без владельца — не чаще, чем раз в час
+_PAUSED_NOTED: dict = {}   # (agent_id, trigger_id) → monotonic последней записи
 
 _DEFAULT_PATH = {"mailpit": "/api/v1/messages", "redmine": "/issues.json", "nocodb": "", "twenty": "/rest/opportunities"}
 
@@ -165,13 +167,18 @@ async def _poll_count(system: dict, path: str) -> int | None:
     return None
 
 
-async def fire(agent: dict, trig_node: dict, reason: str, run_executor=None, context: str = "") -> dict:
+async def fire(agent: dict, trig_node: dict, reason: str, run_executor=None, context: str = "",
+               actor_sub: str = "") -> dict:
     """Исполнить политику spawn: автономия ≤ потолок; HITL-на-создание → pending (не запускаем);
     иначе — прогон ставится в очередь заданий. Пишет фаер в trigger_store.
 
     `run_executor` оставлен для совместимости вызовов, но не исполняет: прогон по триггеру
     теперь задание очереди. Только так он переживает рестарт webapi и получает resume-счёт
-    (FR-11, P1-2); прямой вызов исполнителя терял работу вместе с процессом."""
+    (FR-11, P1-2); прямой вызов исполнителя терял работу вместе с процессом.
+
+    Инициатор прогона (шаг 4 прав): расписание и событие шины идут от владельца агента (G7);
+    `actor_sub` задан — это ручной запуск человеком, прогон идёт от него (проверка как на ручке
+    запуска, G4)."""
     trig = trig_node.get("trig") or {}
     tid = trig_node.get("id")
     spawn = trig.get("spawn") or {}
@@ -185,12 +192,38 @@ async def fire(agent: dict, trig_node: dict, reason: str, run_executor=None, con
         await trigger_store.record_fire(agent["id"], tid, trig.get("type"), None, "skipped",
                                         f"автономия spawn {want} > потолок {ceiling}")
         return {"status": "skipped", "note": f"autonomy {want} > ceiling {ceiling}"}
+    # Шаг 4 прав: у задания прогона должен быть инициатор (sub). Автономный прогон идёт от владельца
+    # агента — лишённый доступа владелец ставит расписание на паузу (G7); ручной запуск проверяется
+    # как ручка запуска (G4). В тени пишется строка расхождения, прогон идёт как прежде.
+    from .rights import gates as _rgates, subjects as _subjects
+    from . import audit_store
+    if actor_sub:
+        owner, gate = actor_sub, "run_start"
+    else:
+        owner, gate = await _subjects.owner_sub_of(agent), "schedule"
+    _g = await _rgates.run_allowed(gate, owner, agent)
+    if not _g.allow:
+        note = ("запуск от имени инициатора недоступен" if actor_sub
+                else "владелец агента лишён доступа — расписание на паузе")
+        await trigger_store.record_fire(agent["id"], tid, trig.get("type"), None, "skipped", note)
+        if not actor_sub:
+            # аудит — не чаще часа на триггер: расписание, оставшееся без владельца, тикает само
+            _k = (agent["id"], tid)
+            if time.monotonic() - _PAUSED_NOTED.get(_k, -PAUSED_NOTE_SEC) >= PAUSED_NOTE_SEC:
+                _PAUSED_NOTED[_k] = time.monotonic()
+                await audit_store.record("trigger:" + (trig.get("type") or "?"), "trigger.paused_owner", agent["id"],
+                                         {"trigger_id": tid, "owner": owner,
+                                          "code": _g.verdict.code if _g.verdict is not None else ""},
+                                         severity="warn")
+        return {"status": "skipped", "note": note}
     if spawn.get("hitl"):  # регулируемое создание: заявка в очередь HITL; approve → прогон через очередь заданий
         item = await hitl_store.create(
             run_id="", agent_id=agent.get("id") or "", family=agent.get("family") or "",
             node=str(tid or ""), title=f"Запуск по триггеру: {agent.get('name') or agent.get('id')}",
             channel="spawn", to_addr="",
             payload={"kind": "spawn", "agent_name": agent.get("name"), "trigger_node": trig_node, "reason": reason,
+                     # инициатор едет с заявкой: подтверждённый прогон — его прогон, а не подтвердившего
+                     "запуск": {"actor": "", "actor_sub": owner},
                      "html": f"<p>Триггер «{trig.get('type')}» просит запустить агента «{agent.get('name')}». "
                              f"Причина: {reason}. После подтверждения прогон встанет в очередь.</p>"},
             requested_by="trigger:" + (trig.get("type") or "?"))
@@ -206,6 +239,7 @@ async def fire(agent: dict, trig_node: dict, reason: str, run_executor=None, con
                  # у execute_agent_run по умолчанию), меняется только путь исполнения.
                  "use_cache": True, "user_context": context or "",
                  "trigger": trig_node, "источник": "триггер: " + ttype,
+                 "actor_sub": owner,   # инициатор автономного прогона — владелец агента (шаг 4 прав)
                  "trace_id": obs.current_trace_id()},
         priority=7, family=str(agent.get("family") or ""))
     try:
@@ -252,15 +286,16 @@ async def on_bus_event(system_id: str, event: dict, run_executor, headers: dict 
     return fired
 
 
-async def fire_manual(agent_id: str, trigger_id: str, run_executor) -> dict:
-    """Ручной запуск триггера (кнопка/тест). Игнорирует enabled/min-interval, чтит spawn/HITL."""
+async def fire_manual(agent_id: str, trigger_id: str, run_executor, actor_sub: str = "") -> dict:
+    """Ручной запуск триггера (кнопка/тест). Игнорирует enabled/min-interval, чтит spawn/HITL.
+    `actor_sub` — инициатор прогона (кто нажал); пусто — владелец агента, как у расписания."""
     agent = await agent_store.get(agent_id)
     if not agent:
         return {"status": "error", "note": "нет агента"}
     tn = next((t for t in triggers_of(agent) if t["id"] == trigger_id), None)
     if not tn:
         return {"status": "error", "note": "нет триггера в графе"}
-    return await fire(agent, tn, "ручной запуск", run_executor)
+    return await fire(agent, tn, "ручной запуск", run_executor, actor_sub=actor_sub)
 
 
 async def _latest_versions() -> list[dict]:

@@ -288,6 +288,13 @@ async def run_start(body: dict, u: dict = Depends(user),
     agent = await agent_store.get(agent_id) if agent_id else None
     if not agent:
         raise HTTPException(404, "нет такого AgentVersion")
+    # Шаг 4 прав (G4): семья агента доступна инициатору (личный агент — только владельцу); в тени
+    # расхождение пишется строкой, в enforce — отказ с причиной. Воркер перепроверит то же на исполнении.
+    from ..rights import gates as _rgates
+    _g4 = await _rgates.run_allowed("run_start", _sub(u), agent)
+    if not _g4.allow:
+        raise HTTPException(403, "агент недоступен для запуска" + (
+            f" · гейт run_start: {_g4.verdict.code}" if _g4.verdict is not None else ""))
     # Лестница ответственности на запуске (PRD, раздел 2). Проверяем КЛАСС действий агента, а не
     # имена каналов: прежде здесь стояли два перечня — «каналы доставки, разрешённые боту» и
     # «режимы навыков» — и оба отвечали на один вопрос «какого уровня то, что агент делает».
@@ -668,6 +675,7 @@ async def run_fan_out(body: dict, u: dict = Depends(user)) -> dict:
                                       "\n".join(f"{k}: {v}" for k, v in it["record"].items()
                                                  if not isinstance(v, (dict, list)))).strip(),
                      "trace_id": obs.current_trace_id(), "fan_item": it["value"], "fan_label": label,
+                     "actor_sub": _sub(u),   # инициатор веера — кто запустил (шаг 4 прав)
                      # предмет и сущность нужны сводке: по ним она берёт сквозной ключ из контракта,
                      # а не угадывает его по содержимому результата
                      "fan_slot": slot["name"], "fan_entity": entity})

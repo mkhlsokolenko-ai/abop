@@ -26,7 +26,10 @@ from datetime import datetime, timedelta, timezone
 from ..tenancy import текущий
 from . import resolver, store
 
-GATES = {"level": "G1 · уровень", "dept": "G2 · область по отделу", "system": "G6 · системы в прогоне"}
+GATES = {"level": "G1 · уровень", "dept": "G2 · область по отделу", "system": "G6 · системы в прогоне",
+         # шаг 4 «Агенты»: гейты вне запроса — эффект инициатора считают сами (`run_allowed`, `run_gate`)
+         "run_start": "G4 · создание прогона", "run": "G5 · исполнение прогона",
+         "schedule": "G7 · расписания", "mcp": "G8 · клиент MCP"}
 SHADOW_ONLY = ("system",)   # enforce этих гейтов приезжает со шагом 4 («Агенты»)
 MODES = ("off", "shadow", "enforce")
 KEY = "rightsGates"
@@ -248,6 +251,72 @@ def observe(name: str, action: str, kind: str, res_id, legacy: bool) -> None:
         _shadow(name, eff, legacy, v, action, kind, res_id)
 
 
+# ── гейты вне запроса (шаг 4 «Агенты»): воркер, расписание, headless-клиент ─────────────────────
+
+def _no_one() -> resolver.Effect:
+    """Субъект «никто»: у прогона нет инициатора (пустой sub). Эффект пустой — чтобы отказ лёг в тень
+    и аудит с теми же полями, что у прочих строк."""
+    return resolver.Effect(tenant=текущий(), kind="user", subject_id="", level="analyst", roles=[],
+                           depts=[], res={}, revision=None)
+
+
+async def subject_effect(sub: str):
+    """Эффект инициатора прогона вне запроса: человек по sub — роли и отдел из Keycloak, тот же
+    расчёт, что `prepare` в `deps.user`. Выключен в realm, исчез или sub пуст — None: живёт legacy
+    (в enforce гейты шага 4 это отказ — прогон без sub невозможен)."""
+    sb = str(sub or "").strip()
+    if not sb:
+        return None
+    from . import subjects
+    try:
+        rec = await subjects.user(sb)
+    except Exception:  # noqa: BLE001 — тень и воркер не падают от дышащего IdP: эффекта нет
+        return None
+    if not rec or not rec.get("enabled", True):
+        return None
+    dept = rec.get("dept_id") or ""
+    return await store.effective(kind="user", subject_id=rec["id"], dept_ids=[dept] if dept and dept != "*" else [],
+                                 roles=rec.get("roles") or [], base_level=rec.get("level"))
+
+
+async def run_allowed(name: str, started_by_sub: str, agent: dict) -> Decision:
+    """G4 (ручка запуска) и G5 (воркер): инициатор вправе запустить агента — он в отделе агента
+    или admin; личный агент (без семьи) — только его владелец. Эффект считается здесь, на момент
+    вызова: решению очереди воркер не доверяет. Сегодня проверки нет — legacy всегда allow;
+    в тени расхождение пишется строкой, в enforce — отказ с причиной."""
+    if (await modes()).get(name, "off") == "off":
+        return Decision(True, None)
+    fam = str(agent.get("family") or "").strip()
+    res_id = fam if fam and fam != "*" else "-"
+    eff = await subject_effect(started_by_sub)
+    if eff is None:
+        eff = _no_one()
+        v = resolver.Verdict(False, "no_grant", [{"source": "none", "why": "у прогона нет инициатора (sub)"}])
+    elif res_id == "-":
+        own = str(agent.get("created_by_sub") or "")
+        ok = eff.admin or (own != "" and own == eff.subject_id)
+        v = resolver.Verdict(ok, "ok" if ok else "no_grant",
+                            [{"source": "owner", "owner": own}] if ok else [{"source": "none", "why": "не владелец"}])
+    else:
+        v = resolver.check(eff, "run", resolver.DEPT, res_id)
+    return _decide(name, eff, True, v, "run", "dept", res_id)
+
+
+async def run_gate(name: str, started_by_sub: str, legacy: bool, action: str, kind: str, res_id,
+                   *, item=None) -> Decision:
+    """Гейт вне запроса по готовому правилу резолвера — та же лестница режимов, что у `gate`:
+    shadow — строка при расхождении и прежний ответ, enforce — вердикт."""
+    if (await modes()).get(name, "off") == "off":
+        return Decision(legacy, None)
+    eff = await subject_effect(started_by_sub)
+    if eff is None:
+        eff = _no_one()
+        v = resolver.Verdict(False, "no_grant", [{"source": "none", "why": "у прогона нет инициатора (sub)"}])
+    else:
+        v = resolver.check(eff, action, kind, res_id, item=item)
+    return _decide(name, eff, legacy, v, action, kind, res_id)
+
+
 def _decide(name: str, eff, legacy: bool, v: resolver.Verdict, action: str, kind: str, res_id,
             *, point: bool = False) -> Decision:
     """Вердикт по режиму. `point` — точка принуждения (`require_level`): в enforce отказ пишется
@@ -286,8 +355,15 @@ def _shadow(name, eff, legacy: bool, v: resolver.Verdict, action: str, kind: str
 def _spawn(coro) -> None:
     """Записать не дожидаясь: гейт не должен ждать базы. Задачу создаём в цикле запроса — синхронная
     ручка идёт в пуле потоков, своего цикла там нет. Ссылку держим: задачу без ссылки сборщик
-    может убрать до выполнения."""
-    loop = _BIND.get()[1]
+    может убрать до выполнения. Вне запроса (воркер, расписание — шаг 4) привязки нет: берём
+    текущий цикл."""
+    bind = _BIND.get()
+    loop = bind[1] if bind else None
+    if loop is None:
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            loop = None
 
     def start():
         t = loop.create_task(coro)

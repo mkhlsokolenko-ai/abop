@@ -233,11 +233,13 @@ def _row(r) -> dict:
 
 async def enqueue(*, agent_id: str, actor: str, payload: dict, dedupe_key: str | None = None,
                   priority: int = 5, kind: str = "run", group_id: str | None = None,
-                  family: str = "") -> dict:
+                  family: str = "", actor_sub: str = "") -> dict:
     """Положить задание. Если такое же (dedupe_key) уже активно — вернуть его (deduped).
 
     `priority` — только класс из PRIORITY_CLASSES (лестница §9), `family` — отдел агента для
     лимита одновременных прогонов (пустая строка = без лимита, у цепочек отдела нет).
+    `actor_sub` — устойчивый id инициатора (sub из JWT); лежит в payload одним ключом у всех
+    источников прогона (шаг 4 прав) — воркер по нему перепроверяет права на момент исполнения.
     """
     priority = int(priority)
     if priority not in PRIORITY_CLASSES:
@@ -252,6 +254,7 @@ async def enqueue(*, agent_id: str, actor: str, payload: dict, dedupe_key: str |
     # Воркер поставит его обратно перед исполнением (`worker_loop`).
     payload = dict(payload or {})
     payload.setdefault("tenant", tenancy.текущий())
+    payload["actor_sub"] = str(actor_sub or payload.get("actor_sub") or "").strip()
     family = str(family or "")[:40]
     if not _has_pg():
         async with _MEM_LOCK:

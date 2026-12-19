@@ -15,7 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 
 from .. import audit_store, autonomy, budget_store, dept_screen, dept_tasks, ika, matrix_store, methodology, ncr_store, quality_audit, run_store, supervisor
-from ..deps import can_see_family, require_level, user
+from ..deps import _sub, can_see_family, require_level, user
 
 router = APIRouter()
 
@@ -43,7 +43,7 @@ async def task_create(fid: str, body: dict, u: dict = Depends(user)) -> dict:
     if разбор.get("ок"):
         for п in разбор["подзадачи"]:
             под = await dept_tasks.создать_подзадачу(задача["id"], п["вид"], п["критерии"], п["навык"])
-            запуск = await supervisor.запустить_подзадачу(fid, задача["id"], под, предмет, actor)
+            запуск = await supervisor.запустить_подзадачу(fid, задача["id"], под, предмет, actor, _sub(u))
             подзадачи.append(dict(под, **запуск))
     else:
         # отказ декомпозиции — задача остаётся «в работе» без подзадач: человек уточняет предметы
@@ -102,7 +102,7 @@ async def subtask_retry(fid: str, tid: str, sid: str, u: dict = Depends(user)) -
     if not под:
         raise HTTPException(404, "подзадачи нет в этой задаче")
     итог = await supervisor.возобновить(под, fid, t.get("предмет") or {},
-                                        u.get("name") or u.get("sub") or "dev")
+                                        u.get("name") or u.get("sub") or "dev", _sub(u))
     await audit_store.record(u.get("name") or u.get("sub") or "dev", "dept.subtask.retry", sid,
                              {"статус": итог.get("статус")})
     return итог

@@ -35,6 +35,9 @@ ALTER TABLE agent_versions ADD COLUMN IF NOT EXISTS role TEXT;
 ALTER TABLE agent_versions ADD COLUMN IF NOT EXISTS transitions JSONB;
 ALTER TABLE agent_versions ADD COLUMN IF NOT EXISTS source TEXT DEFAULT 'contract';
 ALTER TABLE agent_versions ADD COLUMN IF NOT EXISTS verification JSONB;
+-- Шаг 4 прав: устойчивый id владельца версии (sub из JWT). У версий, заведённых до 19.12,
+-- пусто — владелец определяется по имени `created_by`. Индексов по колонке нет.
+ALTER TABLE agent_versions ADD COLUMN IF NOT EXISTS created_by_sub TEXT;
 -- Арендатор (шаг 5): агент принадлежит компании. Уже заведённые достаются арендатору
 -- по умолчанию — той компании, для которой система и работала.
 ALTER TABLE agent_versions ADD COLUMN IF NOT EXISTS tenant TEXT NOT NULL DEFAULT 'default';
@@ -94,10 +97,11 @@ async def _fire_saved(row: dict) -> None:
 async def save(*, name: str, audit_id: str, version: int, graph: dict,
                autonomy_max: str, created_by: str = "dev",
                family: str = "", role: str = "", transitions=None, source: str = "contract",
-               verification: dict | None = None) -> dict:
+               verification: dict | None = None, created_by_sub: str = "") -> dict:
     aid = f"{audit_id}.v{version}"
     row = {"id": aid, "name": name, "contract_audit_id": audit_id, "version": version,
            "status": "draft", "autonomy_max": autonomy_max, "graph": graph, "created_by": created_by,
+           "created_by_sub": created_by_sub,
            "family": family, "role": role, "transitions": transitions or [], "source": source,
            "verification": verification, "tenant": tenancy.текущий()}
     if not _has_pg():
@@ -109,12 +113,12 @@ async def save(*, name: str, audit_id: str, version: int, graph: dict,
     from .db import _conn
     async with _conn() as conn:
         await conn.execute(
-            "INSERT INTO agent_versions (id,name,contract_audit_id,version,status,autonomy_max,graph,family,role,transitions,source,created_by,verification,tenant) "
-            "VALUES (%s,%s,%s,%s,'draft',%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+            "INSERT INTO agent_versions (id,name,contract_audit_id,version,status,autonomy_max,graph,family,role,transitions,source,created_by,verification,tenant,created_by_sub) "
+            "VALUES (%s,%s,%s,%s,'draft',%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
             (aid, name, audit_id, version, autonomy_max, json.dumps(graph),
              family, role, json.dumps(transitions or []), source, created_by,
              json.dumps(verification) if verification is not None else None,
-             tenancy.текущий()))
+             tenancy.текущий(), created_by_sub))
     out = await get(aid) or row
     await _fire_saved(out)
     return out
@@ -138,13 +142,35 @@ async def latest(audit_id: str) -> dict | None:
     return {"id": r[0], "version": r[1], "status": r[2]} if r else None
 
 
+async def owner_sub(audit_id: str, default: str = "") -> str:
+    """Владелец агента — sub создателя первой версии; новые версии наследуют его (§3.3 плана прав).
+    У агентов, заведённых до 19.12, пусто: владелец определяется по имени `created_by`."""
+    if not _has_pg():
+        rows = sorted((a for a in _MEM.values() if a.get("contract_audit_id") == audit_id
+                       and a.get("tenant") == tenancy.текущий()), key=lambda a: a.get("version", 0))
+        for a in rows:
+            if a.get("created_by_sub"):
+                return a["created_by_sub"]
+        return default
+    from .db import _conn
+    async with _conn() as conn:
+        cur = await conn.execute(
+            "SELECT created_by_sub FROM agent_versions WHERE contract_audit_id=%s AND tenant=%s "
+            "AND COALESCE(created_by_sub,'')<>'' ORDER BY version ASC LIMIT 1",
+            (audit_id, tenancy.текущий()))
+        r = await cur.fetchone()
+    return (r[0] if r else "") or default
+
+
 async def save_draft(*, name: str, audit_id: str, graph: dict, autonomy_max: str,
                      created_by: str = "dev", family: str = "", role: str = "",
                      transitions=None, source: str = "contract",
-                     verification: dict | None = None) -> dict:
+                     verification: dict | None = None, created_by_sub: str = "") -> dict:
     """UPSERT draft-версии (ADR-024): автосейв/сборка НЕ плодит версии — перезаписывает
     последний draft. Новая версия — только осознанным Пересмотром (revise → save()).
-    Если последняя версия НЕ draft (tested/deployed) → создаёт новую (next_version)."""
+    Если последняя версия НЕ draft (tested/deployed) → создаёт новую (next_version).
+    Владелец версии — создатель: правка чужого draft'а `created_by_sub` не меняет
+    (заполняет только пустое у версий, заведённых до 19.12)."""
     last = await latest(audit_id)
     if last and last.get("status") == "draft":
         aid = last["id"]; version = last["version"]
@@ -152,6 +178,7 @@ async def save_draft(*, name: str, audit_id: str, graph: dict, autonomy_max: str
             a = _MEM.get(tenancy.ключ_памяти(aid)) or {}
             a.update({"graph": graph, "autonomy_max": autonomy_max, "name": name,
                       "family": family, "role": role, "verification": verification,
+                      "created_by_sub": a.get("created_by_sub") or created_by_sub,
                       "tenant": tenancy.текущий()})
             _MEM[tenancy.ключ_памяти(aid)] = a
             return a
@@ -161,17 +188,19 @@ async def save_draft(*, name: str, audit_id: str, graph: dict, autonomy_max: str
             # прежний вердикт относится уже не к нему.
             await conn.execute(
                 "UPDATE agent_versions SET graph=%s, autonomy_max=%s, name=%s, family=%s, role=%s, "
-                "verification=%s WHERE id=%s AND tenant=%s",
+                "verification=%s, created_by_sub=COALESCE(NULLIF(created_by_sub,''),%s) "
+                "WHERE id=%s AND tenant=%s",
                 (json.dumps(graph), autonomy_max, name, family, role,
-                 json.dumps(verification) if verification is not None else None, aid,
-                 tenancy.текущий()))
+                 json.dumps(verification) if verification is not None else None,
+                 created_by_sub, aid, tenancy.текущий()))
         out = await get(aid) or {"id": aid, "version": version}
         await _fire_saved(out)
         return out
     version = await next_version(audit_id)
     return await save(name=name, audit_id=audit_id, version=version, graph=graph,
                       autonomy_max=autonomy_max, created_by=created_by, family=family, role=role,
-                      transitions=transitions, source=source, verification=verification)
+                      transitions=transitions, source=source, verification=verification,
+                      created_by_sub=created_by_sub)
 
 
 async def get(agent_id: str) -> dict | None:
@@ -184,7 +213,7 @@ async def get(agent_id: str) -> dict | None:
     async with _conn() as conn:
         cur = await conn.execute(
             "SELECT id,name,contract_audit_id,version,status,autonomy_max,graph,created_by,created_at,"
-            "family,role,transitions,source,verification FROM agent_versions "
+            "family,role,transitions,source,verification,created_by_sub FROM agent_versions "
             "WHERE id=%s AND tenant=%s", (agent_id, tenancy.текущий()))
         r = await cur.fetchone()
     if not r:
@@ -193,7 +222,7 @@ async def get(agent_id: str) -> dict | None:
             "autonomy_max": r[5], "graph": r[6], "created_by": r[7],
             "created_at": r[8].isoformat() if r[8] else None,
             "family": r[9], "role": r[10], "transitions": r[11] or [], "source": r[12] or "contract",
-            "verification": r[13]}
+            "verification": r[13], "created_by_sub": r[14] or ""}
 
 
 async def list_for(audit_id: str | None = None, limit: int = 100, archived: bool = False) -> list[dict]:
@@ -217,7 +246,7 @@ async def list_for(audit_id: str | None = None, limit: int = 100, archived: bool
     async with _conn() as conn:
         cur = await conn.execute(
             "SELECT id,name,contract_audit_id,version,status,autonomy_max,created_at,"
-            "family,role,source,verification,COALESCE(graph->>'engine','internal') "
+            "family,role,source,verification,COALESCE(graph->>'engine','internal'),created_by_sub "
             "FROM agent_versions WHERE tenant=%s "
             f"{where.replace('WHERE tenant=%s AND ', 'AND ')} ORDER BY created_at DESC LIMIT %s",
             (*args, limit))
@@ -225,7 +254,7 @@ async def list_for(audit_id: str | None = None, limit: int = 100, archived: bool
     return [{"id": r[0], "name": r[1], "contract_audit_id": r[2], "version": r[3], "status": r[4],
              "autonomy_max": r[5], "created_at": r[6].isoformat() if r[6] else None,
              "family": r[7], "role": r[8], "source": r[9] or "contract", "verification": r[10],
-             "engine": r[11] or "internal"} for r in rows]
+             "engine": r[11] or "internal", "created_by_sub": r[12] or ""} for r in rows]
 
 
 async def skill_usage() -> dict[str, int]:
@@ -314,6 +343,7 @@ def _brief(a: dict) -> dict:
             "version": a["version"], "status": a["status"], "autonomy_max": a.get("autonomy_max"),
             "created_at": a.get("created_at"), "family": a.get("family"), "role": a.get("role"),
             "source": a.get("source", "contract"), "verification": a.get("verification"),
+            "created_by_sub": a.get("created_by_sub") or "",
             # этап 4б: карточка портфеля показывает рантайм, не таща весь граф
             "engine": str(((a.get("graph") or {}).get("engine")) or "internal")}
 

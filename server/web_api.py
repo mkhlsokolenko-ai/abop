@@ -1116,6 +1116,7 @@ async def _pipeline_graph_job(job: dict) -> dict:
             deliver = st.get("deliver") or "chat"
             try:
                 res = await execute_agent_run(agent, contract, actor, use_cache=False,
+                                              started_by_sub=str(p.get("actor_sub") or ""),   # шаг 4 прав: инициатор цепочки
                                               user_context="\n\n".join(parts), deliver_filter=deliver,
                                               data_scope=st.get("scope") or None,
                                               budget=st.get("budget") or (p.get("budget") or None),
@@ -1226,6 +1227,7 @@ async def _pipeline_job(job: dict) -> dict:
         deliver = st.get("deliver") or ("" if last else "chat")
         try:
             res = await execute_agent_run(agent, contract, actor, use_cache=False, user_context=step_ctx,
+                                          started_by_sub=str(p.get("actor_sub") or ""),   # шаг 4 прав: инициатор цепочки
                                           deliver_filter=deliver, job_id=job["id"], input_from=prev_src,
                                           parts_key=f"{job['id']}#{st.get('id') or ('s' + str(i + 1))}")
             result = res["result"]

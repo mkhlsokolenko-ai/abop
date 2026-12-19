@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends
 
 from .. import agent_store, audit_store, run_queue, run_store, trigger_store, triggers
 
-from ..deps import _uid_of, can_see_family, require_level, user
+from ..deps import _sub, _uid_of, can_see_family, require_level, user
 
 from ..run_exec import execute_agent_run
 
@@ -32,7 +32,7 @@ async def trigger_fire(agent_id: str, trigger_id: str, u: dict = Depends(user)) 
     """Ручной запуск триггера (кнопка/тест): чтит политику spawn (автономия ≤ контракт, HITL-на-создание),
     но игнорирует enabled/min-interval. Уровень manager+ (запуск = мутация среды)."""
     require_level(u, "manager")
-    res = await triggers.fire_manual(agent_id, trigger_id, execute_agent_run)
+    res = await triggers.fire_manual(agent_id, trigger_id, execute_agent_run, actor_sub=_sub(u))
     await audit_store.record(u.get("name") or u.get("sub") or "dev", "trigger.fire", trigger_id,
                              {"agent_id": agent_id, "status": res.get("status")})
     return res

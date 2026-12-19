@@ -2539,6 +2539,12 @@ async def _execute_agent_run(agent: dict, contract: dict, started_by: str, *, st
     if job_id:
         run_queue.CURRENT_JOB.set(job_id)
     fam_key = access.scope_key(family=agent.get("family"))
+    # Шаг 4 прав, G5: воркер не доверяет решению очереди — право инициатора на этого агента
+    # проверяется на момент исполнения (эффект по sub; в тени — строка, в enforce — отказ).
+    from .rights import gates as _rgates
+    _g5 = await _rgates.run_allowed("run", started_by_sub, agent)
+    if not _g5.allow:
+        raise RuntimeError(f"гейт run: инициатору недоступен этот агент ({_g5.verdict.code})")
     # Динамическая автономия (шаг 8, ADR-085): подстроить hitl-флаги узлов под ИКА отдела.
     # Работает на runtime-копии графа — оригинал в реестре не трогается.
     from . import autonomy as _autonomy

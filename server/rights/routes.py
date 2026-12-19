@@ -46,8 +46,9 @@ def _actor(u: dict) -> str:
 
 
 def _owns(u: dict, rec: dict) -> bool:
+    sb = rec.get("created_by_sub") or ""
     cb = rec.get("created_by") or ""
-    return bool(cb) and cb in (_actor(u), u.get("name"), u.get("email"))
+    return (bool(sb) and sb == _actor(u)) or (bool(cb) and cb in (_actor(u), u.get("name"), u.get("email")))
 
 
 def _read(u: dict) -> None:
@@ -149,7 +150,8 @@ async def _effect(kind: str, rec: dict, people: list[dict] | None = None):
                                      roles=rec.get("roles") or [], base_level=rec.get("level"))
     if kind == "agent":
         dept = rec.get("family") or ""
-        owner_rec = subjects.owner_of(rec.get("created_by") or "", people if people is not None else await subjects.users())
+        owner_rec = subjects.owner_of(rec.get("created_by") or "", people if people is not None else await subjects.users(),
+                                      rec.get("created_by_sub") or "")
         roles: list = []
         owner = None
         if owner_rec:
@@ -370,7 +372,7 @@ async def _card(kind: str, rec: dict, *, mode: str) -> dict:
     if kind == "user":
         base_roles, base_depts = list(rec.get("roles") or []), [rec["dept_id"]] if rec.get("dept_id") else []
     else:
-        owner = subjects.owner_of(rec.get("created_by") or "", people)
+        owner = subjects.owner_of(rec.get("created_by") or "", people, rec.get("created_by_sub") or "")
         base_roles = list(owner.get("roles") or []) if owner else []
         base_depts = [rec["family"]] if rec.get("family") else []
     depts = await subjects.departments_map()
@@ -715,7 +717,7 @@ async def rights_put_subject(kind: str, sid: str, request: Request, if_match: st
         if kind == "user":
             base_roles, base_depts = list(rec.get("roles") or []), [rec["dept_id"]] if rec.get("dept_id") else []
         else:
-            owner = subjects.owner_of(rec.get("created_by") or "", people)
+            owner = subjects.owner_of(rec.get("created_by") or "", people, rec.get("created_by_sub") or "")
             base_roles = list(owner.get("roles") or []) if owner else []
             base_depts = [rec["family"]] if rec.get("family") else []
         kw = dict(own_by=own_by, eff=eff, cat=cat, base_roles=base_roles, base_depts=base_depts, by=by,

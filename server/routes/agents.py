@@ -194,11 +194,13 @@ async def agent_save(body: dict, u: dict = Depends(user)) -> JSONResponse:
         saved = await agent_store.save(name=name, audit_id=audit_id, version=version, graph=graph,
                                        autonomy_max=check["autonomy_max"],
                                        created_by=u.get("name") or u.get("sub") or "dev",
+                                       created_by_sub=await agent_store.owner_sub(audit_id, _sub(u)),
                                        family=fam, role=role)
     else:
         saved = await agent_store.save_draft(name=name, audit_id=audit_id, graph=graph,
                                              autonomy_max=check["autonomy_max"],
                                              created_by=u.get("name") or u.get("sub") or "dev",
+                                             created_by_sub=_sub(u),
                                              family=fam, role=role)
     version = saved.get("version")
     await audit_store.record(u.get("name") or u.get("sub") or "dev",
@@ -1074,6 +1076,7 @@ async def agent_author(body: dict, u: dict = Depends(user)) -> JSONResponse:
     # после каждого движения мышью — на next_version это давало по версии на движение.
     saved = await agent_store.save_draft(name=name, audit_id=audit_id, graph=graph,
                                          autonomy_max=env["autonomy_max"], created_by=u.get("name") or "dev",
+                                         created_by_sub=_sub(u),
                                          family=family, role=spec["role"], transitions=spec["transitions"],
                                          source="authored", verification=verdict)
     version = saved.get("version")
@@ -1358,6 +1361,7 @@ async def agent_add_trigger(agent_id: str, body: dict, u: dict = Depends(user)) 
     saved = await agent_store.save(
         name=a.get("name") or "Агент", audit_id=audit_id, version=version, graph=graph,
         autonomy_max=a.get("autonomy_max") or "A1", created_by=(u.get("name") or u.get("sub") or "dev"),
+        created_by_sub=await agent_store.owner_sub(audit_id),
         family=a.get("family") or "", role=a.get("role") or "",
         transitions=a.get("transitions") or [], source=a.get("source") or "contract", verification=_verif)
     await audit_store.record(u.get("name") or u.get("sub") or "dev", "agent.trigger.add", saved["id"],
@@ -1381,6 +1385,7 @@ async def agent_del_trigger(agent_id: str, trigger_id: str, u: dict = Depends(us
     saved = await agent_store.save(
         name=a.get("name") or "Агент", audit_id=audit_id, version=version, graph=graph,
         autonomy_max=a.get("autonomy_max") or "A1", created_by=(u.get("name") or u.get("sub") or "dev"),
+        created_by_sub=await agent_store.owner_sub(audit_id),
         family=a.get("family") or "", role=a.get("role") or "",
         transitions=a.get("transitions") or [], source=a.get("source") or "contract",
         verification=a.get("verification"))
@@ -1411,6 +1416,7 @@ async def agent_set_engine(agent_id: str, body: dict, u: dict = Depends(user)) -
     saved = await agent_store.save(
         name=a.get("name") or "Агент", audit_id=audit_id, version=version, graph=graph,
         autonomy_max=a.get("autonomy_max") or "A1", created_by=(u.get("name") or u.get("sub") or "dev"),
+        created_by_sub=await agent_store.owner_sub(audit_id),
         family=a.get("family") or "", role=a.get("role") or "",
         transitions=a.get("transitions") or [], source=a.get("source") or "contract",
         verification=a.get("verification"))

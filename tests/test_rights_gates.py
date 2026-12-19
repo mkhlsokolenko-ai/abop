@@ -93,7 +93,7 @@ def _refused(minimum_user: dict, minimum: str) -> Exception:
 # ── режимы и точка гейта ─────────────────────────────────────────────────────────────────────
 
 def test_без_режимов_гейты_живут_legacy_и_ничего_не_считают(env):
-    assert run(gates.modes()) == {"level": "off", "dept": "off", "system": "off"}
+    assert run(gates.modes()) == {name: "off" for name in gates.GATES} and len(gates.GATES) == 7
     assert deps.can_see_family(NO_DEPT, "finance") is True          # старое: «нет отдела → все»
     assert deps.уровень_не_ниже(ANALYST, "manager") is False
     отказ = _refused(ANALYST, "manager")
@@ -259,7 +259,8 @@ def test_режимы_читают_support_и_аналитик_не_читает
     assert r.status_code == 200
     body = r.json()
     assert [(g["name"], g["mode"], g["can_enforce"]) for g in body["gates"]] == [
-        ("level", "off", False), ("dept", "off", False), ("system", "off", False)]
+        ("level", "off", False), ("dept", "off", False), ("system", "off", False),
+        ("run_start", "off", False), ("run", "off", False), ("schedule", "off", False), ("mcp", "off", False)]
     assert body["recent"] == [] and body["pruned"] == 0
     assert body["gates"][0]["why"] == ["гейт ещё не был в тени: сначала shadow"]
     assert body["gates"][0]["since"] is None and body["gates"][0]["diverged_30"] == 0
@@ -328,7 +329,8 @@ def test_enforce_сразу_по_слову_владельца_только_с_f
     assert _code(_client(MANAGER).post("/api/rights/gates/dept", json={"mode": "shadow"})) == "forbidden"
     body = _client(SUPPORT).get("/api/rights/gates").json()
     assert [(g["name"], g["mode"], g["forced"]) for g in body["gates"]] == [
-        ("level", "enforce", True), ("dept", "enforce", True), ("system", "off", False)]
+        ("level", "enforce", True), ("dept", "enforce", True), ("system", "off", False),
+        ("run_start", "off", False), ("run", "off", False), ("schedule", "off", False), ("mcp", "off", False)]
     assert [(x["gate"], x["before"], x["after"], x["reason"]) for x in run(store.list_audit())] == [
         ("dept", {"mode": "off"}, {"mode": "enforce", "forced": True}, "сразу, без чистых дней тени — по слову владельца"),
         ("level", {"mode": "off"}, {"mode": "enforce", "forced": True}, "сразу, без чистых дней тени — по слову владельца")]

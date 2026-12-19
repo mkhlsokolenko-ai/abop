@@ -18,7 +18,7 @@ from .. import pipeline_store, run_bus, run_queue
 # Обогащение цепочки и перенос результата в контекст следующего шага живут в домене
 # шины: их зовёт и повтор задания из DLQ. Ссылка по имени, не копия.
 from .bus import _enrich_pipeline, _result_to_context
-from ..deps import _uid_of, user
+from ..deps import _sub, _uid_of, user
 
 from .. import observability as obs
 from ..nlu import nlu_config
@@ -83,6 +83,7 @@ async def pipeline_run(pid: str, body: dict, u: dict = Depends(user),
         job = await run_queue.enqueue(agent_id=str((steps[0] or {}).get("agent_id") or pid), actor=actor, kind="pipeline",
                                       payload={"pid": pid, "name": p.get("name"), "context": base_ctx,
                                                "источник": "конвейер отдела",
+                                               "actor_sub": _sub(u),   # инициатор цепочки — кто запустил (шаг 4 прав)
                                                "trace_id": obs.current_trace_id()})
         await run_bus.bus().publish_request(job, obs.current_trace_id())
         obs.inc("abop_run_jobs_total", status="queued")
@@ -109,7 +110,7 @@ async def pipeline_run(pid: str, body: dict, u: dict = Depends(user),
         step_ctx = "\n\n".join(ctx_parts)
         deliver = st.get("deliver") or ("" if last else "chat")   # промежуточные — только в чат
         try:
-            res = await execute_agent_run(agent, contract, actor, use_cache=False,
+            res = await execute_agent_run(agent, contract, actor, use_cache=False, started_by_sub=_sub(u),
                                           user_context=step_ctx, deliver_filter=deliver,
                                           input_from=prev_src)
             result = res["result"]
