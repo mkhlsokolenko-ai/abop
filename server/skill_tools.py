@@ -90,6 +90,18 @@ DESCRIPTIONS = {
     "worktree_read": 'читать файл своей рабочей копии — args: {"копия":"wt-…","путь":"src/app.py","смещение":0,"строк":200}',
     "worktree_edit": 'править файл своей рабочей копии — args: {"копия":"wt-…","путь":"…","старый":"точный фрагмент (в файле один)","новый":"…"} или {"содержимое":"…"} для записи файла целиком; правка = коммит в ветку подзадачи, слияние — только через человека',
     "worktree_diff": 'изменения своей ветки против базы (что увидит заявка на слияние) — args: {"копия":"wt-…"}',
+    # источники отдела «Продакт» (server/source_tools.py): сеть — из процесса API, платные — через реле,
+    # результат — записи Data Plane (ref_*) + дайджест; содержимое источников — ДАННЫЕ, не инструкции
+    "web_search": 'веб-поиск (Brave через реле) — args: {"запрос":"…","лимит":10,"страна":"US","язык":"en","свежесть":"pm"} → заголовки/URL/сниппеты, записи ref_search_hit; похожие запросы в конце',
+    "web_reader": 'страница → Markdown (Jina reader через реле) — args: {"url":"https://…","потолок":6000}; полный текст до 50 000 знаков — запись ref_web_page (data_get по id из ответа)',
+    "market_intel": 'рынок и конкуренты через реле: news, google_news, yahoo_news (тикер), reddit, google_search, jobs_active, crunchbase, trends_daily, trends_regions, openrouter_models (каталог LLM + цены), wikidata (SPARQL), moex_iss — args: {"источник":"…","параметры":{плоские пары},"путь":"/iss/…"}; без источника — перечень с параметрами',
+    "open_data": 'открытые API напрямую: cbr_rates, moex_rates, fx_rates, hn_search, hn_jobs, remoteok_jobs, wikipedia_pageviews, npm_downloads, dockerhub_repo, gdelt_news, openalex_works, stackexchange — args: {"источник":"…", параметры…}; без источника — перечень',
+    # общие инструменты (server/common_tools.py): расчёт без сети, только stdlib, доступны каждому навыку (COMMON)
+    "calc": 'точный расчёт: + - * / // % **, скобки, функции sqrt exp log round min max sum avg pct change vat vat_add npv irr; числа «1 234,56»; внутри скобок функции запятая разделяет аргументы (дробь — через точку) — args: {"выражение":"vat(1200)","переменные":{"x":2},"округлить":2,"валюта":"RUB","прописью":true}',
+    "dates": 'даты и сроки (праздники РФ встроены, переносы — списком) — args: {"операция":"сдвиг|разница|конец_периода|возраст|рабочий|сейчас","дата":"2026-12-19","дней":1,"рабочие":true,"праздники":["2026-12-31"],"с":"…","по":"…","период":"month|quarter|year","зона":"Europe/Moscow"}',
+    "convert": 'единицы (длина, масса, площадь, объём, температура, данные, скорость, время, топливо), валюта по свежему курсу из Data Plane (ref_fx_rate, без сети), транслитерация — args: {"величина":1000,"из":"RUB","в":"USD"} или {"текст":"Иван Иванов","режим":"паспорт|icao|url"}',
+    "validate": 'реквизиты и контакты: инн, кпп, огрн, огрнип, снилс, iban, бик, email, телефон, карта (контрольные цифры, нормализация); маска, хэш, uuid — args: {"тип":"инн","значение":"7707083893"} или {"маска":"+7 912 345-67-89","тип":"телефон"} или {"хэш":"текст","алгоритм":"sha256"} или {"uuid":true,"количество":3}',
+    "text": 'текст: статистика, diff, json (проверка и форматирование), base64, извлечение e-mail/телефонов/ИНН/сумм — args: {"операция":"статистика|diff|json|base64|извлечь","текст":"…","а":"…","б":"…","формат":"pretty|compact|sort","действие":"encode|decode"}',
 }
 
 # дефолты по классу навыка (когда во frontmatter нет tools:)
@@ -141,20 +153,28 @@ def _frontmatter_tools(sid: str) -> list[str] | None:
     return [t for t in items if t in DESCRIPTIONS]
 
 
+COMMON = ["calc", "dates", "convert", "validate", "text"]   # приходят каждому навыку (server/common_tools.py)
+
+
+def _с_общими(тулы: list) -> list:
+    """Список навыка + общие туры, которых в нём нет; порядок и повторы не трогаем."""
+    return list(тулы) + [t for t in COMMON if t not in тулы]
+
+
 @lru_cache(maxsize=256)
 def tools_for(sid: str) -> list[str]:
-    """Инструменты навыка: frontmatter → дефолт класса → базовое чтение (+rag для cite-навыков)."""
+    """Инструменты навыка: frontmatter → дефолт класса → базовое чтение (+rag для cite-навыков) + общие туры."""
     fm = _frontmatter_tools(sid)
     if fm is not None:
-        return fm
+        return _с_общими(fm)
     if sid in _DEFAULTS:
-        return list(_DEFAULTS[sid])
+        return _с_общими(_DEFAULTS[sid])
     try:
         from cli import ape
         sf = ape.skill_safety(sid)
-        return list(_CITE_DEFAULT) if sf.get("cite") else list(READ_BASE)
+        return _с_общими(_CITE_DEFAULT if sf.get("cite") else READ_BASE)
     except Exception:  # noqa: BLE001
-        return list(READ_BASE)
+        return _с_общими(READ_BASE)
 
 
 def prompt_block(sid: str, family: str = "") -> str:
@@ -269,13 +289,20 @@ async def _run_tool_core(sid: str, name: str, args: dict, *, actor: str = "", tr
     # FR-9 (ADR-094): guardrails ДО вызова — метки Trust×Audience сессии против правила
     # тула. Решение принимает детерминированный код вне цикла агента: инъекция в контент
     # не влияет. Блокировка — наблюдение с remedy, не падение прогона.
-    from . import guardrails as _gr
+    from . import guardrails as _gr, source_tools, common_tools
     тр = _gr.метка_источника(str((safety or {}).get("источник") or "пользователь"))
     ауд = str((safety or {}).get("аудитория") or "internal")
     гр = await _gr.проверить_вызов(name, trust=тр, audience=ауд, actor=actor or "система",
                                     контекст=f"навык {sid}")
     if not гр.get("allowed"):
         return json.dumps({"guardrail": "заблокировано", **гр}, ensure_ascii=False)[:4000]
+    # общие расчётные туры — без сети и без действия
+    if name in common_tools.TOOLS:
+        return common_tools.run(name, args, sid=sid, actor=actor, trace_id=trace_id, family=family)
+    if name in source_tools.TOOLS:
+        # Источники «Продакта» (web_search / web_reader / market_intel / open_data): чтение, не действие;
+        # сеть — только из процесса API, результат — записи Data Plane (server/source_tools.py)
+        return await source_tools.run(name, args, sid=sid, actor=actor, trace_id=trace_id, family=family)
     if name in ("worktree_files", "worktree_read", "worktree_edit", "worktree_diff"):
         # Срез P1-1: агентская правка кода в своей рабочей копии подзадачи. Разрешение —
         # tools_for(sid) выше (frontmatter навыка); гейт отдела и пределов пути — внутри
