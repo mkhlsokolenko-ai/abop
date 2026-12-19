@@ -429,3 +429,37 @@
 - «Пригласить» в webapp (просьба владельца через abop-6b; бэкенд `/api/bot/invites*`, `docs/BOT_REDESIGN.md` §5.6/§13, пересборка `webapp/index.html`) — сразу после шага 4, уведомить abop-6b.
 - Дальше по плану: шаг 5 «Человек», 6 «Модели», 7 «Экраны» — по одному, после каждого сверка с владельцем.
 - По слову: `--apply` снимка прав (переснять dry-run), руководители/`hr_key` 12 отделов, `ABOP_BOT_LINK_SECRET` в `.env` прода, образы `abop-codex-ws` ≈12 ГБ на проде.
+
+## 2026-12-20 01:48 · session-20261220-0148.md
+
+### Решения
+- 20.12 00:15 — порядок: шаг 4 → G8 → шаги 5, 6, 7 по одному; «Пригласить» в боте делает abop-6b (template.html/index.html ей переданы).
+- 20.12 00:25 — шаг 4 на проде, гейты `run_start`/`run`/`schedule`/`mcp` в `off`; перевод в тень — отдельное слово (классификатор прав переключение не пустил — не ретраить).
+- 20.12 00:38 — G8: клиент = сервис-аккаунт realm (отдел, срок ≤ 365, роль ≤ создателя), гейт в `tools/list` и `tools/call`, эффект на каждый вызов, токен `mcp-*` только на `/mcp/{id}` (моё решение — подтвердить у владельца); admin-создатель не сужает.
+- 20.12 01:30 — шаг 5: расписания не выключаются вручную (держит гейт `schedule`), рабочие копии без владельца по sub не трогаются, отключение аккаунта = закрытие сессий (abop-6b: отдельного решения владельца не было); кнопочный `logout: true` оставлен.
+
+### Исправления
+- `gates.service_effect`: срок сравнивался с UTC-датой → локальная `date.today()` (в 01:10 МСК проверка на час врала).
+- `tools/list` писал аудит на каждый сервер → одна проверка `audit=False`, аудит только на вызов (`server/mcp_server.py`).
+- Новая ручка `/api/mcp/clients/{cid}/revoke` ломала сторож поверхности → снимок `tests/fixtures/routes.json` (`C:\Temp\abopops\routes_snapshot_add_g8_20261220.py`).
+
+### Саммери
+# Сессия abop-44 — 2026-12-20 00:15–01:48 (МСК)
+
+## Goal
+Слово владельца 20.12 00:15: «коммит и деплой шаг 4 затем G8 и бери шаги 5,6,7 кнопку в боте отдай сессии которая сейчас бота».
+
+## Done
+- Шаг 4 «Агенты» закоммачен `390d4b4` и выкачен (00:25–00:38); прод затем перешёл на `a23cad5` (выкатил abop-16), HEAD `37df625`.
+- G8 «клиент MCP = сервис-аккаунт» — в рабочей копии, без коммита: `server/routes/mcp_gateways.py` (create/revoke, 410), `server/mcp_server.py` (`_ГейтТулов`), `server/deps.py`, `server/rights/{gates,resolver,routes,subjects}.py`, `tests/test_mcp_gateways.py`, `tests/test_rights_step4_g8.py` (9), `webapp/src/template.html` + `webapp/index.html`, `docs/ABOP_API.md`.
+- Шаг 5 «Человек», первый срез — в рабочей копии: `server/rights/hooks.py` (отзыв по сторам, закрытие сессий), `server/rights/sweeper.py` (часовая уборка срока); проводка — `server/rights/routes.py` (`revoke-all` → `stores{}`), `server/routes/scim.py` (`_записать`), `server/routes/admin.py` (`admin_user_patch`, согласовано с abop-6b, ответ `sessions_closed`), `server/web_api.py` (цикл уборки); тесты `tests/test_rights_step5_hooks.py` (6), `tests/test_scim.py`.
+- Полный pytest рабочей копии (G8 + шаг 5): 4025 passed, 9 skipped, 1 xfailed; PG-файлы по файлу зелёные (19/2/11/11/9); веб build/check/lint зелёные.
+- Доки: журнал `docs/DEPLOY.md` — 4 строки 20.12 (00:15, 00:25, 00:38, 01:30), план §9 — датированные пометки в строках 4 и 5, `docs/ABOP_API.md` — G8 и шаг 5; память `access-rights-live-audit.md`, `prod-drift-check.md`, MEMORY.md обновлены.
+
+## In progress
+- Незакоммечено (моё): G8 + шаг 5 — файлы из «Done», `docs/DEPLOY.md` (мои 4 строки; 3 строки там — abop-6b, не коммитить), `docs/ACCESS_RIGHTS_IMPL_PLAN.md`. Чужое в копии: abop-16 — `server/run_exec.py`, `server/runner.py`, `server/skill_tools.py`, `server/skill_records.py`, `skills/idea-*`, `tests/test_runner_waves.py`.
+
+## Next steps
+- Ждут слова владельца: «коммит и деплой» G8 (свои файлы по pathspec; `routes.py` без шага 5 — срез `C:\Temp\abopops\_g8_only_routes_20261220.py` через `git hash-object -w --path`, либо G8 + шаг 5 одним ходом — спросить); тень гейтов `run_start/run/schedule/mcp`; создатели 20/24 агентов (`created_by` свободным текстом); клиент `luda-seam` (отдел/создатель или отзыв); диск прода 93%.
+- Шаг 5 дальше: `--apply` снимка `accessGrants` (по слову), fail-closed по списку, аутбокс `rights_notify` (доставка ботом — abop-6b); затем шаг 6 «Модели», шаг 7 «Экраны» — по одному (`docs/ACCESS_RIGHTS_IMPL_PLAN.md` §9).
+- Следующий чекпоинт ≈ 03:50 МСК.
