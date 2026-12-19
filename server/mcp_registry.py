@@ -53,6 +53,18 @@ _ИМЯ = re.compile(r"^[a-z0-9][a-z0-9._-]{1,63}$")
 _MEM: dict[str, dict] = {}
 _КОЛОНКИ = ("id,title,url,transport,auth_ref,scope,note,status,author,reviewer,"
             "decision_note,tools,checked_at,created_at,updated_at")
+# Одна колонка списка = одно выражение VALUES (created_at и updated_at — оба now()): 19.12 на прод-PG
+# заявка сервера падала 500 — в списке было 15 колонок, в VALUES 14 выражений; память пути не видит.
+_INSERT_SQL = (
+    "INSERT INTO mcp_servers (id,title,url,transport,auth_ref,scope,note,status,author,"
+    "reviewer,decision_note,tools,checked_at,created_at,updated_at) "
+    "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::timestamptz,now(),now()) "
+    "ON CONFLICT (id) DO UPDATE SET title=EXCLUDED.title, url=EXCLUDED.url, "
+    "transport=EXCLUDED.transport, auth_ref=EXCLUDED.auth_ref, scope=EXCLUDED.scope, "
+    "note=EXCLUDED.note, status=EXCLUDED.status, author=EXCLUDED.author, "
+    "reviewer=EXCLUDED.reviewer, decision_note=EXCLUDED.decision_note, "
+    "tools=EXCLUDED.tools, checked_at=EXCLUDED.checked_at, updated_at=now()"
+)
 
 
 def _has_pg() -> bool:
@@ -165,14 +177,7 @@ async def _записать(карточка: dict) -> dict:
     from .db import _conn
     async with _conn() as conn:
         await conn.execute(
-            "INSERT INTO mcp_servers (id,title,url,transport,auth_ref,scope,note,status,author,"
-            "reviewer,decision_note,tools,checked_at,created_at,updated_at) "
-            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::timestamptz,now()) "
-            "ON CONFLICT (id) DO UPDATE SET title=EXCLUDED.title, url=EXCLUDED.url, "
-            "transport=EXCLUDED.transport, auth_ref=EXCLUDED.auth_ref, scope=EXCLUDED.scope, "
-            "note=EXCLUDED.note, status=EXCLUDED.status, author=EXCLUDED.author, "
-            "reviewer=EXCLUDED.reviewer, decision_note=EXCLUDED.decision_note, "
-            "tools=EXCLUDED.tools, checked_at=EXCLUDED.checked_at, updated_at=now()",
+            _INSERT_SQL,
             (карточка["id"], карточка["title"], карточка["url"], карточка["transport"],
              карточка["auth_ref"], json.dumps(карточка["scope"]), карточка["note"],
              карточка["status"], карточка["author"], карточка["reviewer"],

@@ -213,3 +213,62 @@ def test_цена_контекста_считается_по_строкам_пр
     # чужой отдел платит ноль: ABAC не ослабляется и ценой
     пусто = mcp_registry.цена_отдела("finance")
     assert пусто == {"servers": 0, "tools": 0, "ctx_tokens": 0, "items": []}
+
+
+# ── настоящий PostgreSQL: грабля прода 19.12 ────────────────────────────────────────────────────
+PG_DSN = os.getenv("ABOP_TEST_PG_DSN", "")
+pg = pytest.mark.skipif(not PG_DSN, reason="ABOP_TEST_PG_DSN не задан — нужен настоящий PostgreSQL")
+
+
+def test_insert_настоящего_pg_сбалансирован():
+    """19.12: заявка MCP на прод-PG падала 500 — в INSERT 15 колонок при 14 выражениях VALUES (забыт
+    created_at). Путь в памяти (`_has_pg()` = False) оператор не выполняет и ошибки не видит —
+    сторожим баланс здесь, а круг записей на настоящем PG — тестом ниже."""
+    import re
+    колонки = re.search(r"INSERT INTO mcp_servers \(([^)]*)\)", mcp_registry._INSERT_SQL).group(1).split(",")
+    значения = re.search(r"VALUES \((.*?)\) ON CONFLICT", mcp_registry._INSERT_SQL, re.S).group(1)  # до now() внутри
+    assert len(колонки) == значения.count("%s") + значения.count("now()") == 15
+    assert колонки == "".join(mcp_registry._КОЛОНКИ).split(",")  # INSERT и SELECT читают один набор колонок
+
+
+@pg
+def test_круг_заявки_на_настоящем_pg():
+    """Черновик → discover-кэш → ревью → утверждение → отзыв через `_записать` (ON CONFLICT): каждое
+    действие — запись, каждое чтение — SELECT той же строки. Всё в одном цикле событий, пул закрыт
+    в finally: пул привязан к циклу, в котором открыт (как run_pg в test_rights_store)."""
+    from server import config, db
+    from server.db import _conn
+    if sys.platform == "win32":
+        asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+    old, кэш = config.settings.pg_dsn, mcp_registry._CACHE
+    object.__setattr__(config.settings, "pg_dsn", PG_DSN)  # frozen dataclass — как в test_rights_store
+    sid = "zz-probe"
+
+    async def круг():
+        await db.init_pool()
+        try:
+            await mcp_registry.init()
+            c = await mcp_registry.save_draft(sid, {"title": "Зонд", "url": "http://127.0.0.1:9/mcp",
+                                                    "scope": ["audit"]}, "интегратор")
+            assert (c["status"], c["scope"], c["checked_at"], c["created_at"] is not None) == \
+                ("draft", ["audit"], None, True)
+            await mcp_registry.set_tools(sid, [{"name": "t1", "description": "d"}])
+            c = await mcp_registry.submit(sid)
+            assert (c["status"], [t["name"] for t in c["tools"]], bool(c["checked_at"])) == ("review", ["t1"], True)
+            c = await mcp_registry.decide(sid, approve=True, reviewer="админ", note="ок")
+            assert (c["status"], c["reviewer"], c["decision_note"]) == ("approved", "админ", "ок")
+            assert sid in [s["id"] for s in mcp_registry.утверждённые_для("audit")]
+            c = await mcp_registry.revoke(sid, reviewer="админ", note="зонд")
+            assert c["status"] == "revoked" and sid not in [s["id"] for s in mcp_registry.утверждённые_для("audit")]
+        finally:
+            try:
+                async with _conn() as conn:
+                    await conn.execute("DELETE FROM mcp_servers WHERE id=%s", (sid,))
+            finally:
+                await db.close_pool()
+
+    try:
+        asyncio.run(круг())
+    finally:
+        object.__setattr__(config.settings, "pg_dsn", old)
+        mcp_registry._CACHE = кэш
