@@ -214,6 +214,7 @@ def test_контракт_той_же_вертикали_у_двух_аренд�
     "dp_records", "agent_versions", "runs", "check_rules", "dp_recipes", "dp_connectors",
     "contract_sets", "process_map", "process_seats", "process_revisions", "process_changes",
     "skill_overrides", "plan_choices", "channel_tokens", "channel_codes",
+    "bot_invites", "bot_bindings",
     "hitl_items", "chat_threads", "board_entries",
 }
 # Запросы, которым фильтр не нужен и почему. Каждое исключение — осознанное и названное.
@@ -232,6 +233,12 @@ def test_контракт_той_же_вертикали_у_двух_аренд�
     "UPDATE channel_codes SET used=TRUE WHERE code_hash=%s":
         "одноразовый код привязки тоже УСТАНАВЛИВАЕТ арендатора: бот, получив код в мессенджере, "
         "не знает, чей он, — арендатор возвращается этой же выборкой",
+    "FROM bot_invites WHERE id=%s":
+        "токен приглашения личного бота сам определяет арендатора: бот присылает его из Telegram "
+        "без какого-либо контекста, и арендатор возвращается этой же выборкой; id — HMAC токена",
+    "FROM bot_bindings WHERE token_hash=%s":
+        "токен `abopbt_` сам определяет арендатора в синхронном разборе запроса (`deps.личность`): "
+        "фильтровать по арендатору, которого ещё не знаешь, невозможно, хэш уникален",
     "SELECT DISTINCT tenant FROM agent_versions":
         "перечень арендаторов для планировщика расписаний: он обязан обойти всех, иначе задания "
         "всех компаний, кроме арендатора по умолчанию, молча не запускались бы",

@@ -15,7 +15,7 @@ import time
 
 from fastapi import HTTPException, Request
 
-from . import channel_tokens, tenancy
+from . import bot_links, channel_tokens, tenancy
 from .config import settings  # noqa: F401  (часть помощников читает настройки)
 
 # ── Auth: Keycloak JWT. Dev-режим без JWKS. Multi-issuer: смычка с desktop (realm ai-product-engineer)
@@ -136,7 +136,10 @@ def _применить_арендатора(request: Request, ident: dict) -> d
     только для вендора (admin/support) и пишется в журнал: «посмотреть у клиента» не должно быть
     тихой операцией.
     """
-    просят = (request.headers.get("X-ABOP-Tenant") or "").strip() if request else ""
+    # Бот привязывается к арендатору при создании токена: вендорский переход ему закрыт, даже
+    # если уровень человека admin/support — иначе утёкший токен админа гулял бы по всем клиентам.
+    просят = ((request.headers.get("X-ABOP-Tenant") or "").strip()
+              if request and not ident.get("bot") else "")
     действует = tenancy.для_пользователя(ident, просят or None)
     tenancy.установить(действует)
     свой = tenancy.нормализовать(ident.get("tenant"))
@@ -165,6 +168,23 @@ def личность(request: Request) -> dict:
         # Токен внешнего канала (бот в мессенджере) — не JWT: это узкий токен ABOP с правами
         # `analyst` и без возможности переключить арендатора. Проверяем ДО разбора JWT: иначе
         # `jwt.decode` на нём упадёт и канал получит «невалидный токен» вместо работы.
+        if token.startswith(bot_links.ПРЕФИКС):
+            # Личный бот ABOP: узкий токен, области — белым списком «метод+путь → область».
+            # Не описано в таблице — 403 (fail-closed), проверка здесь, а не в маршрутах.
+            из_бота = bot_links.личность_по_токену(token)
+            if из_бота is None:
+                raise HTTPException(401, "токен бота не действует — привяжите бота заново")
+            область = bot_links.область_запроса(request.method, request.url.path)
+            if not область or область not in (из_бота.get("bot_scopes") or []):
+                from . import observability as _obs
+                try:
+                    _obs.log_event("warning", "bot.scope_denied", who=из_бота.get("name"),
+                                   user_level=из_бота.get("level"), method=request.method,
+                                   path=str(request.url.path)[:120], scope=область or "")
+                except OSError:               # поток вывода закрыт — не повод ронять запрос
+                    pass
+                raise HTTPException(403, "действие недоступно токену бота")
+            return _применить_арендатора(request, из_бота)
         if token.startswith(channel_tokens.ПРЕФИКС):
             из_канала = channel_tokens.личность_по_токену(token)
             if из_канала is None:
@@ -235,6 +255,9 @@ async def user(request: Request) -> dict:
     # один раз на запрос (арендатор уже установлен), дальше гейты синхронны
     u = await _гейты().prepare(u)
     await _записать_переход(u)
+    if u.get("bot_id"):
+        await bot_links.отметить_обращение(u["bot_id"],
+                                           u.get("tenant_active") or u.get("tenant") or "")
     return u
 
 

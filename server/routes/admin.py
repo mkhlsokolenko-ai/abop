@@ -22,7 +22,8 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from .. import admin_store, audit_store, cachebus, clients, dlq_store, hitl_store, kc_admin
+from .. import admin_store, audit_store, bot_links, cachebus, clients, dlq_store, hitl_store, kc_admin
+from .. import tenancy
 from .. import observability as obs
 from .. import pipeline_store, rbac_map, run_bus, run_queue, run_store, runner
 from ..deps import _LEVELS, _role_level, require_level, user
@@ -316,6 +317,13 @@ async def admin_user_patch(uid: str, body: dict, u: dict = Depends(user)) -> dic
     await audit_store.record(editor, "admin.user.update", payload["username"],
                              {"fields": sorted(b.keys()), "role": b.get("role")})
     права_менялись = any(k in b for k in ("role", "department"))
+    # Смена роли/отдела или отключение человека гасит его бот-привязки: токен `abopbt_` несёт
+    # уровень и отдел на момент привязки, продолжать с ними после смены прав нельзя.
+    # `{"bot_unbind": true}` — явное «отвязать Telegram» из карточки бота, права не трогаем.
+    отвязать_бота = bool(b.get("bot_unbind"))
+    бот_отвязан = 0
+    if права_менялись or not payload["enabled"] or отвязать_бота:
+        бот_отвязан = await bot_links.погасить_привязки(uid, tenancy.текущий())
     сессии_погашены = False
     if права_менялись and b.get("logout"):
         rl = await kc_admin.call("POST", f"/admin/realms/{kc_admin.realm()}/users/{uid}/logout")
@@ -324,7 +332,8 @@ async def admin_user_patch(uid: str, body: dict, u: dict = Depends(user)) -> dic
     return {"ok": True, "id": uid, "username": payload["username"],
             "roles": await _роли_пользователя(uid),
             "totp": "CONFIGURE_TOTP" in действия_итог,
-            "rights_changed": права_менялись, "sessions_killed": сессии_погашены}
+            "rights_changed": права_менялись, "sessions_killed": сессии_погашены,
+            "bot_revoked": бот_отвязан}
 
 
 @router.post("/api/admin/users/{uid}/logout")

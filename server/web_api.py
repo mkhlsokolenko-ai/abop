@@ -484,6 +484,12 @@ app.include_router(_routes_data.router)
 app.include_router(_routes_rules.router)
 app.include_router(_routes_verticals.router)
 app.include_router(_routes_channels.router)
+# Личный бот ABOP: приглашения, одноразовый пароль привязки, узкий токен `abopbt_`
+# (см. шапку `server/bot_links.py`).
+from . import bot_links as _bot_links  # noqa: E402
+from .routes import bot as _routes_bot  # noqa: E402
+
+app.include_router(_routes_bot.router)
 app.include_router(_routes_control.router)
 app.include_router(_routes_backlog.router)
 
@@ -694,6 +700,7 @@ async def _startup() -> None:
     await knowledge_store.init()         # knowledge_sync: чекпоинты источников БЗ (фаза 2 §5.14)
     await canon_store.init()             # canon: ревизии норм по ключу НСИ (фаза 4 §5.14)
     await channel_tokens.init()          # привязки внешних каналов (бот в мессенджере) и их коды
+    await _bot_links.init()              # приглашения и привязки личного бота (токены abopbt_)
     # Прогон должен считать по ТОЙ же версии набора, что видна в интерфейсе. Поэтому снимок правок
     # поднимаем на старте и инжектим в ядро — иначе после рестарта правила снова стали бы файловыми.
     await rules_store.refresh()
