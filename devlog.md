@@ -337,3 +337,70 @@ R-05: вопрос владельца «контейнер в воркспейс
 ## Next steps
 - По слову «шли» (без кода ABOP): пакет `mira-calc`, инструменты `web_search`/`market_intel`, тексты навыков, файлы `verticals/product/`. После прав: сид семьи, `роли/`, реестр MCP, память, `model_class`, роль `product`, выкат, воркспейс «Product».
 - Хвосты: ротация пароля owner в Coder, откат сервис-коммитов на Test, фабрика `:3`, пароль Grafana, коммиты abop/fabric-gateway, диск server-1 83%.
+
+## 2026-12-19 13:56 · session-20261219-1356.md
+
+### Решения
+- Решений владельца новых нет; коммит/деплой рабочих правок (wire113.js, тест, DEPLOY.md, три файла webapp, index.html) — только по его слову.
+- Предложение ждёт слова: снять с прода `ABOP_EXTRA_JWKS` и `ABOP_DESKTOP_KC`(+`_CLIENT`) с пересозданием контейнера — условие 16.12 (живой вход Димы email-учёткой); чистка сайдкара (PKCE `login()`, константы, `/api/auth/login`) — релиз 1.0.72.
+
+### Исправления
+- `tests/test_desktop_login_gate.py:56` — счётчик `loginDlg13 = true;` (форма входа одна на веб и десктоп).
+- `C:\Temp\abopops\pw_rights.py:96,173` — два ложных FAIL скрипта (счётчик в подписи «Сохранить» не пишется при 0; `name="настроить"` ловил вкладку «Настроить»).
+- `pw_agent_rights.py` — кикер в верхнем регистре, после «Назад» диалог = reopened паспорт (проверка по содержимому).
+
+### Саммери
+# Сессия 2026-12-19, 11:20 → 13:56 МСК — «коммит и деплой, делай дальше и проверь путь авторизации в десктопе»
+
+## Goal
+Слово владельца из трёх частей: закоммитить и выкатить шаг 3 прав; проверить, не остался ли в десктопе вход через курсовой Keycloak (ИИ-инженер) — «мы должны были перевести всех на кейлок АБОП»; идти дальше по экранам прав (по одному).
+
+## Done
+- Коммит `dc5f139` (шаг 3: API `/api/rights/*` + экран «Права доступа» в `webapp/`), журнал `53be88d`, выкат сверен, прод `.deployed-commit` = dc5f139; `docs(devlog)` — `37716b0`.
+- Проверка авторизации: ощущение верное, курсовой Keycloak остался в трёх местах — (1) живая оболочка `desktop/ui/core/wire113.js` `loginModal()` в десктоп-ветке шла PKCE сайдкара `POST /api/auth/login` (курс + GitHub), модалка org-входа от 16.12 была только в резервном `app.js`; (2) прод `.env`: `ABOP_EXTRA_JWKS` (курсовой issuer доверен API), `ABOP_DESKTOP_KC` + `_CLIENT=portal`; (3) сайдкар `config.py`/`auth.py` PKCE-ветки, `server/routes/desktop_compat.py:337-357`, дефолты `server/config.py`.
+- Этап А сделан в рабочей копии: `wire113.js:298-350` — одна форма входа (логин/пароль → сайдкар `/api/auth/org-login`, `запомнить: true`), PKCE-ветки в оболочке нет, ошибка — словами в диалоге; сторож `tests/test_desktop_login_gate.py:64` `test_вход_только_учёткой_организации`. Едет Путём А с очередным деплоем, релиз не нужен.
+- «Права агента» из паспорта (рабочая копия): кнопка «права агента ▸» — `webapp/src/components/Overlays.dc.html:629`; `openAgentRights`/`rightsBack` — `webapp/src/template.html:5351,5356`, props `:8935-8936`; режим «поверх паспорта» с «‹ Назад» — `webapp/src/components/Rights.dc.html:328` (`openOuter`), `:374` (`close` → `rt.close`, закрывает обе), `:380` (`back`), `:700`; `webapp/index.html` пересобран.
+- Документы: `docs/DEPLOY.md:297` (строка конфига) и журнал `:949` (находки, этапы, «ждёт слова»); `docs/ACCESS_RIGHTS_IMPL_PLAN.md:310` — поправка третья (шторка собрана, следующая — «Отделы»).
+- Проверки: pytest `-k "webapp or desktop or rights"` — 554 passed, 4 skipped; `_deck_tmp/login_desk_check.py` 10/10 (десктоп-режим, заглушка сайдкара :8798), `_deck_tmp/gate13_check.py` 16/16; `C:\Temp\abopops\pw_agent_rights.py` 13/13, `pw_rights.py` 38/0/0; dev-стенд :8091 остановлен.
+- Память: `desktop-auth-two-keycloaks.md` (новая), `access-rights-live-audit.md`, `MEMORY.md:9`.
+
+## In progress
+- Рабочая копия ждёт слова на коммит/деплой: `desktop/ui/core/wire113.js`, `tests/test_desktop_login_gate.py`, `docs/DEPLOY.md` (мои участки — через `stage_partial.py`), `webapp/src/components/{Rights,Overlays}.dc.html`, `webapp/src/template.html`, `webapp/index.html`. Правки соседних сессий не трогать (`docs/ABAC_GUIDE.md`, `API_ENDPOINTS_PORTS.md`, `PRODUCT_BACKLOG.md`, `server/*`, `ops/*`, их строки `DEPLOY.md`/`web_api.py`).
+
+## Next steps
+- По слову: коммит + деплой рабочей копии (Путь А — вход в десктоп только с паролем учётки realm `abop`; у стоящих .exe с курсовыми токенами всё работает до снятия `ABOP_EXTRA_JWKS`).
+- Дальше по одному: экран «Отделы» — редактор потолка `PUT /api/rights/departments/{fid}/ceiling` (карточка сейчас только чтение, `can.edit: 'none'`), только admin.
+- Открыто: руководитель и его агенты во вкладке «Агенты» (по умолчанию admin/support); у курсовых пользователей с GitHub-входом нужны пароли в realm `abop`; история чатов привязана к `sub`.
+
+## 2026-12-19 14:50 · session-20261219-1450.md
+
+### Решения
+- Слово владельца: «Что получает» — разделы, раскрывающиеся по клику (сплошной список и пагинация отклонены); чистка агентов — обратимая (Лимб), жёсткое удаление и чистка Лимба — только по отдельному слову.
+- Моё, ждёт взгляда владельца: «Настроить» отдела = та же машина черновика, что у субъекта: уровень лестницы сегментом («не задан · аналитик · менеджер · поддержка», без admin), строки «в потолке / не в потолке», без срока (решение 5 от 18.12), без базы Keycloak и «отозвать доступ»; отклонены двухколоночная раскладка потолка из мокапа и срок у строк потолка.
+
+### Исправления
+- `server/rights/routes.py _dept_secs` — строка самого отдела убрана из раздела «Доступ» (доступ к себе не выдаётся).
+- `Rights.dc.html _short()` — у отдела подписи вкладок «в потолке N / пусто» вместо «по наследству / нет личных ключей»; `_gview()` — слова «в потолке / не в потолке».
+- `C:\Temp\abopops\journal_add.py` — первая версия вставила строки выше пустой строки заголовка журнала (поправлено `journal_fix.py`; теперь вставляет после пустой строки, по сырой строке).
+
+### Саммери
+# Сессия 2026-12-19, 13:56 → 14:50 МСК — «коммит и деплой, делай дальше Отделы; "Что получает" — разделитель с дропдауном; почистить агентов»
+
+## Goal
+Слово владельца из четырёх частей: закоммитить и выкатить рабочую копию (шторка «Права агента» + вход десктопа по учётке организации); во вкладке «Что получает» бесконечный список превратить в разделы, раскрывающиеся по клику; почистить агентов от драфтов и дублей; делать дальше «Отделы».
+
+## Done
+- Выкат: `d96b631` (вход десктопа), `b3c35ca` (шторка), `4b962da` (журнал); прод `.deployed-commit` = b3c35ca (14:11–14:15 МСК), бандл `56ee8e2b36a9`, сверка 682 файла, чужого дрейфа 0, md5 секретов прежние.
+- «Что получает» — разделы-аккордеоны: `webapp/src/components/Rights.dc.html` `_gview()`/`togSec()`, состояние `getOpen`; шапка раздела = разделитель с итогом «выдано · наследует · сужено · не выдано», ≤ 6 строк — открыты сразу.
+- «Отделы» — редактор потолка (рабочая копия): `Rights.dc.html` — `loadCard()` (карточка отдела из `secs`/`levels` сервера, `can.edit = admin ? 'full' : 'none'`), `_lvlDirty()`/`_dlevel()`/`setDlevel()` (уровень лестницы сегментом, черновик `dlevel`), `_rows()` (`role:<lvl>` on/off), `save()` → `PUT /api/rights/departments/{fid}/ceiling`, `_erow` (без срока, «добавить/снять с потолка»), `renderVals` (`dept`, `eCeil`, `eLevels`); сервер `server/rights/routes.py` — `rights_department` + `_dept_secs()` (`levels[]`, `secs[]`); `docs/ABOP_API.md:806`.
+- Чистка реестра агентов прода: 8 черновиков-мусора → Лимб обратимо (`C:\Temp\abopops\agents_retire.py`; выгрузка строк `agents_retire_dry.txt`), список «Агенты» 25 → 17.
+- Проверки: `pw_dept.py` 22/22, `pw_accordion.py` 11/11, `pw_rights.py` 38/38, `pw_agent_rights.py` 13/13; pytest `-k "rights or webapp or desktop"` 558 passed, 4 skipped; сторожа `tests/test_rights_web_screen.py` (4), `tests/test_rights_routes.py::test_потолок_отдела` (`levels`/`secs`).
+- Документы и память: `docs/DEPLOY.md` журнал (строки 19.12 14:20 чистка и 14:32–14:50 «Отделы»), `docs/ACCESS_RIGHTS_IMPL_PLAN.md:312` поправка четвёртая; `access-rights-live-audit.md`, `desktop-auth-two-keycloaks.md`, `MEMORY.md` (уплотнён 20.1К → 17.5К симв.); dev-стенд :8091 остановлен.
+
+## In progress
+- Рабочая копия ждёт слова на коммит/деплой: `server/rights/routes.py`, `tests/test_rights_routes.py`, `tests/test_rights_web_screen.py` (untracked), `webapp/src/components/Rights.dc.html`, `webapp/index.html`, `docs/ABOP_API.md`, `docs/ACCESS_RIGHTS_IMPL_PLAN.md`, `docs/DEPLOY.md` (мои строки — `stage_deploy_line.py` с маркерами «делай дальше Отделы» и «надо почистить агентов»). Правки соседних сессий не трогать (`docs/ABAC_GUIDE.md`, `API_ENDPOINTS_PORTS.md`, `PRODUCT_BACKLOG.md`, `server/llm_policy.py`, `server/web_api.py`, `ops/*`, их строки DEPLOY.md и тестов).
+
+## Next steps
+- По слову: коммит + деплой рабочей копии (аккордеоны, редактор «Отделы», серверные `secs`/`levels`); вопросы владельцу по реестру: `plan-pr2930` (второй «Управляющий графиком»), демо-посевы `invest1c-holding-2026`/`fin-analyst-2026`, `omninet-showcase-2026`, копия Димы, жёсткое удаление и чистка Лимба.
+- Этапы B/C авторизации ждут слова: снять `ABOP_EXTRA_JWKS`/`ABOP_DESKTOP_KC` с прода с пересозданием контейнера (условие — живой вход Димы email-учёткой); чистка сайдкара — релиз 1.0.72.
+- Открыто: руководитель и его агенты во вкладке «Агенты»; гейты `/api/rights/gates` и хуки store (шаги 1 и 5 плана) — по слову.
