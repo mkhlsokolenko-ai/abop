@@ -1,0 +1,46 @@
+"""Сторожа экрана «Права доступа» веб-платформы (исходники webapp/src и сборка webapp/index.html):
+шторка «Права агента» из паспорта агента и разделы-аккордеоны вкладки «Что получает» (слово владельца 19.12)."""
+import io
+import os
+
+ROOT = os.path.join(os.path.dirname(__file__), "..", "webapp")
+
+
+def _read(p):
+    return io.open(os.path.join(ROOT, *p.split("/")), encoding="utf-8").read()
+
+
+def test_шторка_прав_из_паспорта_смонтирована():
+    t, o, r = _read("src/template.html"), _read("src/components/Overlays.dc.html"), _read("src/components/Rights.dc.html")
+    assert "openAgentRights(a) {" in t and "rightsBack() {" in t, "в шаблоне нет перехода паспорт → права и возврата"
+    assert "rightsOpen" in t and "rt.back" not in t
+    assert "openAgentRights" in o and "права агента ▸" in o, "в паспорте нет кнопки «права агента ▸»"
+    assert "openOuter(o) {" in r, "Rights не умеет открываться поверх паспорта"
+    close = r[r.index("  close() {"):r.index("  back() {")]
+    assert "rt.close(); return;" in close, "поверх паспорта панель должна закрывать обе шторки (владелец экрана)"
+
+
+def test_что_получает_разделы_аккордеоны():
+    r = _read("src/components/Rights.dc.html")
+    assert 'aria-expanded="{{ b.open }}"' in r and "togFn" in r, "шапка раздела «Что получает» — не кнопка-аккордеон"
+    assert "togSec(sc.id)" in r and "getOpen" in r
+    assert "n <= 6" in r, "короткие разделы открыты сразу, длинные — свёрнуты"
+    i, j = r.index('value="{{ b.open }}"'), r.index('list="{{ b.rows }}"')
+    assert i < j < r.index("</sc-if>", i), "строки раздела должны лежать внутри раскрытого состояния"
+
+
+def test_отделы_редактор_потолка():
+    r = _read("src/components/Rights.dc.html")
+    assert "'/api/rights/departments/' + encodeURIComponent(s.id) + '/ceiling'" in r, "карточка отдела не пишет в ручку потолка"
+    assert "edit: this._canGrant() ? 'full' : 'none'" in r, "потолок отдела правит только admin"
+    assert "_lvlDirty()" in r and "dlevel: null" in r, "уровень лестницы — сегмент с черновиком, а не строка"
+    assert "hasTill: live && !need && !st.card.dept" in r and "till: this.state.card.dept ? 'never' : ''" in r, "потолок отдела — без срока"
+    assert 'aria-pressed="{{ o.on }}"' in r and "eBase: full, eCeil: dept" in r, "нет сегмента уровня или у отдела показана база Keycloak"
+    assert "const full = isFull && !dept" in r, "у отдела не должно быть кнопок «отозвать доступ / сессии»"
+
+
+def test_сборка_несёт_экран_прав():
+    # компоненты едут в бандл сжатыми (манифест): содержимое проверяет `python webapp/build.py check` в CI
+    b, man = _read("index.html"), _read("src/manifest.json")
+    assert "openAgentRights" in b and "rightsBack" in b, "в сборке webapp/index.html нет перехода паспорт → права — пересобрать"
+    assert "Rights.dc.html" in man and "Overlays.dc.html" in man, "компонент экрана прав не зарегистрирован в манифесте"

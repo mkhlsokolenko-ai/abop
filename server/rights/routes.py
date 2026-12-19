@@ -247,6 +247,26 @@ def _dept_row(c: dict, own: list[dict], base_depts) -> dict:
             "why": [], "lock": False, "grant_ids": [g["id"] for g in own], "dept": did}
 
 
+def _dept_secs(cat: dict, own_by: dict, fid: str) -> list[dict]:
+    """Разделы вкладки «Настроить» отдела: весь каталог строками «в потолке / не в потолке» — та же
+    машина черновика, что у субъекта, но без «наследует» (наследство отдела — org, в эффект не входит)."""
+    secs = [{"id": i, "tab": t, "title": h, "rows": []} for i, t, h in SECS if i not in ("inh", "extra")]
+    by_sec = {s["id"]: s for s in secs}
+    for key, c in cat.items():
+        if key[0] == "role":
+            continue
+        if key[0] == "dept":
+            if key[1] != fid:  # доступ к самому себе не выдаётся
+                by_sec["who"]["rows"].append(_dept_row(c, own_by.get(key, []), ()))
+            continue
+        sec = next((s for s in SECS if key[0] in SEC_KINDS.get(s[0], ())), None)
+        if sec is not None:
+            by_sec[sec[0]]["rows"].append(_row(c, None, own_by.get(key, []), limited=True))
+    for s in secs:
+        s["rows"].sort(key=lambda r: (r["st"] != "on", r["name"].lower()))
+    return secs
+
+
 async def _card(kind: str, rec: dict, *, mode: str) -> dict:
     """Карточка субъекта в форме шторки: шапка, лид наследования, разделы со строками."""
     people = await subjects.users()
@@ -431,6 +451,8 @@ async def rights_department(fid: str, u: dict = Depends(user)) -> dict:
             "ceiling": ceiling,
             "rows": [_row(c, None, own_by.get(key, [])) for key, c in cat.items() if key in own_by and key[0] != "role"]
             + [_role_row(c, None, own_by.get(key, []), ()) for key, c in cat.items() if key in own_by and key[0] == "role"],
+            # вкладка «Настроить»: весь каталог строками «в потолке / не в потолке»; уровень лестницы — сегментом, не строкой
+            "levels": [lv for lv in _LEVELS if lv != "admin"], "secs": _dept_secs(cat, own_by, fid),
             "people": [{"id": p["id"], "name": p["name"], "level": p["level"]} for p in people if p.get("dept_id") == fid],
             "agents": [{"id": a["id"], "name": a.get("name") or a["id"], "status": a.get("status")}
                        for a in agents if a.get("family") == fid],

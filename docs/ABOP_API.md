@@ -803,7 +803,7 @@ SCIM + фейк httpx для Account REST), срез-2 — `tests/test_llm_keys.
 | `GET /api/rights/requests?state=open&mine=` · `POST /api/rights/requests` `{subject_kind, subject_id, res_kind, res_id, action, basis, scope?, dept_id?}` | читать — support+; подать — о себе каждый, за своего агента — manager+ | заявка `state=open`, аудит `request` |
 | `POST /api/rights/requests/{id}/decide` `{grant:{term, basis}}` или `{deny:{reason}}` | admin | решение: грант `source=request` с `request_id` + состояние заявки, аудит `decide`; уже решена — 409 |
 | `POST /api/rights/requests/{id}/cancel` | подавший или admin | отменить открытую заявку |
-| `GET /api/rights/departments/{fid}` | support+ | потолок отдела: `ceiling` (уровень), `rows[]`, `people[]`, `agents[]`, `revision` |
+| `GET /api/rights/departments/{fid}` | support+ | потолок отдела: `ceiling` (уровень), `rows[]` (строки потолка), `levels[]` (лестница без admin), `secs[]` (вкладка «Настроить»: весь каталог строками `on`/`off` — 19.12), `people[]`, `agents[]`, `revision` |
 | `PUT /api/rights/departments/{fid}/ceiling` `{rows:[{id, st, op?, seg?, lim?, till}], basis}` + `If-Match` | admin | уровень лестницы один (новый снимает прежний); `off` — снять строку с потолка |
 | `GET /api/rights/audit?subject=&kind=&limit=` | support+ | журнал `rights_audit`, новые сверху |
 | `GET /api/rights/check?subject=&kind=&res_kind=&res_id=&action=&item=` | support+; о себе — каждый | «Почему есть доступ»: `{allow, code, why[], level, revision}` (`resolver.check`) |

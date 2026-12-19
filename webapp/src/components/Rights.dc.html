@@ -113,13 +113,22 @@
         <span style="font-size: 12px; line-height: 1.5; color: var(--w55);">{{ pInh }}</span>
         <sc-for list="{{ getBlocks }}" as="b" hint-placeholder-count="3">
           <div style="display: flex; flex-direction: column; gap: 6px;">
-            <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: .8px; text-transform: uppercase; color: var(--w38);">{{ b.title }}</span>
-            <sc-for list="{{ b.rows }}" as="r" hint-placeholder-count="3">
-              <div style="display: flex; align-items: baseline; gap: 10px; padding: 8px 12px; border-radius: 10px; background: var(--w4); border: 1px solid var(--w8);">
-                <span style="flex: 1; min-width: 0; font-size: 12.5px; color: var(--ink);">{{ r.name }}</span>
-                <span title="{{ r.why }}" style="font-size: 12px; color: {{ r.fg }}; text-align: right;">{{ r.txt }}</span>
+            <button onClick="{{ b.togFn }}" aria-expanded="{{ b.open }}" title="{{ b.togTitle }}" style="display: flex; align-items: center; gap: 8px; width: 100%; padding: 4px 0; border: none; background: transparent; cursor: {{ b.cur }}; text-align: left;">
+              <span style="width: 10px; font-size: 10px; color: var(--w45);">{{ b.chev }}</span>
+              <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: .8px; text-transform: uppercase; color: var(--w38); white-space: nowrap;">{{ b.title }}</span>
+              <span style="flex: 1; min-width: 12px; border-top: 1px solid var(--w8);"></span>
+              <span style="font-size: 12px; color: {{ b.sumFg }}; white-space: nowrap;">{{ b.sum }}</span>
+            </button>
+            <sc-if value="{{ b.open }}" hint-placeholder-val="{{ false }}">
+              <div style="display: flex; flex-direction: column; gap: 6px;">
+                <sc-for list="{{ b.rows }}" as="r" hint-placeholder-count="3">
+                  <div style="display: flex; align-items: baseline; gap: 10px; padding: 8px 12px; border-radius: 10px; background: var(--w4); border: 1px solid var(--w8);">
+                    <span style="flex: 1; min-width: 0; font-size: 12.5px; color: var(--ink);">{{ r.name }}</span>
+                    <span title="{{ r.why }}" style="font-size: 12px; color: {{ r.fg }}; text-align: right;">{{ r.txt }}</span>
+                  </div>
+                </sc-for>
               </div>
-            </sc-for>
+            </sc-if>
             <sc-if value="{{ b.none }}" hint-placeholder-val="{{ false }}"><span style="padding: 0 12px; font-size: 12px; color: var(--w50);">—</span></sc-if>
           </div>
         </sc-for>
@@ -138,6 +147,15 @@
           <span style="padding: 3px 10px; border-radius: 9999px; background: rgba(99,102,241,.16); border: 1px solid rgba(129,140,248,.4); color: var(--acc-ink2); font-size: 11.5px; font-weight: 700;">{{ eRole }}</span>
           <span style="font-size: 12px; color: var(--w70);">{{ eDept }}</span>
           <button onClick="{{ eAdminFn }}" title="Роль и отдел человека правятся в Админ-панели · Пользователи" style="margin-left: auto; padding: 5px 10px; border: 1px solid var(--w14); border-radius: 9px; background: var(--w5); color: var(--ink); font-size: 11.5px; font-weight: 600;">править в Админ-панели ▸</button>
+        </div>
+        </sc-if>
+        <sc-if value="{{ eCeil }}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 12px; border-radius: 12px; background: var(--w4); border: 1px solid var(--w8);">
+          <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: .8px; text-transform: uppercase; color: var(--w45);">потолок · уровень</span>
+          <span style="display: flex; gap: 4px; padding: 3px; border-radius: 10px; background: var(--w5); border: 1px solid var(--w10);">
+            <sc-for list="{{ eLevels }}" as="o" hint-placeholder-count="4"><button onClick="{{ o.fn }}" aria-pressed="{{ o.on }}" style="padding: 4px 12px; border: none; border-radius: 7px; background: {{ o.bg }}; color: {{ o.fg }}; font-size: 11.5px; font-weight: 600;">{{ o.t }}</button></sc-for>
+          </span>
+          <span style="font-size: 11.5px; color: var(--w55);">люди и агенты отдела — не выше этого уровня</span>
         </div>
         </sc-if>
         <div style="display: flex; gap: 6px; padding: 4px; border-radius: 12px; background: var(--w5); border: 1px solid var(--w10); flex-wrap: wrap;">
@@ -301,7 +319,7 @@ class Component extends DCLogic {
     this.state = { tab: 'user', q: '', items: null, names: {}, cat: null, unconf: false, listErr: '',
       panel: '', sel: null, card: null, cardErr: '', ptab: 'get', sec: 'tools', back: false,
       draft: {}, basis: '', note: null, reqs: null, reqErr: '', reqSel: '', reqAct: 'grant', reqTerm: 30, reqTill: '',
-      reqBasis: '', reqFor: '', reqText: '', matOpen: false };
+      reqBasis: '', reqFor: '', reqText: '', matOpen: false, getOpen: {}, dlevel: null };
     this._seq = 0; this._seqc = 0;
   }
   _me() { return (this.props.rt && this.props.rt.me) || {}; }
@@ -368,7 +386,7 @@ class Component extends DCLogic {
   open(id) {
     clearTimeout(this._t);
     this.setState({ panel: 'card', sel: { kind: this.state.tab, id }, card: null, cardErr: '', ptab: 'get', sec: 'tools',
-      draft: {}, basis: '', reqFor: '', reqText: '', note: null }, () => this.loadCard());
+      draft: {}, dlevel: null, basis: '', reqFor: '', reqText: '', note: null }, () => this.loadCard());
   }
   openReqs() { this.setState({ panel: 'reqs', sel: null, card: null, cardErr: '', draft: {}, basis: '', note: null }); this.loadReqs(); }
   close() {
@@ -391,10 +409,12 @@ class Component extends DCLogic {
     get(url).then(({ ok, j }) => {
       if (seq !== this._seqc) return;
       if (!ok) { this.setState({ card: null, cardErr: whyOf(j) }); return; }
+      // отдел: «Настроить» — только admin (PUT …/ceiling); потолок без срока, уровень лестницы — сегментом
       const card = s.kind === 'dept' ? { kind: 'dept', dept: true,
         head: { id: j.id, name: j.name, meta: 'потолок: ' + (LEVEL[j.ceiling] || j.ceiling || 'не задан') },
-        lead: j.mission || '', secs: [{ id: 'tools', tab: 'Потолок', title: 'Строки потолка отдела', rows: j.rows || [] }],
-        people: j.people || [], agents: j.agents || [], requests: [], revision: j.revision, can: { edit: 'none', request: false } } : j;
+        lead: j.mission || '', secs: j.secs || [], ceiling: j.ceiling || '', levels: j.levels || [],
+        people: j.people || [], agents: j.agents || [], requests: [], revision: j.revision,
+        can: { edit: this._canGrant() ? 'full' : 'none', request: false } } : j;
       this.setState({ card, cardErr: '' });
     });
   }
@@ -413,7 +433,9 @@ class Component extends DCLogic {
     this.setState({ draft: Object.assign({}, d, { [id]: Object.assign({}, base, patch) }) });
   }
   _isDirty(id) { const s = this._find(id), d = this.state.draft[id]; return !!(s && d && sig(s) !== sig(d)); }
-  _dirty() { return Object.keys(this.state.draft).filter(id => this._isDirty(id)).length; }
+  // уровень потолка отдела — не строка каталога, а сегмент: черновик в dlevel (null = не тронут, '' = снять)
+  _lvlDirty() { const c = this.state.card; return !!(c && c.dept && this.state.dlevel != null && this.state.dlevel !== (c.ceiling || '')); }
+  _dirty() { return Object.keys(this.state.draft).filter(id => this._isDirty(id)).length + (this._lvlDirty() ? 1 : 0); }
   _need(s) {
     const d = this.state.draft[s.id];
     if (!d || !this._isDirty(s.id)) return false;
@@ -427,13 +449,17 @@ class Component extends DCLogic {
       const d = this.state.draft[id];
       out.push(d.st === 'on' ? { id, st: 'on', op: d.op, seg: d.seg, lim: d.lim, off: d.off, till: d.till } : { id, st: 'off', till: d.till || '' });
     });
+    if (this._lvlDirty()) {
+      const lv = this.state.dlevel;   // сервер: новая уровневая строка сама снимает прежнюю
+      out.push(lv ? { id: 'role:' + lv, st: 'on', till: 'never' } : { id: 'role:' + this.state.card.ceiling, st: 'off', till: '' });
+    }
     return out;
   }
   tog(id) {
     const s = this._find(id), d = this.state.draft[id]; if (!s) return;
     if (d) { const dr = Object.assign({}, this.state.draft); delete dr[id]; this.setState({ draft: dr }); return; }
     if (s.st === 'on' || s.st === 'inh') this._touch(id, { st: 'off', till: '' });
-    else if (s.st === 'off') this._touch(id, { st: 'on', till: '', op: (s.ops || []).length > 1 ? 'read' : s.op });
+    else if (s.st === 'off') this._touch(id, { st: 'on', till: this.state.card.dept ? 'never' : '', op: (s.ops || []).length > 1 ? 'read' : s.op });
   }
   deny(id) { this._touch(id, { st: 'off', till: '' }); }
   setOp(id, op) { this._touch(id, { op }); }
@@ -451,7 +477,8 @@ class Component extends DCLogic {
     else { const i = off.indexOf(t); if (on) off.push(t); else off.splice(i, 1); }
     this._touch(id, { seg, off });
   }
-  cancelEdit() { this.setState({ draft: {}, basis: '' }); }
+  cancelEdit() { this.setState({ draft: {}, dlevel: null, basis: '' }); }
+  setDlevel(lv) { this.setState({ dlevel: lv === (this.state.card.ceiling || '') ? null : lv }); }
   setBasis(e) { this.setState({ basis: e.target.value }); }
   save() {
     const st = this.state, c = st.card, s = st.sel; if (!c || !s || st.panel !== 'card') return;
@@ -461,11 +488,19 @@ class Component extends DCLogic {
     const basis = st.basis.trim();
     if (rows.some(r => r.st === 'on') && !basis) { this._note('warn', 'Укажите основание — без основания право не выдаётся'); return; }
     this.setState({ busy: true });
-    get('/api/rights/subjects/' + s.kind + '/' + encodeURIComponent(s.id), { method: 'PUT',
+    const url = c.dept ? '/api/rights/departments/' + encodeURIComponent(s.id) + '/ceiling'
+      : '/api/rights/subjects/' + s.kind + '/' + encodeURIComponent(s.id);
+    get(url, { method: 'PUT',
       headers: { 'Content-Type': 'application/json', 'If-Match': String(c.revision) }, body: JSON.stringify({ rows, basis }) })
       .then(({ ok, j }) => {
         this.setState({ busy: false });
         if (!ok) { this._note('bad', whyOf(j)); return; }
+        if (c.dept) {   // потолок: сервер отвечает заметками без карточки — перечитываем
+          this.setState({ draft: {}, dlevel: null, basis: '' });
+          this._note('ok', 'Сохранено: ' + ((j.notes || []).join(', ') || 'без изменений') + ' — потолок действует сразу, журнал пополнен');
+          this.loadCard(); this.loadList();
+          return;
+        }
         this.setState({ card: j.card || c, draft: {}, basis: '' });
         this._note('ok', 'Сохранено: ' + ((j.notes || []).join(', ') || 'без изменений') + ' — действует сразу, журнал пополнен');
         this.loadList(); this.loadReqs();
@@ -556,20 +591,35 @@ class Component extends DCLogic {
       return o;
     });
   }
+  // «Что получает» — разделы-аккордеоны (слово владельца 19.12: сплошной список бесконечный): шапка
+  // раздела = разделитель с итогом, по клику раскрываются строки. Короткие разделы открыты сразу.
   _gview() {
     const c = this.state.card; if (!c || !c.secs) return [];
-    return c.secs.filter(sc => sc.id !== 'inh').map(sc => ({
-      title: sc.title, none: !(sc.rows || []).length,
-      rows: (sc.rows || []).map(s => {
-        let txt = '—', tone = 'mut';
-        if (s.st === 'on') { txt = 'выдано · ' + (OP[s.op] || s.op) + (s.till || s.never ? ' · ' + tillText({ till: s.never ? 'never' : s.till }) : ''); tone = 'ok'; }
+    const op = this.state.getOpen || {};
+    return c.secs.filter(sc => sc.id !== 'inh').map(sc => {
+      const src = sc.rows || [], n = src.length, k = { on: 0, inh: 0, cut: 0, off: 0 };
+      src.forEach(s => { if (s.st === 'on') k.on++; else if (s.st === 'inh') k.inh++; else if ((s.grant_ids || []).length) k.cut++; else k.off++; });
+      const dp = !!c.dept;   // у отдела строка в потолке, а не «выдана»
+      const sum = [k.on ? (dp ? 'в потолке ' : 'выдано ') + k.on : '', k.inh ? 'наследует ' + k.inh : '', k.cut ? 'сужено ' + k.cut : '',
+        k.off ? (dp ? 'не в потолке ' : 'не выдано ') + k.off : ''].filter(Boolean).join(' · ');
+      const open = n > 0 && (op[sc.id] != null ? op[sc.id] : n <= 6);
+      return { id: sc.id, title: sc.title, none: !n, sum, sumFg: k.on ? 'var(--ok-ink)' : 'var(--w55)', chev: n ? (open ? '▾' : '▸') : '',
+        open, cur: n ? 'pointer' : 'default', togFn: () => this.togSec(sc.id), togTitle: open ? 'свернуть' : 'раскрыть',
+        rows: src.map(s => {
+        let txt = dp ? 'не в потолке' : '—', tone = 'mut';
+        if (s.st === 'on') { txt = (dp ? 'в потолке · ' : 'выдано · ') + (OP[s.op] || s.op) + (s.till || s.never ? ' · ' + tillText({ till: s.never ? 'never' : s.till }) : ''); tone = 'ok'; }
         else if (s.st === 'inh') { txt = 'наследует · ' + (OP[s.op] || s.op); tone = 'ok'; }
         else if ((s.grant_ids || []).length) { txt = (s.off || []).length ? 'сужено · выключено ' + s.off.length : 'запрещено личной строкой'; tone = 'bad'; }
         if (s.kind === 'models' && s.st !== 'off' && (s.segs || []).length) txt += ' · ' + ((s.seg || []).length || (s.segs || []).length) + ' из ' + s.segs.length;
         if (s.lim != null) txt += ' · лимит ' + s.lim;
-        return { name: s.name, txt, fg: TONE[tone], why: whyTxt(s.why) };
-      })
-    }));
+          return { name: s.name, txt, fg: TONE[tone], why: whyTxt(s.why) };
+      }) };
+    });
+  }
+  togSec(id) {
+    const cur = Object.assign({}, this.state.getOpen), blk = this._gview().find(b => b.id === id);
+    cur[id] = !(blk && blk.open);
+    this.setState({ getOpen: cur });
   }
   _short(sc) {
     const rows = sc.rows || [];
@@ -577,7 +627,8 @@ class Component extends DCLogic {
     const on = rows.filter(r => (this.state.draft[r.id] || r).st === 'on').length;
     const p = rows.filter(r => this._need(r)).length;
     let t = '';
-    if (sc.id === 'tools') t = on ? 'вкл ' + on : 'по наследству';
+    if (this.state.card && this.state.card.dept) t = on ? 'в потолке ' + on : (rows.length ? 'пусто' : 'нет');
+    else if (sc.id === 'tools') t = on ? 'вкл ' + on : 'по наследству';
     else if (sc.id === 'models') {
       const m = rows[0], cur = m && (this.state.draft[m.id] || m);
       t = m && cur.st === 'on' && (cur.seg || []).length && (cur.seg || []).length < (m.segs || []).length ? 'сужены ' + cur.seg.length + ' из ' + m.segs.length : 'модели отдела';
@@ -613,9 +664,9 @@ class Component extends DCLogic {
     if (isReq) { txt = 'заявка у админа · ' + ru(q.requested_at); tone = 'warn'; }
     else if (live) { txt = (dirty ? (s.st === 'on' ? 'изменить · ' : 'включить · ') : '') + (OP[cur.op] || '') + (need ? ' · выберите срок' : (cur.till ? ' · ' + tillText(cur) : '')); tone = need ? 'warn' : 'ok'; }
     else if (stt === 'off') {
-      if (dirty) { txt = s.st === 'inh' ? 'запретить' + (need ? ' · выберите срок' : '') : 'отозвать'; tone = need ? 'warn' : 'bad'; }
+      if (dirty) { txt = st.card.dept ? 'снять с потолка' : (s.st === 'inh' ? 'запретить' + (need ? ' · выберите срок' : '') : 'отозвать'); tone = need ? 'warn' : 'bad'; }
       else if ((s.grant_ids || []).length) { txt = (s.off || []).length ? 'сужено · выключено ' + s.off.length : 'запрещено личной строкой'; tone = 'bad'; }
-      else { txt = s.lock ? (s.kind === 'role' ? 'выше потолка отдела' : 'нет в наследстве') : '—'; nameFg = 'var(--w62)'; }
+      else { txt = st.card.dept ? 'не в потолке' : (s.lock ? (s.kind === 'role' ? 'выше потолка отдела' : 'нет в наследстве') : '—'); nameFg = 'var(--w62)'; }
     } else { txt = 'наследует · ' + (OP[cur.op] || ''); tone = 'ok'; }
     if (dirty) { cardBg = 'rgba(245,158,11,.07)'; cardBd = 'rgba(245,158,11,.35)'; }
     const togOn = stt === 'on' || stt === 'inh';
@@ -636,19 +687,25 @@ class Component extends DCLogic {
       togOn, togBg: stt === 'inh' ? inh.bg : (live ? ACC : 'var(--w12)'), togBd: stt === 'inh' ? inh.bd : (live ? 'transparent' : 'var(--w14)'),
       knobBg: stt === 'inh' ? inh.knob : (live ? '#fff' : 'var(--w60)'), knob: togOn ? '18px' : '2px', togPe: togDis ? 'none' : 'auto',
       togTitle: stt === 'inh' ? (o.lim ? 'Наследует: выключение сузит наследство — со сроком' : 'Наследует: тумблер не переключается, запрет — ссылкой «запретить»')
-        : (togDis ? 'Недоступно' : (togOn ? 'Выключить' : (isLock ? 'Нет в наследстве: включение выдаст личную строку — со сроком и основанием' : 'Включить'))),
+        : (togDis ? 'Недоступно' : (togOn ? (st.card.dept ? 'Снять с потолка' : 'Выключить')
+          : (st.card.dept ? 'Добавить в потолок' : (isLock ? 'Нет в наследстве: включение выдаст личную строку — со сроком и основанием' : 'Включить')))),
       togFn: () => this.tog(s.id),
       stTxt: txt, stFg: TONE[tone], whyTxt: whyTxt(s.why), hasWhy: !!(s.why || []).length,
       hasCtl: live || ask || (!!q && o.canAsk) || (o.full && stt === 'inh' && !dirty),
       hasOps: ops.length > 0, ops,
       hasLim: live && s.kind === 'llm_key', lim: cur.lim == null ? '' : cur.lim, limFn: (e) => this.setLim(s.id, e),
-      hasTill: live && !need, tillTxt: tillText(cur), tillFn: () => this.togPick(s.id),
+      hasTill: live && !need && !st.card.dept, tillTxt: tillText(cur), tillFn: () => this.togPick(s.id),   // потолок — без срока
       hasAsk: ask, askFn: () => this.askOpen(s.id), askOpen: ask && st.reqFor === s.id, askVal: st.reqText, askSet: (e) => this.askText(e), askSend: () => this.sendAsk(s.id),
       hasUn: !!q && o.canAsk && isReq, unFn: () => this.unask(q.id),
       hasDeny: o.full && stt === 'inh' && !dirty, denyFn: () => this.deny(s.id),
       hasChips: chips.length > 0, chips,
       hasLadder: ladder, terms, hasDate: ladder && !!cur.date, dateVal: cur.date && cur.till && cur.till !== 'never' ? cur.till : '', dateFn: (e) => this.setDate(s.id, e)
     };
+  }
+  _dlevel() {
+    const c = this.state.card, cur = c.ceiling || '', pick = this.state.dlevel != null ? this.state.dlevel : cur;
+    return [{ id: '', t: 'не задан' }].concat((c.levels || []).map(lv => ({ id: lv, t: LEVEL[lv] || lv })))
+      .map(o => Object.assign(segBtn(o.t, pick === o.id, () => this.setDlevel(o.id)), { on: pick === o.id }));
   }
   _rview() {
     const st = this.state, can = this._canGrant(), me = this._uid(), names = st.names || {}, cat = st.cat || {};
@@ -680,9 +737,11 @@ class Component extends DCLogic {
       bad: ['rgba(239,68,68,.35)', 'rgba(239,68,68,.12)', 'var(--err-ink)'] };
     const nb = NB[nk] || NB.ok;
     const items = st.items || [], qq = (st.q || '').trim().toLowerCase();
-    // full — admin, limited — manager по своим агентам (пишут PUT); self — сам человек: только заявка админу, PUT ему закрыт (403)
-    const full = !!(c && c.can && c.can.edit === 'full'), self = !!(c && c.can && c.can.edit === 'self');
-    const canEdit = full || !!(c && c.can && c.can.edit === 'limited');
+    // full — admin, limited — manager по своим агентам (пишут PUT); self — сам человек: только заявка админу, PUT ему закрыт (403);
+    // dept — admin в карточке отдела: тот же редактор строк, но потолок без срока, без базы Keycloak и без «отозвать доступ»
+    const isFull = !!(c && c.can && c.can.edit === 'full'), self = !!(c && c.can && c.can.edit === 'self');
+    const dept = isFull && !!(c && c.dept);
+    const full = isFull && !dept, canEdit = isFull || !!(c && c.can && c.can.edit === 'limited');
     const n = c ? this._dirty() : 0, pend = c ? this._pending().length : 0;
     const e = isCard && st.ptab === 'edit' ? this._eview() : { tabs: [], rows: [], title: '' };
     const h = (c && c.head) || {}, cat = st.cat || {};
@@ -717,10 +776,11 @@ class Component extends DCLogic {
       pLead: c ? c.lead : '', pInh: inhSec ? inhSec.rows.map(r => r.name + ' (' + r.sub + ')').join(' · ') : '',
       getBlocks: this._gview(), pPeopleHas: !!(c && c.dept && (people || agents)),
       pPeople: [people ? 'Люди: ' + people : '', agents ? 'Агенты: ' + agents : ''].filter(Boolean).join(' · '),
-      eHint: self ? 'Свои права: что даёт роль и что выдано лично. Чего не хватает — заявка админу со сроком и основанием; решение — на его стороне.'
+      eHint: dept ? 'Потолок отдела — что отдел передаёт своим людям и агентам: уровень лестницы и строки поверх уровня организации (отдел без строк наследует её целиком). Без срока; действует сразу, каждая правка — в журнале ИБ.'
+        : self ? 'Свои права: что даёт роль и что выдано лично. Чего не хватает — заявка админу со сроком и основанием; решение — на его стороне.'
         : (c && c.can.edit === 'limited' ? 'Свой агент: можно сузить наследство — операцию, модели, запретить — но не выше потолка отдела. Выдать новое — заявка админу.'
         : (full ? 'Включайте строки и выбирайте срок. Наследство отдела остаётся, личная строка добавляет утверждённое или запрещает; база (роль, отдел) правится в Админ-панели.' : '')),
-      eBase: full,
+      eBase: full, eCeil: dept, eLevels: dept ? this._dlevel() : [],
       eRole: ((LEVEL[h.level] || h.level || '') + (extra.length ? ' + ' + extra.join(', ') : '')) || '—',
       eDept: (h.depts || []).map(x => cat['dept:' + x] || x).join(', ') || 'без отдела',
       eAdminFn: () => { const rt = this.props.rt; if (rt && rt.toAdmin) rt.toAdmin(); },

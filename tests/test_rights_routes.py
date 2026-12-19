@@ -326,6 +326,13 @@ def test_потолок_отдела(env):
     d = c.get("/api/rights/departments/audit").json()
     assert d["ceiling"] == "support" and {x["id"] for x in d["rows"]} == {"system:1c", "role:support"}
     assert [p["id"] for p in d["people"]] == ["u1", "m1"] and [a["id"] for a in d["agents"]] == ["ag1"]
+    # вкладка «Настроить»: лестница без admin, весь каталог строками «в потолке / не в потолке», сам отдел в «Доступ» не входит
+    assert d["levels"] == ["analyst", "manager", "support"]
+    secs = {s["id"]: s for s in d["secs"]}
+    assert list(secs) == ["tools", "models", "key", "who"] and [r["res"] for r in secs["who"]["rows"]] == ["finance"]
+    row = next(r for r in secs["tools"]["rows"] if r["id"] == "system:1c")
+    assert row["st"] == "on" and row["op"] == "write" and row["never"] is True
+    assert all(r["st"] == "off" and not r["lock"] and not r["why"] for r in secs["tools"]["rows"] if r["id"] != "system:1c")
     assert c.put("/api/rights/departments/audit/ceiling", json={"rows": [{"id": "role:manager", "st": "on", "till": "never"}], "basis": "ниже"}).status_code == 200
     assert c.get("/api/rights/departments/audit").json()["ceiling"] == "manager"
     assert c.put("/api/rights/departments/audit/ceiling", json={"rows": [{"id": "system:1c", "st": "off"}], "basis": "снято"}).json()["notes"] == ["снято: 1С"]
