@@ -1,4 +1,6 @@
 ---
+families: [management, product]
+families: [management, product]
 name: bft-draft
 description: По задаче из трекера (сущность issue из Redmine) составляет бизнес-функциональные требования (БФТ): цель, контекст, функциональные требования списком, критерии приёмки, границы. Только из задачи; пробелы помечает явно.
 tools: data_query, data_get, data_schema

@@ -1,7 +1,7 @@
 ---
 name: unit-economics-checker
 description: Считает unit-экономику инициативы в трёх сценариях: стоимость запроса против готовности платить, маржа, окупаемость, чувствительность; ищет допущение, ломающее результат. Вызывать после оценки и плана инфраструктуры.
-families: [analytics, finance]
+families: [analytics, finance, product]
 tools: market_intel, open_data, data_query, data_get, data_schema
 ---
 

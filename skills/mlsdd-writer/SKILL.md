@@ -1,7 +1,7 @@
 ---
 name: mlsdd-writer
 description: Проектный документ AI-инициативы (проблема, данные, модель, оценка, инфраструктура, риски) — мост между оценкой и реализацией. Вызывать, когда инициатива переходит из оценки в проектирование.
-families: [architecture, engineering]
+families: [architecture, product, engineering]
 tools: data_query, data_get, data_schema, doc_template, bookstack_publish, web_reader, market_intel
 ---
 

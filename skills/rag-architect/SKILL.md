@@ -1,7 +1,7 @@
 ---
 name: rag-architect
 description: Проектирует раздел «поиск/знания» плана инфраструктуры инициативы: чанкинг, эмбеддинги, векторная БД, реранкинг, оценка — со стоимостью. Вызывать, когда инициативе нужен RAG по регламентам или документам.
-families: [architecture, engineering]
+families: [architecture, product, engineering]
 tools: market_intel, open_data, web_search, web_reader, data_query, data_get, data_schema
 ---
 

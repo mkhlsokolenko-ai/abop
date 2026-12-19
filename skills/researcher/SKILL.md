@@ -1,7 +1,7 @@
 ---
 name: researcher
 description: Desk-исследование под вопрос заявки: рынок, конкуренты, регулирование, технологии — у каждого факта адрес и дата, дайджест вместо выгрузки. Вызывать, когда инициативе нужен контекст до оценки и планирования.
-families: [analytics, research]
+families: [analytics, product, research]
 tools: web_search, web_reader, market_intel, open_data, data_query, data_get, data_schema
 ---
 

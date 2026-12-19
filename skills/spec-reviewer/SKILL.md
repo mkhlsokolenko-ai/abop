@@ -1,4 +1,5 @@
 ---
+families: [analytics, finance, credit, audit, architecture, management, product, research, engineering, methodology, critic, decisions]
 name: spec-reviewer
 description: Проверяет спеку фичи на полноту acceptance-критериев и тестируемость. Вызывать перед тем, как писать код или тесты по спеке.
 tools: data_query, data_get, data_schema

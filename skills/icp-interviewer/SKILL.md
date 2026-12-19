@@ -1,7 +1,7 @@
 ---
 name: icp-interviewer
 description: Гайд интервью под сегмент (JTBD, Mom Test) и разбор настоящих интервью: заметки и транскрипты → цитаты → доказательства. Вызывать, когда заявке нужен голос клиента или репетиция интервью.
-families: [research]
+families: [product, research]
 tools: data_query, data_get, data_schema, doc_template, web_search, web_reader
 ---
 

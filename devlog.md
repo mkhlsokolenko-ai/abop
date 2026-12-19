@@ -242,3 +242,70 @@
 - Подтвердить у владельца распределение. Если LLM Proxy: сориентироваться — `server/llm_policy.py` (R-04, выкат 16.12 `6b2f7e2`), `server/llm_keys.py` + `server/routes/llm_keys.py` (вирт-ключи), `server/model_pools.py`, `server/routes/llm_pools.py` (пулы; подписка ChatGPT + GLM-5.4 — 17.12), журнал DEPLOY.md 16–17.12; отдельного дизайн-дока нет → предложить владельцу дизайн и маршрутизацию (пулы → каскад → вирт-ключи, OpenAI-эндпоинт), список файлов отправить `abop-16`.
 - Если права: шаг 2 «Отделы» — `head_sub/status/hr_key` в `server/families_store.py`, `cli/rights_snapshot.py` dry-run → списки владельцу; `--apply`, коммит, выкат — по слову. Затем 4 «Агенты» (`system` → enforce), 5 «Человек», 6 «Модели и включение».
 - Перед шагом 4 предупредить `abop-16` о смене режима `system`.
+
+## 2026-12-19 20:08 · session-20261219-2008.md
+
+### Решения
+- Разделение линий (слово 19:35): эта линия — закрыть Продуктовую вертикаль (шаги 3–6: MCP `mira-calc`, семья `product`, воркспейс-образ «Product», реальный прогон), затем **MCP-серверы и их подключения**; сосед — права, шаг 2 «Отделы» (слово владельца ей напрямую; LLM Proxy — позже по его слову).
+- Граница файлов: моё `server/mcp_registry.py`, `server/skill_tools.py`, `server/routes/{tools,desktop_compat}.py`, `server/chat_tools.py`, `verticals/`, `desktop/ui/core/wire113.js`, ростр `product` в `cli/ape.py`; её — `server/families_store.py`, `server/routes/families.py`, `cli/rights_snapshot.py`, `server/rights/*`, экран прав в `webapp/`; перед правкой `families_store.py` — предупреждать друг друга.
+- Семью «Продукт» строим на текущем состоянии прав (подтверждение соседа: гейты действуют только в запросах под человеком; смену режима `system` она обещает предупреждать).
+- Обе сессии работают в ОДНОЙ рабочей копии (общий HEAD): коммитить только свои файлы, перед пушем `git fetch`.
+- Архив выката — без `ops/`. Тег релиза поставил лёгкий (прежние были аннотированные) — на сборку не влияет; дальше `git tag -a -m`.
+
+### Исправления
+- Правок кода не было. Найдено и передано соседу: CI на main красный с первого прогона стека прав на CI (ubuntu, py3.11) — `tests/test_rights_gates.py` (4 теста: `assert [] == [...]`, теневых записей нет) и `tests/test_desktop_web_compat.py::test_с_организацией_вход_приложения_закрыт` (`звали == [1, 1]`); локально зелёные в изоляции и в полном наборе, с моими новыми тестами перед ними тоже. Лог: `gh run view 50513118471 --log-failed`.
+
+### Саммери
+# Сессия 19.12.2026, 19:25 → 20:08 (МСК) — коммит, выкат `9d916c8`, релиз 1.0.72, разделение линий
+
+## Goal
+- Слова владельца: «коммит и деплой» → «коммит пуш и релиз + сверься по планам с соседом, чтобы взять другой кусок работы: закончить Продуктовую вертикалью, затем MCP-серверы и подключения; LLM Proxy — сосед».
+
+## Done
+- Коммиты: `0310068` feat(skills), `96fd856` feat(chat), `136003d` feat(desktop), `f299937` feat(llm — витрина под R-04), `916e86a` ops(observability), `9d916c8` docs, `00cccbe` docs(deploy), `9561aaf` chore(release) 1.0.72, `5b18496` docs(deploy). Пуш main → origin/main = `5b18496`.
+- Прод = `9d916c8` (19:26–19:27, образ `c0f5ae4b6986`, откат `abop-webapi:prev-f7115e6`, `/opt/abop/.deployed-commit` = 9d916c8). До: чужой дрейф 0. После: md5 9 файлов = HEAD, маршруты `/api/chat/stream`, `/api/tools`, релеи чата на месте (анон 401), бандл `/desktop-ui-bundle` `6c1dca684075` несёт `toolPick13`/`tlRow13`, env 77, `.env` не тронут, tracebacks 0. Скрипты: `C:\Temp\abopops\post_verify.sh` (добавка к `verify_deploy.sh`, сама пишет `.deployed-commit`).
+- Релиз **desktop-v1.0.72**: GitHub Release `v1.0.72` — Windows (Setup 177 МБ, blockmap, `latest.yml`) + mac arm64/x64 + манифесты (dispatch run 50512716281), все джобы success. Версии: `desktop/package.json`, `package-lock.json` (2 места), `sidecar/config.py`, строка в `docs/RELEASE_DISCIPLINE.md`.
+- Журнал `docs/DEPLOY.md`: записи о выкате и о разделении линий/релизе. Память: `product-department-scenario`, `desktop-release-channel`, `prod-drift-check`, MEMORY.md.
+- Сверка с соседом abop-44 (стек прав, та же рабочая копия): возражений нет; прод сверил со своей стороны — права живы, `gate_deny` 0.
+
+## In progress
+- Незакрытого кода нет; мои файлы закоммичены и запушены.
+
+## Next steps
+- Следующий кусок (по слову владельца): Продуктовая вертикаль — шаг 3, MCP-сервер `mira-calc` из чистого ядра pmhucks (stdio в воркспейсе; реестр MCP принимает только http/sse — `server/mcp_registry.py:116`), затем семья `product` 7+1 (`docs/PRODUCT_FAMILY_ARCHITECTURE.md`), образ «Product», реальный прогон; далее MCP-серверы и подключения.
+- Хвосты: живая проверка чипов «+ инструмент» (веб; десктоп — после обновления до 1.0.72), `market_intel` (пустая схема args), живой LLM в шаге решения.
+- CI main: 5 CI-only падений — ожидаю ответа соседа, берёт ли в свой шаг.
+- Не делал: чистка 12 откатных образов `prev-*` (диск 84%) — по слову.
+
+## 2026-12-19 21:30 · session-20261219-2130.md
+
+### Решения
+- DEPLOY 20:1x: пакет mira-calc живёт в приватном fabric-gateway; шов = конверт ≤3800 + detail → артефакт (резать структурные данные отвергнуто); реестр/образ/роль на проде — по слову.
+- DEPLOY 21:05: семья product только из существующих навыков, слова без «рынок/icp/метрика/портфель»; пакет первой очереди = один агент-Оценщик + справочник стоимости + заявки; HITL-точки контракта = счётчику канвы (выход файлом не считается); вторая очередь — панель «Портфель», рецепты HF/цен/курсов, правила, pm_maturity; в общий индекс не лезу — `git add` по слову.
+
+### Исправления
+- `cli/ape.py` `_adapter_intake`: `\uf?` → `re.error`, `\xef\xbb\xbf?` делал BOM обязательным → `(?:\xef\xbb\xbf)?`.
+- Контракт требовал 3 HITL при 2 на канве → 2 точки; решение человека — в границах.
+- `_fam.py`: брал роли вместо навыков; `SKILL.md` без шапки (plan-portfolio) пропускается.
+
+### Саммери
+## Goal
+«доделываем Продуктовую вертикаль» (слово владельца 19.12 20:0x): шаги 3–6 — MCP mira-calc, семья product, пакет вертикали, воркспейс-образ и реальный прогон (прод — только отдельным словом).
+
+## Done
+- mira-calc: `Desktop/fabric-gateway/mira-calc/` (приватный репо; 136 тестов, Dockerfile, README; ничего не закоммичено) — прошлое окно.
+- Шов ABOP: `server/mcp_client.py` (`вызвать_по_имени(сырой=)`, `detail` вырезан из конверта), `server/skill_tools.py` `_mcp_конверт` (detail → артефакт Data Plane, конверт со ссылкой `артефакты`), `tests/test_mcp_envelope_artifact.py` (7).
+- Семья `product` 7+1: `cli/ape.py` (`AGENT_FAMILIES` после management, `_FAMILY_KW` после engineering), `server/routes/families.py:27` (`BIZ_FAMILIES`); `families:` в 23 `skills/*/SKILL.md` = объединение семей ростеров (`C:\Temp\abopops\_fam.py`, окончания строк сохранены).
+- Схемы `pm_*` (8) + `ref_*` (4) в `CANONICAL_SCHEMAS` (`cli/ape.py`, конец словаря), ключ цепочки `intake_id`; адаптер `intake` (`cli/ape.py`, после `register_adapter("transcript")`) — `*.md` с шапкой из `~/.ape/files/product/intakes`.
+- Пакет `verticals/product/`: `vertical.json`, `contract.json` (`product-assess-2026`, A1/T2, 2 HITL), `agent_body.json` (Оценщик: grill-me → idea-scorer → idea-selector → pdf под HITL), `recipes/{product_intake,ref_infra_benchmarks}.json`, `data/infra_benchmarks.json` (63 строки скриптом `C:\Temp\abopops\_bench.mjs` из vendor `cost-benchmarks.js`).
+- `tests/test_vertical_product.py` (15): сверка, контракт, граф, ростер, схемы, families, справочник, адаптер, установка через TestClient. Оба рецепта прогнаны локально (`C:\Temp\abopops\_e2e_product.py`: 63 + 1 запись, повтор без дублей).
+- Доки: `docs/PRODUCT_FAMILY_ARCHITECTURE.md` (§4 таблица и файл заявки, §7, §9 статус), `docs/DEPLOY.md` журнал (20:1x, 21:05). Память `product-department-scenario.md` обновлена.
+
+## In progress
+- Регрессия 56 файлов: 1062 passed; красны только `test_vertical_packages_data[product]` (2) — до `git add verticals/product`.
+
+## Next steps
+- По слову «коммит»: abop — pathspec `cli/ape.py server/mcp_client.py server/skill_tools.py server/routes/families.py skills/*/SKILL.md tests/test_mcp_envelope_artifact.py tests/test_vertical_product.py verticals/product docs/DEPLOY.md docs/PRODUCT_FAMILY_ARCHITECTURE.md` (`git fetch` перед пушем, чужие файлы не трогать; соседям abop-44/abop-6b — напомнить про их файлы); fabric-gateway — `mira-calc/` + `.gitignore`.
+- По слову на прод: запись mira-calc в реестре (discover → submit → approve, scope `["product"]`), образ, роль, выкат, `POST /api/verticals/product/install`, файл заявки в том `abop_ape`, первый прогон Оценщика; abop-44 предупредить ДО появления утверждённого сервера со scope product.
+- Вторая очередь локально: панель «Портфель», адаптеры `hf_catalog`/`ref_prices` + `schedule` рецептов, правила, `pm_maturity`, новые навыки; затем линия «MCP-серверы и их подключения».
+- Сообщить владельцу: readiness max 110 vs «Total = 100»; латентные баги pmhucks (DEFAULT_WACC, мутация снимков, валюта); семья product попадёт на прод со следующим деплоем.

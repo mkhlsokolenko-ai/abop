@@ -1,7 +1,7 @@
 ---
 name: plan-shift
 description: Готовит справку о смещении сроков проекта: что сдвинулось и почему, какие связи держат график, какие изменения дорожной карты предложить и что из сказанного на встрече уже решено, а что только предложено.
-families: [management]
+families: [management, product]
 safety:
   mode: read
   egress: internal

@@ -1,0 +1,255 @@
+# -*- coding: utf-8 -*-
+"""Вертикаль «Продуктовый менеджмент» как пакет: манифест не врёт, контракт честен, числа — из кода.
+
+Отдел продукта доказывает, что строить и стоит ли: баллы считает калькулятор, модель объясняет,
+решение принимает человек (docs/PRODUCT_FAMILY_ARCHITECTURE.md). Пакет — единица поставки,
+поэтому здесь проверяется то, что при расхождении узнаётся только у заказчика на первом прогоне:
+
+* манифест сходится с содержимым, всё требуемое есть в системе;
+* контракт проходит входной контроль, а граф агента собирается без ошибок — точки с человеком
+  на канве соответствуют точкам контракта;
+* навыки контракта — из ростера семьи «product», а сущности, на которые ссылаются навыки
+  отдела, описаны в CANONICAL_SCHEMAS (иначе обещание без схемы);
+* справочник стоимости несёт источник и дату у каждой строки и совпадает с модулем pmhucks.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import sys
+from pathlib import Path
+
+import pytest
+
+КОРЕНЬ = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(КОРЕНЬ))
+sys.path.insert(0, str(КОРЕНЬ / "cli"))
+for _k in ("KEYCLOAK_JWKS_URI", "ABOP_EXTRA_JWKS", "PG_DSN", "DATABASE_URL", "ABOP_PG_DSN"):
+    os.environ.pop(_k, None)
+os.environ.setdefault("ABOP_DEV_AUTH", "1")
+os.environ.setdefault("ABOP_RUN_WORKERS", "0")
+
+import ape  # noqa: E402
+from server import assembly, ingress  # noqa: E402
+from server.routes import verticals as v  # noqa: E402
+
+ПАКЕТ = КОРЕНЬ / "verticals" / "product"
+
+
+def _манифест() -> dict:
+    return json.loads((ПАКЕТ / "vertical.json").read_text(encoding="utf-8"))
+
+
+def _контракт() -> dict:
+    return json.loads((ПАКЕТ / "contract.json").read_text(encoding="utf-8"))
+
+
+def _агент() -> dict:
+    return json.loads((ПАКЕТ / "agent_body.json").read_text(encoding="utf-8"))
+
+
+def _навыки_семьи(fam: str) -> set[str]:
+    return {s for _, навыки in ape.AGENT_FAMILIES[fam]["members"].values() for s in навыки}
+
+
+def test_пакет_проходит_сверку():
+    ошибки = v._сверить(ПАКЕТ, _манифест())
+    assert ошибки == [], ошибки
+
+
+def test_всё_требуемое_есть_в_системе():
+    нет = v._чего_нет(_манифест())
+    assert not any(нет.values()), нет
+
+
+def test_контракт_проходит_входной_контроль_семьи_product():
+    res = ingress.validate(_контракт())
+    assert res.errors == [], res.errors
+    assert res.accepted
+    cr = _контракт()["capability_request"]
+    assert cr["family"] == "product"
+    assert cr["family"] in ape.AGENT_FAMILIES
+
+
+def test_агент_собирается_а_точки_с_человеком_совпадают_с_контрактом():
+    res = ingress.validate(_контракт())
+    проверка = assembly.check_graph(_агент()["graph"], res.intake, ape.skill_safety, reads_data=set())
+    assert проверка["errors"] == [], проверка["errors"]
+    assert проверка["warnings"] == [], проверка["warnings"]
+    контракта = len(_контракт()["deployment_contract"]["hitl_points"])
+    assert проверка["hitl_count"] == контракта
+    # Баллы — из калькулятора, а не из смелости узла: выше A1 отделу не дано.
+    assert проверка["autonomy_max"] == "A1"
+
+
+def test_навыки_контракта_и_агента_из_ростера_семьи():
+    ростер = _навыки_семьи("product")
+    for sid in _контракт()["capability_request"]["skills"]:
+        assert sid["id"] in ростер, sid
+        assert sid["id"] in ape.SKILLS, sid
+    на_канве = {n["skill"] for n in _агент()["graph"]["nodes"] if n.get("kind") == "skill"}
+    assert на_канве == {s["id"] for s in _контракт()["capability_request"]["skills"]}
+    # Роль оболочки — та, чью цепочку привозит агент.
+    роль = _манифест()["оболочка"]["роль_семьи"]
+    assert на_канве == set(ape.AGENT_FAMILIES["product"]["members"][роль][1])
+
+
+def test_у_семьи_семь_исполнителей_и_супервайзер():
+    члены = ape.AGENT_FAMILIES["product"]["members"]
+    assert len(члены) == 8 and "supervisor" in члены
+    for роль, (_, навыки) in члены.items():
+        assert навыки, роль
+        for s in навыки:
+            assert s in ape.SKILLS, f"{роль}: навык «{s}» отсутствует в каталоге"
+    assert ape.route_family("оцени инициативу по юнит-экономике и tco") == "product"
+    assert "product" in ape.detect_families("роадмап и бэклог гипотез")
+
+
+def test_сущности_навыков_отдела_описаны_в_схемах():
+    """Заявка, на которую ссылаются навыки без схемы в ядре, — обещание без проверки полей."""
+    пропущено = []
+    for sid in sorted(_навыки_семьи("product")):
+        файл = КОРЕНЬ / "skills" / sid / "template.json"
+        if not файл.is_file():
+            continue
+        входы = (json.loads(файл.read_text(encoding="utf-8")).get("inputs") or {})
+        for ведро in ("required", "optional"):
+            for it in (входы.get(ведро) or []):
+                if isinstance(it, dict) and it.get("from") == "data":
+                    if str(it.get("entity") or "") not in ape.CANONICAL_SCHEMAS:
+                        пропущено.append(f"{sid}: {it.get('entity')}")
+    assert not пропущено, пропущено
+    # Сквозной ключ цепочки артефактов — заявка: всё, что после неё, соединяется по intake_id.
+    for сущность in ("pm_opportunity", "pm_assessment", "pm_infra_plan", "pm_scenario",
+                     "pm_risk", "pm_metric", "pm_roadmap"):
+        assert ape.entity_join_key(сущность) == ["intake_id"], сущность
+        assert "intake_id" in ape.CANONICAL_SCHEMAS[сущность]["required"], сущность
+
+
+def test_families_в_шапке_навыков_равны_ростерам():
+    """`families:` навыка — объединение семей ростеров, а не чья-то память."""
+    принадлежность: dict[str, list[str]] = {}
+    for fam, блок in ape.AGENT_FAMILIES.items():
+        for _, навыки in (блок.get("members") or {}).values():
+            for s in навыки:
+                принадлежность.setdefault(s, [])
+                if fam not in принадлежность[s]:
+                    принадлежность[s].append(fam)
+    разошлись = []
+    for s in sorted(_навыки_семьи("product")):
+        текст = (КОРЕНЬ / "skills" / s / "SKILL.md").read_text(encoding="utf-8")
+        if not текст.startswith("---"):
+            continue                      # без шапки: карточка из SKILLS, семей не несёт
+        m = re.search(r"^families:\s*\[([^\]]*)\]", текст, re.M)
+        фактические = [x.strip() for x in m.group(1).split(",") if x.strip()] if m else []
+        if фактические != принадлежность[s]:
+            разошлись.append(f"{s}: {фактические} != {принадлежность[s]}")
+    assert not разошлись, разошлись
+
+
+def _строки() -> list[dict]:
+    return ape._adapter_json({"path": str(ПАКЕТ / "data" / "infra_benchmarks.json")})
+
+
+def test_справочник_стоимости_несёт_источник_и_дату_у_каждой_строки():
+    строки = _строки()
+    assert len(строки) >= 60
+    assert len({с["id"] for с in строки}) == len(строки)
+    for с in строки:
+        assert с["source_url"].startswith("https://github.com/mkhlsokolenko-ai/pmhucks/blob/"), с["id"]
+        assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(с["checked_at"])), с["id"]
+        assert с["lo"] <= с["mid"] <= с["hi"], с["id"]
+        assert с["unit"] in ("USD/мес", "USD/ГБ-мес"), с["id"]
+
+
+def test_справочник_стоимости_равен_модулю_pmhucks():
+    """Числа выписаны скриптом из cost-benchmarks.js (e623ad0), а не набраны руками:
+    три известные позиции модуля — сторож от «кто-то поправил цифру»."""
+    по_ид = {с["id"]: с for с in _строки()}
+    for ид, mid, lo, hi in (("metrics_stack/datadog", 600, 300, 1500),
+                            ("compliance/soc2", 2500, 1500, 5000),
+                            ("vector_db/pinecone", 33, 25, 70),
+                            ("compliance/fz152", 700, 300, 1800)):
+        assert (по_ид[ид]["mid"], по_ид[ид]["lo"], по_ид[ид]["hi"]) == (mid, lo, hi), ид
+
+
+def test_рецепт_справочника_читает_файл_пакета():
+    рец = json.loads((ПАКЕТ / "recipes" / "ref_infra_benchmarks.json").read_text(encoding="utf-8"))
+    норм = ape.normalize_recipe("ref_infra_benchmarks", рец)
+    assert норм["entity"] == "ref_infra_benchmark"
+    # В образе пакет лежит в /app; локально тот же файл читается по пути репозитория.
+    assert рец["source"]["path"] == "/app/verticals/product/data/infra_benchmarks.json"
+    assert set(рец["map"]) == set(_строки()[0])
+    assert "ref_infra_benchmark" in ape.CANONICAL_SCHEMAS
+
+
+def test_адаптер_заявок_читает_шапку_и_тело(tmp_path):
+    """Файл заявки = шапка «ключ: значение» + тело; число — числом, список — списком, CRLF не мешает."""
+    d = tmp_path / "intakes"
+    d.mkdir()
+    (d / "prd-001-assistant.md").write_text(
+        "---\nназвание: Ассистент поддержки\nзаказчик: Директор по сервису\n"
+        "проблема: 40 % обращений — типовые\nбюджет: 2500000\nсрок: 2027-Q2\nдата: 2026-12-19\n"
+        "статус: новая\nтеги: [nlu, rag]\n# комментарий: не поле\n---\n# Подробно\nПервый абзац.\n\nВторой.\n",
+        encoding="utf-8")
+    (d / "prd-002.md").write_text("---\r\nid: PRD-002\r\nназвание: «Чат с каталогом»\r\n---\r\nТело.\r\n",
+                                  encoding="utf-8", newline="")
+    строки = ape._adapter_intake({"target": str(d)})
+    assert [с["id"] for с in строки] == ["prd-001-assistant", "PRD-002"]
+    первая = строки[0]
+    assert первая["название"] == "Ассистент поддержки"
+    assert первая["бюджет"] == 2500000 and isinstance(первая["бюджет"], int)
+    assert первая["срок"] == "2027-Q2" and первая["дата"] == "2026-12-19"
+    assert первая["теги"] == ["nlu", "rag"]
+    assert "# комментарий" not in первая
+    assert первая["описание"] == "# Подробно\nПервый абзац.\n\nВторой."
+    assert (первая["источник"], первая["файл"]) == ("файл", "prd-001-assistant.md")
+    assert строки[1]["название"] == "«Чат с каталогом»" and строки[1]["описание"] == "Тело."
+    assert ape._intake_значение("'в кавычках'") == "в кавычках"
+
+
+def test_заявка_без_шапки_и_пустой_каталог_ошибки_а_не_пусто(tmp_path):
+    (tmp_path / "bad.md").write_text("# Просто текст без шапки\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="нет шапки"):
+        ape._adapter_intake({"target": str(tmp_path / "bad.md")})
+    пусто = tmp_path / "empty"
+    пусто.mkdir()
+    with pytest.raises(ValueError, match="заявок не найдено"):
+        ape._adapter_intake({"target": str(пусто)})
+
+
+def test_рецепт_заявок_читает_том_данных_а_не_образ():
+    рец = json.loads((ПАКЕТ / "recipes" / "product_intake.json").read_text(encoding="utf-8"))
+    норм = ape.normalize_recipe("product_intake", рец)
+    assert норм["entity"] == "pm_intake"
+    assert рец["source"]["kind"] == "intake"
+    assert "intake" in ape.SOURCE_ADAPTERS
+    # Заявки пишут люди: каталог переживает выкатку образа, потому что лежит в томе данных.
+    assert рец["source"]["target"].startswith("~/.ape/files/")
+    м = _манифест()
+    assert set(м["содержит"]["рецепты"]) == {"product_intake", "ref_infra_benchmarks"}
+    assert set(м["требует"]["адаптеры"]) == {"intake", "json"}
+
+
+def test_установка_ставит_контракт_рецепты_и_черновик_оценщика():
+    """Сквозной путь: ручка установки принимает контракт, кладёт рецепты и агента, и говорит об этом."""
+    from fastapi.testclient import TestClient
+    from server import rules_store, web_api
+    правила_было = dict(rules_store._MEM)
+    try:
+        r = TestClient(web_api.app).post("/api/verticals/product/install")
+        assert r.status_code == 200, r.text
+        д = r.json()
+        по_виду: dict[str, list] = {}
+        for строка in д["отчёт"]:
+            по_виду.setdefault(строка["что"], []).append(строка)
+            assert строка["итог"] in ("поставлен", "обновлён", "пропущен"), строка
+        # Правил пакет не везёт — значит, в отчёте их и нет: молча ничего не происходит.
+        assert set(по_виду) == {"контракт", "рецепт", "агент"}, по_виду.keys()
+        assert {с["id"] for с in по_виду["рецепт"]} == {"product_intake", "ref_infra_benchmarks"}
+        assert д["audit_id"] == "product-assess-2026" and д["агент"]
+        assert д["установлена"] is True
+    finally:
+        rules_store._MEM.clear()
+        rules_store._MEM.update(правила_было)

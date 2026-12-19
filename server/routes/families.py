@@ -24,7 +24,7 @@ router = APIRouter()
 
 # Деление на бизнесовые и инженерные семьи: первым нужен корпус норм и ABAC по отделу, вторым —
 # доступ к системам разработки. Константа живёт здесь, у реестра семей, а не в приложении.
-BIZ_FAMILIES = {"analytics", "finance", "credit", "architecture", "management"}
+BIZ_FAMILIES = {"analytics", "finance", "credit", "architecture", "management", "product"}
 
 
 @router.get("/api/family/collections")

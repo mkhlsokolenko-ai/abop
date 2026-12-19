@@ -1,0 +1,98 @@
+{
+ "recipe": "ref_infra_benchmarks",
+ "entity": "ref_infra_benchmark",
+ "status": "опубликован",
+ "version": 1,
+ "source": {
+  "kind": "json",
+  "path": "/app/verticals/product/data/infra_benchmarks.json"
+ },
+ "map_rows": [
+  {
+   "field": "id",
+   "spec": "col:id"
+  },
+  {
+   "field": "component",
+   "spec": "col:component"
+  },
+  {
+   "field": "key",
+   "spec": "col:key"
+  },
+  {
+   "field": "group",
+   "spec": "col:group"
+  },
+  {
+   "field": "unit",
+   "spec": "col:unit"
+  },
+  {
+   "field": "mid",
+   "spec": "col:mid"
+  },
+  {
+   "field": "lo",
+   "spec": "col:lo"
+  },
+  {
+   "field": "hi",
+   "spec": "col:hi"
+  },
+  {
+   "field": "note",
+   "spec": "col:note"
+  },
+  {
+   "field": "source_url",
+   "spec": "col:source_url"
+  },
+  {
+   "field": "checked_at",
+   "spec": "col:checked_at"
+  }
+ ],
+ "map": {
+  "id": {
+   "col": "id"
+  },
+  "component": {
+   "col": "component"
+  },
+  "key": {
+   "col": "key"
+  },
+  "group": {
+   "col": "group"
+  },
+  "unit": {
+   "col": "unit"
+  },
+  "mid": {
+   "col": "mid"
+  },
+  "lo": {
+   "col": "lo"
+  },
+  "hi": {
+   "col": "hi"
+  },
+  "note": {
+   "col": "note"
+  },
+  "source_url": {
+   "col": "source_url"
+  },
+  "checked_at": {
+   "col": "checked_at"
+  }
+ },
+ "rules": [],
+ "emit": {
+  "schema": "ref_infra_benchmark",
+  "ttl_sec": 10368000,
+  "schema_version": "1.0"
+ },
+ "заметка": "Ориентиры стоимости компонентов инфраструктуры (наблюдаемость, доставка, шлюз, векторное хранилище, соответствие) — публичные прайс-листы на конец 2026 г. в пересчёте на USD в месяц для команды 5–15 человек; это диапазон, а не котировка. Выписано из модуля cost-benchmarks.js калькуляторов pmhucks (коммит e623ad0) скриптом, а не перепечатано: source_url у строки ведёт к оригиналу, checked_at — дата сверки. Пересмотр — раз в квартал, вручную: открытого API с ценами поставщиков нет."
+}

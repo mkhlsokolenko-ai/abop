@@ -1278,6 +1278,26 @@ AGENT_FAMILIES = {
         "supervisor": ("Супервайзер отдела", ["spec-reviewer", "one-three-one"]),
         },
     },
+    # Продуктовый менеджмент — первая профессиональная вертикаль владельца (18.12.2026,
+    # docs/PRODUCT_FAMILY_ARCHITECTURE.md §5): «решай, что строить и стоит ли». Семь исполнителей
+    # и супервайзер; числа считают инструменты MCP mira-calc (утверждённый в реестре сервер с
+    # scope = product), навыки собирают факты и объясняют. Здесь только существующие навыки:
+    # новые (initiative-score, okr, brd-nfr…) посев допишет в роли, когда они появятся.
+    "product": {
+        "title": "Продукт", "profile": "research",
+        "mission": "Решай, что строить и стоит ли: проблема доказана, баллы и деньги посчитаны кодом, допущения явны, решение за человеком.",
+        "members": {
+            "product-discovery": ("Исследователь продукта", ["market-research", "jtbd-formulator", "icp-interviewer", "researcher"]),
+            "initiative-assessor": ("Оценщик инициатив", ["idea-scorer", "idea-selector", "grill-me"]),
+            "ai-infra-planner": ("Планировщик инфраструктуры ИИ", ["rag-architect", "mlsdd-writer", "adr-writer", "c4-diagram"]),
+            "product-economist": ("Экономист продукта", ["unit-economics-checker", "cost-estimator"]),
+            "pm-spec-writer": ("Постановщик", ["bft-draft", "user-stories", "spec-reviewer", "to-tickets", "agent-design-writer"]),
+            "pm-analyst": ("Аналитик продукта", ["dashboard-builder", "status-report"]),
+            "pm-roadmap": ("Хранитель роадмапа", ["plan-portfolio", "plan-shift", "roadmap-fact"]),
+            # супервайзер отдела (шаг 5 «Отделов агентов», ADR-083) — как в остальных семьях
+            "supervisor": ("Супервайзер отдела", ["spec-reviewer", "one-three-one"]),
+        },
+    },
     # ═══ Ресёрч и инженерные семьи (структурированы по ролям, как бизнес) ═══
     "research": {
         "title": "Ресёрч", "profile": "research",
@@ -1333,6 +1353,12 @@ _FAMILY_KW = {
     "management": ["задач", "тикет", "статус", "письм", "email", "встреч", "митинг", "трекер", "jira", "отчёт по проект", "напоминан"],
     "architecture": ["архитектур", "схем", "c4", "диаграмм", "api-дизайн", "api design", "контракт", "sdd", "vllm", "erd"],
     "engineering": ["код", "тест", "реализ", "fastapi", "docker", "endpoint", "коммит", "напиши функц", "багфикс", "rag", "память агент"],
+    # слова только специфичные для продуктовой работы: «рынок», «icp», «метрика», «портфель»
+    # остаются за семьями, что стоят выше по порядку (ресёрч, аналитика, менеджмент)
+    "product": ["продукт", "продакт", "инициатив", "инциатив", "initiative", "роадмап", "roadmap", "mvp",
+                "бэклог", "backlog", "гипотез", "custdev", "bft", "okr", "user stor", "истории пользовател",
+                "юнит-эконом", "unit-economic", "tco", "vram", "self-host", "инфраструктурн план",
+                "готовност к ии", "readiness"],
     "research": ["icp", "боль клиент", "jtbd", "спрос", "ценност", "интервью", "иде", "аналог", "рын", "конкурент", "ресёрч", "market"],
     "critic": ["критик", "риск", "слаб", "дыр", "прожар", "сломает", "ревью спек"],
     "decisions": ["adr", "зафиксир решени", "грейдер", "acceptance"],
@@ -5773,6 +5799,56 @@ CANONICAL_SCHEMAS = {
                           "hint": "отчёт подрядчика по пункту: подрядчик/статус/часы_факт/факт_финиш/причина_срыва/отклонение_дней/перерасход_часов/за_границами_ввода/предлагаемое_мероприятие"},
     "acceptance":  {"required": ["id", "проект", "пункт"], "join": ["проект", "пункт"],
                     "hint": "решение приёмки по пункту: решение_приёмки/дата_акта/часы_подтверждено/замечание/критично_для_ввода/источник"},
+    # ── Отдел продуктового менеджмента (docs/PRODUCT_FAMILY_ARCHITECTURE.md §4) ──
+    # Сквозной ключ цепочки «заявка → возможность → оценка → план → сценарии → риски → метрики» —
+    # intake_id: все артефакты говорят об ОДНОЙ заявке, и соединять их по ней значит видеть
+    # инициативу целиком. Числа в записях — только из калькулятора (mira-calc): каждая запись
+    # расчёта несёт model_version и дату справочников, чтобы вывод можно было воспроизвести.
+    "pm_intake":   {"required": ["id", "название"],     "join": ["id"],
+                    "hint": "заявка в отдел продукта: название/заказчик/проблема/гипотеза/ожидаемый_эффект/"
+                            "срок/бюджет/статус (новая|в оценке|принята|отклонена|в работе|закрыта)/"
+                            "источник (чат|файл)/дата"},
+    "pm_opportunity": {"required": ["id", "intake_id"], "join": ["intake_id"],
+                    "hint": "возможность по заявке (Исследователь): сегмент/JTBD/боли/доказательства "
+                            "(у каждого вывода цитата или адрес источника)/конкуренты/размер_рынка "
+                            "с методом оценки"},
+    "pm_assessment": {"required": ["id", "intake_id"],  "join": ["intake_id"],
+                    "hint": "оценка инициативы (Оценщик): initiative_score {итог, разбивка}, readiness "
+                            "{измерения, уровень}, ice/rice/wsjf, ранг в портфеле, условия («что должно "
+                            "быть правдой»), artifact_id, model_version, ref_synced_at"},
+    "pm_infra_plan": {"required": ["id", "intake_id"], "join": ["intake_id"],
+                    "hint": "план инфраструктуры ИИ (Планировщик): deployment_type (cloud|on-prem), "
+                            "модель, gpu_type, gpu_count, vram_gb, sla, cost_per_request, monthly_opex, "
+                            "tco, память модели, artifact_id, model_version, ref_synced_at"},
+    "pm_scenario": {"required": ["id", "intake_id"],   "join": ["intake_id"],
+                    "hint": "сценарий экономики (Экономист; не менее трёх на заявку): имя, вид "
+                            "(пессимист|база|оптимист), assumptions_used, p&l по годам, npv, irr, "
+                            "payback, dpp, cac, ltv, breakeven, tco, sensitivity, artifact_id, "
+                            "model_version, ref_synced_at"},
+    "pm_risk":     {"required": ["id", "intake_id"],   "join": ["intake_id"],
+                    "hint": "риск инициативы (семья «Критика»): риск, триггер, признак, мера"},
+    "pm_metric":   {"required": ["id", "intake_id"],   "join": ["intake_id"],
+                    "hint": "метрика эффектов инициативы (Аналитик): метрика, база, цель, источник "
+                            "данных, окно"},
+    "pm_roadmap":  {"required": ["id", "intake_id", "квартал"], "join": ["intake_id"],
+                    "hint": "пункт роадмапа (Хранитель роадмапа): квартал, intake_id, статус, "
+                            "зависимости, уверенность, источник факта"},
+    # Справочники расчётов: у каждой строки — источник и дата. Расчёт без свежего справочника
+    # всё равно считается (по встроенным таблицам), но называет это в warnings.
+    "ref_model_catalog": {"required": ["id"],          "join": ["id"],
+                    "hint": "каталог open-source моделей (Hugging Face Hub): id — репозиторий HF, "
+                            "name, category, params_b, active_params_b, is_moe, downloads, likes, "
+                            "pipeline_tag, last_modified, synced_at"},
+    "ref_api_price": {"required": ["id"],              "join": ["id"],
+                    "hint": "цены API за 1 млн токенов (LiteLLM): id — модель, provider, mode, "
+                            "input_per_1m, output_per_1m, cache_read_per_1m, max_input_tokens, "
+                            "max_output_tokens, deprecation_date, synced_at"},
+    "ref_fx_rate": {"required": ["id", "base", "quote", "rate"], "join": ["id"],
+                    "hint": "валютный курс: base, quote, rate — единиц quote за 1 base (USD/RUB 82.5 "
+                            "→ rate 82.5), date, synced_at"},
+    "ref_infra_benchmark": {"required": ["id"],        "join": ["id"],
+                    "hint": "ориентир стоимости компонента инфраструктуры (USD в месяц): component, "
+                            "group, unit, mid, lo, hi, note, source_url, checked_at"},
 }
 
 
@@ -11042,6 +11118,66 @@ register_adapter("transcript", _adapter_transcript, {
     "egress": "internal", "read_only": True, "badge": "разбирает код", "requires": [],
     "src_fields": [{"key": "target", "label": "файл или каталог",
                     "placeholder": "/app/demo/plan/daily_2026-10-16.txt"}]})
+
+
+def _intake_значение(зн: str):
+    """Скаляр шапки заявки: число — числом, [a, b] — списком, кавычки снимаются, остальное строкой."""
+    зн = зн.strip()
+    if len(зн) >= 2 and зн[0] == зн[-1] and зн[0] in "\"'":
+        return зн[1:-1]
+    if зн.startswith("[") and зн.endswith("]"):
+        return [_intake_значение(x) for x in зн[1:-1].split(",") if x.strip()]
+    for тип in (int, float):
+        try:
+            return тип(зн)
+        except ValueError:
+            continue
+    return зн
+
+
+def _adapter_intake(src: dict) -> list:
+    """pull-адаптер «заявка отдела продукта»: файлы *.md с шапкой (ключ: значение между `---`).
+
+    Вход в отдел — файл в репозитории `product` наравне с чатом (решение 18.12.2026). target —
+    файл или каталог. Шапка → поля записи pm_intake (ключи — как в схеме: название, заказчик,
+    проблема, гипотеза, ожидаемый_эффект, срок, бюджет, статус, дата), тело → «описание»;
+    id — из шапки, иначе из имени файла. Файл без шапки — ошибка: заявка без названной
+    проблемы не заявка, а молча пропущенный файл выглядел бы как «заявок нет»."""
+    цель = str(src.get("target") or src.get("путь") or "").strip()
+    if not цель:
+        raise ValueError("не указан файл или каталог заявок (target)")
+    каталог = os.path.expanduser(цель)
+    пути = ([os.path.join(каталог, и) for и in sorted(os.listdir(каталог)) if и.endswith(".md")]
+            if os.path.isdir(каталог) else [каталог])
+    out = []
+    for п in пути:
+        if not os.path.isfile(п):
+            continue
+        with open(п, encoding="utf-8") as f:
+            текст = f.read()
+        м = re.match(r"^(?:\xef\xbb\xbf)?---\s*\n(.*?)\n---\s*\n?(.*)$", текст, re.S)   # BOM не мешает
+        if not м:
+            raise ValueError(f"у заявки нет шапки «--- ключ: значение ---»: {os.path.basename(п)}")
+        строка = {"id": os.path.splitext(os.path.basename(п))[0],
+                  "источник": "файл", "файл": os.path.basename(п)}
+        for лин in м.group(1).splitlines():
+            if ":" not in лин or лин.lstrip().startswith("#"):
+                continue
+            к, зн = (x.strip() for x in лин.split(":", 1))
+            if к and зн:
+                строка[к.lower()] = _intake_значение(зн)
+        строка["описание"] = м.group(2).strip()
+        out.append(строка)
+    if not out:
+        raise ValueError("заявок не найдено (нужны *.md с шапкой)")
+    return out
+
+
+register_adapter("intake", _adapter_intake, {
+    "label": "Заявки отдела продукта (*.md с шапкой)", "category": "file",
+    "egress": "internal", "read_only": True, "badge": "разбирает код", "requires": [],
+    "src_fields": [{"key": "target", "label": "файл или каталог заявок",
+                    "placeholder": "~/.ape/files/product/intakes"}]})
 
 AGENT_TOOLS = {
     "read_file": (_t_read, 'прочитать локальный файл — args: {"path": "..."}'),

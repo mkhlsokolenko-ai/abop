@@ -1,7 +1,7 @@
 ---
 name: idea-scorer
 description: Оценивает одну идею (инициативу, заявку) по рубрике: боль, ICP, JTBD, данные, выполнимость, экономика, защищаемость, мотивация. Баллы считает калькулятор. Вызывать, когда нужно понять, стоит ли вкладываться.
-families: [analytics, research]
+families: [analytics, product, research]
 tools: web_search, web_reader, market_intel, open_data, data_query, data_get, data_schema
 ---
 

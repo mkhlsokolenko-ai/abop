@@ -1,7 +1,7 @@
 ---
 name: idea-selector
 description: Сравнивает идеи портфеля и показывает место инициативы: ICE/RICE/WSJF через калькулятор prioritize, размены и чувствительность («что поднимет ранг»). Вызывать при выборе между идеями и на пересмотре портфеля.
-families: [research]
+families: [product, research]
 tools: data_query, data_get, data_schema
 ---
 

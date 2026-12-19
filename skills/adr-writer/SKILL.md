@@ -1,7 +1,7 @@
 ---
 name: adr-writer
 description: Оформляет архитектурное решение (API или self-host, модель, векторная БД) как ADR в формате Nygard — с числами инструмента — и готовит черновик на ревью. Вызывать, когда решение принято или меняется.
-families: [architecture, decisions]
+families: [architecture, product, decisions]
 tools: data_query, data_get, data_schema, doc_template, web_search, web_reader
 ---
 

@@ -1,7 +1,7 @@
 ---
 name: agent-design-writer
 description: Проектирует агента инициативы до кода — границы, инструменты, data-need, память, деградация, наблюдаемость, eval — в формате паспорта агента ABOP. Вызывать, когда инициатива — агент, а не workflow.
-families: [analytics, architecture, engineering]
+families: [analytics, architecture, product, engineering]
 tools: data_query, data_get, data_schema, doc_template, web_reader, market_intel
 ---
 

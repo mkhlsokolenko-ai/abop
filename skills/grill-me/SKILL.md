@@ -1,7 +1,7 @@
 ---
 name: grill-me
 description: Допрашивает заявку в чате по дереву решения (проблема → сегмент → альтернатива → эффект → ограничения), по одному вопросу за ход. Вызывать до оценки инициативы или по слову «grill me» / «прожарь меня».
-families: [critic]
+families: [product, critic]
 tools: data_query, data_get, data_schema
 ---
 

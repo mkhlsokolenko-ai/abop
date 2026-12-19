@@ -1,4 +1,5 @@
 ---
+families: [management, product]
 name: user-stories
 description: Из сырых материалов (интервью, обращения поддержки, описание процесса, БФТ) собирает пользовательские истории и сценарии использования с критериями приёмки и приоритетом.
 tools: data_query, data_get, data_schema
