@@ -336,6 +336,72 @@ async def revoke(tenant: str | None = None, grant_id: str = "", *, by: str, reas
     return new
 
 
+async def amend(tenant: str | None = None, grant_id: str = "", *, action: str | None = None,
+                scope: dict | None = None, by: str, reason: str | None = None,
+                actor_sub: str | None = None) -> dict | None:
+    """Сузить строку, сменить операцию или лимит — срок не трогается (продление = новая строка с новым
+    основанием, §5 плана). Аудит `grant` с before/after, ревизия. Нет такой или не активна — None."""
+    tenant = tenant or текущий()
+    if not _has_pg():
+        m = _mem(tenant)
+        old = m["grants"].get(grant_id)
+        if not old or old["state"] != "active":
+            return None
+        new = {**old, "action": action or old["action"], "scope": scope if scope is not None else old["scope"]}
+        m["grants"][grant_id] = _jsonable(dict(new))
+        m["revision"] += 1
+        _mem_audit(m, _audit_entry(tenant, actor_sub or by, "grant", new, before=old, reason=reason))
+        return dict(new)
+    from ..db import _conn
+    async with _conn() as conn:
+        async with conn.transaction():
+            cur = await conn.execute(
+                "SELECT " + ", ".join(_COLS) + " FROM rights_grants WHERE tenant=%s AND id=%s "
+                "AND state='active' FOR UPDATE", (tenant, grant_id))
+            rec = await cur.fetchone()
+            if rec is None:
+                return None
+            old = dict(zip(_COLS, rec))
+            new = {**old, "action": action or old["action"], "scope": scope if scope is not None else old["scope"]}
+            await conn.execute("UPDATE rights_grants SET action=%s, scope=%s::jsonb WHERE tenant=%s AND id=%s",
+                               (new["action"], json.dumps(new["scope"]), tenant, grant_id))
+            await _bump_revision(conn, tenant)
+            await _insert_audit(conn, _audit_entry(tenant, actor_sub or by, "grant", new, before=old, reason=reason))
+    _drop_cache(tenant)
+    return new
+
+
+async def bump_epoch(tenant: str | None = None, kind: str = "", subject_id: str = "", dept_id: str | None = None) -> int:
+    """Закрыть сессии субъекта: эпоха = сейчас в `rights_subjects` (токен с iat < эпохи — 401 stale_token,
+    §5 плана). Возвращает число секунд эпохи."""
+    tenant = tenant or текущий()
+    now = _now()
+    if not _has_pg():
+        m = _mem(tenant)
+        m.setdefault("subjects", {})[(kind, subject_id)] = {"dept_id": dept_id, "epoch": now.isoformat()}
+        return int(now.timestamp())
+    from ..db import _conn
+    async with _conn() as conn:
+        await conn.execute(
+            "INSERT INTO rights_subjects (tenant, kind, id, dept_id, epoch) VALUES (%s, %s, %s, %s, %s) "
+            "ON CONFLICT (tenant, kind, id) DO UPDATE SET epoch = EXCLUDED.epoch, dept_id = EXCLUDED.dept_id",
+            (tenant, kind, subject_id, dept_id, now))
+    return int(now.timestamp())
+
+
+async def epoch_of(tenant: str | None = None, kind: str = "", subject_id: str = "") -> datetime | None:
+    tenant = tenant or текущий()
+    if not _has_pg():
+        rec = _mem(tenant).get("subjects", {}).get((kind, subject_id))
+        return datetime.fromisoformat(rec["epoch"]) if rec else None
+    from ..db import _conn
+    async with _conn() as conn:
+        cur = await conn.execute("SELECT epoch FROM rights_subjects WHERE tenant=%s AND kind=%s AND id=%s",
+                                 (tenant, kind, subject_id))
+        rec = await cur.fetchone()
+    return rec[0] if rec else None
+
+
 async def expire_due(tenant: str | None = None, *, today: date | None = None, actor_sub: str = "sweeper") -> list[str]:
     """Уборка срока: active с till < сегодня → expired (аудит `expire`, ревизия). Резолвер и так не
     считает истёкшую строку с полуночи — здесь только порядок в таблице."""
@@ -386,6 +452,107 @@ async def audit(tenant: str | None = None, *, actor_sub: str, action: str, subje
     from ..db import _conn
     async with _conn() as conn:
         return await _insert_audit(conn, entry)
+
+
+# ── заявки (шаг 3) ───────────────────────────────────────────────────────────────────────────
+# Заявка не меняет эффект, поэтому ревизию не трогает; решением админа рождается строка гранта
+# (source=request, та же транзакция у `decide_request` в routes — выдача через `add_grant`).
+
+_REQ_COLS = ("id tenant subject_kind subject_id dept_id resource_kind resource_id action scope state requested_by "
+             "requested_at basis decided_by decided_at deny_reason grant_id").split()
+REQ_STATES = ("open", "granted", "denied", "cancelled")
+
+
+async def add_request(tenant: str | None = None, *, subject_kind: str, subject_id: str, resource_kind: str,
+                      resource_id: str, action: str, requested_by: str, scope: dict | None = None,
+                      basis: str | None = None, dept_id: str | None = None, actor_sub: str | None = None) -> dict:
+    """Подать заявку: строка `rights_requests` (state=open) + аудит `request`."""
+    tenant = tenant or текущий()
+    if subject_kind not in SUBJECT_KINDS:
+        raise ValueError(f"subject_kind {subject_kind!r} не из реестра {SUBJECT_KINDS}")
+    if resource_kind not in RESOURCE_KINDS:
+        raise ValueError(f"resource_kind {resource_kind!r} не из реестра {RESOURCE_KINDS}")
+    if action not in ACTIONS:
+        raise ValueError(f"action {action!r} не из {ACTIONS}")
+    if resource_kind == "role" and resource_id == "admin" and subject_kind not in ("org", "dept"):
+        raise ValueError("admin строками не выдаётся — только admin из Keycloak или потолок отдела")
+    row = {"id": "req-" + uuid.uuid4().hex[:12], "tenant": tenant, "subject_kind": subject_kind,
+           "subject_id": subject_id or "", "dept_id": dept_id or None, "resource_kind": resource_kind,
+           "resource_id": resource_id or "", "action": action, "scope": scope or {}, "state": "open",
+           "requested_by": requested_by, "requested_at": _now().isoformat(), "basis": basis,
+           "decided_by": None, "decided_at": None, "deny_reason": None, "grant_id": None}
+    entry = _audit_entry(tenant, actor_sub or requested_by, "request", row, reason=basis)
+    if not _has_pg():
+        m = _mem(tenant)
+        m.setdefault("requests", {})[row["id"]] = _jsonable(dict(row))
+        _mem_audit(m, entry)
+        return dict(row)
+    from ..db import _conn
+    async with _conn() as conn:
+        async with conn.transaction():
+            await conn.execute("INSERT INTO rights_requests (" + ", ".join(_REQ_COLS) + ") VALUES ("
+                               + ", ".join(["%s::jsonb" if c == "scope" else "%s" for c in _REQ_COLS]) + ")",
+                           [json.dumps(row[c]) if c == "scope" else row[c] for c in _REQ_COLS])
+            await _insert_audit(conn, entry)
+    return dict(row)
+
+
+async def list_requests(tenant: str | None = None, **filters) -> list[dict]:
+    """Заявки арендатора с фильтрами по колонкам, новые сверху."""
+    tenant = tenant or текущий()
+    extra = set(filters) - set(_REQ_COLS)
+    if extra:
+        raise ValueError(f"фильтр по незнакомым колонкам: {sorted(extra)}")
+    if not _has_pg():
+        return [dict(r) for r in reversed(list(_mem(tenant).get("requests", {}).values()))
+                if all(r.get(k) == v for k, v in filters.items())]
+    where, params = ["tenant=%s"], [tenant]
+    for k, v in filters.items():
+        where.append(f"{k}=%s")
+        params.append(v)
+    from ..db import _conn
+    async with _conn() as conn:
+        cur = await conn.execute("SELECT " + ", ".join(_REQ_COLS) + " FROM rights_requests WHERE "
+                                 + " AND ".join(where) + " ORDER BY requested_at DESC, id", params)
+        return await _rows(cur)
+
+
+async def set_request(tenant: str | None = None, request_id: str = "", *, state: str, by: str,
+                      grant_id: str | None = None, deny_reason: str | None = None,
+                      actor_sub: str | None = None) -> dict | None:
+    """Сменить состояние заявки (granted | denied | cancelled) + аудит `decide`. Нет такой или уже
+    решена — None. Грант при `granted` создаёт вызывающий (`add_grant(request_id=…)`) — это две
+    записи одного решения; здесь только заявка."""
+    tenant = tenant or текущий()
+    if state not in REQ_STATES[1:]:
+        raise ValueError(f"state {state!r} не из {REQ_STATES[1:]}")
+    now = _now()
+    if not _has_pg():
+        m = _mem(tenant)
+        old = m.get("requests", {}).get(request_id)
+        if not old or old["state"] != "open":
+            return None
+        new = {**old, "state": state, "decided_by": by, "decided_at": now.isoformat(),
+               "deny_reason": deny_reason, "grant_id": grant_id}
+        m["requests"][request_id] = _jsonable(dict(new))
+        _mem_audit(m, _audit_entry(tenant, actor_sub or by, "decide", new, before=old, reason=deny_reason))
+        return dict(new)
+    from ..db import _conn
+    async with _conn() as conn:
+        async with conn.transaction():
+            cur = await conn.execute(
+                "UPDATE rights_requests SET state=%s, decided_by=%s, decided_at=%s, deny_reason=%s, grant_id=%s "
+                "WHERE tenant=%s AND id=%s AND state='open' RETURNING " + ", ".join(_REQ_COLS),
+                (state, by, now, deny_reason, grant_id, tenant, request_id))
+            rec = await cur.fetchone()
+            if rec is None:
+                return None
+            new = dict(zip(_REQ_COLS, rec))
+            old = {**new, "state": "open", "decided_by": None, "decided_at": None, "deny_reason": None,
+                   "grant_id": None}
+            await _insert_audit(conn, _audit_entry(tenant, actor_sub or by, "decide", new, before=old,
+                                                   reason=deny_reason))
+    return new
 
 
 # ── эффект субъекта ──────────────────────────────────────────────────────────────────────────

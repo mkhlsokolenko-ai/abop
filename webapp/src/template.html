@@ -2425,63 +2425,6 @@
           </div>
         </sc-if>
 
-        <!-- §5.10: персональная выдача права со сроком (grantEditor мокапа) -->
-        <sc-if value="{{ grantDlg }}" hint-placeholder-val="{{ false }}">
-          <div role="dialog" aria-modal="true" aria-label="Персональная выдача права" style="position: fixed; inset: 0; z-index: 87; display: flex; align-items: center; justify-content: center; padding: 24px;">
-            <div sc-camel-on-click="{{ closeGrantDlg }}" style="position: absolute; inset: 0; background: rgba(8,12,24,.72);"></div>
-            <div style="position: relative; width: 100%; max-width: 460px; background: var(--bg); border: 1px solid rgba(129,140,248,.35); border-radius: 18px; padding: 22px; display: flex; flex-direction: column; gap: 12px;">
-              <div style="display: flex; align-items: center; gap: 10px;">
-                <b style="font-size: 16px;">Персональная выдача права</b>
-                <button sc-camel-on-click="{{ closeGrantDlg }}" aria-label="Закрыть" style="margin-left: auto; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--w14); background: var(--w5); color: var(--ink); font-size: 12px;">✕</button>
-              </div>
-              <div style="font-size: 12.5px; color: var(--w62); line-height: 1.5;">Поверх роли из Keycloak, со сроком. Уровень применяется сразу (гейты кода его видят), ABAC-области остаются от роли. Выдача и отзыв пишутся в журнал ИБ.</div>
-              <select value="{{ grantSub }}" onChange="{{ grantSetUser }}" aria-label="Человек" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px;">
-                <option value="">— выберите человека —</option>
-                <sc-for list="{{ grantUsers }}" as="gu" hint-placeholder-count="3"><option value="{{ gu.sub }}">{{ gu.label }}</option></sc-for>
-              </select>
-              <select value="{{ grantLevel }}" onChange="{{ grantSetLevel }}" aria-label="Уровень надбавки" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px;">
-                <option value="manager">manager — менеджерские ручки</option>
-                <option value="analyst">analyst — только чтение</option>
-                <option value="support">support — сквозной доступ</option>
-              </select>
-              <input type="date" value="{{ grantUntil }}" onChange="{{ grantSetUntil }}" aria-label="Срок (дата)" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px; font-family: 'JetBrains Mono', monospace;">
-              <sc-if value="{{ grantErr }}" hint-placeholder-val="{{ false }}"><div style="font-size: 12.5px; color: var(--err-ink);">{{ grantErr }}</div></sc-if>
-              <div style="display: flex; gap: 10px; justify-content: flex-end;">
-                <button sc-camel-on-click="{{ closeGrantDlg }}" style="padding: 9px 16px; border: 1px solid var(--w14); border-radius: 10px; background: var(--w5); color: var(--ink); font-size: 12.5px; font-weight: 600;">Отмена</button>
-                <button sc-camel-on-click="{{ doGrantGive }}" style="padding: 9px 16px; border: none; border-radius: 10px; background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff; font-size: 12.5px; font-weight: 600;">{{ grantBtnLabel }}</button>
-              </div>
-            </div>
-          </div>
-        </sc-if>
-
-        <!-- §5.10: активные персональные надбавки (grantsList мокапа) -->
-        <sc-if value="{{ grantsDlg }}" hint-placeholder-val="{{ false }}">
-          <div role="dialog" aria-modal="true" aria-label="Активные надбавки" style="position: fixed; inset: 0; z-index: 87; display: flex; align-items: center; justify-content: center; padding: 24px;">
-            <div sc-camel-on-click="{{ closeGrantsDlg }}" style="position: absolute; inset: 0; background: rgba(8,12,24,.72);"></div>
-            <div style="position: relative; width: 100%; max-width: 560px; background: var(--bg); border: 1px solid rgba(129,140,248,.35); border-radius: 18px; padding: 22px; display: flex; flex-direction: column; gap: 12px; max-height: calc(100vh - 96px); overflow-y: auto;">
-              <div style="display: flex; align-items: center; gap: 10px;">
-                <b style="font-size: 16px;">Активные надбавки · {{ grantsActiveCount }}</b>
-                <button sc-camel-on-click="{{ closeGrantsDlg }}" aria-label="Закрыть" style="margin-left: auto; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--w14); background: var(--w5); color: var(--ink); font-size: 12px;">✕</button>
-              </div>
-              <div style="display: flex; flex-direction: column; gap: 8px;">
-                <sc-for list="{{ grantsRows }}" as="gr" hint-placeholder-count="2">
-                  <div style="display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--w10); border-radius: 11px; background: var(--w5);">
-                    <span style="font-size: 13px; font-weight: 600; color: var(--ink);">{{ gr.login }}</span>
-                    <span style="padding: 3px 10px; border-radius: 9999px; background: rgba(129,140,248,.16); color: var(--acc-ink2); font-size: 12px; font-weight: 700;">{{ gr.level }}</span>
-                    <span style="flex: 1;"></span>
-                    <span title="{{ gr.untilTitle }}" style="padding: 3px 10px; border-radius: 9999px; background: {{ gr.untilBg }}; color: var(--warn-ink); font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 700;">{{ gr.until }}</span>
-                    <button sc-camel-on-click="{{ gr.revoke }}" title="{{ gr.revokeTitle }}" style="padding: 6px 10px; border: 1px solid rgba(239,68,68,.3); border-radius: 8px; background: transparent; color: var(--err-ink); font-size: 11.5px; font-weight: 600;">отозвать</button>
-                  </div>
-                </sc-for>
-                <sc-if value="{{ grantsEmpty }}" hint-placeholder-val="{{ false }}"><div style="padding: 16px; border: 1px dashed var(--w14); border-radius: 12px; color: var(--w55); font-size: 13px;">Активных надбавок нет — протухшие чистятся при следующей выдаче.</div></sc-if>
-              </div>
-              <div style="font-size: 12px; color: var(--w55);">Каждая выдача истекает сроком и пишется в журнал ИБ. Надбавка не расширяет ABAC-области: полномочия без доступа к чужим данным.</div>
-              <div style="display: flex; justify-content: flex-end;">
-                <button sc-camel-on-click="{{ closeGrantsDlg }}" style="padding: 9px 16px; border: 1px solid var(--w14); border-radius: 10px; background: var(--w5); color: var(--ink); font-size: 12.5px; font-weight: 600;">Закрыть</button>
-              </div>
-            </div>
-          </div>
-        </sc-if>
   <sc-if value="{{ hasToasts }}" hint-placeholder-val="{{ false }}">
     <div aria-live="polite" style="position: fixed; top: 76px; right: 24px; z-index: 80; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; pointer-events: none;">
       <sc-for list="{{ toasts }}" as="t" hint-placeholder-count="0">
@@ -2546,39 +2489,6 @@
               </div>
             </sc-for>
             <sc-if value="{{ adminEmpty }}" hint-placeholder-val="{{ false }}"><div style="padding: 22px; text-align: center; color: var(--w62); font-size: 13px;">{{ adminNote }}</div></sc-if>
-          </div>
-          </sc-if>
-          <sc-if value="{{ isAR }}" hint-placeholder-val="{{ false }}">
-          <div style="display: flex; flex-direction: column; gap: 10px;">
-            <sc-if value="{{ isAdmV9 }}" hint-placeholder-val="{{ false }}">
-              <div style="padding: 14px 16px; border-radius: 14px; background: var(--w4); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 6px;">
-                <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase; color: var(--w62);">матрица прав · гейты кода</span>
-                <div style="font-size: 12.5px; color: var(--w62);">Матрица отражает гейты кода сервера: правится только то, что не зашито в код. Роли задаются в Keycloak, гейты — в исходнике.</div>
-                <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--acc-ink2);">{{ enfLine }}</div>
-              </div>
-            </sc-if>
-            <sc-for list="{{ rolesMatrix }}" as="r" hint-placeholder-count="4">
-              <div style="border: 1px solid {{ r.border }}; border-radius: 12px; padding: 14px 16px; background: {{ r.bg }};">
-                <div style="display: flex; align-items: center; gap: 10px;">
-                  <span style="padding: 3px 10px; border-radius: 9999px; background: {{ r.roleBg }}; color: {{ r.roleFg }}; font-size: 12px; font-weight: 700;">{{ r.label }}</span>
-                  <span style="font-size: 12px; color: var(--w50);">{{ r.count }} польз.</span>
-                </div>
-                <div style="margin-top: 8px; font-size: 12.5px; color: var(--w72);">{{ r.rights }}</div>
-                <div style="margin-top: 4px; font-size: 11.5px; color: var(--w66);">Области (ABAC): {{ r.areas }}</div>
-                <div title="{{ r.enforcedSample }}" style="margin-top: 6px; font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: var(--acc-ink2);">{{ r.enforcedText }}</div>
-              </div>
-            </sc-for>
-            <!-- §5.10: персональные надбавки прав со сроком («лично до 31.12») -->
-            <div style="padding: 14px 16px; border-radius: 14px; background: var(--w4); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 10px;">
-              <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase; color: var(--w62);">персональные надбавки</span>
-              <div style="font-size: 12.5px; color: var(--w62);">Право можно выдать человеку поверх роли из Keycloak: уровень выше, со сроком — «b.buhgalter: manager — выдано до 31.12». Пишется в журнал ИБ, истекает сроком; ABAC-области не расширяет.</div>
-              <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
-                <button sc-camel-on-click="{{ openGrantDlg }}" style="padding: 8px 13px; border: 1px solid var(--w14); border-radius: 9px; background: var(--w5); color: var(--ink); font-size: 12px; font-weight: 600;">выдать персонально</button>
-                <button sc-camel-on-click="{{ openGrantsList }}" style="padding: 8px 13px; border: 1px solid var(--w14); border-radius: 9px; background: var(--w5); color: var(--ink); font-size: 12px; font-weight: 600;">активные · {{ grantsActiveCount }}</button>
-                <span style="flex: 1;"></span>
-                <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w45);">{{ grantsNote }}</span>
-              </div>
-            </div>
           </div>
           </sc-if>
           <sc-if value="{{ isAS }}" hint-placeholder-val="{{ false }}">
@@ -2951,6 +2861,12 @@
                 </div>
               </div>
         </sc-if>
+
+        <!-- Права доступа (поправка 19.12): компонент Rights всегда смонтирован, экран гасим стилем —
+             та же причина, что у AdminScreens: поздний dc-import в sc-if не оживёт -->
+        <div aria-label="Права доступа" style="display: {{ accessDisp }};">
+          <dc-import name="Rights" rt="{{ rightsRt }}" matrix="{{ rolesMatrix }}" enf="{{ enfLine }}" hint-size="100%,700px"></dc-import>
+        </div>
 
         <!-- ══ РАСХОДЫ (v9, экран #6): дословный перенос scr-spend, числа живые — /api/billing ══ -->
         <sc-if value="{{ isSpendScreen }}" hint-placeholder-val="{{ false }}">
@@ -5930,7 +5846,7 @@ class Component extends DCLogic {
     this.onResize = () => this._applyNarrow();
     window.addEventListener('resize', this.onResize);
     const fromHash = (window.location.hash || '').replace('#', '');
-    const screens = ['overview','ingress','canvas','data','skills','agents','settings','security','lk','clients','spend','mcpgw','llm','tools','kb']; this.loadBackend(); this.loadMe(); this.reloadAgents(); this.loadOutChannels();   /* loadRuns ушёл в отложенную очередь loadBackend: журнал прогонов не виден в первую секунду */   // каналы вывода — с сервера, а не из списка в вёрстке
+    const screens = ['overview','ingress','canvas','data','skills','agents','settings','security','lk','clients','spend','mcpgw','llm','tools','kb','access']; this.loadBackend(); this.loadMe(); this.reloadAgents(); this.loadOutChannels();   /* loadRuns ушёл в отложенную очередь loadBackend: журнал прогонов не виден в первую секунду */   // каналы вывода — с сервера, а не из списка в вёрстке
     this.sanitize();
 
     const legacyLens = { fleet: 'ops', map: 'ops', runs: 'run', passport: 'envelope' };
@@ -5949,6 +5865,7 @@ class Component extends DCLogic {
       if (screens.indexOf(h) >= 0 && h !== this.state.screen) this.setState({ screen: h });
       if (h === 'clients') this.route('clients');   // данные реестра при прямой ссылке #clients
       if (h === 'spend') this.route('spend');
+      if (h === 'access') this.route('access');
       if (h === 'mcpgw') { this.loadMe(); this.loadMcp(); this.loadMcpGateways(); }  // v9 #9: шлюзу нужны отдел, реестр и шлюзы
       if (h === 'llm') { this.loadModels(); }  // v9 #10: экрану LLM нужны модели, провайдеры и статус
       if (h === 'tools') { this.loadTools(); }  // v9 #11: каталог тулов отдела при прямой ссылке #tools
@@ -6075,6 +5992,9 @@ class Component extends DCLogic {
     if (screen === 'canvas') this.loadOutChannels();
     if (screen === 'clients') this.loadClients();
     if (screen === 'spend') this.loadSpend();
+    // «Права доступа»: матрице ролей нужны люди и счётчики RBAC (тот же загрузчик, что у Админ-панели);
+    // читают его admin/support — остальным запросы ни к чему
+    if (screen === 'access' && ['admin','support'].indexOf(((this.state.me || {}).level)) > -1 && !(this.state.adminUsers || []).length && !this.state.adminLoading) this.loadAdmin();
     // v9-Настройки (#7, гейт выпилен): чеклисту «Обзор» нужны SCIM-статус и люди, сайдбару — системы
     if (screen === 'settings') {
       if (!(this.state.adminUsers || []).length) this.loadAdmin();
@@ -6600,6 +6520,9 @@ class Component extends DCLogic {
       ['tools', 'Инструменты'],
       ['settings', 'Настройки'],
       ['spend', 'Расходы'],
+      // «Права доступа» (слово владельца 19.12): экран трёх вкладок Пользователи · Агенты · Отделы;
+      // сюда переехала вкладка «Права» Админ-панели. Пункт виден всем: не-админ видит свои права и подаёт заявки.
+      ['access', 'Права доступа'],
       // «Админ-панель» в мокапе v9 живёт в рейле; вход дублирует меню профиля (goAdmin:
       // экран security + загрузка), не-админу экран честно скажет «нужны права».
       ['security', 'Админ-панель']
@@ -6640,7 +6563,7 @@ class Component extends DCLogic {
       const [id, label, href] = d;
       const active = s.screen === id;
       const glyphs = { overview: '◉', canvas: '⊞', skills: '✦', data: '⛁', agents: '◈', settings: '⚙', security: '⛨',
-                       clients: '⌂', dept: '▦', spend: '₽', kb: '▤', ingress: '⤓', mcpgw: '⧉', llm: '◇', tools: '⌥' };
+                       clients: '⌂', dept: '▦', spend: '₽', kb: '▤', ingress: '⤓', mcpgw: '⧉', llm: '◇', tools: '⌥', access: '☑' };
       let badge = id === 'runs' ? (!s.startedOnce ? '' : hitlPending ? '1' : (finished ? '' : '•')) : '';
       if (id === 'canvas') badge = hitlPending ? '1' : (s.startedOnce && !finished ? '•' : '');
       // бейдж «ждёт настройки» у Настроек — живое число чеклиста (checkWarnN ниже по рендеру
@@ -7177,7 +7100,7 @@ class Component extends DCLogic {
     const q = s.cmdkQuery.trim().toLowerCase();
     const cmdkResults = (q ? cmdkItems.filter(i => (i.label + ' ' + i.hint).toLowerCase().includes(q)) : cmdkItems).slice(0, 8);
 
-    const crumbs = { overview: 'Обзор', ingress: 'Загрузка аудитов', canvas: 'Граф', data: 'Данные', skills: 'Навыки', agents: 'Агенты', runs: 'Прогоны', map: 'Карта процессов', fleet: 'Карта процессов', passport: 'Паспорт', lk: 'Личный кабинет', settings: 'Настройки среды', security: 'Админ-панель', spend: 'Расходы' };
+    const crumbs = { overview: 'Обзор', ingress: 'Загрузка аудитов', canvas: 'Граф', data: 'Данные', skills: 'Навыки', agents: 'Агенты', runs: 'Прогоны', map: 'Карта процессов', fleet: 'Карта процессов', passport: 'Паспорт', lk: 'Личный кабинет', settings: 'Настройки среды', security: 'Админ-панель', spend: 'Расходы', access: 'Права доступа' };
     // Журнал прогонов: поиск по агенту/пользователю/идентификатору + фильтр вердикта и периода (клиентский,
     // по загруженному журналу — /api/runs уже отдаёт последние 100 с ABAC по отделу).
     const _rq = (s.runsQuery || '').trim().toLowerCase();
@@ -8200,10 +8123,10 @@ class Component extends DCLogic {
       tenantForeign: !!(s.me && (s.me.tenant_active || 'default') !== (s.me.tenant || 'default')),
       tenantForeignLine: 'Вы смотрите данные арендатора «' + ((s.me && s.me.tenant_active) || '')
         + '». Это чужая компания — правки уйдут ей.',
-      meName: (s.me && s.me.name) || 'Гость', meRole: s.me ? ({admin:'администратор',support:'поддержка',manager:'менеджер',analyst:'аналитик'}[s.me.level] || s.me.level) : 'вход не выполнен', meDept: s.me ? (s.me.department === '*' ? 'все области' : s.me.department) : '—', meInitials: (((s.me && s.me.name) || 'МС').replace('@','')).substr(0,2).toUpperCase(), meRing: s.me ? 'rgba(129,140,248,.5)' : 'var(--w10)', meAvatarBg: s.me ? (s.me.level==='admin' ? 'linear-gradient(135deg,#8b5cf6,#6366f1)' : (s.me.department==='finance' ? 'linear-gradient(135deg,#34d399,#059669)' : 'linear-gradient(135deg,#f59e0b,#d97706)')) : 'linear-gradient(135deg, #6366f1, #8b5cf6)', canMutate: !!s.me && ['manager','support','admin'].indexOf(s.me.level) > -1, notAuthed: !s.me, authed: !!s.me, userMenu: !!s.userMenu, toggleUserMenu: () => this.setState({ userMenu: !s.userMenu }), doLogout: () => this.logout(), demoUsers: this.demoAccounts().map(u => ({ username: u.username, label: u.label, deptLabel: u.deptLabel, tone: u.tone, pick: () => this.setState({ loginEmail: u.username }), bg: (s.me && s.me.department === u.deptId) ? 'rgba(129,140,248,.16)' : 'var(--w3)', ring: (s.me && s.me.department === u.deptId) ? 'rgba(129,140,248,.5)' : 'var(--w8)' })), loginEmail: s.loginEmail || '', setLoginEmail: (e) => this.setState({ loginEmail: e.target.value }), loginPass: (s.loginPass || ''), setLoginPass: (e) => this.setState({ loginPass: e.target.value }), loginJwt: s.loginJwt || '', setLoginJwt: (e) => this.setState({ loginJwt: e.target.value }), doLoginForm: () => { if (!s.loginEmail || !s.loginPass) { this.showToast('Введите логин и пароль'); return; } this.doLogin(s.loginEmail, s.loginPass); }, applyJwt: () => this.applyJwt(s.loginJwt), quickUsers: ['admin.abop','buh.analyst','pm.manager'].map(n => ({ name: n, fill: () => this.setState({ loginEmail: n }) })), readOnly: !!(s.me && s.me.level === 'analyst'), goLk: () => { this.setState({ userMenu: false }); this.go('lk'); }, isLkScreen: s.screen === 'lk', isSettingsScreen: s.screen === 'settings', isSecScreen: s.screen === 'security', adminTab: s.adminTab || 'users', adminTabs: [['users','Пользователи'],['roles','Роли и области'],['staff','Штат'],['limits','Лимиты'],['mcp','MCP'],['audit','Аудит ИБ']].map(t => ({ label: (t[0] === 'roles' && s.screen === 'security') ? 'Права' : t[1], pick: () => { this.setState({ adminTab: t[0] }); if (t[0] === 'limits') { this.loadRunLimits(); this.loadParallelism(); this.loadSchedTz(); } if (t[0] === 'mcp') this.loadMcp(); }, bg: (s.adminTab||'users')===t[0] ? 'linear-gradient(135deg,#6366f1,#8b5cf6)' : 'transparent', fg: (s.adminTab||'users')===t[0] ? 'var(--ink)' : 'var(--w55)' })), isAU: (s.adminTab||'users')==='users', isAR: (s.adminTab||'users')==='roles', isAS: (s.adminTab||'users')==='staff', isAA: (s.adminTab||'users')==='audit', isAL: (s.adminTab||'users')==='limits', isAM: (s.adminTab||'users')==='mcp',
+      meName: (s.me && s.me.name) || 'Гость', meRole: s.me ? ({admin:'администратор',support:'поддержка',manager:'менеджер',analyst:'аналитик'}[s.me.level] || s.me.level) : 'вход не выполнен', meDept: s.me ? (s.me.department === '*' ? 'все области' : s.me.department) : '—', meInitials: (((s.me && s.me.name) || 'МС').replace('@','')).substr(0,2).toUpperCase(), meRing: s.me ? 'rgba(129,140,248,.5)' : 'var(--w10)', meAvatarBg: s.me ? (s.me.level==='admin' ? 'linear-gradient(135deg,#8b5cf6,#6366f1)' : (s.me.department==='finance' ? 'linear-gradient(135deg,#34d399,#059669)' : 'linear-gradient(135deg,#f59e0b,#d97706)')) : 'linear-gradient(135deg, #6366f1, #8b5cf6)', canMutate: !!s.me && ['manager','support','admin'].indexOf(s.me.level) > -1, notAuthed: !s.me, authed: !!s.me, userMenu: !!s.userMenu, toggleUserMenu: () => this.setState({ userMenu: !s.userMenu }), doLogout: () => this.logout(), demoUsers: this.demoAccounts().map(u => ({ username: u.username, label: u.label, deptLabel: u.deptLabel, tone: u.tone, pick: () => this.setState({ loginEmail: u.username }), bg: (s.me && s.me.department === u.deptId) ? 'rgba(129,140,248,.16)' : 'var(--w3)', ring: (s.me && s.me.department === u.deptId) ? 'rgba(129,140,248,.5)' : 'var(--w8)' })), loginEmail: s.loginEmail || '', setLoginEmail: (e) => this.setState({ loginEmail: e.target.value }), loginPass: (s.loginPass || ''), setLoginPass: (e) => this.setState({ loginPass: e.target.value }), loginJwt: s.loginJwt || '', setLoginJwt: (e) => this.setState({ loginJwt: e.target.value }), doLoginForm: () => { if (!s.loginEmail || !s.loginPass) { this.showToast('Введите логин и пароль'); return; } this.doLogin(s.loginEmail, s.loginPass); }, applyJwt: () => this.applyJwt(s.loginJwt), quickUsers: ['admin.abop','buh.analyst','pm.manager'].map(n => ({ name: n, fill: () => this.setState({ loginEmail: n }) })), readOnly: !!(s.me && s.me.level === 'analyst'), goLk: () => { this.setState({ userMenu: false }); this.go('lk'); }, isLkScreen: s.screen === 'lk', isSettingsScreen: s.screen === 'settings', isSecScreen: s.screen === 'security', adminTab: s.adminTab === 'roles' ? 'users' : (s.adminTab || 'users'), adminTabs: [['users','Пользователи'],['staff','Штат'],['limits','Лимиты'],['mcp','MCP'],['audit','Аудит ИБ']].map(t => ({ label: t[1], pick: () => { this.setState({ adminTab: t[0] }); if (t[0] === 'limits') { this.loadRunLimits(); this.loadParallelism(); this.loadSchedTz(); } if (t[0] === 'mcp') this.loadMcp(); }, bg: (s.adminTab==='roles'?'users':(s.adminTab||'users'))===t[0] ? 'linear-gradient(135deg,#6366f1,#8b5cf6)' : 'transparent', fg: (s.adminTab==='roles'?'users':(s.adminTab||'users'))===t[0] ? 'var(--ink)' : 'var(--w55)' })), isAU: (s.adminTab==='roles'?'users':(s.adminTab||'users'))==='users', isAS: (s.adminTab==='roles'?'users':(s.adminTab||'users'))==='staff', isAA: (s.adminTab==='roles'?'users':(s.adminTab||'users'))==='audit', isAL: (s.adminTab==='roles'?'users':(s.adminTab||'users'))==='limits', isAM: (s.adminTab==='roles'?'users':(s.adminTab||'users'))==='mcp',
       // v9-экран #8 «Админ» (гейт admin выпилен): Аудит ИБ — живой журнал, старая заглушка мертва
       isAdmV9: s.screen === 'security',
-      isAuditV9: (s.adminTab||'users')==='audit' && s.screen === 'security',
+      isAuditV9: (s.adminTab==='roles'?'users':(s.adminTab||'users'))==='audit' && s.screen === 'security',
       isAuditOld: false,
       // этап 4б: статус SCIM — IdP-точка отвечает 401 когда токен задан (ждёт Bearer IdP), 503 когда нет
       scimLabel: (s.scimOn === null || s.scimOn === undefined) ? 'проверяю' : (s.scimOn ? 'подключён' : 'не включён'),
@@ -8734,33 +8657,6 @@ class Component extends DCLogic {
       impDlg: s.modal === 'skillimport',
       impUrl: s.impUrl || '', impMd: s.impMd || '', impPolish: !!s.impPolish,
       impBtnLabel: s.impBusy ? 'Заводим… (LLM)' : 'Завести',
-      // §5.10: персональные надбавки — dc-резолв хендлеров только из renderVals (грабля №9)
-      openGrantDlg: () => this.openGrantDlg(),
-      closeGrantDlg: () => this.closeGrantDlg(),
-      openGrantsList: () => this.openGrantsList(),
-      closeGrantsDlg: () => this.closeGrantsDlg(),
-      doGrantGive: () => this.doGrantGive(),
-      grantSetUser: (e) => this.setState({ grantSub: e.target.value }),
-      grantSetLevel: (e) => this.setState({ grantLevel: e.target.value }),
-      grantSetUntil: (e) => this.setState({ grantUntil: e.target.value }),
-      grantDlg: s.modal === 'grantgive',
-      grantsDlg: s.modal === 'grantslist',
-      grantSub: s.grantSub || '', grantLevel: s.grantLevel || 'manager',
-      grantUntil: s.grantUntil || '', grantErr: s.grantErr || '',
-      grantBtnLabel: s.grantBusy ? 'Выдаём…' : 'Выдать',
-      grantUsers: (s.adminUsers || []).map(u => ({
-        sub: u.id, label: (u.username || u.id) + ' · ' + (u.level || '—') + ' · ' + (u.department || '—') })),
-      grantsRows: (s.grantsList || []).map(g => ({
-        login: g.login || g.sub, level: g.level,
-        until: g.expired ? 'истекла' : 'до ' + String(g.until || '').split('-').reverse().join('.'),
-        untilBg: g.expired ? 'var(--w8)' : 'rgba(245,158,11,.14)',
-        untilTitle: g.expired ? 'выдано до ' + g.until + ' — протухло' : 'выдано до ' + g.until + ' · ' + (g.by || ''),
-        revoke: () => this.doGrantRevoke(g.sub),
-        revokeTitle: 'Снять надбавку у ' + (g.login || g.sub)
-      })),
-      grantsActiveCount: (s.grantsList || []).filter(g => !g.expired).length,
-      grantsEmpty: !(s.grantsList || []).length,
-      grantsNote: (s.grantsList || []).filter(g => !g.expired).length ? 'журнал ИБ: grant.grant / grant.revoke' : 'выдач нет',
       skillDrawer: s.modal === 'drawer',
       drawer: { title: sk.title, id: 'id: ' + sk.id }, drawerSafety,
       drawerBody: (function(){var b=(sk.sections&&sk.sections.length)?sk.sections.slice():[{head:'Когда применять',text:sk.when},{head:'Метод',text:sk.method},{head:'Definition of Done',text:sk.dod},{head:'Анти-паттерны',text:sk.anti}];if(sk.datasources&&sk.datasources.length){b=b.concat([{head:'Источники данных (Data Plane)',text:sk.datasources.map(function(d){return d.entity+' ['+d.kind+'] — '+d.note;}).join(' · ')}]);}return b;})(),
@@ -10703,6 +10599,10 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
       })(),
       // ── «Расходы» (v9, экран #6) ────────────────────────────────────────────────
       isSpendScreen: s.screen === 'spend',
+      // Права доступа (поправка 19.12): экран гасим стилем, компонент всегда смонтирован
+      isAccessScreen: s.screen === 'access', accessDisp: s.screen === 'access' ? 'block' : 'none',
+      rightsRt: { active: s.screen === 'access', me: s.me,
+        toAdmin: () => { this.setState({ userMenu: false }); this.go('security'); this.loadAdmin(); } },
       isMcpGwScreen: s.screen === 'mcpgw',
       mcpGwOn: true,
       goMcpgw: () => { this.setState({ userMenu: false }); this.go('mcpgw'); },
@@ -11663,62 +11563,6 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
         self.setState({ impBusy: false });
         self.showToast('Импорт не удался: ' + ((e && e.message) || e));
       });
-  }
-
-  // ── §5.10: персональные надбавки прав со сроком («лично до 31.12») ──
-  loadGrants() {
-    var self = this;
-    fetch('/api/admin/grants').then(function (r) { return r.ok ? r.json() : { grants: [] }; })
-      .then(function (d) { self.setState({ grantsList: d.grants || [] }); })
-      .catch(function () { self.setState({ grantsList: [] }); });
-  }
-  openGrantDlg() {
-    this.setState({ modal: 'grantgive', grantSub: '', grantLevel: 'manager', grantUntil: '', grantErr: '' });
-  }
-  closeGrantDlg() {
-    if (this.state.grantBusy) return;
-    this.setState({ modal: null });
-  }
-  doGrantGive() {
-    var self = this;
-    if (this.state.grantBusy) return;
-    var sub = this.state.grantSub, до = (this.state.grantUntil || '').trim();
-    if (!sub) { this.setState({ grantErr: 'Выберите человека — надбавка адресная.' }); return; }
-    if (!до) { this.setState({ grantErr: 'Укажите срок — персональная выдача всегда со сроком.' }); return; }
-    var чел = (this.state.adminUsers || []).filter(function (u) { return u.id === sub; })[0];
-    this.setState({ grantBusy: true, grantErr: '' });
-    fetch('/api/admin/grants', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sub: sub, login: (чел && чел.username) || '', level: this.state.grantLevel, until: до })
-    }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
-      .then(function (x) {
-        self.setState({ grantBusy: false });
-        if (!x.ok) { self.setState({ grantErr: ((x.j && x.j.detail) || 'сервер отказал') }); return; }
-        self.setState({ modal: null });
-        self.showToast('Право выдано до ' + (x.j.grant && x.j.grant.until || до) + ' — журнал ИБ');
-        self.loadGrants();
-      })
-      .catch(function (e) {
-        self.setState({ grantBusy: false, grantErr: ((e && e.message) || e) });
-      });
-  }
-  openGrantsList() {
-    this.setState({ modal: 'grantslist' });
-    this.loadGrants();
-  }
-  closeGrantsDlg() { this.setState({ modal: null }); }
-  doGrantRevoke(sub) {
-    var self = this;
-    fetch('/api/admin/grants/revoke', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sub: sub })
-    }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
-      .then(function (x) {
-        if (!x.ok) { self.showToast('Отзыв не удался: ' + ((x.j && x.j.detail) || 'сервер отказал')); return; }
-        self.showToast('Персональное право отозвано — журнал ИБ');
-        self.loadGrants();
-      })
-      .catch(function (e) { self.showToast('Отзыв не удался: ' + ((e && e.message) || e)); });
   }
 
   duplicateSkill(sk) {

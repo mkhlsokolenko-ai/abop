@@ -299,6 +299,12 @@ from .routes import access as _routes_access  # noqa: E402
 
 app.include_router(_routes_access.router)
 
+# Права доступа (шаг 3 плана имплементации): /api/rights/* — карточки субъектов, пакет строк,
+# заявки, потолки отделов, аудит, «почему есть доступ». Экраны — только веб-платформа.
+from .rights import routes as _routes_rights  # noqa: E402
+
+app.include_router(_routes_rights.router)
+
 # SCIM 2.0 (P1-4): провизионирование людей и отделов из IdP. Своя авторизация — Bearer
 # SCIM_TOKEN, а не JWT: у IdP нет учётки в ABOP. Ошибки — в формате SCIM, а не FastAPI.
 from .routes import scim as _routes_scim  # noqa: E402

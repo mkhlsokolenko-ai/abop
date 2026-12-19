@@ -777,6 +777,41 @@ CORS открыт для dev; в проде сузить до домена ср�
 SCIM + фейк httpx для Account REST), срез-2 — `tests/test_llm_keys.py`, маршрут прогонов —
 `tests/test_llm_pools.py`. Приёмка — `_deck_tmp/v9_access.py` (Playwright, моки).
 
+## Права доступа: `/api/rights/*` (шаг 3 плана имплементации, 19.12)
+
+Строки прав (`server/rights/store.py`, шаг 0) и резолвер (`resolver.py`) — снаружи через
+`server/rights/routes.py`. UI не считает права: читает view-model карточки (шапка, лид
+наследования, разделы `inh · tools · models · key · extra · who` со строками
+`{id «kind:res», name, sub, st: on|off|inh, op, ops, seg, segs, lim, off, till, never, why, lock, grant_ids}`)
+и шлёт пакет изменённых строк. Экраны — только веб-платформа (решение 19.12). Срок —
+`{days} | {date} | 'never' | n | 'YYYY-MM-DD'`; без срока — 422 `term_required`, без основания —
+422 `basis_required`. Ошибки — конверт `detail = {code, why: [...]}` (коды плана §7 + `bad_request`
+для непонятной строки). subject_id человека = id в Keycloak (=`sub` токена).
+
+| Метод и путь | Кто | Что |
+|---|---|---|
+| `GET /api/rights/me` | все | эффект вызывающего: `level, roles, depts, ceiling, why_level, res[], revision, requests_open, can{read, grant, request}` |
+| `GET /api/rights/catalog?kind=&q=` | support+ | что можно выдать: роли (лестница + доп. роли), отделы, агенты, системы, MCP-серверы (вид `tool`), ключи, `models` (одна строка, модели — `items`) + всё из потолков org/отделов |
+| `GET /api/rights/subjects?kind=user\|agent\|dept&q=` | support+ | списки вкладок: у людей `personal` (число личных строк) и ближайший `till`, `configured` (админ-API Keycloak) |
+| `GET /api/rights/subjects/{kind}/{id}` | support+; о себе — каждый; свой агент — владелец | карточка: `head, lead, secs[], requests[], revision, can{edit: full\|limited\|self\|none, request}`. `lock: true` — строка выше потолка (путь через заявку) |
+| `PUT /api/rights/subjects/{kind}/{id}` `{rows:[{id, st, op?, seg?, lim?, off?, till, dept?}], basis}` + `If-Match: revision` | admin (`full`); manager — свои агенты (`limited`: сузить в пределах потолка, роли/отделы — нельзя) | пакет → гранты (`on`), отзывы (`off` своей строки), строки запрета (`off` унаследованного; у manager — `narrow` до пустого), правка операции/лимита (`amend`, срок не трогается). Проверяется: потолок уровня (422 `exceeds_ceiling`), `admin` лично не выдаётся, доп. роли ≤2 в своём отделе и ≤1 в другом (422 `limit_reached`), ревизия (409 `revision_conflict`). Сначала весь пакет валидируется, потом применяется |
+| `POST /api/rights/subjects/{kind}/{id}/revoke-all` `{reason}` | admin | одно действие: все активные строки → revoked, открытые заявки → cancelled, аудит `revoke_all`, эпоха сессий + logout в Keycloak. Хуки по ключам/каналам/MCP/расписаниям — шаг 5 |
+| `POST /api/rights/subjects/{kind}/{id}/sessions` | admin | закрыть сессии (эпоха + KC logout), аудит `session_close` |
+| `POST /api/rights/grants` `{subject_kind, subject_id, res_kind, res_id, action, term, basis, scope?, dept_id?}` | admin | выдать напрямую одной строкой |
+| `PATCH /api/rights/grants/{gid}` `{action?, scope?, basis?}` | admin | сузить / сменить операцию или лимит — не срок (продление = новая строка с новым основанием) |
+| `POST /api/rights/grants/{gid}/revoke` `{reason}` | admin | отозвать строку |
+| `GET /api/rights/requests?state=open&mine=` · `POST /api/rights/requests` `{subject_kind, subject_id, res_kind, res_id, action, basis, scope?, dept_id?}` | читать — support+; подать — о себе каждый, за своего агента — manager+ | заявка `state=open`, аудит `request` |
+| `POST /api/rights/requests/{id}/decide` `{grant:{term, basis}}` или `{deny:{reason}}` | admin | решение: грант `source=request` с `request_id` + состояние заявки, аудит `decide`; уже решена — 409 |
+| `POST /api/rights/requests/{id}/cancel` | подавший или admin | отменить открытую заявку |
+| `GET /api/rights/departments/{fid}` | support+ | потолок отдела: `ceiling` (уровень), `rows[]`, `people[]`, `agents[]`, `revision` |
+| `PUT /api/rights/departments/{fid}/ceiling` `{rows:[{id, st, op?, seg?, lim?, till}], basis}` + `If-Match` | admin | уровень лестницы один (новый снимает прежний); `off` — снять строку с потолка |
+| `GET /api/rights/audit?subject=&kind=&limit=` | support+ | журнал `rights_audit`, новые сверху |
+| `GET /api/rights/check?subject=&kind=&res_kind=&res_id=&action=&item=` | support+; о себе — каждый | «Почему есть доступ»: `{allow, code, why[], level, revision}` (`resolver.check`) |
+
+Ручки гейтов (`/gates`, `/gates/{name}`) приходят со шагом 1 «Тень». Сторожи —
+`tests/test_rights_routes.py` (память, фейки Keycloak и сторов субъектов), стор/резолвер —
+`tests/test_rights_store.py`, `tests/test_rights_resolver.py`. План — `docs/ACCESS_RIGHTS_IMPL_PLAN.md`.
+
 ## Веб-версия десктопа: слой совместимости `/api/modules/*`
 
 Слово владельца 15.12: «вход в веб-версию нашего десктопа» — то же рабочее место из браузера.

@@ -1,0 +1,106 @@
+"""Субъекты прав (шаг 3 плана имплементации, docs/ACCESS_RIGHTS_IMPL_PLAN.md §3.1).
+
+Люди — из Keycloak тем же путём, что Админ-панель (`routes/admin.py::admin_users`), агенты и
+отделы — из их сторов. Здесь только чтение: права в Keycloak не пишутся, читаются роли и отдел
+из кадров. Люди кэшируются на 30 секунд — по ним ходит каждая строка списка «Пользователи».
+subject_id человека — id пользователя Keycloak (совпадает с `sub` токена)."""
+
+from __future__ import annotations
+
+import time
+
+from .. import agent_store, families_store, kc_admin
+from ..deps import _LEVELS, _role_level
+
+TTL = 30.0
+_КЭШ: dict = {"ts": 0.0, "users": []}
+
+# Роли вне лестницы, которые вправе появляться строками грантов (доп. роли). Лестница — deps._LEVELS.
+EXTRA_ROLES: tuple = ("auditor", "viewer")
+
+
+def levels() -> list[dict]:
+    """Лестница снизу вверх: [{id, level, ladder: true}] — выдаётся строками, кроме admin."""
+    return [{"id": lv, "level": i, "ladder": True} for i, lv in enumerate(_LEVELS)]
+
+
+def known_roles(seen: list[str] = ()) -> list[dict]:
+    """Каталог ролей: лестница + доп. роли (известные из кодца и реально встреченные у людей)."""
+    out = levels()
+    for r in sorted({x for x in list(EXTRA_ROLES) + list(seen) if x and x not in _LEVELS}):
+        out.append({"id": r, "level": None, "ladder": False})
+    return out
+
+
+async def users() -> list[dict]:
+    """Люди realm: [{id, username, email, name, enabled, roles, level, dept_id, department}].
+    Без настройки админ-API — пусто; при сбое Keycloak — прошлый список (права не должны
+    пропадать из-за дышащего IdP)."""
+    if not kc_admin.configured():
+        return []
+    if _КЭШ["users"] and time.monotonic() - _КЭШ["ts"] < TTL:
+        return [dict(x) for x in _КЭШ["users"]]
+    realm = kc_admin.realm()
+    r = await kc_admin.call("GET", f"/admin/realms/{realm}/users", params={"max": 200})
+    if r.status != 200 or not isinstance(r.body, list):
+        return [dict(x) for x in _КЭШ["users"]]
+    out = []
+    for usr in r.body:
+        uid = usr.get("id")
+        roles: list = []
+        try:
+            rr = await kc_admin.call("GET", f"/admin/realms/{realm}/users/{uid}/role-mappings/realm")
+            roles = [x.get("name") for x in (rr.body if rr.status == 200 and isinstance(rr.body, list) else [])
+                     if isinstance(x, dict) and x.get("name")]
+        except Exception:  # noqa: BLE001 — роли не прочитались: человек остаётся с базовым уровнем
+            pass
+        dept = ((usr.get("attributes") or {}).get("department") or [""])[0] or ""
+        out.append({"id": uid, "username": usr.get("username"), "email": usr.get("email"),
+                    "name": (usr.get("firstName", "") + " " + usr.get("lastName", "")).strip()
+                    or usr.get("username"),
+                    "enabled": usr.get("enabled", True), "roles": roles, "level": _role_level(roles),
+                    "dept_id": dept, "department": dept or "—"})
+    out.sort(key=lambda x: (_LEVELS.index(x["level"]) * -1, x["username"] or ""))
+    _КЭШ.update(ts=time.monotonic(), users=out)
+    return [dict(x) for x in out]
+
+
+async def user(uid: str) -> dict | None:
+    return next((x for x in await users() if x["id"] == uid), None)
+
+
+async def agents(q: str = "", limit: int = 500) -> list[dict]:
+    """Агенты арендатора (не retired): [{id, name, family, role, status, version, autonomy_max, created_at,
+    source, engine}] — как `agent_store.list_for`, с поиском по имени."""
+    items = await agent_store.list_for(None, limit=limit)
+    q = (q or "").strip().lower()
+    return [a for a in items if not q or q in (a.get("name") or "").lower() or q in a.get("id", "")]
+
+
+async def agent(aid: str) -> dict | None:
+    return await agent_store.get(aid)
+
+
+async def departments() -> list[dict]:
+    """Отделы = семьи: [{id, title, mission, kind, builtin, members}]"""
+    return [{"id": f["id"], "title": f.get("title") or f["id"], "mission": f.get("mission") or "",
+             "kind": f.get("kind") or "", "builtin": bool(f.get("builtin")), "members": f.get("members") or {}}
+            for f in await families_store.all()]
+
+
+async def department(fid: str) -> dict | None:
+    return next((d for d in await departments() if d["id"] == fid), None)
+
+
+async def departments_map() -> dict[str, str]:
+    """id отдела → название (для строк «отдел · роль»)."""
+    return {d["id"]: d["title"] for d in await departments()}
+
+
+def owner_of(created_by: str, people: list[dict]) -> dict | None:
+    """Владелец агента по `created_by`: sub, username или имя — как совпало. Не найден — None
+    (агент остаётся на строках org и потолке отдела, без звена владельца)."""
+    cb = (created_by or "").strip()
+    if not cb or cb == "dev":
+        return None
+    return next((p for p in people if cb in (p["id"], p.get("username"), p.get("name"), p.get("email"))), None)

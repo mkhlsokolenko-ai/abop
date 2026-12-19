@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Rights</title>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <style>
+  </style>
+</helmet>
+<!-- Права доступа (план имплементации, поправка 19.12): экран с вкладками Пользователи · Агенты · Отделы;
+     строка → правая панель «Что получает / Настроить / Заявки» (грамматика R‑04: строка «название · что
+     получает · настроить»). Состояние и обработчики — в скрипте компонента (DCLogic), данные — /api/rights/*.
+     Примитивы действующего прода: сегменты, чипы, шторка паспорта агента (Overlays), без новых классов. -->
+<div style="display: flex; flex-direction: column; gap: 16px; animation: ab-in .35s ease-out;">
+  <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+    <div style="flex: 1; min-width: 220px; display: flex; flex-direction: column; gap: 4px;">
+      <span style="font-size: 19px; font-weight: 800; letter-spacing: -.3px; color: var(--ink);">Права доступа</span>
+      <span style="font-size: 12.5px; color: var(--w55);">{{ subHead }}</span>
+    </div>
+    <sc-if value="{{ canRead }}" hint-placeholder-val="{{ false }}">
+    <input value="{{ q }}" onInput="{{ qFn }}" placeholder="поиск: имя, логин, почта" style="width: 260px; padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12px;" />
+    </sc-if>
+    <sc-if value="{{ canRead }}" hint-placeholder-val="{{ false }}"><button onClick="{{ matFn }}" title="Матрица RBAC: какие права даёт каждая роль — гейты кода сервера, только чтение" style="padding: 8px 13px; border: 1px solid {{ matBd }}; border-radius: 10px; background: {{ matBg }}; color: var(--ink); font-size: 12px; font-weight: 600; white-space: nowrap;">Матрица ролей</button></sc-if>
+    <button onClick="{{ reqsFn }}" title="Заявки на права: выдать, отказать, отменить" style="padding: 8px 13px; border: 1px solid var(--w14); border-radius: 10px; background: var(--w5); color: var(--ink); font-size: 12px; font-weight: 600; white-space: nowrap;">Заявки · {{ reqsN }}</button>
+  </div>
+
+  <sc-if value="{{ canRead }}" hint-placeholder-val="{{ false }}">
+  <div style="display: flex; gap: 6px; padding: 4px; border-radius: 12px; background: var(--w5); border: 1px solid var(--w10); width: fit-content;">
+    <sc-for list="{{ tabs }}" as="t" hint-placeholder-count="3">
+      <button onClick="{{ t.fn }}" style="padding: 7px 16px; border: none; border-radius: 9px; background: {{ t.bg }}; color: {{ t.fg }}; font-size: 12.5px; font-weight: 600;">{{ t.t }}</button>
+    </sc-for>
+  </div>
+  <!-- Матрица ролей: переехала из вкладки «Права» Админ-панели, только чтение (примитивы прежние) -->
+  <sc-if value="{{ matOpen }}" hint-placeholder-val="{{ false }}">
+  <div style="display: flex; flex-direction: column; gap: 10px;">
+    <div style="padding: 14px 16px; border-radius: 14px; background: var(--w4); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 6px;">
+      <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase; color: var(--w62);">матрица прав · гейты кода</span>
+      <div style="font-size: 12.5px; color: var(--w62);">Матрица отражает гейты кода сервера: правится только то, что не зашито в код. Роли задаются в Keycloak, гейты — в исходнике; личные строки — в «Пользователи».</div>
+      <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--acc-ink2);">{{ enf }}</div>
+    </div>
+    <sc-for list="{{ matrix }}" as="r" hint-placeholder-count="4">
+      <div style="border: 1px solid {{ r.border }}; border-radius: 12px; padding: 14px 16px; background: {{ r.bg }};">
+        <div style="display: flex; align-items: center; gap: 10px;">
+          <span style="padding: 3px 10px; border-radius: 9999px; background: {{ r.roleBg }}; color: {{ r.roleFg }}; font-size: 12px; font-weight: 700;">{{ r.label }}</span>
+          <span style="font-size: 12px; color: var(--w50);">{{ r.count }} польз.</span>
+        </div>
+        <div style="margin-top: 8px; font-size: 12.5px; color: var(--w72);">{{ r.rights }}</div>
+        <div style="margin-top: 4px; font-size: 11.5px; color: var(--w66);">Области (ABAC): {{ r.areas }}</div>
+        <div title="{{ r.enforcedSample }}" style="margin-top: 6px; font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: var(--acc-ink2);">{{ r.enforcedText }}</div>
+      </div>
+    </sc-for>
+  </div>
+  </sc-if>
+  <div style="border: 1px solid var(--w10); border-radius: 14px; overflow: hidden;">
+    <div style="display: grid; grid-template-columns: {{ grid }}; align-items: center; padding: 10px 16px; background: var(--w5); font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 1px; color: var(--w66); font-weight: 600;">
+      <sc-for list="{{ cols }}" as="c" hint-placeholder-count="6"><span>{{ c }}</span></sc-for>
+    </div>
+    <sc-for list="{{ rows }}" as="r" hint-placeholder-count="5">
+      <div onClick="{{ r.fn }}" style="display: grid; grid-template-columns: {{ grid }}; align-items: center; padding: 12px 16px; border-top: 1px solid var(--w6); cursor: pointer; background: {{ r.bg }};">
+        <span style="display: flex; flex-direction: column; gap: 2px; min-width: 0;"><span style="font-size: 13px; font-weight: 600; color: var(--ink);">{{ r.name }}</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w50); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ r.sub }}</span></span>
+        <span style="font-size: 12.5px; color: var(--w72);">{{ r.c1 }}</span>
+        <span style="font-size: 12.5px; color: var(--w72);">{{ r.c2 }}</span>
+        <span style="font-size: 12.5px; color: var(--w72);">{{ r.c3 }}</span>
+        <span style="font-size: 12.5px; color: var(--w72);">{{ r.c4 }}</span>
+        <button onClick="{{ r.fn }}" style="justify-self: end; padding: 7px 12px; border: 1px solid var(--w14); border-radius: 9px; background: var(--w5); color: var(--ink); font-size: 12px; font-weight: 600; white-space: nowrap;">настроить</button>
+      </div>
+    </sc-for>
+  </div>
+  <sc-if value="{{ loading }}" hint-placeholder-val="{{ false }}"><div style="padding: 18px; text-align: center; font-size: 13px; color: var(--w62);">Загружаю…</div></sc-if>
+  <sc-if value="{{ unconf }}" hint-placeholder-val="{{ false }}"><div style="padding: 14px 16px; border-radius: 12px; border: 1px solid rgba(245,158,11,.35); background: rgba(245,158,11,.12); color: var(--warn-ink); font-size: 12.5px;">Keycloak не настроен — список людей пуст. Личные строки прав при этом работают.</div></sc-if>
+  <sc-if value="{{ empty }}" hint-placeholder-val="{{ false }}"><div style="padding: 22px; text-align: center; border: 1px dashed var(--w14); border-radius: 14px; color: var(--w62); font-size: 13px;">{{ emptyText }}</div></sc-if>
+  </sc-if>
+  <sc-if value="{{ noRead }}" hint-placeholder-val="{{ false }}">
+  <div style="padding: 16px 18px; border: 1px solid var(--w10); border-radius: 14px; background: var(--w5); font-size: 12.5px; line-height: 1.5; color: var(--w72);">Список людей, агентов и отделов читают поддержка и администраторы. Ниже — ваши права: что даёт роль, что выдано лично и до какого срока; чего не хватает — заявка админу.</div>
+  </sc-if>
+
+  <sc-if value="{{ noteHas }}" hint-placeholder-val="{{ false }}"><div role="status" style="padding: 10px 14px; border-radius: 10px; border: 1px solid {{ noteBd }}; background: {{ noteBg }}; color: {{ noteFg }}; font-size: 12.5px;">{{ noteText }}</div></sc-if>
+  <sc-if value="{{ listErrHas }}" hint-placeholder-val="{{ false }}"><div style="padding: 10px 14px; border-radius: 10px; border: 1px solid rgba(239,68,68,.35); background: rgba(239,68,68,.12); color: var(--err-ink); font-size: 12.5px;">{{ listErr }}</div></sc-if>
+</div>
+<!-- Правая панель: шторка паспорта агента (Overlays) с мини-вкладками «Что получает / Настроить / Заявки» -->
+<sc-if value="{{ pOpen }}" hint-placeholder-val="{{ false }}">
+<div style="position: fixed; inset: 0; z-index: 72; display: flex; justify-content: flex-end;">
+  <div onClick="{{ closeFn }}" style="position: absolute; inset: 0; background: var(--scrim); backdrop-filter: blur(5px);"></div>
+  <div role="dialog" aria-modal="true" aria-label="{{ pTitle }}" style="position: relative; width: 640px; max-width: 95vw; height: 100%; display: flex; flex-direction: column; background: var(--bg2); border-left: 1px solid var(--w10); animation: ab-slide-in .28s cubic-bezier(.4,0,.2,1);">
+    <div style="display: flex; align-items: flex-start; gap: 12px; padding: 22px 26px 0;">
+      <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px;">
+        <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: .8px; text-transform: uppercase; color: var(--w45);">{{ pKick }}</span>
+        <span style="font-size: 20px; font-weight: 800; letter-spacing: -.4px; color: var(--ink);">{{ pName }}</span>
+        <span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--w50);">{{ pSub }}</span>
+      </div>
+      <button onClick="{{ closeFn }}" title="Закрыть (Esc)" style="width: 30px; height: 30px; border: 1px solid var(--w12); border-radius: 9px; background: var(--w5); color: var(--ink);">✕</button>
+    </div>
+    <div style="display: flex; gap: 6px; padding: 14px 26px 0; border-bottom: 1px solid var(--w8);">
+      <sc-for list="{{ pTabs }}" as="t" hint-placeholder-count="3">
+        <button onClick="{{ t.fn }}" style="padding: 8px 14px; border: none; border-bottom: 2px solid {{ t.bar }}; background: transparent; color: {{ t.fg }}; font-size: 12.5px; font-weight: 600;">{{ t.t }}</button>
+      </sc-for>
+    </div>
+    <sc-if value="{{ pBusy }}" hint-placeholder-val="{{ false }}"><div role="status" style="margin: 14px 26px 0; padding: 14px; border-radius: 12px; background: var(--w4); border: 1px solid var(--w8); font-size: 13px; color: var(--w60);">Загружаю…</div></sc-if>
+    <sc-if value="{{ pErrHas }}" hint-placeholder-val="{{ false }}"><div style="margin: 14px 26px 0; padding: 12px 14px; border-radius: 12px; background: rgba(239,68,68,.12); border: 1px solid rgba(239,68,68,.35); font-size: 12.5px; color: var(--err-ink);">{{ pErr }}</div></sc-if>
+    <sc-if value="{{ noteHas }}" hint-placeholder-val="{{ false }}"><div role="status" style="margin: 12px 26px 0; padding: 10px 14px; border-radius: 10px; border: 1px solid {{ noteBd }}; background: {{ noteBg }}; color: {{ noteFg }}; font-size: 12.5px;">{{ noteText }}</div></sc-if>
+
+    <div style="flex: 1; overflow-y: auto; padding: 18px 26px 26px; display: flex; flex-direction: column; gap: 14px;">
+      <sc-if value="{{ pGet }}" hint-placeholder-val="{{ false }}">
+        <p style="margin: 0; font-size: 13px; line-height: 1.55; color: var(--w70);">{{ pLead }}</p>
+        <span style="font-size: 12px; line-height: 1.5; color: var(--w55);">{{ pInh }}</span>
+        <sc-for list="{{ getBlocks }}" as="b" hint-placeholder-count="3">
+          <div style="display: flex; flex-direction: column; gap: 6px;">
+            <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: .8px; text-transform: uppercase; color: var(--w38);">{{ b.title }}</span>
+            <sc-for list="{{ b.rows }}" as="r" hint-placeholder-count="3">
+              <div style="display: flex; align-items: baseline; gap: 10px; padding: 8px 12px; border-radius: 10px; background: var(--w4); border: 1px solid var(--w8);">
+                <span style="flex: 1; min-width: 0; font-size: 12.5px; color: var(--ink);">{{ r.name }}</span>
+                <span title="{{ r.why }}" style="font-size: 12px; color: {{ r.fg }}; text-align: right;">{{ r.txt }}</span>
+              </div>
+            </sc-for>
+            <sc-if value="{{ b.none }}" hint-placeholder-val="{{ false }}"><span style="padding: 0 12px; font-size: 12px; color: var(--w50);">—</span></sc-if>
+          </div>
+        </sc-for>
+        <sc-if value="{{ pPeopleHas }}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; flex-direction: column; gap: 6px;">
+            <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: .8px; text-transform: uppercase; color: var(--w38);">люди и агенты отдела</span>
+            <span style="font-size: 12.5px; line-height: 1.55; color: var(--w72);">{{ pPeople }}</span>
+          </div>
+        </sc-if>
+      </sc-if>
+      <sc-if value="{{ pEdit }}" hint-placeholder-val="{{ false }}">
+        <span style="font-size: 12px; line-height: 1.5; color: var(--w55);">{{ eHint }}</span>
+        <sc-if value="{{ eBase }}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 12px; border-radius: 12px; background: var(--w4); border: 1px solid var(--w8);">
+          <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: .8px; text-transform: uppercase; color: var(--w45);">база · Keycloak</span>
+          <span style="padding: 3px 10px; border-radius: 9999px; background: rgba(99,102,241,.16); border: 1px solid rgba(129,140,248,.4); color: var(--acc-ink2); font-size: 11.5px; font-weight: 700;">{{ eRole }}</span>
+          <span style="font-size: 12px; color: var(--w70);">{{ eDept }}</span>
+          <button onClick="{{ eAdminFn }}" title="Роль и отдел человека правятся в Админ-панели · Пользователи" style="margin-left: auto; padding: 5px 10px; border: 1px solid var(--w14); border-radius: 9px; background: var(--w5); color: var(--ink); font-size: 11.5px; font-weight: 600;">править в Админ-панели ▸</button>
+        </div>
+        </sc-if>
+        <div style="display: flex; gap: 6px; padding: 4px; border-radius: 12px; background: var(--w5); border: 1px solid var(--w10); flex-wrap: wrap;">
+          <sc-for list="{{ eTabs }}" as="t" hint-placeholder-count="6">
+            <button onClick="{{ t.fn }}" style="display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 6px 12px; border: none; border-radius: 9px; background: {{ t.bg }}; color: {{ t.fg }}; font-size: 12px; font-weight: 600;">
+              <span>{{ t.t }}{{ t.ch }}</span><span style="font-size: 10.5px; font-weight: 500; color: {{ t.sub }};">{{ t.short }}</span>
+            </button>
+          </sc-for>
+        </div>
+        <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: .8px; text-transform: uppercase; color: var(--w38);">{{ eTitle }}</span>
+        <div style="display: flex; flex-direction: column; gap: 8px;">
+          <sc-for list="{{ eRows }}" as="r" hint-placeholder-count="4">
+            <div style="display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 12px; background: {{ r.cardBg }}; border: 1px solid {{ r.cardBd }};">
+              <div style="display: flex; align-items: center; gap: 10px;">
+                <button onClick="{{ r.togFn }}" role="switch" aria-checked="{{ r.togOn }}" aria-label="{{ r.name }}" title="{{ r.togTitle }}" style="flex: none; width: 34px; height: 19px; border-radius: 9999px; border: 1px solid {{ r.togBd }}; background: {{ r.togBg }}; position: relative; pointer-events: {{ r.togPe }};"><span style="position: absolute; top: 2px; left: {{ r.knob }}; width: 13px; height: 13px; border-radius: 50%; background: {{ r.knobBg }};"></span></button>
+                <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px;"><span style="font-size: 12.5px; font-weight: 600; color: {{ r.nameFg }};">{{ r.name }}</span><span style="font-size: 11.5px; color: var(--w55);">{{ r.sub }}</span></span>
+                <span title="{{ r.whyTxt }}" style="font-size: 12px; color: {{ r.stFg }}; text-align: right; max-width: 46%;">{{ r.stTxt }}</span>
+              </div>
+              <sc-if value="{{ r.hasCtl }}" hint-placeholder-val="{{ false }}">
+              <div style="display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap;">
+                <sc-if value="{{ r.hasOps }}" hint-placeholder-val="{{ false }}">
+                <span style="display: flex; gap: 4px; padding: 3px; border-radius: 10px; background: var(--w5); border: 1px solid var(--w10);">
+                  <sc-for list="{{ r.ops }}" as="o" hint-placeholder-count="3"><button onClick="{{ o.fn }}" style="padding: 4px 10px; border: none; border-radius: 7px; background: {{ o.bg }}; color: {{ o.fg }}; font-size: 11.5px; font-weight: 600;">{{ o.t }}</button></sc-for>
+                </span>
+                </sc-if>
+                <sc-if value="{{ r.hasLim }}" hint-placeholder-val="{{ false }}"><input type="number" min="0" value="{{ r.lim }}" onInput="{{ r.limFn }}" title="Лимит ключа" style="width: 110px; padding: 5px 9px; border: 1px solid var(--w14); border-radius: 8px; background: var(--s70); color: var(--ink); font-size: 12px; font-family: 'JetBrains Mono', monospace;" /></sc-if>
+                <sc-if value="{{ r.hasTill }}" hint-placeholder-val="{{ false }}"><button onClick="{{ r.tillFn }}" title="Изменить срок" style="padding: 5px 10px; border: 1px solid var(--w12); border-radius: 9999px; background: var(--w5); color: var(--w70); font-size: 11.5px; font-weight: 600; font-family: 'JetBrains Mono', monospace;">{{ r.tillTxt }}</button></sc-if>
+                <sc-if value="{{ r.hasAsk }}" hint-placeholder-val="{{ false }}"><button onClick="{{ r.askFn }}" style="padding: 5px 11px; border: 1px solid rgba(129,140,248,.4); border-radius: 9px; background: rgba(99,102,241,.16); color: var(--acc-ink2); font-size: 11.5px; font-weight: 600;">Заявка админу</button></sc-if>
+                <sc-if value="{{ r.hasUn }}" hint-placeholder-val="{{ false }}"><button onClick="{{ r.unFn }}" style="padding: 5px 10px; border: none; background: transparent; color: var(--w62); font-size: 11.5px; text-decoration: underline;">отменить заявку</button></sc-if>
+                <sc-if value="{{ r.hasDeny }}" hint-placeholder-val="{{ false }}"><button onClick="{{ r.denyFn }}" title="Личная строка-запрет поверх наследства, со сроком" style="padding: 5px 10px; border: none; background: transparent; color: var(--err-ink); font-size: 11.5px; text-decoration: underline;">запретить</button></sc-if>
+              </div>
+              </sc-if>
+              <sc-if value="{{ r.hasChips }}" hint-placeholder-val="{{ false }}">
+              <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                <sc-for list="{{ r.chips }}" as="c" hint-placeholder-count="4"><button onClick="{{ c.fn }}" title="{{ c.title }}" style="padding: 4px 10px; border-radius: 9999px; border: 1px solid {{ c.bd }}; background: {{ c.bg }}; color: {{ c.fg }}; font-size: 11px; font-weight: 600; pointer-events: {{ c.pe }};">{{ c.t }}</button></sc-for>
+              </div>
+              </sc-if>
+              <sc-if value="{{ r.hasLadder }}" hint-placeholder-val="{{ false }}">
+              <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w50);">срок</span>
+                <span style="display: flex; gap: 4px; padding: 3px; border-radius: 10px; background: var(--w5); border: 1px solid var(--w10);">
+                  <sc-for list="{{ r.terms }}" as="o" hint-placeholder-count="7"><button onClick="{{ o.fn }}" style="padding: 4px 10px; border: none; border-radius: 7px; background: {{ o.bg }}; color: {{ o.fg }}; font-size: 11.5px; font-weight: 600; font-family: 'JetBrains Mono', monospace;">{{ o.t }}</button></sc-for>
+                </span>
+                <sc-if value="{{ r.hasDate }}" hint-placeholder-val="{{ false }}"><input type="date" value="{{ r.dateVal }}" onChange="{{ r.dateFn }}" aria-label="Своя дата" style="padding: 5px 9px; border: 1px solid var(--w14); border-radius: 8px; background: var(--s70); color: var(--ink); font-size: 12px;" /></sc-if>
+              </div>
+              </sc-if>
+              <sc-if value="{{ r.askOpen }}" hint-placeholder-val="{{ false }}">
+              <div style="display: flex; gap: 6px; align-items: center;">
+                <input value="{{ r.askVal }}" onInput="{{ r.askSet }}" placeholder="основание заявки — зачем" style="flex: 1; padding: 7px 10px; border: 1px solid var(--w14); border-radius: 8px; background: var(--s70); color: var(--ink); font-size: 12px;" />
+                <button onClick="{{ r.askSend }}" style="padding: 7px 12px; border: none; border-radius: 9px; background: linear-gradient(135deg,#6366f1,#8b5cf6); color: #fff; font-size: 12px; font-weight: 600;">Отправить</button>
+              </div>
+              </sc-if>
+              <sc-if value="{{ r.hasWhy }}" hint-placeholder-val="{{ false }}"><span style="font-size: 11.5px; line-height: 1.45; color: var(--w55);">{{ r.whyTxt }}</span></sc-if>
+            </div>
+          </sc-for>
+        </div>
+      </sc-if>
+      <sc-if value="{{ pReqs }}" hint-placeholder-val="{{ false }}">
+        <span style="font-size: 12px; line-height: 1.5; color: var(--w55);">{{ rHint }}</span>
+        <sc-if value="{{ rEmpty }}" hint-placeholder-val="{{ false }}"><div style="padding: 22px; text-align: center; border: 1px dashed var(--w14); border-radius: 14px; color: var(--w62); font-size: 13px;">Открытых заявок нет</div></sc-if>
+        <div style="display: flex; flex-direction: column; gap: 8px;">
+          <sc-for list="{{ rRows }}" as="r" hint-placeholder-count="3">
+            <div style="display: flex; flex-direction: column; gap: 8px; padding: 11px 13px; border-radius: 12px; background: var(--s50); border: 1px solid var(--w10);">
+              <div style="display: flex; align-items: flex-start; gap: 10px;">
+                <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px;">
+                  <span style="font-size: 12.5px; font-weight: 600; color: var(--ink);">{{ r.t }}</span>
+                  <span style="font-size: 12px; color: var(--w70);">{{ r.sub }}</span>
+                  <span style="font-size: 11.5px; color: var(--w55);">{{ r.meta }}</span>
+                  <span style="font-size: 11.5px; color: var(--w62);">«{{ r.basis }}»</span>
+                </div>
+                <sc-if value="{{ r.canCancel }}" hint-placeholder-val="{{ false }}"><button onClick="{{ r.cancelFn }}" style="padding: 6px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--w5); color: var(--ink); font-size: 11.5px; font-weight: 600; white-space: nowrap;">отменить</button></sc-if>
+              </div>
+              <sc-if value="{{ r.canDecide }}" hint-placeholder-val="{{ false }}">
+              <div style="display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 1px dashed var(--w14);">
+                <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                  <sc-for list="{{ r.acts }}" as="a" hint-placeholder-count="2"><button onClick="{{ a.fn }}" style="padding: 6px 12px; border: 1px solid {{ a.bd }}; border-radius: 9px; background: {{ a.bg }}; color: {{ a.fg }}; font-size: 11.5px; font-weight: 600;">{{ a.t }}</button></sc-for>
+                </div>
+                <sc-if value="{{ r.form }}" hint-placeholder-val="{{ false }}">
+                <sc-if value="{{ r.grantForm }}" hint-placeholder-val="{{ false }}">
+                <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                  <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w50);">срок</span>
+                  <span style="display: flex; gap: 4px; padding: 3px; border-radius: 10px; background: var(--w5); border: 1px solid var(--w10);">
+                    <sc-for list="{{ r.terms }}" as="o" hint-placeholder-count="7"><button onClick="{{ o.fn }}" style="padding: 4px 10px; border: none; border-radius: 7px; background: {{ o.bg }}; color: {{ o.fg }}; font-size: 11.5px; font-weight: 600; font-family: 'JetBrains Mono', monospace;">{{ o.t }}</button></sc-for>
+                  </span>
+                  <sc-if value="{{ r.hasDate }}" hint-placeholder-val="{{ false }}"><input type="date" value="{{ r.dateVal }}" onChange="{{ r.dateFn }}" aria-label="Своя дата" style="padding: 5px 9px; border: 1px solid var(--w14); border-radius: 8px; background: var(--s70); color: var(--ink); font-size: 12px;" /></sc-if>
+                </div>
+                </sc-if>
+                <div style="display: flex; gap: 6px; align-items: center;">
+                  <input value="{{ r.val }}" onInput="{{ r.set }}" placeholder="{{ r.ph }}" style="flex: 1; padding: 7px 10px; border: 1px solid var(--w14); border-radius: 8px; background: var(--s70); color: var(--ink); font-size: 12px;" />
+                  <button onClick="{{ r.send }}" style="padding: 7px 12px; border: 1px solid {{ r.sendBd }}; border-radius: 9px; background: {{ r.sendBg }}; color: {{ r.sendFg }}; font-size: 12px; font-weight: 600;">{{ r.sendT }}</button>
+                </div>
+                </sc-if>
+              </div>
+              </sc-if>
+            </div>
+          </sc-for>
+        </div>
+      </sc-if>
+    </div>
+
+    <sc-if value="{{ hasFoot }}" hint-placeholder-val="{{ false }}">
+    <div style="display: flex; flex-direction: column; gap: 10px; padding: 14px 26px 20px; border-top: 1px solid var(--w10); background: var(--bg3);">
+      <span style="font-size: 11.5px; color: {{ footFg }};">{{ footNote }}</span>
+      <sc-if value="{{ hasBasis }}" hint-placeholder-val="{{ false }}"><input value="{{ basis }}" onInput="{{ basisFn }}" placeholder="основание выдачи / причина запрета и отзыва" style="padding: 8px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12px;" /></sc-if>
+      <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+        <sc-if value="{{ full }}" hint-placeholder-val="{{ false }}">
+        <button onClick="{{ sessFn }}" title="Эпоха сессий + logout в Keycloak" style="padding: 8px 12px; border: 1px solid var(--w14); border-radius: 10px; background: var(--w5); color: var(--ink); font-size: 12px; font-weight: 600;">отозвать сессии</button>
+        <button onClick="{{ revokeFn }}" title="Все личные строки, открытые заявки и сессии — одним действием; причина обязательна" style="padding: 8px 12px; border: 1px solid rgba(239,68,68,.35); border-radius: 10px; background: rgba(239,68,68,.12); color: var(--err-ink); font-size: 12px; font-weight: 600;">отозвать доступ</button>
+        </sc-if>
+        <span style="flex: 1;"></span>
+        <sc-if value="{{ canEdit }}" hint-placeholder-val="{{ false }}"><button onClick="{{ cancelFn }}" style="padding: 8px 14px; border: 1px solid var(--w14); border-radius: 10px; background: var(--w5); color: var(--ink); font-size: 12px; font-weight: 600;">Отмена</button></sc-if>
+        <sc-if value="{{ canEdit }}" hint-placeholder-val="{{ false }}"><button onClick="{{ saveFn }}" style="padding: 8px 16px; border: none; border-radius: 10px; background: linear-gradient(135deg,#6366f1,#8b5cf6); color: #fff; font-size: 12.5px; font-weight: 600; opacity: {{ saveOp }}; pointer-events: {{ savePe }};">{{ saveLabel }}</button></sc-if>
+      </div>
+    </div>
+    </sc-if>
+  </div>
+</div>
+</sc-if>
+<!-- @@P3@@ -->
+<script data-dc-script type="text/plain" data-props='{"rt":{"editor":null,"tsType":"object"}}'>
+/* Состояние в данных (card — сохранённое, draft — черновики строк); «грязь» = число строк, чья подпись
+   (состояние · операция · сегменты · лимит · выключенное · срок) ушла от сохранённой. Срок обязателен при
+   любой выдаче и при запрете поверх наследства (слово владельца 18.12): включил строку — лестница срока
+   прямо в строке, «Сохранить» не активна до выбора; «бессрочно» — явный выбор. Заявка админу и её отзыв —
+   immediate. Пишет один пакет PUT /api/rights/subjects/{kind}/{id} с If-Match = ревизия карточки. */
+const TERM = [7, 30, 90, 180, 365];
+const OP = { allow: 'доступ', read: 'чтение', write: 'изменение', confirm: 'с подтверждением', narrow: 'сужение', deny: 'запрет' };
+const KIND = { role: 'роль', dept: 'отдел', system: 'система', tool: 'MCP', models: 'модели', llm_key: 'ключ', channel: 'канал', mcp_client: 'MCP-клиент', agent: 'агент', workspace: 'воркспейс' };
+const LEVEL = { admin: 'администратор', support: 'поддержка', manager: 'менеджер', analyst: 'аналитик' };
+const LAYER = { org: 'потолок организации', dept: 'потолок отдела', role: 'роль', agent: 'агент', owner: 'владелец', token: 'токен' };
+const TABS = [['user', 'Пользователи'], ['agent', 'Агенты'], ['dept', 'Отделы']];
+const COLS = {
+  user: ['ПОЛЬЗОВАТЕЛЬ', 'ОТДЕЛ', 'РОЛЬ', 'ЛИЧНЫЕ СТРОКИ', 'СРОК', ''],
+  agent: ['АГЕНТ', 'ОТДЕЛ', 'СТАТУС', 'РОЛЬ', 'ЛИЧНЫЕ СТРОКИ', ''],
+  dept: ['ОТДЕЛ', 'ПОТОЛОК', 'СТРОК ПОТОЛКА', 'ЛЮДЕЙ', 'АГЕНТОВ', '']
+};
+const HEADS = {
+  user: 'Кто что получает: роль из Keycloak, наследство отдела и личные строки — со сроком и основанием у каждой выдачи',
+  agent: 'Права агентов: наследуют владельца и отдел; личная строка добавляет утверждённое отделу или сужает',
+  dept: 'Потолок отдела — верхняя граница прав для его людей и агентов'
+};
+const GRID = 'minmax(180px,260px) 150px 150px 120px minmax(0,1fr) auto';
+const ACC = 'linear-gradient(135deg,#6366f1,#8b5cf6)';
+const TONE = { ok: 'var(--ok-ink)', mut: 'var(--w55)', warn: 'var(--warn-ink)', bad: 'var(--err-ink)' };
+function pad(n) { return (n < 10 ? '0' : '') + n; }
+function iso(t) { const d = new Date(t); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+function ru(s) { return s && s.length >= 10 ? s.slice(8, 10) + '.' + s.slice(5, 7) + '.' + s.slice(0, 4) : ''; }
+function get(u, o) { return fetch(u, o).then(r => r.json().catch(() => ({})).then(j => ({ ok: r.ok, j }))); }
+function whyOf(j) { const d = j && j.detail; if (Array.isArray(d && d.why)) return d.why.join(' · '); return typeof d === 'string' ? d : (d && d.code) || 'ошибка запроса'; }
+function post(u, b) { return get(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b || {}) }); }
+function tillText(r) { if (!r.till) return 'срок не выбран'; return r.till === 'never' ? 'бессрочно' : 'до ' + ru(r.till); }
+function sig(r) { return [r.st, r.op || '', (r.seg || []).join(','), r.lim == null ? '' : r.lim, (r.off || []).join(','), r.till === 'never' || r.never ? 'never' : (r.till || '')].join('|'); }
+function whyTxt(list) {
+  return (list || []).map(w => typeof w === 'string' ? w : [LAYER[w.layer] || w.layer, w.source === 'token' ? '' : w.source, w.level,
+    w.till ? 'до ' + ru(w.till) : ''].filter(Boolean).join(' · ')).join('; ');
+}
+
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { tab: 'user', q: '', items: null, names: {}, cat: null, unconf: false, listErr: '',
+      panel: '', sel: null, card: null, cardErr: '', ptab: 'get', sec: 'tools',
+      draft: {}, basis: '', note: null, reqs: null, reqErr: '', reqSel: '', reqAct: 'grant', reqTerm: 30, reqTill: '',
+      reqBasis: '', reqFor: '', reqText: '', matOpen: false };
+    this._seq = 0; this._seqc = 0;
+  }
+  _me() { return (this.props.rt && this.props.rt.me) || {}; }
+  _uid() { const m = this._me(); return m.sub || m.id || ''; }
+  _canRead() { const l = this._me().level; return l === 'admin' || l === 'support'; }
+  _canGrant() { return this._me().level === 'admin'; }
+  _note(kind, text) { clearTimeout(this._n); this.setState({ note: { kind, text } }); this._n = setTimeout(() => this.setState({ note: null }), 7000); }
+
+  componentDidMount() {
+    this._esc = (e) => { if (e.key === 'Escape' && this.state.panel) { e.stopPropagation(); this.close(); } };
+    window.addEventListener('keydown', this._esc, true);
+  }
+  componentWillUnmount() { window.removeEventListener('keydown', this._esc, true); }
+  componentDidUpdate(prev) {
+    const a = this.props.rt && this.props.rt.active, b = prev.rt && prev.rt.active;
+    const m = this.props.rt && this.props.rt.me, pm = prev.rt && prev.rt.me;
+    if (a && (!b || m !== pm)) this.enter();
+  }
+
+  /* ── вход на экран: список, каталог имён, заявки; не-админ сразу видит свою карточку ── */
+  enter() {
+    if (!this._uid()) return;
+    if (this.state.items === null) this.loadList();
+    if (this.state.cat === null && this._canRead()) this.loadCat();
+    if (this.state.reqs === null) this.loadReqs();
+    if (!this._canRead() && !this.state.panel) this.openSelf();
+  }
+  openSelf() { this.setState({ panel: 'card', sel: { kind: 'user', id: this._uid() }, ptab: 'get', sec: 'tools', draft: {}, basis: '' }, () => this.loadCard()); }
+  setQ(e) { const v = e.target.value; this.setState({ q: v }); clearTimeout(this._t); this._t = setTimeout(() => this.loadList(), 250); }
+  setTab(id) { if (id === this.state.tab) return; clearTimeout(this._t); this.setState({ tab: id, q: '', items: null, listErr: '' }, () => this.loadList()); }
+  loadList() {
+    if (!this._canRead()) { this.setState({ items: [] }); return; }
+    const seq = ++this._seq, st = this.state;
+    if (!st.items) this.setState({ listErr: '' });
+    get('/api/rights/subjects?kind=' + st.tab + (st.q ? '&q=' + encodeURIComponent(st.q) : '')).then(({ ok, j }) => {
+      if (seq !== this._seq) return;
+      if (!ok) { this.setState({ items: [], listErr: whyOf(j) }); return; }
+      const names = Object.assign({}, this.state.names);
+      (j.items || []).forEach(x => { names[x.id] = x.name; });
+      this.setState({ items: j.items || [], names, unconf: j.configured === false, listErr: '' });
+    });
+  }
+  loadCat() {
+    get('/api/rights/catalog').then(({ ok, j }) => {
+      if (!ok) return;
+      const cat = {};
+      (j.items || []).forEach(c => { cat[c.kind + ':' + c.id] = c.name; });
+      this.setState({ cat });
+    });
+  }
+  /* ── панель субъекта ── */
+  open(id) {
+    clearTimeout(this._t);
+    this.setState({ panel: 'card', sel: { kind: this.state.tab, id }, card: null, cardErr: '', ptab: 'get', sec: 'tools',
+      draft: {}, basis: '', reqFor: '', reqText: '', note: null }, () => this.loadCard());
+  }
+  openReqs() { this.setState({ panel: 'reqs', sel: null, card: null, cardErr: '', draft: {}, basis: '', note: null }); this.loadReqs(); }
+  close() {
+    if (this.state.panel === 'card' && this.state.ptab === 'edit' && this._dirty()) { this._note('warn', 'Есть несохранённые изменения — сохраните или нажмите «Отмена»'); return; }
+    this.setState({ panel: '', sel: null, card: null, cardErr: '', draft: {}, basis: '', reqSel: '', reqFor: '', reqText: '' });
+  }
+  setPtab(t) { if (t === 'edit' && this.state.card && this.state.card.can && this.state.card.can.edit === 'none') return; this.setState({ ptab: t }); }
+  loadCard() {
+    const st = this.state, s = st.sel; if (!s) return;
+    const seq = ++this._seqc;
+    const url = s.kind === 'dept' ? '/api/rights/departments/' + encodeURIComponent(s.id)
+      : '/api/rights/subjects/' + s.kind + '/' + encodeURIComponent(s.id);
+    get(url).then(({ ok, j }) => {
+      if (seq !== this._seqc) return;
+      if (!ok) { this.setState({ card: null, cardErr: whyOf(j) }); return; }
+      const card = s.kind === 'dept' ? { kind: 'dept', dept: true,
+        head: { id: j.id, name: j.name, meta: 'потолок: ' + (LEVEL[j.ceiling] || j.ceiling || 'не задан') },
+        lead: j.mission || '', secs: [{ id: 'tools', tab: 'Потолок', title: 'Строки потолка отдела', rows: j.rows || [] }],
+        people: j.people || [], agents: j.agents || [], requests: [], revision: j.revision, can: { edit: 'none', request: false } } : j;
+      this.setState({ card, cardErr: '' });
+    });
+  }
+
+  /* ── черновик строк ── */
+  _find(id) {
+    const secs = (this.state.card && this.state.card.secs) || [];
+    for (let i = 0; i < secs.length; i++) { const rs = secs[i].rows || []; for (let k = 0; k < rs.length; k++) if (rs[k].id === id) return rs[k]; }
+    return null;
+  }
+  _touch(id, patch) {
+    const s = this._find(id); if (!s) return;
+    const d = this.state.draft;
+    const base = d[id] || { st: s.st, op: s.op, seg: (s.seg || []).slice(), lim: s.lim, off: (s.off || []).slice(),
+      till: s.never ? 'never' : (s.till || ''), days: null, date: false, pick: false };
+    this.setState({ draft: Object.assign({}, d, { [id]: Object.assign({}, base, patch) }) });
+  }
+  _isDirty(id) { const s = this._find(id), d = this.state.draft[id]; return !!(s && d && sig(s) !== sig(d)); }
+  _dirty() { return Object.keys(this.state.draft).filter(id => this._isDirty(id)).length; }
+  _need(s) {
+    const d = this.state.draft[s.id];
+    if (!d || !this._isDirty(s.id)) return false;
+    return !d.till && (d.st === 'on' || (d.st === 'off' && s.st === 'inh'));
+  }
+  _pending() { return Object.keys(this.state.draft).map(id => this._find(id)).filter(s => s && this._need(s)).map(s => s.name); }
+  _rows() {
+    const out = [];
+    Object.keys(this.state.draft).forEach(id => {
+      const s = this._find(id); if (!s || !this._isDirty(id)) return;
+      const d = this.state.draft[id];
+      out.push(d.st === 'on' ? { id, st: 'on', op: d.op, seg: d.seg, lim: d.lim, off: d.off, till: d.till } : { id, st: 'off', till: d.till || '' });
+    });
+    return out;
+  }
+  tog(id) {
+    const s = this._find(id), d = this.state.draft[id]; if (!s) return;
+    if (d) { const dr = Object.assign({}, this.state.draft); delete dr[id]; this.setState({ draft: dr }); return; }
+    if (s.st === 'on' || s.st === 'inh') this._touch(id, { st: 'off', till: '' });
+    else if (s.st === 'off') this._touch(id, { st: 'on', till: '', op: (s.ops || []).length > 1 ? 'read' : s.op });
+  }
+  deny(id) { this._touch(id, { st: 'off', till: '' }); }
+  setOp(id, op) { this._touch(id, { op }); }
+  setLim(id, e) { this._touch(id, { lim: Number(e.target.value) || 0 }); }
+  setDays(id, v) { this._touch(id, v === 'never' ? { till: 'never', days: null, date: false, pick: false } : { till: iso(Date.now() + v * 864e5), days: v, date: false, pick: false }); }
+  togDate(id) { const c = this.state.draft[id] || {}; this._touch(id, { date: !c.date, pick: false }); }
+  setDate(id, e) { const v = e.target.value; if (v) this._touch(id, { till: v, days: null, date: false, pick: false }); }
+  togPick(id) { const c = this.state.draft[id] || {}; this._touch(id, { pick: !c.pick, date: false }); }
+  chip(id, t) {
+    const s = this._find(id), c = this.state.draft[id] || s; if (!s) return;
+    const models = s.kind === 'models';
+    const seg = (c.seg || []).slice(), off = (c.off || []).slice();
+    const on = models ? seg.indexOf(t) >= 0 : off.indexOf(t) < 0;
+    if (models) { const i = seg.indexOf(t); if (on && seg.length > 1) seg.splice(i, 1); else if (!on) seg.push(t); }
+    else { const i = off.indexOf(t); if (on) off.push(t); else off.splice(i, 1); }
+    this._touch(id, { seg, off });
+  }
+  cancelEdit() { this.setState({ draft: {}, basis: '' }); }
+  setBasis(e) { this.setState({ basis: e.target.value }); }
+  save() {
+    const st = this.state, c = st.card, s = st.sel; if (!c || !s || st.panel !== 'card') return;
+    const p = this._pending();
+    if (p.length) { this._note('warn', 'Не сохранено: выберите срок — «' + p[0] + '»' + (p.length > 1 ? ' и ещё ' + (p.length - 1) : '')); return; }
+    const rows = this._rows(); if (!rows.length) return;
+    const basis = st.basis.trim();
+    if (rows.some(r => r.st === 'on') && !basis) { this._note('warn', 'Укажите основание — без основания право не выдаётся'); return; }
+    this.setState({ busy: true });
+    get('/api/rights/subjects/' + s.kind + '/' + encodeURIComponent(s.id), { method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'If-Match': String(c.revision) }, body: JSON.stringify({ rows, basis }) })
+      .then(({ ok, j }) => {
+        this.setState({ busy: false });
+        if (!ok) { this._note('bad', whyOf(j)); return; }
+        this.setState({ card: j.card || c, draft: {}, basis: '' });
+        this._note('ok', 'Сохранено: ' + ((j.notes || []).join(', ') || 'без изменений') + ' — действует сразу, журнал пополнен');
+        this.loadList(); this.loadReqs();
+      });
+  }
+  revokeAll() {
+    const st = this.state, s = st.sel, reason = st.basis.trim();
+    if (!s) return;
+    if (!reason) { this._note('warn', 'Укажите причину отзыва в поле основания'); return; }
+    if (!window.confirm('Отозвать все личные строки, открытые заявки и сессии?')) return;
+    post('/api/rights/subjects/' + s.kind + '/' + encodeURIComponent(s.id) + '/revoke-all', { reason }).then(({ ok, j }) => {
+      if (!ok) { this._note('bad', whyOf(j)); return; }
+      this.setState({ draft: {}, basis: '' });
+      this._note('ok', 'Отозвано строк: ' + j.revoked + (j.sessions_closed ? ' · сессии закрыты' : ''));
+      this.loadCard(); this.loadList(); this.loadReqs();
+    });
+  }
+  sessions() {
+    const s = this.state.sel; if (!s) return;
+    post('/api/rights/subjects/' + s.kind + '/' + encodeURIComponent(s.id) + '/sessions', {}).then(({ ok, j }) => {
+      if (!ok) { this._note('bad', whyOf(j)); return; }
+      this._note('ok', j.sessions_closed ? 'Сессии отозваны' : 'Эпоха сессий обновлена');
+    });
+  }
+
+  /* ── заявки ── */
+  loadReqs() {
+    const mine = !this._canRead();
+    get('/api/rights/requests?state=open' + (mine ? '&mine=1' : '')).then(({ ok, j }) =>
+      this.setState(ok ? { reqs: Array.isArray(j) ? j : [], reqErr: '' } : { reqs: [], reqErr: whyOf(j) }));
+  }
+  askOpen(id) { this.setState({ reqFor: id, reqText: '' }); }
+  askText(e) { this.setState({ reqText: e.target.value }); }
+  sendAsk(id) {
+    const st = this.state, c = st.card, s = this._find(id), b = st.reqText.trim();
+    if (!c || !s) return;
+    if (!b) { this._note('warn', 'Укажите основание заявки — зачем это право'); return; }
+    post('/api/rights/requests', { subject_kind: c.kind, subject_id: c.head.id, res_kind: s.kind, res_id: s.res, action: s.op || 'read', basis: b }).then(({ ok, j }) => {
+      if (!ok) { this._note('bad', whyOf(j)); return; }
+      this.setState({ reqFor: '', reqText: '' });
+      this._note('ok', 'Заявка ушла админу — решение примет он сам');
+      this.loadCard(); this.loadReqs();
+    });
+  }
+  unask(rid) {
+    post('/api/rights/requests/' + encodeURIComponent(rid) + '/cancel', {}).then(({ ok, j }) => {
+      if (!ok) { this._note('bad', whyOf(j)); return; }
+      this._note('ok', 'Заявка отозвана'); this.loadCard(); this.loadReqs();
+    });
+  }
+  reqAct(rid, act) { this.setState({ reqSel: rid, reqAct: act, reqTerm: 30, reqTill: '', reqBasis: '' }); }
+  reqDays(v) { this.setState(v === 'never' ? { reqTerm: 'never', reqTill: '' } : { reqTerm: v, reqTill: iso(Date.now() + v * 864e5) }); }
+  reqDate(e) { const v = e.target.value; if (v) this.setState({ reqTill: v }); }
+  reqBasisFn(e) { this.setState({ reqBasis: e.target.value }); }
+  decide(rid) {
+    const st = this.state, b = st.reqBasis.trim();
+    if (!b) { this._note('warn', st.reqAct === 'grant' ? 'Укажите основание выдачи' : 'Укажите причину отказа'); return; }
+    const body = st.reqAct === 'grant' ? { grant: { term: st.reqTill || st.reqTerm, basis: b } } : { deny: { reason: b } };
+    post('/api/rights/requests/' + encodeURIComponent(rid) + '/decide', body).then(({ ok, j }) => {
+      if (!ok) { this._note('bad', whyOf(j)); return; }
+      const grant = st.reqAct === 'grant';
+      this.setState({ reqSel: '', reqBasis: '', reqTill: '' });
+      this._note('ok', grant ? 'Выдано по заявке' : 'Заявка отклонена');
+      this.loadReqs(); if (this.state.card) this.loadCard(); this.loadList();
+    });
+  }
+
+  /* ── view-model: список → «Что получает» → «Настроить» → «Заявки» ── */
+  _lview() {
+    const st = this.state;
+    return (st.items || []).map(x => {
+      const o = { fn: () => this.open(x.id), bg: 'transparent', name: x.name || x.id, sub: '', c1: '—', c2: '—', c3: '—', c4: '—' };
+      if (st.tab === 'user') {
+        const extra = (x.roles || []).filter(r => r !== x.level);
+        o.sub = [x.username, x.email].filter(Boolean).join(' · ') || x.id;
+        o.c1 = x.dept || '—';
+        o.c2 = (LEVEL[x.level] || x.level || '—') + (extra.length ? ' +' + extra.length : '');
+        o.c3 = x.personal ? String(x.personal) : '—';
+        o.c4 = x.personal ? (x.till ? 'до ' + ru(x.till) : 'бессрочно') : '—';
+        if (x.enabled === false) { o.bg = 'var(--w4)'; o.sub += ' · отключён'; }
+      } else if (st.tab === 'agent') {
+        o.sub = [x.id, x.version ? 'v' + x.version : '', x.autonomy ? 'автономия ' + x.autonomy : ''].filter(Boolean).join(' · ');
+        o.c1 = x.dept || '—'; o.c2 = x.status || '—'; o.c3 = x.role || '—'; o.c4 = x.personal ? String(x.personal) : '—';
+      } else {
+        o.sub = x.builtin ? 'встроенный' : 'свой';
+        o.c1 = LEVEL[x.ceiling] || x.ceiling || '—'; o.c2 = String(x.rows || 0); o.c3 = String(x.users || 0); o.c4 = String(x.agents || 0);
+      }
+      return o;
+    });
+  }
+  _gview() {
+    const c = this.state.card; if (!c || !c.secs) return [];
+    return c.secs.filter(sc => sc.id !== 'inh').map(sc => ({
+      title: sc.title, none: !(sc.rows || []).length,
+      rows: (sc.rows || []).map(s => {
+        let txt = '—', tone = 'mut';
+        if (s.st === 'on') { txt = 'выдано · ' + (OP[s.op] || s.op) + (s.till || s.never ? ' · ' + tillText({ till: s.never ? 'never' : s.till }) : ''); tone = 'ok'; }
+        else if (s.st === 'inh') { txt = 'наследует · ' + (OP[s.op] || s.op); tone = 'ok'; }
+        else if ((s.grant_ids || []).length) { txt = (s.off || []).length ? 'сужено · выключено ' + s.off.length : 'запрещено личной строкой'; tone = 'bad'; }
+        if (s.kind === 'models' && s.st !== 'off' && (s.segs || []).length) txt += ' · ' + ((s.seg || []).length || (s.segs || []).length) + ' из ' + s.segs.length;
+        if (s.lim != null) txt += ' · лимит ' + s.lim;
+        return { name: s.name, txt, fg: TONE[tone], why: whyTxt(s.why) };
+      })
+    }));
+  }
+  _short(sc) {
+    const rows = sc.rows || [];
+    if (sc.id === 'inh') return { t: 'из отдела' };
+    const on = rows.filter(r => (this.state.draft[r.id] || r).st === 'on').length;
+    const p = rows.filter(r => this._need(r)).length;
+    let t = '';
+    if (sc.id === 'tools') t = on ? 'вкл ' + on : 'по наследству';
+    else if (sc.id === 'models') {
+      const m = rows[0], cur = m && (this.state.draft[m.id] || m);
+      t = m && cur.st === 'on' && (cur.seg || []).length && (cur.seg || []).length < (m.segs || []).length ? 'сужены ' + cur.seg.length + ' из ' + m.segs.length : 'модели отдела';
+    } else if (sc.id === 'key') t = on ? 'вкл ' + on : 'нет личных ключей';
+    else if (sc.id === 'extra') t = on ? on + ' действует' : 'нет доп. прав';
+    else t = on ? '+' + on + ' отдел' : 'свой отдел';
+    return { t, warn: p > 0 };
+  }
+  _eview() {
+    const st = this.state, c = st.card; if (!c || !c.secs) return { tabs: [], rows: [], title: '' };
+    const o = { full: c.can.edit === 'full', lim: c.can.edit === 'limited', canAsk: c.can.request || c.can.edit === 'limited' };
+    const tabs = c.secs.map(sc => {
+      const n = (sc.rows || []).filter(r => this._isDirty(r.id)).length, sh = this._short(sc), on = sc.id === st.sec;
+      return { id: sc.id, t: sc.tab, ch: n ? ' · ' + n : '', short: sh.t, warn: sh.warn, bg: on ? ACC : 'transparent', fg: on ? '#fff' : 'var(--w62)',
+        sub: sh.warn ? 'var(--warn-ink)' : (on ? 'rgba(255,255,255,.8)' : 'var(--w50)'), fn: () => this.setState({ sec: sc.id }) };
+    });
+    const sc = c.secs.find(x => x.id === st.sec) || c.secs[1] || c.secs[0];
+    return { tabs, rows: (sc.rows || []).map(s => this._erow(s, o)), title: sc.title };
+  }
+  _erow(s, o) {
+    const st = this.state, inh = { bg: 'rgba(99,102,241,.18)', bd: 'rgba(129,140,248,.4)', knob: '#818cf8' };
+    if (!s.kind) return { name: s.name, sub: s.sub || '', cardBg: 'var(--w4)', cardBd: 'var(--w8)', nameFg: 'var(--ink)',
+      togOn: true, togBg: inh.bg, togBd: inh.bd, knobBg: inh.knob, knob: '18px', togPe: 'none', togTitle: 'Из роли и отдела — здесь не правится',
+      togFn: () => {}, stTxt: '', stFg: TONE.mut, hasWhy: false, hasCtl: false, hasChips: false, hasLadder: false, askOpen: false };
+    const d = st.draft[s.id], cur = d || s, dirty = this._isDirty(s.id), need = this._need(s);
+    const q = st.card.dept ? null : (st.card.requests || []).find(x => x.resource_kind === s.kind && x.resource_id === s.res);
+    const isReq = !!q && s.st !== 'on' && !dirty, isLock = !!s.lock && s.st !== 'on' && !dirty && !isReq;
+    const stt = dirty ? d.st : s.st, live = stt === 'on';
+    // тумблер: наследует — только manager сужает (admin запрещает ссылкой); вне наследства — включает лишь admin
+    // (личная строка со сроком), остальные подают заявку; ждущая заявка и чужие режимы — закрыто
+    const togDis = isReq || (!o.full && !o.lim) || (stt === 'inh' ? !o.lim : (stt === 'off' && !o.full && !dirty));
+    let txt = '', tone = 'mut', cardBg = 'var(--w4)', cardBd = 'var(--w8)', nameFg = 'var(--ink)';
+    if (isReq) { txt = 'заявка у админа · ' + ru(q.requested_at); tone = 'warn'; }
+    else if (live) { txt = (dirty ? (s.st === 'on' ? 'изменить · ' : 'включить · ') : '') + (OP[cur.op] || '') + (need ? ' · выберите срок' : (cur.till ? ' · ' + tillText(cur) : '')); tone = need ? 'warn' : 'ok'; }
+    else if (stt === 'off') {
+      if (dirty) { txt = s.st === 'inh' ? 'запретить' + (need ? ' · выберите срок' : '') : 'отозвать'; tone = need ? 'warn' : 'bad'; }
+      else if ((s.grant_ids || []).length) { txt = (s.off || []).length ? 'сужено · выключено ' + s.off.length : 'запрещено личной строкой'; tone = 'bad'; }
+      else { txt = s.lock ? (s.kind === 'role' ? 'выше потолка отдела' : 'нет в наследстве') : '—'; nameFg = 'var(--w62)'; }
+    } else { txt = 'наследует · ' + (OP[cur.op] || ''); tone = 'ok'; }
+    if (dirty) { cardBg = 'rgba(245,158,11,.07)'; cardBd = 'rgba(245,158,11,.35)'; }
+    const togOn = stt === 'on' || stt === 'inh';
+    const ops = live && (s.ops || []).length > 1 ? s.ops.map(op => segBtn(OP[op] || op, (cur.op || 'read') === op, () => this.setOp(s.id, op))) : [];
+    const models = s.kind === 'models';
+    const chips = live && (s.segs || []).length ? s.segs.map(t => {
+      const on = models ? (cur.seg || []).indexOf(t) >= 0 : (cur.off || []).indexOf(t) < 0;
+      const dis = models && !on && (s.seg || []).indexOf(t) < 0;
+      return { t, fn: () => this.chip(s.id, t), title: models ? (dis ? 'Модели нет у отдела: сузить можно, добавить нельзя' : 'Сузить список моделей') : 'Выключить инструмент',
+        bg: on ? 'rgba(99,102,241,.16)' : 'var(--w5)', bd: on ? 'rgba(129,140,248,.4)' : 'var(--w12)', fg: on ? 'var(--acc-ink2)' : 'var(--w55)', pe: dis ? 'none' : 'auto' };
+    }) : [];
+    const ladder = need || !!cur.pick;
+    const terms = TERM.map(v => segBtn(String(v), cur.days === v, () => this.setDays(s.id, v), need))
+      .concat([segBtn('дата', !!cur.date, () => this.togDate(s.id)), segBtn('бессрочно', cur.till === 'never', () => this.setDays(s.id, 'never'), need)]);
+    const ask = o.canAsk && !isReq && !dirty && (isLock || s.st === 'off');
+    return {
+      name: s.name, sub: s.sub || '', cardBg, cardBd, nameFg,
+      togOn, togBg: stt === 'inh' ? inh.bg : (live ? ACC : 'var(--w12)'), togBd: stt === 'inh' ? inh.bd : (live ? 'transparent' : 'var(--w14)'),
+      knobBg: stt === 'inh' ? inh.knob : (live ? '#fff' : 'var(--w60)'), knob: togOn ? '18px' : '2px', togPe: togDis ? 'none' : 'auto',
+      togTitle: stt === 'inh' ? (o.lim ? 'Наследует: выключение сузит наследство — со сроком' : 'Наследует: тумблер не переключается, запрет — ссылкой «запретить»')
+        : (togDis ? 'Недоступно' : (togOn ? 'Выключить' : (isLock ? 'Нет в наследстве: включение выдаст личную строку — со сроком и основанием' : 'Включить'))),
+      togFn: () => this.tog(s.id),
+      stTxt: txt, stFg: TONE[tone], whyTxt: whyTxt(s.why), hasWhy: !!(s.why || []).length,
+      hasCtl: live || ask || (!!q && o.canAsk) || (o.full && stt === 'inh' && !dirty),
+      hasOps: ops.length > 0, ops,
+      hasLim: live && s.kind === 'llm_key', lim: cur.lim == null ? '' : cur.lim, limFn: (e) => this.setLim(s.id, e),
+      hasTill: live && !need, tillTxt: tillText(cur), tillFn: () => this.togPick(s.id),
+      hasAsk: ask, askFn: () => this.askOpen(s.id), askOpen: ask && st.reqFor === s.id, askVal: st.reqText, askSet: (e) => this.askText(e), askSend: () => this.sendAsk(s.id),
+      hasUn: !!q && o.canAsk && isReq, unFn: () => this.unask(q.id),
+      hasDeny: o.full && stt === 'inh' && !dirty, denyFn: () => this.deny(s.id),
+      hasChips: chips.length > 0, chips,
+      hasLadder: ladder, terms, hasDate: ladder && !!cur.date, dateVal: cur.date && cur.till && cur.till !== 'never' ? cur.till : '', dateFn: (e) => this.setDate(s.id, e)
+    };
+  }
+  _rview() {
+    const st = this.state, can = this._canGrant(), me = this._uid(), names = st.names || {}, cat = st.cat || {};
+    return (st.reqs || []).map(q => {
+      const open = st.reqSel === q.id, grant = st.reqAct === 'grant';
+      const res = cat[q.resource_kind + ':' + q.resource_id] || q.resource_id || q.resource_kind;
+      return {
+        t: (KIND[q.subject_kind] || q.subject_kind) + ': ' + (names[q.subject_id] || q.subject_id),
+        sub: 'просит ' + (OP[q.action] || q.action) + ' · ' + (KIND[q.resource_kind] || q.resource_kind) + ' «' + res + '»',
+        meta: 'подал ' + (names[q.requested_by] || q.requested_by) + ' · ' + ru(q.requested_at),
+        basis: q.basis || '',
+        canCancel: q.requested_by === me || can, cancelFn: () => this.unask(q.id),
+        canDecide: can, form: open, grantForm: open && grant,
+        acts: [
+          { t: 'Выдать', fn: () => this.reqAct(q.id, 'grant'), bd: open && grant ? 'rgba(129,140,248,.7)' : 'rgba(129,140,248,.4)', bg: open && grant ? ACC : 'rgba(99,102,241,.16)', fg: open && grant ? '#fff' : 'var(--acc-ink2)' },
+          { t: 'Отказать', fn: () => this.reqAct(q.id, 'deny'), bd: 'rgba(239,68,68,.35)', bg: open && !grant ? 'rgba(239,68,68,.3)' : 'rgba(239,68,68,.12)', fg: 'var(--err-ink)' }],
+        terms: TERM.map(v => segBtn(String(v), st.reqTerm === v, () => this.reqDays(v))).concat([segBtn('бессрочно', st.reqTerm === 'never', () => this.reqDays('never'))]),
+        hasDate: open && grant, dateVal: st.reqTill || '', dateFn: (e) => this.reqDate(e),
+        val: st.reqBasis, set: (e) => this.reqBasisFn(e), send: () => this.decide(q.id),
+        sendT: grant ? 'Выдать' : 'Отказать', ph: grant ? 'основание выдачи' : 'причина отказа',
+        sendBg: grant ? ACC : 'rgba(239,68,68,.2)', sendBd: grant ? 'transparent' : 'rgba(239,68,68,.35)', sendFg: grant ? '#fff' : 'var(--err-ink)'
+      };
+    });
+  }
+  renderVals() {
+    const st = this.state, canRead = this._canRead(), c = st.card, isCard = st.panel === 'card';
+    const note = st.note, nk = note ? note.kind : '';
+    const NB = { ok: ['rgba(52,211,153,.4)', 'rgba(52,211,153,.12)', 'var(--ok-ink)'], warn: ['rgba(245,158,11,.35)', 'rgba(245,158,11,.12)', 'var(--warn-ink)'],
+      bad: ['rgba(239,68,68,.35)', 'rgba(239,68,68,.12)', 'var(--err-ink)'] };
+    const nb = NB[nk] || NB.ok;
+    const items = st.items || [], qq = (st.q || '').trim().toLowerCase();
+    // full — admin, limited — manager по своим агентам (пишут PUT); self — сам человек: только заявка админу, PUT ему закрыт (403)
+    const full = !!(c && c.can && c.can.edit === 'full'), self = !!(c && c.can && c.can.edit === 'self');
+    const canEdit = full || !!(c && c.can && c.can.edit === 'limited');
+    const n = c ? this._dirty() : 0, pend = c ? this._pending().length : 0;
+    const e = isCard && st.ptab === 'edit' ? this._eview() : { tabs: [], rows: [], title: '' };
+    const h = (c && c.head) || {}, cat = st.cat || {};
+    const inhSec = c && c.secs ? c.secs.find(x => x.id === 'inh') : null;
+    const extra = (h.roles || []).filter(r => r !== h.level);
+    const pTabs = [];
+    if (c) {
+      pTabs.push({ t: 'Что получает', fn: () => this.setPtab('get'), bar: st.ptab === 'get' ? '#818cf8' : 'transparent', fg: st.ptab === 'get' ? 'var(--ink)' : 'var(--w55)' });
+      if (canEdit || self) pTabs.push({ t: 'Настроить', fn: () => this.setPtab('edit'), bar: st.ptab === 'edit' ? '#818cf8' : 'transparent', fg: st.ptab === 'edit' ? 'var(--ink)' : 'var(--w55)' });
+    }
+    pTabs.push({ t: 'Заявки' + (st.reqs ? ' · ' + st.reqs.length : ''), fn: () => this.openReqs(), bar: st.panel === 'reqs' ? '#818cf8' : 'transparent', fg: st.panel === 'reqs' ? 'var(--ink)' : 'var(--w55)' });
+    const people = c && c.dept ? (c.people || []).map(p => p.name + ' (' + (LEVEL[p.level] || p.level || '—') + ')').join(', ') : '';
+    const agents = c && c.dept ? (c.agents || []).map(a => a.name).join(', ') : '';
+    return {
+      canRead, noRead: !canRead, subHead: HEADS[st.tab], q: st.q, qFn: (e) => this.setQ(e), reqsN: st.reqs ? st.reqs.length : '…', reqsFn: () => this.openReqs(),
+      matOpen: st.matOpen, matFn: () => this.setState({ matOpen: !st.matOpen }), matBd: st.matOpen ? 'rgba(129,140,248,.4)' : 'var(--w14)',
+      matBg: st.matOpen ? 'rgba(99,102,241,.16)' : 'var(--w5)', matrix: this.props.matrix || [], enf: this.props.enf || '',
+      tabs: TABS.map(([id, t]) => ({ t, bg: st.tab === id ? ACC : 'transparent', fg: st.tab === id ? '#fff' : 'var(--w55)', fn: () => this.setTab(id) })),
+      grid: GRID, cols: COLS[st.tab], rows: this._lview(), loading: canRead && st.items === null,
+      unconf: st.tab === 'user' && st.unconf, empty: canRead && st.items !== null && items.length === 0 && !st.listErr,
+      emptyText: qq ? 'Ничего не найдено по «' + st.q + '»' : (st.tab === 'user' ? 'Людей нет' : st.tab === 'agent' ? 'Агентов нет' : 'Отделов нет'),
+      listErr: st.listErr, listErrHas: !!st.listErr,
+      noteHas: !!note, noteText: note ? note.text : '', noteBd: nb[0], noteBg: nb[1], noteFg: nb[2],
+      pOpen: !!st.panel, closeFn: () => this.close(), pTitle: st.panel === 'reqs' ? 'Заявки на права' : (h.name || ''),
+      pKick: st.panel === 'reqs' ? 'заявки на права' : (c && c.dept ? 'потолок отдела' : (c && c.kind === 'agent' ? 'права агента' : 'права доступа')),
+      pName: st.panel === 'reqs' ? 'Заявки' : (h.name || ''),
+      pSub: st.panel === 'reqs' ? 'Кто что просит: выдать со сроком и основанием или отказать' : [h.meta, h.username, h.email].filter(Boolean).join(' · '),
+      pBusy: isCard && !c && !st.cardErr, pErrHas: !!st.cardErr, pErr: st.cardErr,
+      pTabs, pGet: isCard && !!c && st.ptab === 'get', pEdit: isCard && !!c && st.ptab === 'edit', pReqs: st.panel === 'reqs',
+      pLead: c ? c.lead : '', pInh: inhSec ? inhSec.rows.map(r => r.name + ' (' + r.sub + ')').join(' · ') : '',
+      getBlocks: this._gview(), pPeopleHas: !!(c && c.dept && (people || agents)),
+      pPeople: [people ? 'Люди: ' + people : '', agents ? 'Агенты: ' + agents : ''].filter(Boolean).join(' · '),
+      eHint: self ? 'Свои права: что даёт роль и что выдано лично. Чего не хватает — заявка админу со сроком и основанием; решение — на его стороне.'
+        : (c && c.can.edit === 'limited' ? 'Свой агент: можно сузить наследство — операцию, модели, запретить — но не выше потолка отдела. Выдать новое — заявка админу.'
+        : (full ? 'Включайте строки и выбирайте срок. Наследство отдела остаётся, личная строка добавляет утверждённое или запрещает; база (роль, отдел) правится в Админ-панели.' : '')),
+      eBase: full,
+      eRole: ((LEVEL[h.level] || h.level || '') + (extra.length ? ' + ' + extra.join(', ') : '')) || '—',
+      eDept: (h.depts || []).map(x => cat['dept:' + x] || x).join(', ') || 'без отдела',
+      eAdminFn: () => { const rt = this.props.rt; if (rt && rt.toAdmin) rt.toAdmin(); },
+      eTabs: e.tabs, eTitle: e.title, eRows: e.rows,
+      rHint: canRead ? 'Все открытые заявки: выдать со сроком и основанием либо отказать с причиной.' : 'Мои заявки: решение и срок — на стороне админа.',
+      rRows: this._rview(), rEmpty: st.panel === 'reqs' && st.reqs !== null && !(st.reqs || []).length, rErrHas: !!st.reqErr, rErr: st.reqErr,
+      hasFoot: isCard && !!c && canEdit, hasBasis: isCard && canEdit && st.ptab === 'edit', basis: st.basis, basisFn: (e) => this.setBasis(e),
+      full, canEdit, sessFn: () => this.sessions(), revokeFn: () => this.revokeAll(), cancelFn: () => this.cancelEdit(), saveFn: () => this.save(),
+      savePe: n && !pend ? 'auto' : 'none', saveOp: n && !pend ? 1 : .55, saveLabel: 'Сохранить изменения' + (n ? ' (' + n + ')' : ''),
+      footNote: n ? (pend ? 'Не сохранено: ' + n + ' · выберите срок' : 'Не сохранено: ' + n) : 'Все изменения сохранены · каждая выдача попадает в журнал ИБ',
+      footFg: n ? (pend ? 'var(--warn-ink)' : 'var(--ink)') : 'var(--w55)'
+    };
+  }
+}
+function segBtn(t, on, fn, amber) {
+  return { t, fn, bg: on ? (amber ? 'rgba(245,158,11,.3)' : ACC) : 'transparent', fg: on ? (amber ? 'var(--warn-ink)' : '#fff') : 'var(--w55)' };
+}
+</script>
+</x-dc>
+</x-dc>
+</body>
+</html>
