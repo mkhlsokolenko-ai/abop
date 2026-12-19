@@ -289,17 +289,21 @@ function ссоПодхват13() {
     document.cookie = "abop113.rtok=; Path=/; Max-Age=0; SameSite=Lax";
   } catch { /* приватный режим — просто покажем экран входа */ }
 }
-// Веб-версия: вход паролем (POST /api/auth/login платформы), токены — в localStorage.
+// Вход — одна форма в вебе и в десктопе: логин и пароль учётной записи организации (realm abop;
+// обмен делает платформа, Keycloak наружу не торчит). В вебе токены — в localStorage, в
+// десктопе их держит сайдкар (/api/auth/org-login, с запоминанием — иначе сессия живёт минуты).
+// Слово владельца 19.12 — «перевести всех на кейлок АБОП»: прежде десктоп входил PKCE-окном
+// сайдкара на курсовом Keycloak (GitHub), и кнопка «Войти через ABOP» вела не туда.
 // Ошибка — словами в диалоге, а не молчаливым закрытием: человек должен понять, что не так.
-function loginWeb13() {
+function loginModal() {
   display8("Вход в ABOP", '<div class="note10">Ваш аккаунт живёт на сервере ABOP — те же чаты'
     + ' и прогоны будут на любой машине.</div>'
     + '<label>Логин<input id="lwUn13" autocomplete="username" autocapitalize="none"></label>'
     + '<label>Пароль<input id="lwPw13" type="password" autocomplete="current-password"></label>'
     + '<div id="lwErr13" class="note10" style="display:none;color:#c33"></div>',
-    b("loginWebGo13", "Войти", "key", "primary"));
+    b("loginGo13", "Войти", "key", "primary"));
   loginDlg13 = true;
-  const go = document.querySelector('[data-a="loginWebGo13"]');
+  const go = document.querySelector('[data-a="loginGo13"]');
   if (!go) return;
   const поEnter = (e) => { if (e.key === "Enter") go.click(); };
   document.querySelector("#lwUn13")?.addEventListener("keydown", поEnter);
@@ -310,8 +314,18 @@ function loginWeb13() {
     if (!un || !pw || !String(un.value).trim() || !pw.value) return;
     go.disabled = true;
     if (err) err.style.display = "none";
+    let аккаунт_приложения = false;
     try {
-      const d = await webLogin13(String(un.value).trim(), pw.value);
+      const имя = String(un.value).trim();
+      if (WEB) {
+        аккаунт_приложения = !!(await webLogin13(имя, pw.value) || {}).приложение13;
+      } else {
+        // Сайдкар отвечает 200 и {ok:false, error} словами: неверный пароль — не сбой
+        // транспорта, и текст причины обязан дойти до диалога.
+        const r = await api("/api/auth/org-login", { method: "POST",
+          body: JSON.stringify({ username: имя, password: pw.value, запомнить: true }) });
+        if (!r || !r.ok) throw new Error((r && r.error) || "не вышло войти — попробуйте ещё раз");
+      }
       pw.value = "";
       const me = await checkMe();
       if (me.authed) {
@@ -319,7 +333,7 @@ function loginWeb13() {
         await initLive();
         // организация не заведена — вошли аккаунтом приложения: говорим сразу, а не
         // оставляем догадываться, чья это учётка и почему своя история не видна
-        if (d && d.приложение13)
+        if (аккаунт_приложения)
           notify12("Вошли аккаунтом приложения — организационный вход не заведён "
             + "(заводит администратор, руководство 5.5).");
         return;
@@ -329,41 +343,6 @@ function loginWeb13() {
       go.disabled = false;
       if (err) { err.textContent = (e && e.message) || "не вышло"; err.style.display = "block"; }
     }
-  };
-}
-function loginModal() {
-  if (WEB) return loginWeb13();   // веб-версия: пароль прямо в диалоге, PKCE-окна сайдкара нет
-  display8("Вход в ABOP", '<div class="note10">Ваш аккаунт живёт на сервере ABOP — те же чаты и'
-    + ' прогоны будут на любой машине. Нажмите «Войти» и подтвердите вход в открывшемся окне.</div>'
-    + '<div id="loginWait" style="display:none" class="note10">Ждём подтверждения входа…</div>',
-    b("loginGo", "Войти через ABOP", "key", "primary"));
-  loginDlg13 = true;
-  const go = document.querySelector('[data-a="loginGo"]');
-  if (!go) return;
-  go.onclick = async () => {
-    const wait = document.querySelector("#loginWait");
-    if (wait) wait.style.display = "block";
-    go.disabled = true;
-    // Полл — сразу, НЕ после ответа логина: ручка сайдкара блокирующая (PKCE в браузере),
-    // и пока человек подтверждает вход, запрос висит; а оборвись он — полла не было бы
-    // вовсе, и подтверждённый вход не обновлял чип (баг «выход → вход → остаётся „Войти“»).
-    const t0 = Date.now();
-    const полл = setInterval(async () => {
-      const me = await checkMe();
-      if (me.authed || Date.now() - t0 > 300000) {
-        clearInterval(полл);
-        if (me.authed) { document.querySelector("#dlg")?.close(); await initLive(); }
-        else if (document.querySelector('[data-a="loginGo"]')) {   // окно входа ещё перед глазами
-          go.disabled = false;
-          if (wait) {
-            wait.textContent = "Вход не подтвердился" + (me && me["почему"] ? ": " + me["почему"] : " — попробуйте ещё раз");
-            wait.style.display = "block";
-          }
-        }
-      }
-    }, 2000);
-    try { await api("/api/auth/login", { method: "POST", body: JSON.stringify({ запомнить: true }) }); }
-    catch { /* окно уже могло открыться — полл выше всё равно поймает вход */ }
   };
 }
 
