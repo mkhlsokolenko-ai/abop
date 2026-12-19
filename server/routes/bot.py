@@ -211,7 +211,7 @@ async def подтвердить(invite: str, body: dict, request: Request,
                              {"sub": кто.get("sub"), "tg_id": тг, "level": кто.get("level"),
                               "scopes": итог.get("scopes") or []})
     obs.log_event("info", "bot.bind", who=кто.get("username") or кто.get("sub"), tg_id=тг,
-                  level=кто.get("level"))
+                  user_level=кто.get("level"))
     return итог
 
 
