@@ -1005,6 +1005,10 @@
 ],
 [
 "PATCH",
+"/api/rights/departments/{fid}"
+],
+[
+"PATCH",
 "/api/rights/grants/{gid}"
 ],
 [

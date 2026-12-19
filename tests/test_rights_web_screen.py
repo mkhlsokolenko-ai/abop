@@ -58,3 +58,12 @@ def test_сборка_несёт_экран_прав():
     b, man = _read("index.html"), _read("src/manifest.json")
     assert "openAgentRights" in b and "rightsBack" in b, "в сборке webapp/index.html нет перехода паспорт → права — пересобрать"
     assert "Rights.dc.html" in man and "Overlays.dc.html" in man, "компонент экрана прав не зарегистрирован в манифесте"
+
+
+def test_отделы_реестр_шаг2():
+    # шаг 2 плана прав: в «Настроить» отдела — блок реестра (руководитель, статус, кадровый ключ), PATCH до потолка
+    r = _read("src/components/Rights.dc.html")
+    assert "реестр отдела" in r and 'value="{{ eReg }}"' in r, "нет блока реестра отдела"
+    assert "<select value=\"{{ eHeadVal }}\"" in r and 'value="{{ eKeyVal }}"' in r and "eStatus" in r, "нет полей реестра"
+    assert "method: 'PATCH'" in r and "_regPatch()" in r and "eCeil: dept && !archived" in r, "реестр не сохраняется или архив не гасит потолок"
+    assert "this._regDirty()" in r and "regHead: undefined" in r, "черновик реестра не входит в несохранённые изменения"

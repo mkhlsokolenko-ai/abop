@@ -35,7 +35,7 @@ DEDUPE = 600.0        # одна строка тени на (гейт, субъ�
 PRUNE_DAYS = 30
 SHADOW_DAYS = max(1, int(os.getenv("ABOP_RIGHTS_SHADOW_DAYS", "7")))
 
-_cache: dict = {"ts": 0.0, "raw": {}, "modes": {}}
+_cache: dict = {"ts": None, "raw": {}, "modes": {}}   # ts None — ещё не читали (не 0.0: на свежей машине monotonic мал)
 _recent: dict = {}    # ключ строки тени → monotonic последней записи
 _tasks: set = set()
 _BIND: ContextVar = ContextVar("rights_bind", default=None)   # (задача запроса, цикл запроса, эффект)
@@ -67,14 +67,14 @@ def _norm(raw) -> dict[str, str]:
 
 
 def reset_cache() -> None:
-    _cache.update(ts=0.0, raw={}, modes={})
+    _cache.update(ts=None, raw={}, modes={})
     _recent.clear()
 
 
 async def raw_modes() -> dict:
     """Значение ключа из app_config (свежее) + прогретый кэш режимов."""
     now = time.monotonic()
-    if now - _cache["ts"] < TTL:
+    if _cache["ts"] is not None and now - _cache["ts"] < TTL:
         return _cache["raw"]
     from .. import admin_store
     raw = (await admin_store.all()).get(KEY) or {}
@@ -269,7 +269,9 @@ def _decide(name: str, eff, legacy: bool, v: resolver.Verdict, action: str, kind
 def _shadow(name, eff, legacy: bool, v: resolver.Verdict, action: str, kind: str, res_id) -> None:
     key = (eff.tenant, name, eff.subject_id, kind, str(res_id), legacy, v.allow, v.code)
     now = time.monotonic()
-    if now - _recent.get(key, 0.0) < DEDUPE:
+    # небывший ключ — не дубль: сравнение с 0 гасило всю тень на машине, живущей меньше 10 минут (CI)
+    last = _recent.get(key)
+    if last is not None and now - last < DEDUPE:
         return
     _recent[key] = now
     if len(_recent) > 20000:

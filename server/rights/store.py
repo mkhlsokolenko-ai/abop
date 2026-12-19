@@ -23,7 +23,7 @@ SUBJECT_KINDS = ("org", "dept", "role", "user", "agent", "service")
 ACTIONS = resolver.GRANT_ACTIONS + ("narrow", "deny")
 SOURCES = ("migration", "admin", "request", "seed")
 AUDIT_ACTIONS = ("grant", "revoke", "expire", "request", "decide", "revoke_all", "ceiling_edit", "gate_switch",
-                 "gate_deny", "session_close")
+                 "gate_deny", "session_close", "dept_edit")   # dept_edit — реестр отдела (шаг 2): руководитель, статус, кадр. ключ
 STATES = ("active", "expired", "revoked")
 TTL = 60.0  # кэш эффекта, секунды
 

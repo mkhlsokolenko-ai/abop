@@ -6,11 +6,12 @@ UI не считает права: читает view-model и шлёт паке�
 
 from __future__ import annotations
 
+import html
 from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 
-from .. import channel_tokens, kc_admin, llm_keys, mcp_registry, systems_store
+from .. import channel_tokens, kc_admin, llm_keys, mail, mcp_registry, systems_store
 from ..deps import _LEVELS, _role_level, уровень_не_ниже, user
 from . import gates, resolver, store, subjects
 
@@ -129,6 +130,15 @@ async def _resolve(kind: str, sid: str) -> dict | None:
     if kind == "dept":
         return await subjects.department(sid)
     return None
+
+
+async def _live_department(kind: str, sid: str, rkind: str, resid: str) -> None:
+    """Через отдел в архиве (шаг 2 плана прав: `status` реестра) новых строк и заявок не заводим —
+    снимать и запрещать можно. Отдела-субъекта и отдела-ресурса касается одинаково."""
+    for fid in {sid if kind == "dept" else "", resid if rkind == "dept" else ""} - {""}:
+        d = await subjects.department(fid)
+        if d is not None and d.get("status") == "archived":
+            raise _err(422, "dept_archived", f"отдел «{d['title']}» в архиве — новые строки и заявки через него не заводятся")
 
 
 async def _effect(kind: str, rec: dict, people: list[dict] | None = None):
@@ -411,8 +421,11 @@ async def rights_me(u: dict = Depends(user)) -> dict:
            "dept_id": "" if u.get("department") in ("*", None) else u.get("department")}
     eff = await _effect("user", rec)
     reqs = await store.list_requests(requested_by=_actor(u), state="open")
+    # отделы, где вызывающий — руководитель (поле реестра head_sub, шаг 2)
+    head_of = [d["id"] for d in await subjects.departments() if d.get("head_sub") == rec["id"]]
     return {"level": eff.level, "roles": eff.roles, "depts": eff.depts, "ceiling": eff.ceiling,
             "why_level": eff.why_level, "res": resolver.res_list(eff), "revision": eff.revision,
+            "head_of": head_of,
             "requests_open": len(reqs), "can": {"read": уровень_не_ниже(u, "support"),
                                                "grant": уровень_не_ниже(u, "admin"), "request": True}}
 
@@ -459,10 +472,14 @@ async def rights_subjects(kind: str = "user", q: str = "", u: dict = Depends(use
             if g["resource_kind"] == "role" and _lvl(g["resource_id"]) > _lvl(lv.get(g["subject_id"], "")):
                 lv[g["subject_id"]] = g["resource_id"]
         people, agents = await subjects.users(), await subjects.agents()
+        names = {p["id"]: p["name"] for p in people}
         items = [{"id": d["id"], "name": d["title"], "builtin": d["builtin"], "kind": d["kind"],
                   "ceiling": lv.get(d["id"]), "rows": sum(1 for g in rows if g["subject_id"] == d["id"]),
                   "users": sum(1 for p in people if p.get("dept_id") == d["id"]),
-                  "agents": sum(1 for a in agents if a.get("family") == d["id"])}
+                  "agents": sum(1 for a in agents if a.get("family") == d["id"]),
+                  # реестр отдела (шаг 2): руководитель, статус, кадровый ключ
+                  "head": names.get(d.get("head_sub")) or (d.get("head_sub") and "не найден") or None,
+                  "status": d.get("status") or "active", "hr_key": d.get("hr_key")}
                  for d in await subjects.departments()]
     q = (q or "").strip().lower()
     if q:
@@ -557,8 +574,14 @@ async def rights_department(fid: str, u: dict = Depends(user)) -> dict:
     level_rows = [g for g in rows if g["resource_kind"] == "role" and _lvl(g["resource_id"]) >= 0]
     ceiling = max((g["resource_id"] for g in level_rows), key=_lvl, default=None)
     people, agents = await subjects.users(), await subjects.agents()
+    head = next((p for p in people if p["id"] == d.get("head_sub")), None)
     return {"id": d["id"], "name": d["title"], "mission": d["mission"], "builtin": d["builtin"],
             "ceiling": ceiling,
+            # реестр отдела (шаг 2 плана прав): руководитель по sub из Keycloak, статус, кадровый ключ
+            "head": {"id": head["id"], "name": head["name"], "username": head.get("username"),
+                     "email": head.get("email"), "level": head["level"], "enabled": head.get("enabled", True)}
+                    if head else None,
+            "head_sub": d.get("head_sub"), "status": d.get("status") or "active", "hr_key": d.get("hr_key"),
             "rows": [_row(c, None, own_by.get(key, [])) for key, c in cat.items() if key in own_by and key[0] != "role"]
             + [_role_row(c, None, own_by.get(key, []), ()) for key, c in cat.items() if key in own_by and key[0] == "role"],
             # вкладка «Настроить»: весь каталог строками «в потолке / не в потолке»; уровень лестницы — сегментом, не строкой
@@ -595,6 +618,8 @@ async def _apply_rows(kind: str, sid: str, rows: list[dict], *, own_by: dict, ef
         st = row.get("st")
         if st not in ("on", "off"):
             raise _err(422, "bad_request", f"{c['name']}: st {st!r} не из on | off")
+        if st == "on":
+            await _live_department("dept" if row.get("dept") else "", str(row.get("dept") or ""), rkind, resid)
         if st == "off":
             if own:
                 if not dry:
@@ -750,6 +775,8 @@ async def rights_add_grant(request: Request, u: dict = Depends(user)) -> dict:
     if not basis:
         raise _err(422, "basis_required", "основание обязательно")
     till, never = _term(b.get("term"), who=str(b.get("res_id") or ""))
+    await _live_department(str(b.get("subject_kind") or ""), str(b["subject_id"]), str(b.get("res_kind") or ""),
+                           str(b.get("res_id") or ""))
     try:
         return await store.add_grant(subject_kind=b["subject_kind"], subject_id=str(b["subject_id"]),
                                      resource_kind=str(b.get("res_kind") or ""), resource_id=str(b.get("res_id") or ""),
@@ -806,6 +833,7 @@ async def rights_post_request(request: Request, u: dict = Depends(user)) -> dict
     basis = str(b.get("basis") or "").strip()
     if not basis:
         raise _err(422, "basis_required", "основание обязательно")
+    await _live_department(sk, sid, str(b.get("res_kind") or ""), str(b.get("res_id") or ""))
     try:
         return await store.add_request(subject_kind=sk, subject_id=sid, resource_kind=str(b.get("res_kind") or ""),
                                        resource_id=str(b.get("res_id") or ""), action=str(b.get("action") or "allow"),
@@ -834,6 +862,7 @@ async def rights_decide(rid: str, request: Request, u: dict = Depends(user)) -> 
         if not basis:
             raise _err(422, "basis_required", "основание обязательно")
         till, never = _term(g.get("term"), who=req["resource_id"] or req["resource_kind"])
+        await _live_department(req["subject_kind"], req["subject_id"], req["resource_kind"], req["resource_id"])
         try:
             grant = await store.add_grant(subject_kind=req["subject_kind"], subject_id=req["subject_id"],
                                           resource_kind=req["resource_kind"], resource_id=req["resource_id"],
@@ -869,15 +898,78 @@ async def rights_cancel_request(rid: str, u: dict = Depends(user)) -> dict:
     return new
 
 
-@router.put("/api/rights/departments/{fid}/ceiling")
-async def rights_put_ceiling(fid: str, request: Request, if_match: str | None = Header(None),
-                             u: dict = Depends(user)) -> dict:
-    """Потолок отдела: `{rows: [{id, st, op?, seg?, lim?, off?, till}], basis}` + `If-Match`.
-    Уровневая строка (role-лестница) одна: новая снимает прежнюю; off у строки отдела — отзыв строки."""
+@router.patch("/api/rights/departments/{fid}")
+async def rights_patch_department(fid: str, request: Request, if_match: str | None = Header(None),
+                                  u: dict = Depends(user)) -> dict:
+    """Реестр отдела (шаг 2 плана прав, admin): `{head_sub?, status?, hr_key?, basis?}` + `If-Match`.
+    `null` очищает поле, не переданное — остаётся как было. Руководитель — действующий пользователь
+    realm (sub), статус `active | archived`, кадровый ключ — строка до 120 знаков, у отдела один.
+    Журнал прав: `dept_edit` с было/стало. Отдел в архиве новых строк и заявок не получает."""
     _admin(u)
     d = await subjects.department(fid)
     if d is None:
         raise _err(404, "not_found", f"отдел {fid} не найден")
+    b = await _body(request)
+    _revision(if_match, await store.revision())
+    new: dict = {}
+    for k in ("head_sub", "status", "hr_key"):
+        if k not in b:
+            continue
+        v = b[k]
+        if v is not None and not isinstance(v, str):
+            raise _err(422, "bad_request", f"{k}: ждём строку или null")
+        v = (v or "").strip() or None
+        if k == "status" and v not in ("active", "archived"):
+            raise _err(422, "bad_request", "status: active | archived")
+        if k == "hr_key" and v and len(v) > 120:
+            raise _err(422, "bad_request", "hr_key: до 120 знаков")
+        new[k] = v
+    if new.get("head_sub"):
+        p = await subjects.user(new["head_sub"])
+        if p is None:
+            raise _err(404, "not_found", f"пользователь {new['head_sub']} не найден в Keycloak")
+        if not p.get("enabled", True):
+            raise _err(422, "bad_request", f"{p['name']}: пользователь выключен — руководителем не ставится")
+    if new.get("hr_key"):
+        other = next((x for x in await subjects.departments() if x.get("hr_key") == new["hr_key"] and x["id"] != fid), None)
+        if other:
+            raise _err(409, "hr_key_taken", f"кадровый ключ уже у отдела «{other['title']}»")
+    before = {k: d.get(k) for k in ("head_sub", "status", "hr_key")}
+    after = {**before, **new}
+    changed = [k for k in before if before[k] != after[k]]
+    if changed:
+        await subjects.set_registry(fid, **{k: after[k] for k in changed})
+        await store.audit(action="dept_edit", subject_kind="dept", subject_id=fid, actor_sub=_actor(u),
+                          before=before, after=after, reason=str(b.get("basis") or "").strip() or None)
+    return {"ok": True, "changed": changed, **after, "revision": await store.revision()}
+
+
+async def _mail_head(d: dict, notes: list[str], by_name: str) -> bool:
+    """Решение владельца 18.12 (викторина №3–4): об изменении потолка письмо получает только
+    руководитель отдела — когда он назначен и у него есть почта; релей недоступен — молча (не 500)."""
+    head = await subjects.user(d["head_sub"]) if d.get("head_sub") else None
+    if not head or not head.get("email"):
+        return False
+    items = "".join(f"<li>{html.escape(x)}</li>" for x in notes)
+    ok, _ = await mail.отправить(
+        head["email"], f"ABOP: потолок отдела «{d['title']}» изменён",
+        f"<p>Администратор <b>{html.escape(by_name)}</b> изменил потолок отдела «<b>{html.escape(d['title'])}</b>»:</p>"
+        f"<ul>{items}</ul><p style=\"color:#8a8fa3;font-size:12px\">Права доступа → Отделы → Настроить</p>")
+    return ok
+
+
+@router.put("/api/rights/departments/{fid}/ceiling")
+async def rights_put_ceiling(fid: str, request: Request, if_match: str | None = Header(None),
+                             u: dict = Depends(user)) -> dict:
+    """Потолок отдела: `{rows: [{id, st, op?, seg?, lim?, off?, till}], basis}` + `If-Match`.
+    Уровневая строка (role-лестница) одна: новая снимает прежнюю; off у строки отдела — отзыв строки.
+    Отделу в архиве потолок не меняют (409 `dept_archived`); руководителю отдела — письмо."""
+    _admin(u)
+    d = await subjects.department(fid)
+    if d is None:
+        raise _err(404, "not_found", f"отдел {fid} не найден")
+    if d.get("status") == "archived":
+        raise _err(409, "dept_archived", f"отдел «{d['title']}» в архиве — сначала верните его в действующие")
     body = await _body(request)
     _revision(if_match, await store.revision())
     basis = str(body.get("basis") or "").strip()
@@ -931,4 +1023,5 @@ async def rights_put_ceiling(fid: str, request: Request, if_match: str | None = 
                 raise _err(422, "bad_request", str(ex))
             notes.append("в потолок: " + c["name"])
     store.clear_cache()
-    return {"ok": True, "notes": notes, "revision": await store.revision()}
+    mailed = await _mail_head(d, notes, str(u.get("name") or _actor(u))) if notes else False
+    return {"ok": True, "notes": notes, "mailed": mailed, "revision": await store.revision()}

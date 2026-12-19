@@ -4,6 +4,7 @@
 
 import asyncio
 import time
+import types
 from datetime import date, datetime, timedelta, timezone
 
 import pytest
@@ -117,6 +118,21 @@ def test_тень_считает_но_наружу_отдаёт_старое_и_
     assert [(r["tenant"], r["gate"], r["subject_kind"], r["subject_id"], r["dept_id"], r["resource_kind"],
              r["resource_id"], r["action"], r["legacy"], r["verdict"], r["code"]) for r in _rows("dept")] == [
         ("default", "dept", "user", "u2", None, "dept", "finance", "read", True, False, "no_dept")]
+
+
+def test_тень_пишется_и_на_машине_с_малым_monotonic(env, monkeypatch):
+    """Грабля CI 19.12: свежеподнятый runner живёт меньше DEDUPE секунд, и дубль «ключа нет → 0» гасил
+    всю тень (4 теста красные только на CI). Часы гейтов подменяем, системные не трогаем."""
+    monkeypatch.setattr(gates, "time", types.SimpleNamespace(monotonic=lambda: 42.0))
+
+    async def go():
+        await _modes(dept="shadow")
+        await gates.prepare(NO_DEPT)
+        assert deps.can_see_family(NO_DEPT, "finance") is True
+        assert deps.can_see_family(NO_DEPT, "finance") is True       # дубль за 10 минут — одна строка
+        await _settle()
+    run(go())
+    assert [(r["subject_id"], r["code"]) for r in _rows("dept")] == [("u2", "no_dept")]
 
 
 def test_enforce_меняет_вердикт_и_пишет_отказ_в_аудит(env):

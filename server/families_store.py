@@ -9,7 +9,12 @@
 кастомных ростера нет — они работают как ось доступа (department==family) и теги.
 
 families{id, title, mission, profile, kind(business|engineering|custom), members(JSON role→[title,[skills]]),
-builtin(bool), editor, updated_at}.
+builtin(bool), editor, updated_at, head_sub, status(active|archived), hr_key}.
+
+Поля реестра отдела (шаг 2 плана прав, docs/ACCESS_RIGHTS_IMPL_PLAN.md §6): head_sub — руководитель
+(sub в Keycloak), status — действующий или в архиве, hr_key — значение атрибута `department` из
+кадров/SCIM, которым человек попадает в этот отдел. Их правит только админ через `set_registry`:
+обычный `save` из конструктора семьи при обновлении эти поля не трогает.
 """
 from __future__ import annotations
 
@@ -30,13 +35,20 @@ CREATE TABLE IF NOT EXISTS families (
     -- ADR-099: профиль рабочего места (бывш. оболочка вертикали): разделы/термины/
     -- начальный_экран/панели. Живёт в СЕМЬЕ — доступ по department из JWT, без установки.
     профиль_места JSONB NOT NULL DEFAULT '{}'::jsonb,
+    -- реестр отдела (шаг 2 плана прав): руководитель, статус, кадровый ключ
+    head_sub    TEXT,
+    status      TEXT NOT NULL DEFAULT 'active',
+    hr_key      TEXT,
     editor      TEXT,
     updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 """
 
 _MEM: dict[str, dict] = {}
-_COLS = "id,title,mission,profile,kind,members,builtin,editor,updated_at,динамическая_автономия,профиль_места"
+_COLS = ("id,title,mission,profile,kind,members,builtin,editor,updated_at,динамическая_автономия,профиль_места,"
+         "head_sub,status,hr_key")
+REG_FIELDS = ("head_sub", "status", "hr_key")   # правит только set_registry
+_НЕТ = object()                                 # «поле не передано» — отличить от None (очистить)
 
 
 def _has_pg() -> bool:
@@ -48,6 +60,9 @@ def _row(r) -> dict:
             "members": r[5] or {}, "builtin": bool(r[6]), "editor": r[7],
             "динамическая_автономия": bool(r[9]) if len(r) > 9 else False,
             "профиль_места": (r[10] if len(r) > 10 and isinstance(r[10], dict) else {}) or {},
+            "head_sub": r[11] if len(r) > 11 else None,
+            "status": (r[12] if len(r) > 12 and r[12] else "active"),
+            "hr_key": r[13] if len(r) > 13 else None,
             "updated_at": r[8].isoformat() if r[8] else None}
 
 
@@ -60,6 +75,11 @@ async def init() -> None:
         # существующая таблица семьи колонку не получит от CREATE IF NOT EXISTS — ALTER
         await conn.execute("ALTER TABLE families ADD COLUMN IF NOT EXISTS динамическая_автономия BOOLEAN NOT NULL DEFAULT false")
         await conn.execute("ALTER TABLE families ADD COLUMN IF NOT EXISTS профиль_места JSONB NOT NULL DEFAULT '{}'::jsonb")
+        await conn.execute("ALTER TABLE families ADD COLUMN IF NOT EXISTS head_sub TEXT")
+        await conn.execute("ALTER TABLE families ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'active'")
+        await conn.execute("ALTER TABLE families ADD COLUMN IF NOT EXISTS hr_key TEXT")
+        # кадровый ключ один на отдел: по нему человек из кадров попадает в свой отдел
+        await conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS families_hr_key_uq ON families (hr_key) WHERE hr_key IS NOT NULL")
 
 
 async def all() -> list[dict]:
@@ -93,20 +113,45 @@ async def save(fid: str, spec: dict, editor: str = "dev", builtin: bool = False)
             "динамическая_автономия": bool(spec.get("динамическая_автономия")),
             "профиль_места": spec.get("профиль_места") or {}}
     if not _has_pg():
+        old = _MEM.get(fid) or {}
+        # поля реестра отдела при обычном сохранении сохраняются, новой семьёй берутся из spec
+        card.update({k: old.get(k, spec.get(k)) for k in REG_FIELDS})
+        card["status"] = card.get("status") or "active"
         card["editor"] = editor
         _MEM[fid] = card
         return card
     from .db import _conn
     async with _conn() as conn:
+        # поля реестра отдела идут только в INSERT (новая семья); при обновлении строка их не трогает
         await conn.execute(
-            "INSERT INTO families (id,title,mission,profile,kind,members,builtin,editor,updated_at,динамическая_автономия,профиль_места) "
-            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,now(),%s,%s) "
+            "INSERT INTO families (id,title,mission,profile,kind,members,builtin,editor,updated_at,динамическая_автономия,профиль_места,"
+            "head_sub,status,hr_key) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,now(),%s,%s,%s,%s,%s) "
             "ON CONFLICT (id) DO UPDATE SET title=EXCLUDED.title, mission=EXCLUDED.mission, "
             "profile=EXCLUDED.profile, kind=EXCLUDED.kind, members=EXCLUDED.members, editor=EXCLUDED.editor, "
             "динамическая_автономия=EXCLUDED.динамическая_автономия, профиль_места=EXCLUDED.профиль_места, updated_at=now()",
             (fid, card["title"], card["mission"], card["profile"], card["kind"],
              json.dumps(card["members"]), builtin, editor, card["динамическая_автономия"],
-             json.dumps(card["профиль_места"], ensure_ascii=False)))
+             json.dumps(card["профиль_места"], ensure_ascii=False),
+             spec.get("head_sub") or None, spec.get("status") or "active", spec.get("hr_key") or None))
+    return await get(fid)
+
+
+async def set_registry(fid: str, *, head_sub=_НЕТ, status=_НЕТ, hr_key=_НЕТ) -> dict | None:
+    """Поля реестра отдела — руководителя, статус, кадровый ключ — правит только админ («Права доступа» →
+    «Настроить»). Переданное None очищает поле, не переданное — остаётся как было; `editor` не меняется
+    (это правка реестра, не росписи семьи — сид из кода продолжает её догонять). Отдела нет — None."""
+    new = {k: v for k, v in zip(REG_FIELDS, (head_sub, status, hr_key)) if v is not _НЕТ}
+    cur = await get(fid)
+    if cur is None or not new:
+        return cur
+    if not _has_pg():
+        cur.update(new)
+        _MEM[fid] = cur
+        return cur
+    from .db import _conn
+    async with _conn() as conn:
+        await conn.execute(f"UPDATE families SET {', '.join(k + '=%s' for k in new)}, updated_at=now() WHERE id=%s",
+                           (*new.values(), fid))
     return await get(fid)
 
 

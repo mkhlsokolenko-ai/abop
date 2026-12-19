@@ -399,3 +399,125 @@ def test_разделы_настроить_по_видам():
     assert routes._коротко("ERP Dolibarr 24: счета, платежи, контрагенты") == "ERP Dolibarr 24"
     assert (routes._n(1, "инструмент", "инструмента", "инструментов"), routes._n(2, "инструмент", "инструмента", "инструментов"),
             routes._n(11, "инструмент", "инструмента", "инструментов")) == ("1 инструмент", "2 инструмента", "11 инструментов")
+
+
+# ── шаг 2 плана прав: реестр отдела — руководитель, статус, кадровый ключ ──────────────────────
+
+def _registry(monkeypatch, **fields) -> list:
+    """Отделы фикстуры с полями реестра (`fields`: fid → {head_sub, status, hr_key}); запись реестра —
+    в журнал [(fid, {поля})], который и возвращается."""
+    depts = [{**d, "head_sub": None, "status": "active", "hr_key": None, **fields.get(d["id"], {})} for d in DEPTS]
+    monkeypatch.setattr(subjects, "departments", lambda: _a([dict(d) for d in depts]))
+    saved: list = []
+
+    async def _set(fid, **f):
+        saved.append((fid, f))
+        return next((d for d in depts if d["id"] == fid), None)
+    monkeypatch.setattr(subjects, "set_registry", _set)
+    return saved
+
+
+def _audit(action: str) -> dict:
+    return next(a for a in run(store.list_audit()) if a["action"] == action)
+
+
+def test_карточка_отдела_несёт_реестр(env, monkeypatch):
+    _registry(monkeypatch, audit={"head_sub": "m1", "hr_key": "Аудит"}, finance={"head_sub": "ghost", "status": "archived"})
+    d = _client(SUPPORT).get("/api/rights/departments/audit").json()
+    assert d["head"] == {"id": "m1", "name": "Менеджер", "username": "m1", "email": None, "level": "manager", "enabled": True}
+    assert (d["head_sub"], d["status"], d["hr_key"]) == ("m1", "active", "Аудит")
+    # руководитель не найден в realm — head пустой, sub на месте: карточка не рассыпается
+    f = _client(SUPPORT).get("/api/rights/departments/finance").json()
+    assert f["head"] is None and f["head_sub"] == "ghost" and f["status"] == "archived"
+    rows = _client(SUPPORT).get("/api/rights/subjects?kind=dept").json()["items"]
+    assert [(r["id"], r["head"], r["status"]) for r in rows] == [("audit", "Менеджер", "active"), ("finance", "не найден", "archived")]
+    assert _client(MANAGER).get("/api/rights/me").json()["head_of"] == ["audit"]
+    assert _client(ANALYST).get("/api/rights/me").json()["head_of"] == []
+
+
+def test_patch_реестр_отдела_только_admin(env, monkeypatch):
+    saved = _registry(monkeypatch)
+    c = _client(ADMIN)
+    assert _client(SUPPORT).patch("/api/rights/departments/audit", json={"status": "archived"}).status_code == 403
+    assert c.patch("/api/rights/departments/nope", json={"status": "archived"}).status_code == 404
+    rev = str(run(store.revision()))
+    r = c.patch("/api/rights/departments/audit", json={"head_sub": "m1", "hr_key": "Аудит", "basis": "приказ 7"},
+                headers={"If-Match": rev})
+    assert r.status_code == 200 and r.json()["changed"] == ["head_sub", "hr_key"] and r.json()["status"] == "active"
+    assert saved == [("audit", {"head_sub": "m1", "hr_key": "Аудит"})]
+    a = _audit("dept_edit")
+    assert (a["subject_kind"], a["subject_id"], a["actor_sub"], a["reason"]) == ("dept", "audit", "adm", "приказ 7")
+    assert (a["before"], a["after"]) == ({"head_sub": None, "status": "active", "hr_key": None},
+                                         {"head_sub": "m1", "status": "active", "hr_key": "Аудит"})
+    # ничего не передано из полей — ни записи, ни журнала; устаревшая ревизия — 409
+    assert c.patch("/api/rights/departments/audit", json={"basis": "п"}).json()["changed"] == []
+    assert _code(c.patch("/api/rights/departments/audit", json={"status": "archived"}, headers={"If-Match": "1"})) == "revision_conflict"
+    assert len([x for x in run(store.list_audit()) if x["action"] == "dept_edit"]) == 1
+    # валидация: неизвестный и выключенный руководитель, статус, чужой кадр. ключ; null очищает
+    assert _code(c.patch("/api/rights/departments/audit", json={"head_sub": "nobody"})) == "not_found"
+    assert _code(c.patch("/api/rights/departments/audit", json={"head_sub": "x1"})) == "bad_request"
+    assert _code(c.patch("/api/rights/departments/audit", json={"status": "closed"})) == "bad_request"
+    assert _code(c.patch("/api/rights/departments/audit", json={"status": None})) == "bad_request"
+    assert _code(c.patch("/api/rights/departments/audit", json={"hr_key": 7})) == "bad_request"
+    _registry(monkeypatch, finance={"hr_key": "Финансы"})
+    assert _code(c.patch("/api/rights/departments/audit", json={"hr_key": "Финансы"})) == "hr_key_taken"
+    assert saved == [("audit", {"head_sub": "m1", "hr_key": "Аудит"})]
+    # null очищает: меняются только переданные поля, и пишутся только изменившиеся
+    saved2 = _registry(monkeypatch, finance={"head_sub": "x1", "hr_key": "Финансы"})
+    r = c.patch("/api/rights/departments/finance", json={"head_sub": None, "hr_key": "  "})
+    assert r.json()["changed"] == ["head_sub", "hr_key"] and saved2 == [("finance", {"head_sub": None, "hr_key": None})]
+
+
+def test_отдел_в_архиве(env, monkeypatch):
+    _registry(monkeypatch, finance={"status": "archived"})
+    c = _client(ADMIN)
+    rev = str(run(store.revision()))
+    assert _code(c.put("/api/rights/departments/finance/ceiling", json={"rows": []})) == "dept_archived"
+    # новые строки через архив — не заводятся: прямая выдача, строка субъекта, заявка, решение
+    grant = {"subject_kind": "user", "subject_id": "u1", "res_kind": "dept", "res_id": "finance", "action": "read",
+             "term": "never", "basis": "п"}
+    assert _code(c.post("/api/rights/grants", json=grant)) == "dept_archived"
+    assert _code(c.post("/api/rights/grants", json={**grant, "subject_kind": "dept", "subject_id": "finance",
+                                                    "res_kind": "system", "res_id": "1c"})) == "dept_archived"
+    assert _code(c.put("/api/rights/subjects/user/u1", json={"rows": [{"id": "dept:finance", "st": "on", "till": "never"}],
+                                                            "basis": "п"}, headers={"If-Match": rev})) == "dept_archived"
+    assert _code(c.put("/api/rights/subjects/user/u1", json={"rows": [{"id": "role:viewer", "st": "on", "dept": "finance",
+                                                                      "till": "never"}], "basis": "п"},
+                      headers={"If-Match": rev})) == "dept_archived"
+    req = {"subject_kind": "user", "subject_id": "u1", "res_kind": "dept", "res_id": "finance", "action": "read", "basis": "п"}
+    assert _code(_client(ANALYST).post("/api/rights/requests", json=req)) == "dept_archived"
+    assert not run(store.list_grants(subject_id="u1", resource_kind="dept"))
+    # заявка, поданная до архива: выдать по ней нельзя (422), отказать — можно
+    _registry(monkeypatch)
+    rid = _client(ANALYST).post("/api/rights/requests", json=req).json()["id"]
+    _registry(monkeypatch, finance={"status": "archived"})
+    assert _code(c.post(f"/api/rights/requests/{rid}/decide", json={"grant": {"term": "never", "basis": "п"}})) == "dept_archived"
+    assert c.post(f"/api/rights/requests/{rid}/decide", json={"deny": {"reason": "отдел закрыт"}}).json()["state"] == "denied"
+    # действующий отдел принимает как раньше
+    _registry(monkeypatch)
+    assert c.post("/api/rights/grants", json=grant).json()["resource_id"] == "finance"
+
+
+def test_письмо_руководителю_о_потолке(env, monkeypatch):
+    sent: list = []
+
+    async def _отправить(кому, тема, тело):
+        sent.append((кому, тема, тело))
+        return True, ""
+    monkeypatch.setattr(routes.mail, "отправить", _отправить)
+    row = {"id": "system:1c", "st": "on", "op": "read", "till": "2027-12-31"}
+    c = _client(ADMIN)
+    # руководителя нет — письма нет; пустой пакет — письма нет
+    _registry(monkeypatch)
+    assert c.put("/api/rights/departments/audit/ceiling", json={"rows": [], "basis": "п"}).json()["mailed"] is False
+    c.put("/api/rights/departments/audit/ceiling", json={"rows": [row], "basis": "приказ"}).json()["mailed"] is False
+    assert sent == []
+    # руководитель без почты — письма нет
+    _registry(monkeypatch, audit={"head_sub": "m1"})
+    assert c.put("/api/rights/departments/audit/ceiling", json={"rows": [row], "basis": "приказ"}).json()["mailed"] is False
+    assert sent == []
+    # решение владельца 18.12 (№3–4): руководителю — письмо об изменении потолка
+    _registry(monkeypatch, audit={"head_sub": "u1"})
+    r = c.put("/api/rights/departments/audit/ceiling", json={"rows": [row], "basis": "приказ"})
+    assert r.json()["mailed"] is True and len(sent) == 1
+    assert sent[0][0] == "u1@x" and "Аудит" in sent[0][1] and "admin" in sent[0][2] and "1С" in sent[0][2]

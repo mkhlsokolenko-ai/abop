@@ -149,6 +149,30 @@
           <button onClick="{{ eAdminFn }}" title="Роль и отдел человека правятся в Админ-панели · Пользователи" style="margin-left: auto; padding: 5px 10px; border: 1px solid var(--w14); border-radius: 9px; background: var(--w5); color: var(--ink); font-size: 11.5px; font-weight: 600;">править в Админ-панели ▸</button>
         </div>
         </sc-if>
+        <sc-if value="{{ eReg }}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; flex-direction: column; gap: 9px; padding: 10px 12px; border-radius: 12px; background: var(--w4); border: 1px solid var(--w8);">
+          <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: .8px; text-transform: uppercase; color: var(--w45);">реестр отдела</span>
+          <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+            <span style="min-width: 118px; font-size: 12px; color: var(--w70);">руководитель</span>
+            <select value="{{ eHeadVal }}" onChange="{{ eHeadSet }}" aria-label="Руководитель отдела" style="max-width: 280px; padding: 5px 8px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12px;">
+              <sc-for list="{{ eHeadOpts }}" as="o" hint-placeholder-count="3"><option value="{{ o.id }}">{{ o.t }}</option></sc-for>
+            </select>
+            <span style="font-size: 11.5px; color: var(--w55);">получает письмо об изменении потолка</span>
+          </div>
+          <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+            <span style="min-width: 118px; font-size: 12px; color: var(--w70);">статус</span>
+            <span style="display: flex; gap: 4px; padding: 3px; border-radius: 10px; background: var(--w5); border: 1px solid var(--w10);">
+              <sc-for list="{{ eStatus }}" as="o" hint-placeholder-count="2"><button onClick="{{ o.fn }}" aria-pressed="{{ o.on }}" style="padding: 4px 12px; border: none; border-radius: 7px; background: {{ o.bg }}; color: {{ o.fg }}; font-size: 11.5px; font-weight: 600;">{{ o.t }}</button></sc-for>
+            </span>
+            <span style="font-size: 11.5px; color: var(--w55);">в архиве отдел не получает новых строк и заявок</span>
+          </div>
+          <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+            <span style="min-width: 118px; font-size: 12px; color: var(--w70);">кадровый ключ</span>
+            <input value="{{ eKeyVal }}" onInput="{{ eKeySet }}" placeholder="department из кадров" aria-label="Кадровый ключ отдела" style="max-width: 280px; padding: 5px 8px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12px;" />
+            <span style="font-size: 11.5px; color: var(--w55);">один на отдел</span>
+          </div>
+        </div>
+        </sc-if>
         <sc-if value="{{ eCeil }}" hint-placeholder-val="{{ false }}">
         <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 12px; border-radius: 12px; background: var(--w4); border: 1px solid var(--w8);">
           <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: .8px; text-transform: uppercase; color: var(--w45);">потолок · уровень</span>
@@ -305,6 +329,7 @@ const HEADS = {
 const GRID = 'minmax(180px,260px) 150px 150px 120px minmax(0,1fr) auto';
 const ACC = 'linear-gradient(135deg,#6366f1,#8b5cf6)';
 const TONE = { ok: 'var(--ok-ink)', mut: 'var(--w55)', warn: 'var(--warn-ink)', bad: 'var(--err-ink)' };
+const REG = { head_sub: 'руководитель', status: 'статус', hr_key: 'кадровый ключ' };   // поля реестра отдела (шаг 2)
 function pad(n) { return (n < 10 ? '0' : '') + n; }
 function iso(t) { const d = new Date(t); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
 function ru(s) { return s && s.length >= 10 ? s.slice(8, 10) + '.' + s.slice(5, 7) + '.' + s.slice(0, 4) : ''; }
@@ -324,7 +349,8 @@ class Component extends DCLogic {
     this.state = { tab: 'user', q: '', items: null, names: {}, cat: null, unconf: false, listErr: '',
       panel: '', sel: null, card: null, cardErr: '', ptab: 'get', back: false,
       draft: {}, basis: '', note: null, reqs: null, reqErr: '', reqSel: '', reqAct: 'grant', reqTerm: 30, reqTill: '',
-      reqBasis: '', reqFor: '', reqText: '', matOpen: false, getOpen: {}, eOpen: {}, dlevel: null };
+      reqBasis: '', reqFor: '', reqText: '', matOpen: false, getOpen: {}, eOpen: {}, dlevel: null,
+      regHead: undefined, regStatus: '', regKey: undefined };   // черновик реестра отдела (шаг 2): undefined = не тронут
     this._seq = 0; this._seqc = 0;
   }
   _me() { return (this.props.rt && this.props.rt.me) || {}; }
@@ -391,7 +417,8 @@ class Component extends DCLogic {
   open(id) {
     clearTimeout(this._t);
     this.setState({ panel: 'card', sel: { kind: this.state.tab, id }, card: null, cardErr: '', ptab: 'get',
-      draft: {}, dlevel: null, basis: '', reqFor: '', reqText: '', note: null }, () => this.loadCard());
+      draft: {}, dlevel: null, basis: '', reqFor: '', reqText: '', note: null, regHead: undefined, regStatus: '', regKey: undefined },
+      () => this.loadCard());
   }
   openReqs() { this.setState({ panel: 'reqs', sel: null, card: null, cardErr: '', draft: {}, basis: '', note: null }); this.loadReqs(); }
   close() {
@@ -411,13 +438,20 @@ class Component extends DCLogic {
     const seq = ++this._seqc;
     const url = s.kind === 'dept' ? '/api/rights/departments/' + encodeURIComponent(s.id)
       : '/api/rights/subjects/' + s.kind + '/' + encodeURIComponent(s.id);
-    get(url).then(({ ok, j }) => {
+    // отделу нужен список людей реалма: руководителя выбирают из него (реестр отдела, шаг 2 плана прав)
+    Promise.all(s.kind === 'dept' ? [get(url), get('/api/rights/subjects?kind=user')] : [get(url)]).then(([r, us]) => {
       if (seq !== this._seqc) return;
+      const ok = r.ok, j = r.j;
       if (!ok) { this.setState({ card: null, cardErr: whyOf(j) }); return; }
-      // отдел: «Настроить» — только admin (PUT …/ceiling); потолок без срока, уровень лестницы — сегментом
+      // отдел: «Настроить» — только admin (PUT …/ceiling, PATCH — реестр); потолок без срока, уровень лестницы — сегментом
       const card = s.kind === 'dept' ? { kind: 'dept', dept: true,
-        head: { id: j.id, name: j.name, meta: 'потолок: ' + (LEVEL[j.ceiling] || j.ceiling || 'не задан') },
+        head: { id: j.id, name: j.name, meta: 'потолок: ' + (LEVEL[j.ceiling] || j.ceiling || 'не задан') + (j.status === 'archived' ? ' · архив' : ''),
+                headText: j.head ? 'руководитель: ' + j.head.name + (j.head.enabled === false ? ' (выключен)' : '')
+                  : (j.head_sub ? 'руководитель не найден в realm' : 'руководитель не назначен') },
         lead: j.mission || '', secs: j.secs || [], ceiling: j.ceiling || '', levels: j.levels || [],
+        reg: { head_sub: j.head_sub || '', status: j.status || 'active', hr_key: j.hr_key || '' },
+        users: ((us && us.ok && us.j.items) || []).map(p => ({ id: p.id, t: (p.name || p.username || p.id)
+          + (p.enabled === false ? ' (выключен)' : '') + ' · ' + (LEVEL[p.level] || p.level || '—') })),
         people: j.people || [], agents: j.agents || [], requests: [], revision: j.revision, live: j.live || {},
         can: { edit: this._canGrant() ? 'full' : 'none', request: false } } : j;
       this.setState({ card, cardErr: '' });
@@ -440,7 +474,28 @@ class Component extends DCLogic {
   _isDirty(id) { const s = this._find(id), d = this.state.draft[id]; return !!(s && d && sig(s) !== sig(d)); }
   // уровень потолка отдела — не строка каталога, а сегмент: черновик в dlevel (null = не тронут, '' = снять)
   _lvlDirty() { const c = this.state.card; return !!(c && c.dept && this.state.dlevel != null && this.state.dlevel !== (c.ceiling || '')); }
-  _dirty() { return Object.keys(this.state.draft).filter(id => this._isDirty(id)).length + (this._lvlDirty() ? 1 : 0); }
+  // реестр отдела (шаг 2 плана прав): руководитель, статус, кадровый ключ — черновик в regHead/regStatus/regKey;
+  // undefined/'' = не тронут. «Сохранить изменения» шлёт их одним PATCH до пакета потолка
+  _regDirty() {
+    const c = this.state.card, st = this.state; if (!c || !c.dept || !c.reg) return 0;
+    let n = 0;
+    if (st.regHead !== undefined && st.regHead !== c.reg.head_sub) n++;
+    if (st.regStatus && st.regStatus !== c.reg.status) n++;
+    if (st.regKey !== undefined && st.regKey.trim() !== c.reg.hr_key) n++;
+    return n;
+  }
+  _regPatch() {
+    const c = this.state.card, st = this.state, out = {};
+    if (!c || !c.dept || !c.reg) return out;
+    if (st.regHead !== undefined && st.regHead !== c.reg.head_sub) out.head_sub = st.regHead || null;
+    if (st.regStatus && st.regStatus !== c.reg.status) out.status = st.regStatus;
+    if (st.regKey !== undefined && st.regKey.trim() !== c.reg.hr_key) out.hr_key = st.regKey.trim() || null;
+    return out;
+  }
+  setRegHead(e) { this.setState({ regHead: e.target.value }); }
+  setRegStatus(v) { const c = this.state.card; this.setState({ regStatus: v === (c && c.reg ? c.reg.status : '') ? '' : v }); }
+  setRegKey(e) { this.setState({ regKey: e.target.value }); }
+  _dirty() { return Object.keys(this.state.draft).filter(id => this._isDirty(id)).length + (this._lvlDirty() ? 1 : 0) + this._regDirty(); }
   _need(s) {
     const d = this.state.draft[s.id];
     if (!d || !this._isDirty(s.id)) return false;
@@ -482,30 +537,47 @@ class Component extends DCLogic {
     else { const i = off.indexOf(t); if (on) off.push(t); else off.splice(i, 1); }
     this._touch(id, { seg, off });
   }
-  cancelEdit() { this.setState({ draft: {}, dlevel: null, basis: '' }); }
+  cancelEdit() { this.setState({ draft: {}, dlevel: null, basis: '', regHead: undefined, regStatus: '', regKey: undefined }); }
   setDlevel(lv) { this.setState({ dlevel: lv === (this.state.card.ceiling || '') ? null : lv }); }
   setBasis(e) { this.setState({ basis: e.target.value }); }
   save() {
     const st = this.state, c = st.card, s = st.sel; if (!c || !s || st.panel !== 'card') return;
     const p = this._pending();
     if (p.length) { this._note('warn', 'Не сохранено: выберите срок — «' + p[0] + '»' + (p.length > 1 ? ' и ещё ' + (p.length - 1) : '')); return; }
-    const rows = this._rows(); if (!rows.length) return;
+    const rows = this._rows(), reg = c.dept ? this._regPatch() : {}, hasReg = Object.keys(reg).length > 0;
+    if (!rows.length && !hasReg) return;
     const basis = st.basis.trim();
-    if (rows.some(r => r.st === 'on') && !basis) { this._note('warn', 'Укажите основание — без основания право не выдаётся'); return; }
+    if ((rows.some(r => r.st === 'on') || reg.status === 'archived') && !basis) {
+      this._note('warn', reg.status === 'archived' && !rows.some(r => r.st === 'on') ? 'Укажите основание — отдел уходит в архив с записью в журнале' : 'Укажите основание — без основания право не выдаётся'); return; }
     this.setState({ busy: true });
-    const url = c.dept ? '/api/rights/departments/' + encodeURIComponent(s.id) + '/ceiling'
-      : '/api/rights/subjects/' + s.kind + '/' + encodeURIComponent(s.id);
-    get(url, { method: 'PUT',
-      headers: { 'Content-Type': 'application/json', 'If-Match': String(c.revision) }, body: JSON.stringify({ rows, basis }) })
+    const hdr = { 'Content-Type': 'application/json', 'If-Match': String(c.revision) };
+    const finish = (j) => {   // отдел: сервер отвечает заметками без карточки — перечитываем
+      this.setState({ draft: {}, dlevel: null, basis: '', regHead: undefined, regStatus: '', regKey: undefined });
+      this._note('ok', 'Сохранено: ' + ((j.notes || []).join(', ') || 'без изменений') + ' — действует сразу, журнал пополнен');
+      this.loadCard(); this.loadList();
+    };
+    const ceiling = (before) => get('/api/rights/departments/' + encodeURIComponent(s.id) + '/ceiling',
+      { method: 'PUT', headers: hdr, body: JSON.stringify({ rows, basis }) }).then(({ ok, j }) => {
+      this.setState({ busy: false });
+      if (!ok) { this._note('bad', whyOf(j)); return; }
+      finish(Object.assign({}, j, { notes: (before ? [before] : []).concat(j.notes || []) }));
+    });
+    if (hasReg) {   // реестр отдела: PATCH до потолка; ревизию он не двигает (только журнал), If-Match остаётся верным
+      get('/api/rights/departments/' + encodeURIComponent(s.id), { method: 'PATCH', headers: hdr, body: JSON.stringify(Object.assign({ basis }, reg)) })
+        .then(({ ok, j }) => {
+          if (!ok) { this.setState({ busy: false }); this._note('bad', whyOf(j)); return; }
+          const what = (j.changed || []).map(k => REG[k] || k).join(', ');
+          if (!rows.length) { this.setState({ busy: false }); finish({ notes: ['реестр: ' + what] }); return; }
+          ceiling('реестр: ' + what);
+        });
+      return;
+    }
+    if (c.dept) { ceiling(''); return; }
+    get('/api/rights/subjects/' + s.kind + '/' + encodeURIComponent(s.id),
+      { method: 'PUT', headers: hdr, body: JSON.stringify({ rows, basis }) })
       .then(({ ok, j }) => {
         this.setState({ busy: false });
         if (!ok) { this._note('bad', whyOf(j)); return; }
-        if (c.dept) {   // потолок: сервер отвечает заметками без карточки — перечитываем
-          this.setState({ draft: {}, dlevel: null, basis: '' });
-          this._note('ok', 'Сохранено: ' + ((j.notes || []).join(', ') || 'без изменений') + ' — потолок действует сразу, журнал пополнен');
-          this.loadCard(); this.loadList();
-          return;
-        }
         this.setState({ card: j.card || c, draft: {}, basis: '' });
         this._note('ok', 'Сохранено: ' + ((j.notes || []).join(', ') || 'без изменений') + ' — действует сразу, журнал пополнен');
         this.loadList(); this.loadReqs();
@@ -590,7 +662,9 @@ class Component extends DCLogic {
         o.sub = [x.id, x.version ? 'v' + x.version : '', x.autonomy ? 'автономия ' + x.autonomy : ''].filter(Boolean).join(' · ');
         o.c1 = x.dept || '—'; o.c2 = x.status || '—'; o.c3 = x.role || '—'; o.c4 = x.personal ? String(x.personal) : '—';
       } else {
-        o.sub = x.builtin ? 'встроенный' : 'свой';
+        o.sub = [x.builtin ? 'встроенный' : 'свой', x.head ? 'руководитель: ' + x.head : '', x.hr_key ? 'кадры: ' + x.hr_key : '']
+          .filter(Boolean).join(' · ');
+        if (x.status === 'archived') { o.bg = 'var(--w4)'; o.sub += ' · архив'; }
         o.c1 = LEVEL[x.ceiling] || x.ceiling || '—'; o.c2 = String(x.rows || 0); o.c3 = String(x.users || 0); o.c4 = String(x.agents || 0);
       }
       return o;
@@ -649,7 +723,8 @@ class Component extends DCLogic {
     const st = this.state, c = st.card; if (!c || !c.secs) return { blocks: [], live: '', liveHas: false };
     const o = { full: c.can.edit === 'full', lim: c.can.edit === 'limited', canAsk: c.can.request || c.can.edit === 'limited' };
     const op = st.eOpen || {}, lv = c.live || {};
-    const blocks = c.secs.map(sc => {
+    // отдел в архиве: потолок не правится — остаётся строка «сейчас подключено» и реестр (вернуть в действующие)
+    const blocks = (c.dept && c.reg && c.reg.status === 'archived') ? [] : c.secs.map(sc => {
       const src = sc.rows || [], n = src.length, sum = this._sum(sc), dirty = src.some(r => this._isDirty(r.id));
       const open = n > 0 && (op[sc.id] != null ? op[sc.id] : (n <= 6 || dirty));
       return { id: sc.id, title: sc.title, open, chev: n ? (open ? '▾' : '▸') : '', cur: n ? 'pointer' : 'default', titleFg: n ? 'var(--w38)' : 'var(--w55)',
@@ -781,6 +856,9 @@ class Component extends DCLogic {
     pTabs.push({ t: 'Заявки' + (st.reqs ? ' · ' + st.reqs.length : ''), fn: () => this.openReqs(), bar: st.panel === 'reqs' ? '#818cf8' : 'transparent', fg: st.panel === 'reqs' ? 'var(--ink)' : 'var(--w55)' });
     const people = c && c.dept ? (c.people || []).map(p => p.name + ' (' + (LEVEL[p.level] || p.level || '—') + ')').join(', ') : '';
     const agents = c && c.dept ? (c.agents || []).map(a => a.name).join(', ') : '';
+    // реестр отдела: сохранённые значения — в card.reg, черновик — в state (undefined/'' = не тронут)
+    const reg = (dept && c.reg) || null, archived = !!(reg && reg.status === 'archived');
+    const rh = st.regHead !== undefined ? st.regHead : (reg ? reg.head_sub : ''), rs = st.regStatus || (reg ? reg.status : 'active');
     return {
       screenOn: !st.back, pBack: st.back, backFn: () => this.back(),
       canRead, noRead: !canRead, subHead: HEADS[st.tab], q: st.q, qFn: (e) => this.setQ(e), reqsN: st.reqs ? st.reqs.length : '…', reqsFn: () => this.openReqs(),
@@ -796,17 +874,22 @@ class Component extends DCLogic {
       pKick: st.panel === 'reqs' ? 'заявки на права' : (c && c.dept ? 'потолок отдела' : (c && c.kind === 'agent' ? 'права агента' : 'права доступа')),
       // из паспорта имя известно сразу — шапка не мигает пустой, пока едет карточка
       pName: st.panel === 'reqs' ? 'Заявки' : (h.name || (st.back && ((this.props.rt.open || {}).name)) || ''),
-      pSub: st.panel === 'reqs' ? 'Кто что просит: выдать со сроком и основанием или отказать' : [h.meta, h.username, h.email].filter(Boolean).join(' · '),
+      pSub: st.panel === 'reqs' ? 'Кто что просит: выдать со сроком и основанием или отказать' : [h.meta, h.headText, h.username, h.email].filter(Boolean).join(' · '),
       pBusy: isCard && !c && !st.cardErr, pErrHas: !!st.cardErr, pErr: st.cardErr,
       pTabs, pGet: isCard && !!c && st.ptab === 'get', pEdit: isCard && !!c && st.ptab === 'edit', pReqs: st.panel === 'reqs',
       pLead: c ? c.lead : '', pInh: inhSec ? inhSec.rows.map(r => r.name + ' (' + r.sub + ')').join(' · ') : '',
       getBlocks: this._gview(), pPeopleHas: !!(c && c.dept && (people || agents)),
       pPeople: [people ? 'Люди: ' + people : '', agents ? 'Агенты: ' + agents : ''].filter(Boolean).join(' · '),
-      eHint: dept ? 'Потолок отдела — что отдел передаёт своим людям и агентам: уровень лестницы и строки поверх уровня организации (отдел без строк наследует её целиком). Без срока; действует сразу, каждая правка — в журнале ИБ.'
+      eHint: archived ? 'Отдел в архиве: потолок не меняется, новые строки и заявки через отдел не заводятся. Чтобы править потолок — верните отдел в действующие.'
+        : dept ? 'Потолок отдела — что отдел передаёт своим людям и агентам: уровень лестницы и строки поверх уровня организации (отдел без строк наследует её целиком). Без срока; действует сразу, каждая правка — в журнале ИБ.'
         : self ? 'Свои права: что даёт роль и что выдано лично. Чего не хватает — заявка админу со сроком и основанием; решение — на его стороне.'
         : (c && c.can.edit === 'limited' ? 'Свой агент: можно сузить наследство — операцию, модели, запретить — но не выше потолка отдела. Выдать новое — заявка админу.'
         : (full ? 'Включайте строки и выбирайте срок. Наследство отдела остаётся, личная строка добавляет утверждённое или запрещает; база (роль, отдел) правится в Админ-панели.' : '')),
-      eBase: full, eCeil: dept, eLevels: dept ? this._dlevel() : [],
+      eBase: full, eCeil: dept && !archived, eLevels: dept ? this._dlevel() : [],
+      eReg: dept, eHeadVal: rh, eHeadSet: (e) => this.setRegHead(e), eKeyVal: st.regKey !== undefined ? st.regKey : (reg ? reg.hr_key : ''),
+      eKeySet: (e) => this.setRegKey(e),
+      eHeadOpts: [{ id: '', t: '— не назначен' }].concat(((c && c.users) || []).map(p => ({ id: p.id, t: p.t }))),
+      eStatus: ['active', 'archived'].map(v => Object.assign(segBtn(v === 'active' ? 'действует' : 'архив', rs === v, () => this.setRegStatus(v), v === 'archived'), { on: rs === v })),
       eRole: ((LEVEL[h.level] || h.level || '') + (extra.length ? ' + ' + extra.join(', ') : '')) || '—',
       eDept: (h.depts || []).map(x => cat['dept:' + x] || x).join(', ') || 'без отдела',
       eAdminFn: () => { const rt = this.props.rt; if (rt && rt.toAdmin) rt.toAdmin(); },

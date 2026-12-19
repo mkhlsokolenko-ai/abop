@@ -82,10 +82,16 @@ async def agent(aid: str) -> dict | None:
 
 
 async def departments() -> list[dict]:
-    """Отделы = семьи: [{id, title, mission, kind, builtin, members}]"""
+    """Отделы = семьи: [{id, title, mission, kind, builtin, members, head_sub, status, hr_key}].
+    Поля реестра отдела (шаг 2 плана прав) — руководитель, `active|archived`, кадровый ключ."""
     return [{"id": f["id"], "title": f.get("title") or f["id"], "mission": f.get("mission") or "",
-             "kind": f.get("kind") or "", "builtin": bool(f.get("builtin")), "members": f.get("members") or {}}
+             "kind": f.get("kind") or "", "builtin": bool(f.get("builtin")), "members": f.get("members") or {},
+             "head_sub": f.get("head_sub") or None, "status": f.get("status") or "active", "hr_key": f.get("hr_key") or None}
             for f in await families_store.all()]
+
+
+async def set_registry(fid: str, **fields) -> dict | None:
+    return await families_store.set_registry(fid, **fields)
 
 
 async def department(fid: str) -> dict | None:
