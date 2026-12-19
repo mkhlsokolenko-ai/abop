@@ -75,6 +75,13 @@ _КАРТА: list[tuple[str, str, str]] = [
     ("GET", "/api/modules/findings/history/{fid}", "/api/registry/findings/{fid}"),
     ("GET", "/api/modules/findings/canon", "/api/data/canon"),
     ("GET", "/api/modules/findings/canon/{key}", "/api/data/canon/{key}"),
+    # клиенты: реестр, проба базы, карточка, перечитка, вкл/выкл. UI тонкого клиента ждёт контракт
+    # сайдкара (`{ok:true, ...}`) — обёртку добавляет `совместимая_ручка` ниже (mod == "clients").
+    ("GET", "/api/modules/clients/registry", "/api/clients"),
+    ("POST", "/api/modules/clients/probe", "/api/clients/probe"),
+    ("POST", "/api/modules/clients/save", "/api/clients"),
+    ("POST", "/api/modules/clients/refresh/{client_id}", "/api/clients/{client_id}/refresh"),
+    ("POST", "/api/modules/clients/state/{client_id}", "/api/clients/{client_id}/state"),
 ]
 
 
@@ -414,6 +421,25 @@ async def веб_продление(тело: dict) -> dict:
 
 _МЕТОДЫ = ["GET", "POST", "PATCH", "DELETE", "PUT"]
 
+# Модули, чей UI-контракт — `{ok: true, ...}` как у сайдкара: без «ok» экран считает, что ответ
+# не пришёл, и молча оставляет демо-данные (жалоба 19.12: «в тонком клиенте только тестовые
+# клиенты»). Платформенные ручки отвечают без пометки — добавляем её успешному словарю.
+_С_ПОМЕТКОЙ_ОК = {"clients"}
+
+
+def _с_пометкой_ок(ответ: Response) -> Response:
+    if not (200 <= ответ.status_code < 300):
+        return ответ
+    try:
+        тело = json.loads(ответ.body)
+    except Exception:  # noqa: BLE001 — не JSON: отдаём как есть
+        return ответ
+    if isinstance(тело, dict) and тело.get("ok") is not True:
+        тело = {"ok": True, **тело}
+        return Response(json.dumps(тело, ensure_ascii=False).encode("utf-8"),
+                        status_code=ответ.status_code, media_type="application/json")
+    return ответ
+
 
 @router.api_route("/api/modules/{mod}/{rest:path}", methods=_МЕТОДЫ)
 async def совместимая_ручка(mod: str, rest: str, запрос: Request) -> Response:
@@ -421,7 +447,8 @@ async def совместимая_ручка(mod: str, rest: str, запрос: R
     путь = f"/api/modules/{mod}/{rest}"
     платформа = _подобрать(запрос.method, путь)
     if платформа:
-        return await _внутрь(запрос.method, платформа, запрос)
+        ответ = await _внутрь(запрос.method, платформа, запрос)
+        return _с_пометкой_ок(ответ) if mod in _С_ПОМЕТКОЙ_ОК else ответ
     raise HTTPException(501, f"Ручка «{mod}/{rest}» ещё не переехала в веб-версию — "
                              "она доступна в приложении ABOP Desktop")
 

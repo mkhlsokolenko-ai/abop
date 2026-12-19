@@ -191,3 +191,53 @@ def test_pkce_ветка_не_сломана(org, monkeypatch):
     cfg = auth.load_cfg()
     assert cfg["refresh_token"] == "новый" and not cfg.get("org")
     assert all(з[0] != "refresh" for з in org["журнал"])
+
+
+def test_продление_истёкшей_сессии_не_вешает_сайдкар(tmp_path, monkeypatch):
+    """Регрессия 19.12 («после перезагрузки десктоп не загружается»).
+
+    Настоящий `abop_client.org_refresh` шёл через `_заголовки()` → `auth.token()`. У истёкшего
+    токена `token()` зовёт `refresh()`, а тот уже держит нерекурсивный замок обновления, — поток
+    вставал навсегда, за ним вставал весь пул потоков сайдкара. Тесты с поддельным org_refresh
+    этого не видели. Здесь проверяем живую цепочку: `auth.token()` → `refresh()` →
+    `abop_client.org_refresh` → `_req` → `config.открыть`.
+    """
+    import threading
+
+    from desktop.sidecar import abop_client, auth, config
+
+    monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "cfg.json")
+    monkeypatch.setattr(config, "ensure_dirs", lambda: None)
+    monkeypatch.setattr(config, "ABOP", "http://abop.test")
+    auth.save_cfg({"org": True, "access_token": "истёкший", "refresh_token": "rt-1",
+                   "expires_at": time.time() - 60, "запомнили": True})
+
+    поймано = {}
+
+    class _Ответ:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self):
+            return json.dumps({"access_token": _токен(CLAIMS), "refresh_token": "rt-2",
+                               "expires_in": 300, "user": CLAIMS}).encode("utf-8")
+
+    def _открыть(req, timeout):
+        поймано["url"] = req.full_url
+        поймано["auth"] = req.get_header("Authorization")
+        return _Ответ()
+
+    monkeypatch.setattr(config, "открыть", _открыть)
+    итог = {}
+    поток = threading.Thread(target=lambda: итог.setdefault("токен", auth.token()), daemon=True)
+    поток.start()
+    поток.join(3)
+    assert not поток.is_alive(), "refresh() завис на замке обновления — сайдкар не отвечает"
+    assert итог.get("токен") == _токен(CLAIMS)
+    assert поймано["url"].endswith("/api/auth/refresh")
+    # старый Bearer в продление не уезжает: ручка входа не требует авторизации
+    assert поймано["auth"] is None
+    assert auth.load_cfg()["refresh_token"] == "rt-2"

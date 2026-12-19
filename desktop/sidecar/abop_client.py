@@ -19,17 +19,23 @@ from . import auth, config
 
 def org_login(username: str, password: str) -> dict:
     """Обмен логина и пароля на токены (POST /api/auth/login). Пароль дальше этой функции не идёт."""
-    return _req("POST", "/api/auth/login", {"username": username, "password": password}, timeout=30)
+    return _req("POST", "/api/auth/login", {"username": username, "password": password}, timeout=30,
+                с_авторизацией=False)
 
 
 def org_refresh(refresh_token: str) -> dict:
     """Продление сессии по refresh-токену (POST /api/auth/refresh)."""
-    return _req("POST", "/api/auth/refresh", {"refresh_token": refresh_token}, timeout=30)
+    # Без Bearer: этот вызов идёт ИЗ refresh() под замком обновления. `_заголовки` → auth.token()
+    # на истёкшем токене звал бы refresh() повторно и вешал поток на нерекурсивном замке — дедлок
+    # всего сайдкара после истечения access-токена (19.12, жалоба «десктоп не загружается»).
+    return _req("POST", "/api/auth/refresh", {"refresh_token": refresh_token}, timeout=30,
+                с_авторизацией=False)
 
 
 def org_logout(refresh_token: str) -> dict:
     """Отзыв refresh-токена на сервере (POST /api/auth/logout) — выход, а не «забыл локально»."""
-    return _req("POST", "/api/auth/logout", {"refresh_token": refresh_token}, timeout=30)
+    return _req("POST", "/api/auth/logout", {"refresh_token": refresh_token}, timeout=30,
+                с_авторизацией=False)
 
 
 # ── Вендорский переход на данные клиента ───────────────────────────────────────────────────────
@@ -55,10 +61,12 @@ def смотреть_у(арендатор: str | None) -> str:
     return _ПРОСИМ_АРЕНДАТОРА
 
 
-def _заголовки() -> dict:
-    """Общие заголовки всех вызовов: тип, Bearer пользователя и просьба о переходе."""
+def _заголовки(с_авторизацией: bool = True) -> dict:
+    """Общие заголовки всех вызовов: тип, Bearer пользователя и просьба о переходе.
+    `с_авторизацией=False` — для ручек входа/продления/выхода: токен там не только не нужен,
+    звать auth.token() из продления смерти подобно (см. org_refresh)."""
     h = {"Content-Type": "application/json"}
-    tok = auth.token()
+    tok = auth.token() if с_авторизацией else None
     if tok:
         h["Authorization"] = "Bearer " + tok
     if _ПРОСИМ_АРЕНДАТОРА:
@@ -73,7 +81,8 @@ class AbopError(Exception):
         self.detail = detail
 
 
-def _req(method: str, path: str, body: dict | None = None, timeout: int = 120) -> dict | list:
+def _req(method: str, path: str, body: dict | None = None, timeout: int = 120,
+         с_авторизацией: bool = True) -> dict | list:
     """Вызов ABOP /api/* с JWT пользователя. Пробрасывает статус/ошибку наверх (не глушим молча).
 
     Адрес экранируем ЗДЕСЬ, один раз на все вызовы. Идентификаторы у нас кириллические — агент
@@ -84,7 +93,7 @@ def _req(method: str, path: str, body: dict | None = None, timeout: int = 120) -
     экранированные куски (`%D0%90`) и разделители запроса, поэтому двойного экранирования нет.
     """
     url = config.ABOP.rstrip("/") + urllib.parse.quote(path, safe="/%?&=+:,@!$'()*;~")
-    headers = _заголовки()
+    headers = _заголовки(с_авторизацией)
     data = json.dumps(body).encode("utf-8") if body is not None else None
     req = urllib.request.Request(url, data=data, headers=headers, method=method)
     try:

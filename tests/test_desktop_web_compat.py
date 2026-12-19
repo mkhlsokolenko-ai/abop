@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import os
 import re
+import sys
 from pathlib import Path
 
 import pytest
@@ -161,6 +162,39 @@ def test_форвард_один_прогон_параметром_пути(кл
         ответ = c.get("/api/modules/runs/item/abc-web-compat")
     # «нет такого прогона» — ответ ЖИВОГО роута, не маппинга: 404/200, но не 501/500
     assert ответ.status_code in (200, 404), ответ.text
+
+
+def test_форвард_клиенты_контрактом_сайдкара(monkeypatch):
+    """Тонкий клиент: реестр клиентов — не 501 и с `ok:true`, как у сайдкара.
+
+    Без `ok` оболочка (`loadClients13`) считает, что реестр не пришёл, и молча оставляет
+    демо-клиентов мокапа — жалоба 19.12 «в тонком клиенте только тестовые клиенты».
+    """
+    from cli import ape
+    from server import audit_store
+
+    поймано = {}
+
+    def _клиенты(только_активные=True):
+        поймано["только_активные"] = только_активные
+        return [{"id": "k-web", "название": "Клиент", "организация": "Клиент",
+                 "состояние": "активен"}]
+
+    async def _события(**_):
+        return []
+
+    monkeypatch.setattr(ape, "клиенты", _клиенты)
+    monkeypatch.setattr(audit_store, "list_events", _события)
+    with TestClient(app) as c:
+        ответ = c.get("/api/modules/clients/registry", params={"все": "1"})
+        чужой = c.post("/api/modules/clients/state/no-such-client",
+                       json={"состояние": "выключен"})
+    assert ответ.status_code == 200, ответ.text
+    тело = ответ.json()
+    assert тело.get("ok") is True and isinstance(тело.get("clients"), list)
+    assert тело["clients"] and тело["clients"][0].get("id") == "k-web"
+    assert поймано["только_активные"] is False           # «все=1» доехало параметром запроса
+    assert чужой.status_code == 404                       # маппинг есть, ответ платформы живой
 
 
 def test_навыки_и_система_копии_сайдкара():
@@ -325,10 +359,16 @@ def test_с_организацией_вход_приложения_закрыт(
     monkeypatch.setenv("ABOP_ORG_LOGIN", "abop")
     monkeypatch.setenv("ABOP_DESKTOP_KC", "https://kc.example/realms/ai")
     звали = []
+    настоящий = desktop_compat.httpx.AsyncClient
 
-    class Клиент:
-        def __init__(self, **_):
-            звали.append(1)
+    class Клиент(настоящий):
+        """Считаем только клиентов, которых строит сам модуль входа: httpx общий у всей платформы,
+        и фоновый поток, досыпавший во время теста, на медленном CI тоже считался ходкой в Keycloak."""
+
+        def __init__(self, *арг, **кв):
+            if sys._getframe(1).f_globals.get("__name__") == desktop_compat.__name__:
+                звали.append(1)
+            super().__init__(*арг, **кв)
 
     monkeypatch.setattr(desktop_compat.httpx, "AsyncClient", Клиент)
     with TestClient(app) as c:

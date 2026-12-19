@@ -179,40 +179,56 @@ def _refresh_org(cfg: dict, rt: str) -> bool:
     return True
 
 
+# Повторный вход в refresh() из того же потока (например, продление сходило в _req, а тот —
+# в auth.token() за заголовком): замок нерекурсивный, и такой вызов вешал поток навсегда,
+# съедая потоки пула и останавливая весь сайдкар. Теперь повторный вызов просто говорит «нет».
+_ОБНОВЛЯЕМ = threading.local()
+
+
 def refresh() -> bool:
-    with _ЗАМОК_ОБНОВЛЕНИЯ:
-        cfg = load_cfg()
-        # Пока ждали замок, сосед мог уже обновить — тогда идти в Keycloak незачем и вредно.
-        if _сессия_жива(cfg):
-            return True
-        rt = cfg.get("refresh_token")
-        if not rt:
-            return False
-        if time.time() < cfg.get("пауза_до", 0):
-            return False
-        if cfg.get("org"):
-            return _refresh_org(cfg, rt)
-        try:
-            tok = _post_form(config.KC + "/token", urllib.parse.urlencode({
-                "grant_type": "refresh_token", "client_id": config.CLIENT,
-                "refresh_token": rt}).encode())
-        except urllib.error.HTTPError as ex:
-            окончательный, причина = _почему_отказ(ex)
-            if окончательный:
-                _сессия_мертва("Войдите заново: " + причина)
-            else:
-                cfg["пауза_до"] = time.time() + ПАУЗА_ПОСЛЕ_СБОЯ_С
-                cfg["почему"] = "Сервер входа отвечает ошибкой: " + причина
-                save_cfg(cfg)
-            return False
-        except Exception as ex:  # noqa: BLE001 — сеть, прокси, VPN: состояние, а не поломка
-            # Токен НЕ стираем: офлайн кончится, и сессия должна пережить его.
-            cfg["пауза_до"] = time.time() + ПАУЗА_ПОСЛЕ_СБОЯ_С
-            cfg["почему"] = "Нет связи с сервером входа (%s)" % type(ex).__name__
-            save_cfg(cfg)
-            return False
-        _store_tokens(tok, refresh=tok.get("refresh_token"))
+    if getattr(_ОБНОВЛЯЕМ, "идёт", False):
+        return False
+    _ОБНОВЛЯЕМ.идёт = True
+    try:
+        with _ЗАМОК_ОБНОВЛЕНИЯ:
+            return _обновить()
+    finally:
+        _ОБНОВЛЯЕМ.идёт = False
+
+
+def _обновить() -> bool:
+    cfg = load_cfg()
+    # Пока ждали замок, сосед мог уже обновить — тогда идти в Keycloak незачем и вредно.
+    if _сессия_жива(cfg):
         return True
+    rt = cfg.get("refresh_token")
+    if not rt:
+        return False
+    if time.time() < cfg.get("пауза_до", 0):
+        return False
+    if cfg.get("org"):
+        return _refresh_org(cfg, rt)
+    try:
+        tok = _post_form(config.KC + "/token", urllib.parse.urlencode({
+            "grant_type": "refresh_token", "client_id": config.CLIENT,
+            "refresh_token": rt}).encode())
+    except urllib.error.HTTPError as ex:
+        окончательный, причина = _почему_отказ(ex)
+        if окончательный:
+            _сессия_мертва("Войдите заново: " + причина)
+        else:
+            cfg["пауза_до"] = time.time() + ПАУЗА_ПОСЛЕ_СБОЯ_С
+            cfg["почему"] = "Сервер входа отвечает ошибкой: " + причина
+            save_cfg(cfg)
+        return False
+    except Exception as ex:  # noqa: BLE001 — сеть, прокси, VPN: состояние, а не поломка
+        # Токен НЕ стираем: офлайн кончится, и сессия должна пережить его.
+        cfg["пауза_до"] = time.time() + ПАУЗА_ПОСЛЕ_СБОЯ_С
+        cfg["почему"] = "Нет связи с сервером входа (%s)" % type(ex).__name__
+        save_cfg(cfg)
+        return False
+    _store_tokens(tok, refresh=tok.get("refresh_token"))
+    return True
 
 
 def token() -> str | None:
