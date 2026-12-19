@@ -18,10 +18,15 @@ from __future__ import annotations
 
 import html
 import os
+import queue
 import re
 import secrets as _rnd
+import socket
 import sqlite3
+import ssl
+import threading
 import time
+import zlib
 
 import httpx
 
@@ -34,17 +39,146 @@ ROLES = ("analyst", "manager", "support", "admin")
 РОЛЬ_ЭМОДЗИ = {"analyst": "🔍", "manager": "🧭", "support": "🛠", "admin": "👑"}
 TG_API = "https://api.telegram.org/bot"
 
+# ── сеть Telegram: IPv4 + health-ranked адрес + постоянные соединения ─────────
+# 19.12 с пилота: DNS api.telegram.org отдаёт IPv4 149.154.166.110 (5/8 TCP-проб) и
+# IPv6 без маршрута; 149.154.167.220 — 8/8. Поэтому адрес выбирается пробой, а не
+# первым из DNS, и соединения переиспользуются (keep-alive) вместо TLS на каждый вызов.
+TG_ХОСТ = "api.telegram.org"
+TG_АДРЕСА = ("149.154.167.220", "149.154.167.222", "149.154.166.110", "149.154.167.50")
+TG_CONNECT_TIMEOUT = 3.0
+TG_READ_TIMEOUT = 10.0
+TG_POLL_TIMEOUT = 65.0
+_tg_ip = ""
+_исходный_getaddrinfo = socket.getaddrinfo
+_патч_addrinfo = False
+_замок_сети = threading.Lock()
+_последняя_проба_сети = 0.0
+_клиент_tg: httpx.Client | None = None
+_замок_клиента_tg = threading.Lock()
+
+
+def _проба_tg(ip: str, timeout: float = 1.0) -> float | None:
+    """Время TLS-рукопожатия с SNI api.telegram.org до ip:443 или None.
+    TCP-пробы мало: 149.154.167.50 принимает TCP, но не говорит по TLS."""
+    начало = time.monotonic()
+    try:
+        контекст = ssl.create_default_context()
+        with socket.create_connection((ip, 443), timeout=timeout) as сокет:
+            with контекст.wrap_socket(сокет, server_hostname=TG_ХОСТ):
+                return time.monotonic() - начало
+    except (OSError, ssl.SSLError):
+        return None
+
+
+def _выбрать_tg_ip() -> str:
+    """Лучший IPv4 API Telegram: адреса из DNS + проверенные, по пробе TCP."""
+    кандидаты: list[str] = []
+    try:
+        for запись in _исходный_getaddrinfo(TG_ХОСТ, 443, socket.AF_INET, socket.SOCK_STREAM):
+            ip = str(запись[4][0])
+            if ip not in кандидаты:
+                кандидаты.append(ip)
+    except OSError:
+        pass
+    for ip in TG_АДРЕСА:
+        if ip not in кандидаты:
+            кандидаты.append(ip)
+    лучшие: list[tuple[float, str]] = []
+    for ip in кандидаты:
+        замер = _проба_tg(ip)
+        if замер is not None:
+            лучшие.append((замер, ip))
+    лучшие.sort()
+    return лучшие[0][1] if лучшие else ""
+
+
+def _патч_getaddrinfo() -> None:
+    """Для api.telegram.org отдаём только проверенный IPv4 (IPv6 без маршрута не пробуем)."""
+    global _патч_addrinfo
+    if _патч_addrinfo:
+        return
+    _патч_addrinfo = True
+
+    def _getaddrinfo_бот(host, port, family=0, type=0, proto=0, flags=0):
+        if host == TG_ХОСТ:
+            ip = _tg_ip
+            if ip:
+                try:
+                    return _исходный_getaddrinfo(ip, port, socket.AF_INET, type, proto, flags)
+                except OSError:
+                    pass
+            try:
+                адреса = _исходный_getaddrinfo(host, port, family, type, proto, flags)
+                только4 = [a for a in адреса if a[0] == socket.AF_INET]
+                if только4:
+                    return только4
+            except OSError:
+                pass
+        return _исходный_getaddrinfo(host, port, family, type, proto, flags)
+
+    socket.getaddrinfo = _getaddrinfo_бот
+
+
+def _настроить_сеть_telegram(перепроверить: bool = False) -> None:
+    """Выбрать рабочий IPv4 Telegram и включить IPv4-патч (однократно; перепроверка — с паузой)."""
+    global _tg_ip, _последняя_проба_сети
+    with _замок_сети:
+        сейчас = time.monotonic()
+        if _tg_ip and not перепроверить:
+            _патч_getaddrinfo()
+            return
+        if перепроверить and _последняя_проба_сети and сейчас - _последняя_проба_сети < 30.0:
+            return
+        _последняя_проба_сети = сейчас
+        новый = _выбрать_tg_ip()
+        if новый:
+            _tg_ip = новый
+        _патч_getaddrinfo()
+
+
+def _tg_клиент() -> httpx.Client:
+    """Один клиент Telegram на процесс: keep-alive, пул соединений, короткий connect."""
+    global _клиент_tg
+    if _клиент_tg is None:
+        with _замок_клиента_tg:
+            if _клиент_tg is None:
+                _настроить_сеть_telegram()
+                _клиент_tg = httpx.Client(
+                    timeout=httpx.Timeout(TG_READ_TIMEOUT, connect=TG_CONNECT_TIMEOUT),
+                    limits=httpx.Limits(max_connections=16, max_keepalive_connections=16,
+                                        keepalive_expiry=60.0),
+                )
+    return _клиент_tg
+
+
+def _очистить_токен(текст: str) -> str:
+    """Токен бота не должен попасть в лог из текста ошибки."""
+    глобальный = globals().get("_token") or ""
+    return текст.replace(глобальный, "***") if глобальный else текст
+
 
 # ── платформа: сервисная учётка → Bearer; 401 перезаходит ─────────────────────
 class Платформа:
     def __init__(self) -> None:
         self.bearer = ""
         self._ttl = 0.0
+        self._замок = threading.Lock()
+        self._клиент: httpx.Client | None = None
+        self._отделы_кэш: tuple[float, list[str]] = (0.0, [])
+
+    def _сеть(self) -> httpx.Client:
+        if self._клиент is None:
+            self._клиент = httpx.Client(
+                timeout=httpx.Timeout(60.0, connect=TG_CONNECT_TIMEOUT),
+                limits=httpx.Limits(max_connections=8, max_keepalive_connections=8,
+                                    keepalive_expiry=60.0),
+            )
+        return self._клиент
 
     def _логин(self) -> None:
-        r = httpx.post(ABOP + "/api/auth/login",
-                       json={"username": "bot.onboarding", "password": BOT_PASS},
-                       timeout=30)
+        r = self._сеть().post(ABOP + "/api/auth/login",
+                              json={"username": "bot.onboarding", "password": BOT_PASS},
+                              timeout=httpx.Timeout(15.0, connect=TG_CONNECT_TIMEOUT))
         r.raise_for_status()
         tok = r.json()
         self.bearer = "Bearer " + tok["access_token"]
@@ -52,21 +186,29 @@ class Платформа:
 
     def call(self, method: str, path: str, body: dict | None = None) -> dict:
         if not self.bearer or time.time() > self._ttl:
-            self._логин()
-        r = httpx.request(method, ABOP + path, json=body,
-                          headers={"Authorization": self.bearer}, timeout=60)
+            with self._замок:
+                if not self.bearer or time.time() > self._ttl:
+                    self._логин()
+        r = self._сеть().request(method, ABOP + path, json=body,
+                                 headers={"Authorization": self.bearer}, timeout=60)
         if r.status_code == 401:                        # сессия бота умерла — один раз заново
-            self.bearer = ""
-            self._логин()
-            r = httpx.request(method, ABOP + path, json=body,
-                              headers={"Authorization": self.bearer}, timeout=60)
+            with self._замок:
+                self.bearer = ""
+                self._логин()
+            r = self._сеть().request(method, ABOP + path, json=body,
+                                     headers={"Authorization": self.bearer}, timeout=60)
         if r.status_code >= 400:
             raise RuntimeError(f"платформа {r.status_code}: {str(r.text)[:200]}")
         return r.json()
 
     def отделы(self) -> list[str]:
+        когда, данные = self._отделы_кэш
+        if данные and time.time() - когда < 60:
+            return list(данные)
         fam = self.call("GET", "/api/families") or {}
-        return [str(x) for x in (fam.get("families") or []) if str(x)]
+        данные = [str(x) for x in (fam.get("families") or []) if str(x)]
+        self._отделы_кэш = (time.time(), данные)
+        return list(данные)
 
 
 ПЛАТФОРМА = Платформа()
@@ -99,17 +241,40 @@ def доступ_письмо(почта: str, логин: str, отдел: str)
 
 
 # ── заявки: SQLite в volume — переживает рестарт контейнера ────────────────────
+_локальные_бд = threading.local()
+_схемы_готовы: set[str] = set()
+_замок_схемы = threading.Lock()
+_СХЕМА_ЗАЯВОК = """CREATE TABLE IF NOT EXISTS requests (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    tg_id TEXT NOT NULL, tg_user TEXT NOT NULL DEFAULT '',
+    fio TEXT NOT NULL DEFAULT '', email TEXT NOT NULL DEFAULT '',
+    phone TEXT NOT NULL DEFAULT '', dept TEXT NOT NULL DEFAULT '',
+    code TEXT NOT NULL DEFAULT '', code_ok INT NOT NULL DEFAULT 0,
+    state TEXT NOT NULL DEFAULT 'fio',
+    created REAL NOT NULL)"""
+
+
 def db() -> sqlite3.Connection:
-    con = sqlite3.connect(DB)
-    con.execute("""CREATE TABLE IF NOT EXISTS requests (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        tg_id TEXT NOT NULL, tg_user TEXT NOT NULL DEFAULT '',
-        fio TEXT NOT NULL DEFAULT '', email TEXT NOT NULL DEFAULT '',
-        phone TEXT NOT NULL DEFAULT '', dept TEXT NOT NULL DEFAULT '',
-        code TEXT NOT NULL DEFAULT '', code_ok INT NOT NULL DEFAULT 0,
-        state TEXT NOT NULL DEFAULT 'fio',
-        created REAL NOT NULL)""")
-    con.commit()
+    """Соединение своё на поток (воркеры!), WAL, схема создаётся один раз."""
+    con = getattr(_локальные_бд, "con", None)
+    новый = con is None or getattr(_локальные_бд, "путь", None) != DB
+    if новый:
+        if con is not None:
+            try:
+                con.close()
+            except Exception:  # noqa: BLE001
+                pass
+        con = sqlite3.connect(DB, timeout=10.0)
+        con.execute("PRAGMA journal_mode=WAL")
+        con.execute("PRAGMA synchronous=NORMAL")
+        con.execute("PRAGMA busy_timeout=5000")
+        _локальные_бд.con = con
+        _локальные_бд.путь = DB
+    if новый or DB not in _схемы_готовы:
+        with _замок_схемы:
+            con.execute(_СХЕМА_ЗАЯВОК)
+            con.commit()
+            _схемы_готовы.add(DB)
     return con
 
 
@@ -124,9 +289,11 @@ def заявка_по(tg_id: str) -> dict | None:
 
 def поле(з: dict, **kv) -> None:
     з.update(kv)
+    if not kv:
+        return
+    поля = ", ".join(f"{k}=?" for k in kv)
     with db() as con:
-        for k, v in kv.items():
-            con.execute(f"UPDATE requests SET {k}=? WHERE id=?", (v, з["id"]))
+        con.execute(f"UPDATE requests SET {поля} WHERE id=?", (*kv.values(), з["id"]))
 
 
 def создать_заявку(tg_id: str, tg_user: str) -> dict:
@@ -151,11 +318,44 @@ def tg(method: str, **kw) -> dict:
     # Telegram-контракт: None-параметры (reply_markup без клавиатуры, text без
     # ответа) уходят как null → 400 «object expected as reply markup». Выкидываем.
     kw = {k: v for k, v in kw.items() if v is not None}
-    r = httpx.post(f"{TG_API}{_token}/{method}", json=kw, timeout=70)
+    адрес = f"{TG_API}{_token}/{method}"
+    клиент = _tg_клиент()
+    таймаут = (httpx.Timeout(TG_POLL_TIMEOUT, connect=TG_CONNECT_TIMEOUT)
+               if method == "getUpdates" else
+               httpx.Timeout(TG_READ_TIMEOUT, connect=TG_CONNECT_TIMEOUT))
+    for попытка in range(3):
+        try:
+            r = клиент.post(адрес, json=kw, timeout=таймаут)
+            break
+        except (httpx.ConnectError, httpx.ConnectTimeout) as ex:
+            if попытка == 2:
+                print("[bot] tg", method, "сеть:", type(ex).__name__, flush=True)
+                return {}
+            time.sleep(0.2 * (попытка + 1))
+            if попытка == 1:
+                threading.Thread(target=_настроить_сеть_telegram, args=(True,),
+                                 daemon=True).start()
+        except httpx.HTTPError as ex:  # noqa: BLE001
+            print("[bot] tg", method, "ошибка:", type(ex).__name__, flush=True)
+            return {}
+    if r.status_code == 429:
+        try:
+            пауза = min(float((r.json() or {}).get("parameters", {}).get("retry_after") or 0), 3.0)
+        except Exception:  # noqa: BLE001
+            пауза = 0.0
+        if method != "getUpdates" and пауза:
+            time.sleep(пауза)
+            try:
+                r = клиент.post(адрес, json=kw, timeout=таймаут)
+            except httpx.HTTPError:
+                return {}
     if r.status_code != 200:
         print("[bot] tg", method, r.status_code, r.text[:200], flush=True)
         return {}
-    return r.json()
+    try:
+        return r.json()
+    except ValueError:
+        return {}
 
 
 def esc(s: str) -> str:
@@ -178,7 +378,20 @@ def say(chat: str, текст: str, разметка: dict | None = None) -> Non
        reply_markup=разметка)
 
 
+_контекст_ответа = threading.local()
+
+
 def answer(cb_id, текст: str = "") -> None:
+    """Один ответ на callback за обработку: Telegram принимает только первый."""
+    if not cb_id:
+        return
+    отвечено = getattr(_контекст_ответа, "ids", None)
+    if отвечено is None:
+        отвечено = set()
+        _контекст_ответа.ids = отвечено
+    if cb_id in отвечено:
+        return
+    отвечено.add(cb_id)
     tg("answerCallbackQuery", callback_query_id=cb_id, text=текст[:190])
 
 
@@ -400,6 +613,7 @@ def обработать(msg: dict) -> None:
 
 # ── кнопки: callback-запросы ──────────────────────────────────────────────────
 def обработать_callback(cb: dict) -> None:
+    _контекст_ответа.ids = set()          # новый ответ на этот callback
     data = str(cb.get("data") or "")
     from_id = str((cb.get("from") or {}).get("id") or "")
     chat = str(((cb.get("message") or {}).get("chat") or {}).get("id") or "")
@@ -493,6 +707,7 @@ def обработать_callback(cb: dict) -> None:
         if префикс == "up":
             uid = data[3:]
             pw = новый_пароль()
+            answer(cbid, "Меняю пароль…")
             try:
                 ПЛАТФОРМА.call("POST", f"/api/admin/users/{uid}/password",
                                {"password": pw})
@@ -512,6 +727,7 @@ def обработать_callback(cb: dict) -> None:
             answer(cbid, "Пароль выдан — в чат")
             return
         if data == "queue":
+            answer(cbid)
             очередь(chat)
             return
         if data.startswith("grant:"):
@@ -562,6 +778,7 @@ def обработать_callback(cb: dict) -> None:
         return
     if data == "resend" and з["state"] == "code":
         код = "".join(_rnd.choice("0123456789") for _ in range(6))
+        answer(cbid, "Отправляю код…")
         try:
             код_письмо(з["email"], код)
             поле(з, code=код, created=time.time())
@@ -605,9 +822,27 @@ def обработать_callback(cb: dict) -> None:
 РОЛИ_ФИЛЬТР = ("-",) + ROLES
 
 
+_кэш_юзеров: dict = {"t": 0.0, "данные": []}
+_замок_кэша_юзеров = threading.Lock()
+
+
+def _сбросить_кэш_юзеров() -> None:
+    with _замок_кэша_юзеров:
+        _кэш_юзеров["t"] = 0.0
+        _кэш_юзеров["данные"] = []
+
+
 def юзеры_платформы() -> list[dict]:
+    сейчас = time.time()
+    with _замок_кэша_юзеров:
+        if _кэш_юзеров["данные"] and сейчас - _кэш_юзеров["t"] < 12.0:
+            return [dict(ю) for ю in _кэш_юзеров["данные"]]
     отв = ПЛАТФОРМА.call("GET", "/api/admin/users")
-    return [ю for ю in (отв.get("users") or []) if isinstance(ю, dict)]
+    данные = [ю for ю in (отв.get("users") or []) if isinstance(ю, dict)]
+    with _замок_кэша_юзеров:
+        _кэш_юзеров["t"] = time.time()
+        _кэш_юзеров["данные"] = данные
+    return [dict(ю) for ю in данные]
 
 
 def отделы_из(юз: list[dict]) -> list[str]:
@@ -705,6 +940,7 @@ def _патч(chat: str, uid: str, тело: dict, cbid, что: str) -> bool:
         answer(cbid, f"{что} не удалось")
         say(chat, f"{что}: платформа отказала — {str(ex)[:200]}")
         return False
+    _сбросить_кэш_юзеров()
     return True
 
 
@@ -775,12 +1011,14 @@ def выдать(chat: str, ид: int, роль: str, cbid=None) -> None:
             "department": з["dept"] or "",
             "attributes": {"phoneNumber": [з["phone"]]} if з["phone"] else None}
     тело = {k: v for k, v in тело.items() if v not in (None, "")}
+    answer(cbid, f"#{з['id']}: завожу…")
     try:
         отв = ПЛАТФОРМА.call("POST", "/api/admin/users", тело)
     except Exception as ex:  # noqa: BLE001 — платформа скажет словами
         answer(cbid, "Платформа отказала — деталь в чате")
         say(chat, f"#{з['id']} — платформа отказала: {str(ex)[:300]}")
         return
+    _сбросить_кэш_юзеров()
     пароль = str(отв.get("password") or "")
     answer(cbid, f"#{з['id']} заведён: {роль}")
     say(з["tg_id"], f"<b>Доступ заведён ✅</b>\n\n"
@@ -809,27 +1047,88 @@ def текстовый_grant(chat: str, текст: str) -> None:
     выдать(chat, int(ид), роль)
 
 
+ОБРАБОТЧИКОВ = 4
+_очереди_воркеров: list[queue.Queue] = []
+
+
+def _чат_апдейта(обновление: dict) -> str:
+    сообщение = обновление.get("message") or {}
+    чат = (сообщение.get("chat") or {}).get("id")
+    if чат is None:
+        кв = обновление.get("callback_query") or {}
+        чат = ((кв.get("message") or {}).get("chat") or {}).get("id")
+    return str(чат if чат is not None else "0")
+
+
+def _маршрут(чат: str) -> queue.Queue:
+    """Один чат — всегда один воркер: события чата обрабатываются по порядку."""
+    return _очереди_воркеров[zlib.crc32(чат.encode("utf-8")) % len(_очереди_воркеров)]
+
+
+def _обработать_апдейт(обновление: dict) -> None:
+    if обновление.get("message"):
+        обработать(обновление["message"])
+    elif обновление.get("callback_query"):
+        обработать_callback(обновление["callback_query"])
+
+
+def _воркер(очередь_воркера: queue.Queue) -> None:
+    while True:
+        обновление = очередь_воркера.get()
+        try:
+            _обработать_апдейт(обновление)
+        except Exception as ex:  # noqa: BLE001 — один апдейт не валит воркер и очередь
+            print("[bot] апдейт:", type(ex).__name__, _очистить_токен(str(ex))[:160],
+                  flush=True)
+        finally:
+            очередь_воркера.task_done()
+
+
+def _цикл_опроса() -> None:
+    """Только получает апдейты и раскладывает по воркерам: долгие обработчики
+    (письмо, платформа, отчёт) больше не задерживают long-poll."""
+    offset = 0
+    подряд_ошибок = 0
+    клиент = _tg_клиент()
+    while True:
+        try:
+            r = клиент.get(
+                f"{TG_API}{_token}/getUpdates",
+                params={"timeout": 50, "offset": offset},
+                timeout=httpx.Timeout(TG_POLL_TIMEOUT, connect=TG_CONNECT_TIMEOUT),
+            )
+            if r.status_code != 200:
+                raise RuntimeError(f"getUpdates HTTP {r.status_code}")
+            обновления = r.json().get("result") or []
+            подряд_ошибок = 0
+            for обновление in обновления:
+                offset = обновление["update_id"] + 1
+                _маршрут(_чат_апдейта(обновление)).put(обновление)
+        except Exception as ex:  # noqa: BLE001 — долгий опрос живёт дальше любой ошибки
+            подряд_ошибок += 1
+            print("[bot] цикл:", type(ex).__name__,
+                  _очистить_токен(str(ex))[:120], flush=True)
+            if isinstance(ex, (httpx.ConnectError, httpx.ConnectTimeout, OSError)):
+                threading.Thread(target=_настроить_сеть_telegram, args=(True,),
+                                 daemon=True).start()
+            time.sleep(min(5.0, 0.5 * (2 ** min(подряд_ошибок - 1, 4))))
+
+
 def main() -> None:
     global _token
     _token = BOT_TOKEN
     assert _token and BOT_PASS, "нужны ABOP_BOT_TOKEN и ABOP_BOT_PASS (env-файл)"
     os.makedirs(os.path.dirname(DB), exist_ok=True)
     db()                                   # схема создаётся при старте
-    print(f"[bot] старт: админы={len(ADMINS)}, платформа={ABOP}", flush=True)
-    offset = 0
-    while True:
-        try:
-            r = httpx.get(f"{TG_API}{_token}/getUpdates",
-                          params={"timeout": 60, "offset": offset}, timeout=70)
-            for upd in (r.json().get("result") or []):
-                offset = upd["update_id"] + 1
-                if upd.get("message"):
-                    обработать(upd["message"])
-                elif upd.get("callback_query"):
-                    обработать_callback(upd["callback_query"])
-        except Exception as ex:  # noqa: BLE001 — долгий опрос живёт дальше любой ошибки
-            print("[bot] цикл:", type(ex).__name__, str(ex)[:120], flush=True)
-            time.sleep(5)
+    _настроить_сеть_telegram()
+    for номер in range(ОБРАБОТЧИКОВ):
+        очередь_воркера: queue.Queue = queue.Queue()
+        _очереди_воркеров.append(очередь_воркера)
+        threading.Thread(target=_воркер, args=(очередь_воркера,),
+                         name=f"бот-воркер-{номер + 1}", daemon=True).start()
+    print(f"[bot] старт: админы={len(ADMINS)}, платформа={ABOP}, "
+          f"tg-ip={_tg_ip or 'dns'}, воркеров={ОБРАБОТЧИКОВ}", flush=True)
+    _цикл_опроса()
 
 
 if __name__ == "__main__":
