@@ -387,6 +387,21 @@ def test_инструменты_отдела_живые():
     assert '"/abop-artifact/"' in WIRE, "артефакт не забирается через сайдкар"
 
 
+def test_инструмент_к_вопросу_в_чате():
+    """Слово владельца 19.12: инструмент появляется в веб-платформе и сразу в десктопе/тонком
+    клиенте — без пересборки. Контракт держит платформа: чипы «+ инструмент» показывает только
+    релей с GET /capabilities, каталог чипов — /abop-tools?чат=1, выбор уходит в теле send-stream,
+    события tool_start/tool_done рисуются журналом выше ответа (история — из meta.tools),
+    форма запуска — из args_schema каталога, веб качает артефакт браузером."""
+    assert 'api(M + "/capabilities")' in WIRE and '"/abop-tools?чат=1"' in WIRE, "нет рукояток возможностей/каталога чипов"
+    assert 'd["tool_start"]' in WIRE and 'd["tool_done"]' in WIRE and "тулЖурнал13" in WIRE, "журнал инструмента не рисуется"
+    assert "toolPick13" in WIRE and "toolOn13" in WIRE and "chipTool13" in WIRE, "нет чипов «+ инструмент»"
+    assert "{ tools: msgTools13.map((т) => т.id) }" in WIRE and "tools: тулы" not in WIRE, "выбор не уходит в send-stream"
+    assert 'т["args_schema"]' in WIRE and "toolFields13" in WIRE and "toolInputs13" in WIRE, "форма запуска не из каталога"
+    assert "ТУЛ_" not in WIRE, "форма/иконка тулов — на сервере, в клиенте копий нет"
+    assert "createObjectURL" in WIRE and '"/abop-artifact/"' in WIRE, "веб не качает артефакт браузером"
+
+
 def test_кнопка_обновлений_в_шапке():
     """Слово владельца 14.12: «вынеси иконку автопроверки обновлений на верхний реил рядом
     с „Сейчас“». Кнопка update13 рядом с inbox, живёт только в Electron (window.ape),

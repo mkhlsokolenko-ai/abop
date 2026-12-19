@@ -102,16 +102,23 @@ def _req(method: str, path: str, body: dict | None = None, timeout: int = 120) -
         raise AbopError(0, f"{type(e).__name__}: {e}") from None
 
 
-def chat_stream(prompt: str, system: str = "", profile: str = "standard", deep: bool = False):
+def chat_stream(prompt: str, system: str = "", profile: str = "standard", deep: bool = False,
+                skills: list | None = None, tools: list | None = None):
     """Проксирует SSE-стрим ABOP /api/chat/stream: генератор yield-ит события как есть (`data: {...}`).
     Настоящий стрим токенов (не псевдо-нарезка). Bearer из auth.token(). Длину ответа решает сервер
     (ABOP_CHAT_MAX_TOKENS): прежде здесь запрашивали 1500 токенов, и длинный ответ обрывался.
-    deep: «усиленный» режим из композера — сервер поднимает лимит ответа и рассуждения втрое."""
+    deep: «усиленный» режим из композера — сервер поднимает лимит ответа и рассуждения втрое.
+    skills/tools — чипы композера: тела навыков и цикл инструментов ведёт платформа
+    (server/chat_tools.py), сайдкар только отдаёт выбор человека и события назад."""
     url = config.ABOP.rstrip("/") + "/api/chat/stream"
     headers = _заголовки()
     payload = {"prompt": prompt, "profile": profile, "deep": bool(deep)}
     if system:
         payload["system"] = system
+    if skills:
+        payload["skills"] = list(skills)
+    if tools:
+        payload["tools"] = [str(t) for t in tools]
     req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
     try:
         r = config.открыть(req, 300)
@@ -177,9 +184,11 @@ def agents(contract: str = "", archived: bool = False) -> list:
 # Каталог и запуск — данные реестра `тул`, исполнение в песочнице сервера. Сайдкар только
 # передаёт ввод: гейт отдела (чужой тул не существует) и лимиты решает ABOP по JWT.
 
-def tools() -> list:
-    """Каталог тулов, видимых отделу пользователя: общие + своего отдела."""
-    r = _req("GET", "/api/tools", timeout=30)
+def tools(чат: bool = False, навыки: list[str] | None = None) -> list:
+    """Каталог тулов, видимых отделу пользователя: общие + своего отдела.
+    `чат` — подмножество для чипов чата (чтение и расчёты; ядро — по навыкам нити)."""
+    q = "?чат=1" + ("&навыки=" + urllib.parse.quote(",".join(навыки)) if навыки else "") if чат else ""
+    r = _req("GET", "/api/tools" + q, timeout=30)
     return (r or {}).get("tools", []) if isinstance(r, dict) else []
 
 

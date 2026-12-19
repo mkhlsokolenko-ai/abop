@@ -12,10 +12,11 @@ from __future__ import annotations
 
 import json
 import re
+import urllib.parse
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel
 
 from ... import auth, config, db
@@ -60,6 +61,7 @@ class SendIn(BaseModel):
     deep: bool = False      # тогл «усиленный» в композере: сервер поднимает лимит ответа/рассуждения ×3
     context: str = ""       # контекст поручения из композера (клиент/период/источники) — префикс промпта
     sources: list[str] = []  # выбранные источники композера: "kb" = личная база (поиск по тексту поручения)
+    tools: list[str] = []   # чипы инструментов к этому вопросу: id из каталога /abop-tools?чат=1, исполняет платформа
 
 
 class NoteIn(BaseModel):
@@ -336,13 +338,16 @@ def abop_agents() -> list[dict]:
 
 
 @router.get("/abop-tools")
-def abop_tools() -> list[dict] | dict:
+def abop_tools(запрос: Request) -> list[dict] | dict:
     """Каталог тулов отдела (ADR-101, срез 2) — для шторки «Инструменты» чата.
+    `?чат=1&навыки=a,b` — подмножество для чипов «+ инструмент» (server/chat_tools.py).
     Уровней нет: доступ определяет отдел из JWT — чужой тул на сервере не существует.
     Ошибка — данными с внятным текстом: FastAPI-500 «Internal Server Error» не говорит
     человеку, что делать (войти в ABOP / проверить сервер), как и почему каталог пуст."""
+    чат = запрос.query_params.get("чат") in ("1", "true")
+    навыки = [s.strip() for s in (запрос.query_params.get("навыки") or "").split(",") if s.strip()]
     try:
-        return abop.tools()
+        return abop.tools(чат, навыки)
     except abop.AbopError as ex:
         if ex.status in (401, 403):
             return {"ошибка": "нужен вход в ABOP — войдите в аккаунт: каталог и запуск тулов работают под отделом из вашего входа"}
@@ -369,6 +374,24 @@ def abop_artifact_save(art_id: str) -> dict:
     out = _downloads() / (_safe(ф["имя"]) or ("артефакт-" + art_id))
     out.write_bytes(ф["байты"])
     return {"ok": True, "path": str(out)}
+
+
+@router.get("/abop-artifact/{art_id}")   # тот же контракт, что у веб-релея: байты файла, имя — в заголовке
+def abop_artifact_get(art_id: str) -> Response:
+    """Байты артефакта — для оболочки, которая качает файл сама (в вебе папки пользователя нет);
+    в приложении остаётся запасным путём, если запись в «Загрузки» не удалась."""
+    ф = abop.artifact_file(art_id)
+    return Response(ф["байты"], media_type=ф["mime"] or "application/octet-stream",
+                    headers={"Content-Disposition": "attachment; filename*=UTF-8''" + urllib.parse.quote(ф["имя"] or art_id)})
+
+
+@router.get("/capabilities")
+def capabilities() -> dict:
+    """Что умеет этот релей чата — панель спрашивает до того, как показать чипы «+ инструмент».
+    Тела навыков и цикл инструментов ведёт платформа (server/chat_tools.py); этот сайдкар умеет
+    отдать ей выбор человека и вернуть события tool_start/tool_done. Старый сайдкар ручки не
+    знает — 404 для панели значит «чипы не показывать»."""
+    return {"tools": True, "skills": True}
 
 
 def _run_summary(agent_id: str, run: dict) -> dict:
@@ -1019,12 +1042,18 @@ def send_stream(thread_id: int, body: SendIn) -> StreamingResponse:
         prompt = _build_prompt(thread_id, body.prompt, body.context, kb)
         full, meta = "", {}
         try:
-            for ev in abop.chat_stream(prompt=prompt, profile=profile, system=_system_for(skills, body.persona), deep=body.deep):
-                if ev.get("delta"):
+            for ev in abop.chat_stream(prompt=prompt, profile=profile, system=_system_for(skills, body.persona), deep=body.deep,
+                                       skills=skills, tools=body.tools):
+                if ev.get("tool_start") or ev.get("tool_done"):
+                    # инструмент чата: событие дальше как есть, журнал — в meta ответа (цикл — на платформе)
+                    if ev.get("tool_done"):
+                        meta.setdefault("tools", []).append(ev["tool_done"])
+                    yield _sse(ev)
+                elif ev.get("delta"):
                     full += ev["delta"]
                     yield _sse({"delta": ev["delta"]})
                 elif ev.get("done"):
-                    meta = {"model": ev.get("model")}
+                    meta["model"] = ev.get("model")
                     # «length» — ответ оборван по лимиту длины: чат подпишет это, а не примет за полный ответ.
                     if ev.get("finish_reason") and ev.get("finish_reason") != "stop":
                         meta["finish_reason"] = ev["finish_reason"]
