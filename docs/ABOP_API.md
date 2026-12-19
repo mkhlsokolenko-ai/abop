@@ -78,6 +78,10 @@ support+, пишутся в аудит. Тонкий мост к фабрике 
 Без env `ABOP_WS_FACTORY` + `ABOP_WS_FACTORY_TOKEN`
 GET отвечает `{configured: false}` с причиной, мутации — 501. Контур пилотный «без обвязки»:
 квот/TTL/шлюзов нет, подписка ≠ API (ToS-риск — банку не обещать, ROADMAP_2027 R-05).
+Личная карточка своего воркспейса — `GET /api/me/workspace-access` (любой вошедший, без
+support: только свой `sub` из JWT; чужой не показывается и новый не создаётся): ищет
+существующий воркспейс в фабрике и возвращает `{exists, configured, uid, url, login,
+password, port}`; нет воркспейса — `exists:false` с причиной.
 
 **Идемпотентность (P2-3):** заголовок `X-Request-ID` на мутациях (`POST/PUT/PATCH/DELETE`
 `/api/*`, `/scim/*`). Повтор с тем же ID → сохранённый ответ + `X-Idempotent-Replay: 1`,
@@ -111,6 +115,7 @@ GET отвечает `{configured: false}` с причиной, мутации �
 | `POST /api/me/kb/search` `{q,top_k?}` | личная коллекция | `{куски:[{текст,документ}], сколько}` | поиск по своему (имя документа едет с куском) |
 | `GET /api/me/prefs` | `me_prefs` (PG) | `{prefs:{ключ:значение}}` — личные списки wire113 (избранное/шаблоны/проекты/фильтр/переходы); без PG — память процесса | localStorage → PG (14.12): десктоп читает на старте, сервер сильнее локальной копии |
 | `PUT /api/me/prefs` `{key,value}` | `me_prefs` | `{ок}`; **422** ключ не из whitelist `abop113.*` или значение > 256 КБ | запись одной пары (fire-and-forget от клиента, миграция пустого сервера — по ключу раз) |
+| `GET /api/me/workspace-access` | фабрика воркспейсов | `{exists, configured, uid, url, login, password, port}` — только свой воркспейс по `sub` из JWT; нет — `{exists:false, reason}`; без env фабрики — `{configured:false}` | кнопка «Рабочее место» в ТГ-боте |
 | `GET /api/me/quota` | `llm_limits` + прогоны | `{назначено, лимиты:[{скоуп,soft_₽,hard_₽,окно_с,потрачено_₽}], мой_расход_₽}` — скоупы user/dept/global; global без «потрачено» (сумма установки — в вебе); без лимитов `назначено:false` | личная квота в «Кабинете»/«Расходах» (FR-12) |
 | `GET /api/knowledge/sources` | `knowledge_sync` + env | `{источники:[{id,url,подключён,документов,последний_синк}]}` | витрина источников БЗ (фаза 2 §5.14) |
 | `POST /api/knowledge/sync` `{source?,collection?}` | фоновый синк Outline → sLAVA | `{started,collection}`; **503** без OUTLINE_API_KEY, **403** чужой корпус/менее manager, **409** если уже идёт | залить изменившиеся документы (replace по doc_id, чекпоинты) |

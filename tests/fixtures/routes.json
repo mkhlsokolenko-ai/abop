@@ -561,6 +561,10 @@
 ],
 [
 "GET",
+"/api/me/workspace-access"
+],
+[
+"GET",
 "/api/memory/{scope}"
 ],
 [
