@@ -36,17 +36,31 @@ def _нормализовать(путь: str) -> str:
 
 
 def _маршруты_приложения() -> set[tuple[str, str]]:
-    """(метод, нормализованный путь) всех живых маршрутов — как их видит роутер."""
+    """(метод, нормализованный путь) всех живых маршрутов — как их видит роутер.
+
+    Свежий FastAPI (≥ 0.162 — так ставят CI и сборка образа) держит включённый роутер ОДНОЙ
+    записью `_IncludedRouter` — исходный роутер и контекст включения, без развёрнутых ручек в
+    `app.routes`; наивный обход решает, что ручек нет (CI 19.12: все 15 строк «без маршрута»).
+    Разворачиваем рекурсивно, как `test_routes_inventory.py::_текущие`."""
     итог: set[tuple[str, str]] = set()
-    for марш in app.routes:
-        методы = getattr(марш, "methods", None) or set()
-        путь = getattr(марш, "path", None)
-        if not путь:
-            continue
-        for м in методы:
-            if м in ("HEAD", "OPTIONS"):
+
+    def обойти(маршруты, префикс: str = "") -> None:
+        for марш in маршруты:
+            исходный = getattr(марш, "original_router", None)      # _IncludedRouter прячет ручки тут
+            вложенные = (getattr(исходный, "routes", None)
+                         or getattr(getattr(марш, "router", None), "routes", None))
+            if вложенные:
+                контекст = getattr(марш, "include_context", None)
+                обойти(вложенные, префикс + str(getattr(контекст, "prefix", "") or ""))
                 continue
-            итог.add((м, _нормализовать(путь)))
+            путь = префикс + str(getattr(марш, "path", "") or "")
+            if not путь:
+                continue
+            for м in (getattr(марш, "methods", None) or set()):
+                if м not in ("HEAD", "OPTIONS"):
+                    итог.add((м, _нормализовать(путь)))
+
+    обойти(app.routes)
     return итог
 
 
