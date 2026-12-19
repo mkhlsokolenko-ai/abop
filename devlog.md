@@ -439,3 +439,33 @@ R-05: вопрос владельца «контейнер в воркспейс
 - Владельцу: перезапустить десктоп из трея → войти `mkhlsokolenko@gmail.com` + пароль; Диме — то же (`dmitry.sokolov1000@gmail.com`); сменить пароль (был вставлен в чат).
 - По слову: снять инертные `ABOP_EXTRA_JWKS`/`ABOP_DESKTOP_KC*` с прода (+ пересоздание контейнера); перенести тред #81 на abop-sub владельца; унифицировать стори по имени (`mikhail`→email, `dizork`→email); долгие сессии (offline access клиенту `abop-web`); имя кириллицей в realm abop; фильтр сервисных ролей в `/api/auth/me`; `_attic/_kc_owner.py` с паролем в открытом виде.
 - Права (по слову): `/api/rights/gates`, крючки сторов для «Отозвать доступ», руководитель видит своих агентов во вкладке «Агенты», G11.
+
+## 2026-12-19 17:30 · session-20261219-1730.md
+
+### Решения
+- Эффект субъекта — ContextVar, привязанный к задаче запроса, а не поле `u` (`/api/me` отдаёт `u` целиком, Effect не сериализуется); воркер, фон и CLI эффекта не видят — живёт legacy.
+- Гейт `system` (G6) до шага 4 — только тень: enforce закрыт (409), его проверяет исполнитель прогона, а не запрос.
+- Аудит `gate_deny`: предикаты и фильтры пишут только изменившие ответ отказы, `require_level` — все отказы в enforce; в тени текст 403 прежний.
+- Переход в enforce: ≥7 дней тени (`ABOP_RIGHTS_SHADOW_DAYS`) и 0 расхождений с начала тени, иначе 409 `shadow_not_clean`; назад — всегда; shadow→enforce держит `since`; тот же режим — без записи.
+- Владелец (журнал `742b352`): пароль не ротировать, тред #81 не переносить, refresh остаётся 30 мин.
+
+### Исправления
+- `_spawn` (`server/rights/gates.py`): в пуле потоков `get_running_loop()` кидает RuntimeError, и общий `except` глотал `call_soon_threadsafe` — синхронные ручки не писали тень; поймано тестом.
+- PG `shadow_add` (`server/rights/store.py:604`): в INSERT попадал `id` (BIGSERIAL) → `KeyError: 'id'`; поймано PG-тестом.
+
+### Саммери
+## Goal
+Стек прав по плану `docs/ACCESS_RIGHTS_IMPL_PLAN.md` §9 — слово владельца «пароль не меняй, снимай с прода ненужные абоп экстра, чат переносить не надо, сессии пусть остаются в 30 минут и потом идём дальше по стеку прав».
+
+## Done
+- Прод `.env`: сняты `ABOP_EXTRA_JWKS`, `ABOP_DESKTOP_KC`, `ABOP_DESKTOP_KC_CLIENT` (бэкап `/opt/abop/.env.bak-20261219-extra`), контейнер пересоздан `ops/deploy-webapi.sh` в 16:51–16:55 МСК; прод = `5a8a80c`, вход владельца проверен (`C:\Temp\abopops\_owner_after_env.txt`); журнал — `742b352`.
+- Шаг 1 «Тень» — в рабочей копии, НЕ закоммичен: `server/rights/gates.py` (новый: режимы off|shadow|enforce в app_config `rightsGates`, эффект запроса, тень, аудит); обёртки G1 `server/deps.py:309` (`require_level`, `уровень_не_ниже`), G2 `server/deps.py:288` (`can_see_family`) и `server/access.py:66` (`can_reach_family`), G6 `server/access.py:25` (`can_reach_system`, только тень); `prepare(u)` — `server/deps.py:235`; стор — `server/rights/store.py:599` (`shadow_add/rows/prune`, аудит `gate_deny`); ручки — `server/rights/routes.py:436,444` (`GET /api/rights/gates`, `POST /api/rights/gates/{name}`); снимок маршрутов `tests/fixtures/routes.json`; `docs/ABOP_API.md` (2 строки + абзац); план — строка шага 1 в §9 и пометка в §4.
+- Тесты: `tests/test_rights_gates.py` (13), PG-тест тени в `tests/test_rights_store.py`. Прогоны: rights/access/tenancy/inventory и смежные — 174 passed; на локальном PG (`C:/Temp/abop-pg`:55432) — 22 passed; весь `pytest tests` — 3829 passed, 1 failed `test_planner_quality::test_подбор_не_стал_хуже` (подбор навыков, соседская правка `skills/*`/`skill_tools.py` — не права).
+
+## In progress
+- Ждёт слова владельца: коммит и деплой шага 1. На проде при деплое ничего не включается — все гейты `off`.
+
+## Next steps
+- По слову: коммит `feat(rights): шаг 1 «Тень»` (только мои файлы: `server/rights/{gates,store,routes,__init__}.py`, `server/deps.py`, `server/access.py`, `tests/test_rights_{gates,store}.py`, `tests/fixtures/routes.json`, `docs/ABOP_API.md`, `docs/ACCESS_RIGHTS_IMPL_PLAN.md`), деплой по рецепту, строка в DEPLOY.md.
+- Шаг 2 «Отделы»: `head_sub/status/hr_key` в `server/families_store.py` (+ `routes/families.py`), `cli/rights_snapshot.py` — dry-run: потолки отделов, `accessGrants` → `role`, разведка (люди без отдела, агенты без семьи, headless-клиенты с чужими ролями, ключи без срока) → списки владельцу; `--apply` только по слову.
+- Затем шаги 4 «Агенты» и 5 «Человек» (hooks.py, sweeper.py); включение гейтов — по одному и по слову.
