@@ -13,7 +13,7 @@ from __future__ import annotations
 import asyncio
 import re
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 
 from .. import artifacts as _арт
 from .. import audit_store, department_tools
@@ -28,17 +28,18 @@ _ID_RE = re.compile(r"^\w[\w.-]{1,63}$", re.UNICODE)
 
 
 @router.get("")
-async def tools_list(u: dict = Depends(user)) -> dict:
-    """Каталог тулов, видимых отделу пользователя: общие + своего отдела."""
+async def tools_list(запрос: Request, u: dict = Depends(user)) -> dict:
+    """Каталог тулов, видимых отделу пользователя: общие + своего отдела — с контрактом
+    (источник, иконка, args_schema, флаг «чат»; см. server/chat_tools.py). Это единственный
+    источник для шторки и для чипов чата обеих поверхностей: инструмент, заведённый на
+    платформе, появляется в вебе и в десктопе без правки клиента.
+    `?чат=1&навыки=a,b` — подмножество для чипов чата: тулы отдела + ядро, разрешённое навыкам."""
+    from .. import chat_tools
     семья = str(u.get("department") or "")
-    return {"tools": [
-        {"id": str(t.get("id") or ""), "название": str(t.get("название") or t.get("id") or ""),
-         "описание": str(t.get("описание") or "")[:300],
-         # контракт — развёрнутая строка записи (что берёт на вход, куда кладёт результат):
-         # до этого чип не говорил, какие ФОРМАТЫ берёт конвертер, и файл неподдерживаемого
-         # типа молча уезжал в «пропущены» (репорт 02.12 — «Пустить ничего не делает»)
-         "контракт": str(t.get("контракт") or "")[:400]}
-        for t in department_tools.тулы_для(семья)]}
+    if str(запрос.query_params.get("чат") or "") == "1":
+        навыки = [s for s in str(запрос.query_params.get("навыки") or "").split(",") if s.strip()]
+        return {"tools": chat_tools.чат_каталог(семья, навыки)}
+    return {"tools": chat_tools.каталог(семья)}
 
 
 @router.post("")
@@ -51,7 +52,8 @@ async def tool_create(body: dict, u: dict = Depends(user)) -> dict:
     общий или чужой отдел требует admin — как seed семей. Образ обязателен: без него
     карточка есть, а «тест» всегда отказ среды — репорт 02.12 («Пустить ничего не
     делает»). Домены — осознанное egress-исключение (ADR-102), их видно в записи.
-    Тело: {id, название, описание?, контракт?, образ, отдел?, таймаут?, память?, цпу?, домены?}.
+    Тело: {id, название, описание?, контракт?, образ, отдел?, таймаут?, память?, цпу?, домены?,
+    args_schema?, иконка?, чат?, артефакты?} — последние четыре видны каталогу обеих поверхностей.
     """
     require_level(u, "manager")
     b = body if isinstance(body, dict) else {}
@@ -85,6 +87,16 @@ async def tool_create(body: dict, u: dict = Depends(user)) -> dict:
         "контракт": str(b.get("контракт") or "")[:800],
         "автор": str(u.get("name") or u.get("sub") or "методолог"),
     }
+    # контракт для клиента: форма запуска и иконка — из записи, чип в чате — по флагу (chat_tools)
+    from .. import chat_tools
+    if isinstance(b.get("args_schema"), (dict, list)):
+        rec["args_schema"] = chat_tools._норма_схемы(b["args_schema"])
+    if b.get("иконка"):
+        rec["иконка"] = str(b["иконка"])[:32]
+    if b.get("чат") is not None:
+        rec["чат"] = bool(b["чат"])
+    if isinstance(b.get("артефакты"), list):
+        rec["артефакты"] = [str(a)[:32] for a in b["артефакты"] if str(a).strip()][:12]
     домены = [str(d).strip() for d in (b.get("домены") or []) if str(d).strip()]
     if домены:
         rec["сеть"] = True

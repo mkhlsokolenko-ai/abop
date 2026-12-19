@@ -577,6 +577,10 @@
 ],
 [
 "GET",
+"/api/modules/chat/capabilities"
+],
+[
+"GET",
 "/api/modules/runs/failures"
 ],
 [
@@ -1470,6 +1474,10 @@
 [
 "POST",
 "/api/modules/auth/refresh"
+],
+[
+"POST",
+"/api/modules/chat/abop-tools/run"
 ],
 [
 "POST",

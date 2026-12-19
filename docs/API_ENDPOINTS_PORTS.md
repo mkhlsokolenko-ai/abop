@@ -15,7 +15,7 @@
 | Postgres | 5433 | Каноническое хранилище (agents/contracts/runs/run_jobs/skills/schema_templates/report_templates/hitl/finding_labels/…) | localhost |
 | Keycloak | 8811 | SSO/OIDC, realm `abop` (JWT); логин наружу — только через `/api/auth/login` | localhost/за прокси |
 | **Prometheus** | **9091** | Scrape: `abop-webapi` (:8091/metrics), `redpanda` (server-2 :9644), `abop-connector` (server-2 :9105) | внутр. |
-| **Grafana** | **3300** | Дашборд `abop-overview` (admin/admin — сменить) | внутр. |
+| **Grafana** | **3300** | Дашборды `abop-overview` (LLM/шлюз) и `abop-infrastructure` (серверы · сервисы · воркспейсы, 18.12); источники Prometheus, Tempo, Loki (`127.0.0.1:3100`), Postgres. admin/admin не работает — пароль неизвестен, сброс только по слову владельца (DEPLOY §3) | публичный |
 
 ### 1.2 Прод-сервисы для демо-кейсов (server-1: 5.129.192.63) — реестр систем
 | Система | Порт | Kind | Назначение |
@@ -61,8 +61,8 @@
 | Метод | Путь | Назначение | Доступ |
 |---|---|---|---|
 | GET | `/api/health` | Живость + счётчики (семьи/навыки/адаптеры) | open |
-| GET | `/api/llm/status` | Состояние модели: активная и каскад, свой бокс (доступен/нет, override или .env), откаты на облако (сколько + последний), тариф за прогон, остаток GPU (если задан `VAST_API_KEY`) | user |
-| GET | `/api/models` | Реальные каскады по профилям (`standard/research/code`, `active` = первая модель) + `local` (base_url/model/override/configured) | open |
+| GET | `/api/llm/status` | Состояние модели: активная и каскад, свой бокс (доступен/нет, override или .env), откаты на облако (сколько + последний), тариф за прогон, остаток GPU (если задан `VAST_API_KEY`). Каскад и `active` — под модельной политикой человека (R-04): то, чем ответит чат | user |
+| GET | `/api/models` | Реальные каскады по профилям (`standard/research/code`, `active` = первая модель) + `local` (base_url/model/override/configured). С Bearer каскады сужены модельной политикой человека (R-04) | open |
 | GET | `/api/admin/llm` | Текущий self-host LLM-эндпоинт (env + override) | user |
 | POST | `/api/admin/llm` | Override бокса без рестарта: `{base_url, model?, api_key?}`; пустой `base_url` → сброс на env; хранится в `admin_config`, разлетается по репликам | manager+ |
 | GET | `/metrics` | Метрики Prometheus (scrape) | open (внутр.) |
@@ -85,7 +85,7 @@
 | Метод | Путь | Назначение | Доступ |
 |---|---|---|---|
 | POST | `/api/chat` | Свободный LLM-ответ под JWT (единый канал десктоп-чата) | user |
-| POST | `/api/chat/stream` | То же, SSE-стрим дельт | user |
+| POST | `/api/chat/stream` | То же, SSE-стрим дельт; тело может нести `skills` (тела навыков → system) и `tools` (id чипов «+ инструмент»: до первого токена `tool_start`/`tool_done`, ≤3 шага, только чтение и расчёты — `server/chat_tools.py`) | user |
 
 ### 2.4 Контракты (приём из LUDA)
 | Метод | Путь | Назначение | Доступ |

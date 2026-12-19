@@ -100,7 +100,10 @@ def test_каталог_несёт_контракт_тула():
     from server.routes import tools as rt
     dr._сброс_для_тестов()
     dr.append("тул", КАТАЛОГ, reset=True, recipe="каталог-тулов")
-    ответ = asyncio.run(rt.tools_list({"department": "finance"}))
+
+    class _Запрос:            # ручка читает query_params (?чат=1) — прямой вызов без FastAPI
+        query_params: dict = {}
+    ответ = asyncio.run(rt.tools_list(_Запрос(), {"department": "finance"}))
     по_id = {t["id"]: t for t in ответ["tools"]}
     конверт = по_id["документы-конверт"]
     assert конверт["контракт"], "контракт не доехал до каталога"

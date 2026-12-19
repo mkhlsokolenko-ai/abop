@@ -22,6 +22,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import urllib.parse
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -60,6 +61,10 @@ _КАРТА: list[tuple[str, str, str]] = [
     ("GET", "/api/modules/chat/threads/{tid}/messages", "/api/chat/threads/{tid}/messages"),
     ("POST", "/api/modules/chat/threads/{tid}/messages", "/api/chat/threads/{tid}/messages"),
     ("PATCH", "/api/modules/chat/threads/{tid}/messages/{mid}", "/api/chat/threads/{tid}/messages/{mid}"),
+    # каталог тулов с контрактом (server/chat_tools.py; `?чат=1` — подмножество для чипов чата)
+    # и байты артефакта: в вебе «сохранить» — скачивание из браузера, папки пользователя нет
+    ("GET", "/api/modules/chat/abop-tools", "/api/tools"),
+    ("GET", "/api/modules/chat/abop-artifact/{art_id}", "/api/artifacts/{art_id}"),
     # прогоны: список и один прогон — те же данные, что у сайдкара через /api/runs/*
     ("GET", "/api/modules/runs/list", "/api/runs"),
     ("GET", "/api/modules/runs/item/{rid}", "/api/runs/{rid}"),
@@ -249,7 +254,10 @@ async def веб_отправка(tid: int, тело: dict, запрос: Reques
     параметры = {"prompt": _промпт(сообщения, вопрос, str((тело or {}).get("context") or "")),
                  "system": _система(list(тред.get("skills") or []), str((тело or {}).get("persona") or "")),
                  "profile": str(тред.get("profile") or "standard"),
-                 "deep": bool((тело or {}).get("deep"))}
+                 "deep": bool((тело or {}).get("deep")),
+                 # чипы композера: навыки треда — телом в system на платформе, инструменты — к вопросу
+                 "skills": list(тред.get("skills") or []),
+                 "tools": [str(t) for t in ((тело or {}).get("tools") or []) if str(t).strip()]}
 
     async def генератор():
         полный, мета = "", {}
@@ -269,11 +277,16 @@ async def веб_отправка(tid: int, тело: dict, запрос: Reques
                                 событие = json.loads(строка[5:].strip())
                             except ValueError:
                                 continue
-                            if событие.get("delta"):
+                            if событие.get("tool_start") or событие.get("tool_done"):
+                                # инструмент чата: событие уходит как есть, журнал — в meta ответа
+                                if событие.get("tool_done"):
+                                    мета.setdefault("tools", []).append(событие["tool_done"])
+                                yield _sse(событие)
+                            elif событие.get("delta"):
                                 полный += str(событие["delta"])
                                 yield _sse({"delta": событие["delta"]})
                             elif событие.get("done"):
-                                мета = {"model": событие.get("model")}
+                                мета["model"] = событие.get("model")
                                 # «length» — ответ оборван по лимиту: чат подпишет это, а не примет за полный
                                 if событие.get("finish_reason") and событие["finish_reason"] != "stop":
                                     мета["finish_reason"] = событие["finish_reason"]
@@ -297,6 +310,32 @@ async def веб_отправка(tid: int, тело: dict, запрос: Reques
 
     return StreamingResponse(генератор(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache"})
+
+
+@router.get("/api/modules/chat/capabilities")
+async def возможности_чата() -> dict:
+    """Что умеет этот релей чата (его спрашивает панель до того, как показать чипы): веб всегда
+    отдаёт инструменты и тела навыков — цикл и промпт живут на платформе. Старый сайдкар ручки
+    не знает, 404 для панели значит «чипы не показывать»; новый сайдкар отвечает тем же."""
+    return {"tools": True, "skills": True}
+
+
+@router.post("/api/modules/chat/abop-tools/run")
+async def запуск_тула_веб(тело: dict, запрос: Request) -> Response:
+    """Запуск тула человеком из веба: тело сайдкара {тул, вход, файлы} → платформе путь и {вход, файлы}.
+    Отказ среды — данные (200 с «ошибка»), как в приложении: человек видит текст, а не 500."""
+    тул = str((тело or {}).get("тул") or "").strip()
+    if not тул:
+        raise HTTPException(422, "нужен тул")
+    payload = {"вход": (тело or {}).get("вход") if isinstance((тело or {}).get("вход"), dict) else {}}
+    if isinstance((тело or {}).get("файлы"), dict) and тело["файлы"]:
+        payload["файлы"] = тело["файлы"]
+    заголовки = {к: запрос.headers[к] for к in ("authorization", "content-type") if запрос.headers.get(к)}
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=запрос.scope.get("app")),
+                                 base_url="http://abop", timeout=300) as клиент:
+        ответ = await клиент.post("/api/tools/" + urllib.parse.quote(тул, safe="") + "/run",
+                                  json=payload, headers=заголовки)
+    return Response(ответ.content, status_code=ответ.status_code, media_type=ответ.headers.get("content-type"))
 
 
 # ── вход веб-версии: тот же аккаунт, что в приложении ──────────────────────────────────────────

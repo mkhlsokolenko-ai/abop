@@ -162,7 +162,9 @@ async def chat_freeform(body: dict, u: dict = Depends(user)) -> dict:
 async def chat_freeform_stream(body: dict, u: dict = Depends(user)):
     """Стриминг свободного ответа (SSE): токены-дельты по мере генерации — настоящий стрим для
     desktop-чата (не псевдо-нарезка на сайдкаре). Формат строк: `data: {"delta": "..."}` и финал
-    `data: {"done": true, "model": ...}`. Тот же self-host каскад, что и /api/chat."""
+    `data: {"done": true, "model": ...}`. Тот же self-host каскад, что и /api/chat.
+    Тело может нести `skills` (тела навыков → system) и `tools` (id чипов человека): тогда до
+    стрима идут `data: {"tool_start": {...}}` / `data: {"tool_done": {...}}` (server/chat_tools.py)."""
     import json as _json
     from fastapi.responses import StreamingResponse
     prompt = str((body or {}).get("prompt") or "").strip()
@@ -174,7 +176,22 @@ async def chat_freeform_stream(body: dict, u: dict = Depends(user)):
     system = str((body or {}).get("system") or "").strip()
     context = str((body or {}).get("context") or "").strip()
     profile = str((body or {}).get("profile") or "standard").strip() or "standard"
-    # Длина свободного ответа — настройка сервера (ABOP_CHAT_MAX_TOKENS), а не клиента: сайдкар
+    # Чипы композера (слово владельца 19.12): навыки — телом в system (чат отвечает по методике
+    # навыка, а не по статической подсказке), инструменты — циклом вызовов до стрима ответа
+    # (server/chat_tools.py: решения модели коротким JSON-шагом, исполнение через run_tool).
+    from .. import chat_tools
+    навыки = [str(s).strip() for s in ((body or {}).get("skills") or []) if str(s).strip()]
+    try:
+        тулы = await chat_tools.разрешить(u, (body or {}).get("tools") or [], навыки)
+    except Exception:  # noqa: BLE001 — каталог недоступен: чат отвечает без инструментов
+        тулы = []
+    if навыки:
+        try:
+            тела = await chat_tools.тела_навыков(u, навыки)
+        except Exception:  # noqa: BLE001
+            тела = ""
+        if тела:
+            system = (system + "\n\n" + тела) if system else тела
     # присылал 1500 «по умолчанию», и длинный ответ обрывался на полуслове без признака обрыва.
     # «Усиленный» (deep: true, тогл в композере чата) поднимает лимит ответа и рассуждения втрое:
     # встроенный потолок душит разбор длинной задачи, и человек платит за это пересказом по частям.
@@ -192,7 +209,12 @@ async def chat_freeform_stream(body: dict, u: dict = Depends(user)):
         raise HTTPException(403, f"модели чата вне политики вашей роли — разрешены: {', '.join(allow[:6])}")
 
     async def gen():
+        журнал: list[dict] = []
         try:
+            if тулы:   # события tool_start/tool_done — до первого токена ответа; релеи отдают их как есть
+                async for событие in chat_tools.шаги(u=u, profile=profile, allow=allow, messages=messages,
+                                                     тулы=тулы, журнал=журнал):
+                    yield "data: " + _json.dumps(событие, ensure_ascii=False) + "\n\n"
             async for ev in clients.chat_stream(messages=messages, profile=profile, allow=allow,
                                                 max_tokens=max_tokens):
                 if ev.get("done") and (ev.get("input_tokens") or ev.get("output_tokens")):
