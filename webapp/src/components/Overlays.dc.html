@@ -625,6 +625,8 @@
         <sc-if value="{{ ov.apBusy }}" hint-placeholder-val="{{ false }}"><div role="status" aria-live="polite" style="padding: 14px; border-radius: 12px; background: var(--w4); border: 1px solid var(--w8); font-size: 13px; color: var(--w60);">Загружаю паспорт агента…</div></sc-if>
         <sc-if value="{{ ov.apErrHas }}" hint-placeholder-val="{{ false }}"><div style="padding: 14px; border-radius: 12px; background: rgba(245,158,11,.1); border: 1px solid rgba(245,158,11,.35); font-size: 13px; color: var(--warn-ink);">{{ ov.apErr }}</div></sc-if>
         <p style="margin: 0; font-size: 13.5px; line-height: 1.55; color: var(--w70);">{{ ov.agentDrawerMission }}</p>
+        <!-- Права агента — вторая строка вложенности той же шторки: паспорт → права, «‹ Назад» возвращает сюда -->
+        <sc-if value="{{ ov.rightsHas }}" hint-placeholder-val="{{ false }}"><button onClick="{{ ov.openAgentRights }}" title="Что получает агент: наследство владельца и отдела, личные строки — со сроком и основанием" style="width: fit-content; padding: 7px 12px; border: 1px solid var(--w14); border-radius: 9px; background: var(--w5); color: var(--ink); font-size: 11.5px; font-weight: 600; white-space: nowrap;">права агента ▸</button></sc-if>
 
         <div style="display: flex; flex-direction: column; gap: 8px;">
           <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: .8px; text-transform: uppercase; color: var(--w38);">конверт безопасности</span>

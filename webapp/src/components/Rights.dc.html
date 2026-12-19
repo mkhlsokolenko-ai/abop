@@ -13,7 +13,10 @@
 <!-- Права доступа (план имплементации, поправка 19.12): экран с вкладками Пользователи · Агенты · Отделы;
      строка → правая панель «Что получает / Настроить / Заявки» (грамматика R‑04: строка «название · что
      получает · настроить»). Состояние и обработчики — в скрипте компонента (DCLogic), данные — /api/rights/*.
-     Примитивы действующего прода: сегменты, чипы, шторка паспорта агента (Overlays), без новых классов. -->
+     Примитивы действующего прода: сегменты, чипы, шторка паспорта агента (Overlays), без новых классов.
+     Из паспорта агента панель открывается поверх чужого экрана (rt.open): экранная часть гаснет,
+     остаётся шторка прав со второй строкой вложенности и «‹ Назад» в паспорт (владелец экрана — rt.back). -->
+<sc-if value="{{ screenOn }}" hint-placeholder-val="{{ true }}">
 <div style="display: flex; flex-direction: column; gap: 16px; animation: ab-in .35s ease-out;">
   <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
     <div style="flex: 1; min-width: 220px; display: flex; flex-direction: column; gap: 4px;">
@@ -80,6 +83,7 @@
   <sc-if value="{{ noteHas }}" hint-placeholder-val="{{ false }}"><div role="status" style="padding: 10px 14px; border-radius: 10px; border: 1px solid {{ noteBd }}; background: {{ noteBg }}; color: {{ noteFg }}; font-size: 12.5px;">{{ noteText }}</div></sc-if>
   <sc-if value="{{ listErrHas }}" hint-placeholder-val="{{ false }}"><div style="padding: 10px 14px; border-radius: 10px; border: 1px solid rgba(239,68,68,.35); background: rgba(239,68,68,.12); color: var(--err-ink); font-size: 12.5px;">{{ listErr }}</div></sc-if>
 </div>
+</sc-if>
 <!-- Правая панель: шторка паспорта агента (Overlays) с мини-вкладками «Что получает / Настроить / Заявки» -->
 <sc-if value="{{ pOpen }}" hint-placeholder-val="{{ false }}">
 <div style="position: fixed; inset: 0; z-index: 72; display: flex; justify-content: flex-end;">
@@ -87,6 +91,7 @@
   <div role="dialog" aria-modal="true" aria-label="{{ pTitle }}" style="position: relative; width: 640px; max-width: 95vw; height: 100%; display: flex; flex-direction: column; background: var(--bg2); border-left: 1px solid var(--w10); animation: ab-slide-in .28s cubic-bezier(.4,0,.2,1);">
     <div style="display: flex; align-items: flex-start; gap: 12px; padding: 22px 26px 0;">
       <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px;">
+        <sc-if value="{{ pBack }}" hint-placeholder-val="{{ false }}"><button onClick="{{ backFn }}" title="Назад к паспорту агента" style="padding: 0; border: none; background: transparent; color: var(--acc-ink2); font-size: 12.5px; font-weight: 700; text-align: left; width: fit-content;">‹ Назад</button></sc-if>
         <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: .8px; text-transform: uppercase; color: var(--w45);">{{ pKick }}</span>
         <span style="font-size: 20px; font-weight: 800; letter-spacing: -.4px; color: var(--ink);">{{ pName }}</span>
         <span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--w50);">{{ pSub }}</span>
@@ -294,7 +299,7 @@ class Component extends DCLogic {
   constructor(props) {
     super(props);
     this.state = { tab: 'user', q: '', items: null, names: {}, cat: null, unconf: false, listErr: '',
-      panel: '', sel: null, card: null, cardErr: '', ptab: 'get', sec: 'tools',
+      panel: '', sel: null, card: null, cardErr: '', ptab: 'get', sec: 'tools', back: false,
       draft: {}, basis: '', note: null, reqs: null, reqErr: '', reqSel: '', reqAct: 'grant', reqTerm: 30, reqTill: '',
       reqBasis: '', reqFor: '', reqText: '', matOpen: false };
     this._seq = 0; this._seqc = 0;
@@ -314,6 +319,18 @@ class Component extends DCLogic {
     const a = this.props.rt && this.props.rt.active, b = prev.rt && prev.rt.active;
     const m = this.props.rt && this.props.rt.me, pm = prev.rt && prev.rt.me;
     if (a && (!b || m !== pm)) this.enter();
+    // «Права агента» из паспорта: панель поверх чужого экрана. Хозяин перехода — владелец экрана
+    // (rt.open / rt.back): он же её и убирает, компонент только следует за rt.open.
+    const o = this.props.rt && this.props.rt.open, po = prev.rt && prev.rt.open;
+    if (o && o !== po) this.openOuter(o);
+    else if (!o && po && this.state.back) this.setState({ panel: '', sel: null, card: null, cardErr: '', draft: {}, basis: '', back: false });
+  }
+  openOuter(o) {
+    clearTimeout(this._t);
+    this.setState({ back: true, tab: o.kind, panel: 'card', sel: { kind: o.kind, id: o.id }, card: null, cardErr: '', ptab: 'get', sec: 'tools',
+      draft: {}, basis: '', reqFor: '', reqText: '', note: null }, () => this.loadCard());
+    if (this.state.cat === null) this.loadCat();
+    if (this.state.reqs === null) this.loadReqs();
   }
 
   /* ── вход на экран: список, каталог имён, заявки; не-админ сразу видит свою карточку ── */
@@ -356,7 +373,14 @@ class Component extends DCLogic {
   openReqs() { this.setState({ panel: 'reqs', sel: null, card: null, cardErr: '', draft: {}, basis: '', note: null }); this.loadReqs(); }
   close() {
     if (this.state.panel === 'card' && this.state.ptab === 'edit' && this._dirty()) { this._note('warn', 'Есть несохранённые изменения — сохраните или нажмите «Отмена»'); return; }
+    const rt = this.props.rt;
+    if (this.state.back && rt && rt.close) { rt.close(); return; }   // панель поверх чужого экрана закрывает владелец экрана
     this.setState({ panel: '', sel: null, card: null, cardErr: '', draft: {}, basis: '', reqSel: '', reqFor: '', reqText: '' });
+  }
+  back() {
+    if (this.state.panel === 'card' && this.state.ptab === 'edit' && this._dirty()) { this._note('warn', 'Есть несохранённые изменения — сохраните или нажмите «Отмена»'); return; }
+    const rt = this.props.rt;
+    if (rt && rt.back) rt.back(); else this.close();
   }
   setPtab(t) { if (t === 'edit' && this.state.card && this.state.card.can && this.state.card.can.edit === 'none') return; this.setState({ ptab: t }); }
   loadCard() {
@@ -673,6 +697,7 @@ class Component extends DCLogic {
     const people = c && c.dept ? (c.people || []).map(p => p.name + ' (' + (LEVEL[p.level] || p.level || '—') + ')').join(', ') : '';
     const agents = c && c.dept ? (c.agents || []).map(a => a.name).join(', ') : '';
     return {
+      screenOn: !st.back, pBack: st.back, backFn: () => this.back(),
       canRead, noRead: !canRead, subHead: HEADS[st.tab], q: st.q, qFn: (e) => this.setQ(e), reqsN: st.reqs ? st.reqs.length : '…', reqsFn: () => this.openReqs(),
       matOpen: st.matOpen, matFn: () => this.setState({ matOpen: !st.matOpen }), matBd: st.matOpen ? 'rgba(129,140,248,.4)' : 'var(--w14)',
       matBg: st.matOpen ? 'rgba(99,102,241,.16)' : 'var(--w5)', matrix: this.props.matrix || [], enf: this.props.enf || '',
@@ -684,7 +709,8 @@ class Component extends DCLogic {
       noteHas: !!note, noteText: note ? note.text : '', noteBd: nb[0], noteBg: nb[1], noteFg: nb[2],
       pOpen: !!st.panel, closeFn: () => this.close(), pTitle: st.panel === 'reqs' ? 'Заявки на права' : (h.name || ''),
       pKick: st.panel === 'reqs' ? 'заявки на права' : (c && c.dept ? 'потолок отдела' : (c && c.kind === 'agent' ? 'права агента' : 'права доступа')),
-      pName: st.panel === 'reqs' ? 'Заявки' : (h.name || ''),
+      // из паспорта имя известно сразу — шапка не мигает пустой, пока едет карточка
+      pName: st.panel === 'reqs' ? 'Заявки' : (h.name || (st.back && ((this.props.rt.open || {}).name)) || ''),
       pSub: st.panel === 'reqs' ? 'Кто что просит: выдать со сроком и основанием или отказать' : [h.meta, h.username, h.email].filter(Boolean).join(' · '),
       pBusy: isCard && !c && !st.cardErr, pErrHas: !!st.cardErr, pErr: st.cardErr,
       pTabs, pGet: isCard && !!c && st.ptab === 'get', pEdit: isCard && !!c && st.ptab === 'edit', pReqs: st.panel === 'reqs',
