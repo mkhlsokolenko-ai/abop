@@ -56,13 +56,18 @@ def env(request, monkeypatch):
     monkeypatch.setattr(subjects, "agent", lambda aid: _a(next((dict(a) for a in AGENTS if a["id"] == aid), None)))
     monkeypatch.setattr(subjects, "departments", lambda: _a([dict(d) for d in DEPTS]))
     monkeypatch.setattr(routes.systems_store, "all", lambda: _a([{"id": "1c", "note": "1С"}, {"id": "crm", "note": "CRM"}]))
-    monkeypatch.setattr(routes.mcp_registry, "all", lambda: _a([]))
-    monkeypatch.setattr(routes.llm_keys, "_все", lambda: _a([]))
+    # реестры «что подключено»: утверждённый сервер (ресурс) и черновик (не ресурс), ключ, привязка канала, клиент mcp-
+    monkeypatch.setattr(routes.mcp_registry, "all", lambda: _a([
+        {"id": "mirau", "title": "МИРАУ", "status": "approved", "tools": [{"name": "calc"}, {"name": "plan"}]},
+        {"id": "draft1", "title": "Черновик", "status": "draft", "tools": []}]))
+    monkeypatch.setattr(routes.llm_keys, "_все", lambda: _a([{"id": "k1", "name": "Отдел", "active": True, "last_used_at": "2026-12-18 10:00:00"}]))
+    monkeypatch.setattr(routes.channel_tokens, "действующие", lambda *, отдел="": _a([{"id": "t1", "канал": "telegram"}]))
     calls: list = []
 
     async def kc_call(method, path, **kw):
         calls.append((method, path))
-        return type("Resp", (), {"status": 204, "body": None, "headers": {}})()
+        body = [{"clientId": "mcp-luda", "enabled": True}, {"clientId": "abop-web", "enabled": True}] if path.endswith("/clients") else None
+        return type("Resp", (), {"status": 200 if body is not None else 204, "body": body, "headers": {}})()
 
     monkeypatch.setattr(routes.kc_admin, "call", kc_call)
     monkeypatch.setattr(routes.kc_admin, "configured", lambda: True)
@@ -237,7 +242,7 @@ def test_строка_выключить_отзывает_свою_и_запре
     assert c.put("/api/rights/subjects/user/u1", json={"rows": [{"id": "system:crm", "st": "off"}], "basis": "конец"}).json()["notes"] == ["отозвано: CRM"]
     assert check("crm")["allow"] is True
     # выключить то, чего нет ни своей строкой, ни в наследстве — пусто
-    assert c.put("/api/rights/subjects/user/u1", json={"rows": [{"id": "agent:ag2", "st": "off"}], "basis": "нет строки"}).json()["notes"] == []
+    assert c.put("/api/rights/subjects/user/u1", json={"rows": [{"id": "tool:mirau", "st": "off"}], "basis": "нет строки"}).json()["notes"] == []
 
 
 def test_заявка_подать_решить_отказать_отменить(env):
@@ -326,13 +331,17 @@ def test_потолок_отдела(env):
     d = c.get("/api/rights/departments/audit").json()
     assert d["ceiling"] == "support" and {x["id"] for x in d["rows"]} == {"system:1c", "role:support"}
     assert [p["id"] for p in d["people"]] == ["u1", "m1"] and [a["id"] for a in d["agents"]] == ["ag1"]
-    # вкладка «Настроить»: лестница без admin, весь каталог строками «в потолке / не в потолке», сам отдел в «Доступ» не входит
+    # вкладка «Настроить»: лестница без admin, весь каталог строками «в потолке / не в потолке» по своим разделам
+    # (инструменты · системы · подключения · клиенты — слово владельца 19.12), сам отдел в «Доступ» не входит
     assert d["levels"] == ["analyst", "manager", "support"]
     secs = {s["id"]: s for s in d["secs"]}
-    assert list(secs) == ["tools", "models", "key", "who"] and [r["res"] for r in secs["who"]["rows"]] == ["finance"]
-    row = next(r for r in secs["tools"]["rows"] if r["id"] == "system:1c")
+    assert list(secs) == ["tools", "systems", "links", "clients", "models", "who"] and [r["res"] for r in secs["who"]["rows"]] == ["finance"]
+    row = next(r for r in secs["systems"]["rows"] if r["id"] == "system:1c")
     assert row["st"] == "on" and row["op"] == "write" and row["never"] is True
-    assert all(r["st"] == "off" and not r["lock"] and not r["why"] for r in secs["tools"]["rows"] if r["id"] != "system:1c")
+    assert all(r["st"] == "off" and not r["lock"] and not r["why"] for r in secs["systems"]["rows"] if r["id"] != "system:1c")
+    assert [r["id"] for r in secs["tools"]["rows"]] == ["tool:mirau"] and [r["id"] for r in secs["clients"]["rows"]] == ["mcp_client:mcp-luda"]
+    assert [r["id"] for r in secs["links"]["rows"]] == ["channel:telegram", "llm_key:k1"]   # черновик реестра — не ресурс
+    assert d["live"] == {"systems": 2, "servers": 1, "tools": 2, "keys": [1, 0], "channels": {"telegram": 1}, "clients": [1, 0], "workspaces": 0}
     assert c.put("/api/rights/departments/audit/ceiling", json={"rows": [{"id": "role:manager", "st": "on", "till": "never"}], "basis": "ниже"}).status_code == 200
     assert c.get("/api/rights/departments/audit").json()["ceiling"] == "manager"
     assert c.put("/api/rights/departments/audit/ceiling", json={"rows": [{"id": "system:1c", "st": "off"}], "basis": "снято"}).json()["notes"] == ["снято: 1С"]
@@ -345,7 +354,36 @@ def test_потолок_отдела(env):
 def test_каталог(env):
     cat = _client(SUPPORT).get("/api/rights/catalog").json()["items"]
     kinds = {c["kind"] for c in cat}
-    assert {"role", "dept", "agent", "system", "models"} <= kinds
+    assert {"role", "dept", "system", "tool", "llm_key", "channel", "mcp_client", "models"} <= kinds
+    assert "agent" not in kinds, "агент — субъект прав, а не ресурс: в каталоге выдачи его быть не должно"
+    assert [c["id"] for c in cat if c["kind"] == "tool"] == ["mirau"], "черновик сервера — не ресурс"
+    tool = next(c for c in cat if c["kind"] == "tool")
+    assert tool["live"] == {"on": True, "txt": "утверждён · 2 инструмента"}
+    assert next(c for c in cat if c["kind"] == "system" and c["id"] == "crm")["live"]["txt"] == "rest · всем"
     assert {c["id"] for c in cat if c["kind"] == "role"} >= {"analyst", "manager", "support", "admin", "auditor", "redteam"}
     assert [c["id"] for c in _client(SUPPORT).get("/api/rights/catalog?kind=dept").json()["items"]] == ["audit", "finance"]
     assert _client(ANALYST).get("/api/rights/catalog").status_code == 403
+
+
+def test_настроить_живой_опрос_и_без_агентов(env):
+    # при открытии шторки сервер спрашивает реестры, что есть и что подключено; строка-«агент» в потолке
+    # (историческая) карточку не роняет и в разделы не попадает
+    _ceiling(resource_kind="agent", resource_id="ag1")
+    d = _client(ADMIN).get("/api/rights/departments/audit").json()
+    assert all(r.get("kind") != "agent" for s in d["secs"] for r in s["rows"])
+    card = _client(ADMIN).get("/api/rights/subjects/agent/ag1").json()
+    assert [s["id"] for s in card["secs"]] == [s[0] for s in routes.SECS]
+    assert card["live"]["servers"] == 1 and card["live"]["keys"] == [1, 0] and card["live"]["channels"] == {"telegram": 1}
+    assert all(r.get("kind") != "agent" for s in card["secs"] for r in s["rows"])
+    # клиенты MCP — только mcp-*: посторонний клиент realm в каталог не попадает
+    assert [c["id"] for c in _client(SUPPORT).get("/api/rights/catalog?kind=mcp_client").json()["items"]] == ["mcp-luda"]
+
+
+def test_разделы_настроить_по_видам():
+    # слово владельца 19.12: инструменты, системы, подключения, клиенты — каждый своим разделом; агентов здесь нет
+    assert [s[0] for s in routes.SECS] == ["inh", "tools", "systems", "links", "clients", "models", "extra", "who"]
+    assert {"Инструменты", "Системы", "Подключения", "Клиенты"} <= {s[1] for s in routes.SECS}
+    assert "agent" not in {k for v in routes.SEC_KINDS.values() for k in v} and routes.HIDDEN_KINDS == ("agent",)
+    assert routes._коротко("Трекер задач (аналог Jira) → issue. Хедер. /issues.json") == "Трекер задач (аналог Jira)"
+    assert (routes._n(1, "инструмент", "инструмента", "инструментов"), routes._n(2, "инструмент", "инструмента", "инструментов"),
+            routes._n(11, "инструмент", "инструмента", "инструментов")) == ("1 инструмент", "2 инструмента", "11 инструментов")

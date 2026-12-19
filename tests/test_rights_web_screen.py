@@ -29,6 +29,20 @@ def test_что_получает_разделы_аккордеоны():
     assert i < j < r.index("</sc-if>", i), "строки раздела должны лежать внутри раскрытого состояния"
 
 
+def test_настроить_разделы_аккордеоны_и_живой_опрос():
+    # слово владельца 19.12: «Настроить» — не плоская вкладка-куча, а разделы-дропдауны (инструменты · системы ·
+    # подключения · клиенты) + строка «сейчас подключено» из опроса реестров при открытии шторки
+    r = _read("src/components/Rights.dc.html")
+    assert r.count('aria-expanded="{{ b.open }}"') >= 2, "вкладка «Настроить» — не аккордеоны разделов"
+    assert "togESec(sc.id)" in r and "eOpen: {}" in r, "нет состояния раскрытых разделов «Настроить»"
+    i = r.index('aria-expanded="{{ b.open }}"', r.index('aria-expanded="{{ b.open }}"') + 1)   # второй аккордеон — «Настроить»
+    assert r.index('list="{{ eBlocks }}"') < i < r.index('list="{{ b.rows }}"', i) < r.index("</sc-if>", i), \
+        "строки раздела «Настроить» должны лежать внутри раскрытого состояния"
+    assert 'value="{{ eLiveHas }}"' in r and "сейчас подключено" in r and "eLive: e.live" in r, "нет строки «сейчас подключено»"
+    assert "eTabs" not in r and "eRows" not in r and "st.sec" not in r, "плоские вкладки «Настроить» должны уйти"
+    # компонент едет в бандл сжатым — эквивалентность сборки проверяет `python webapp/build.py check`
+
+
 def test_отделы_редактор_потолка():
     r = _read("src/components/Rights.dc.html")
     assert "'/api/rights/departments/' + encodeURIComponent(s.id) + '/ceiling'" in r, "карточка отдела не пишет в ручку потолка"

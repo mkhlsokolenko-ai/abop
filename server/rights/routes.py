@@ -10,7 +10,7 @@ from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 
-from .. import kc_admin, llm_keys, mcp_registry, systems_store
+from .. import channel_tokens, kc_admin, llm_keys, mcp_registry, systems_store
 from ..deps import _LEVELS, _role_level, уровень_не_ниже, user
 from . import gates, resolver, store, subjects
 
@@ -22,12 +22,16 @@ OP_LABEL = {"allow": "доступ", "read": "чтение", "write": "изме�
 KIND_LABEL = {"role": "Роль", "dept": "Отдел", "system": "Система", "tool": "Инструмент", "models": "Модели",
               "llm_key": "Ключ", "channel": "Канал", "mcp_client": "MCP-клиент", "agent": "Агент",
               "workspace": "Воркспейс"}
-# Вкладки карточки и шторки прав: id · подпись · заголовок раздела (как в мокапе, r4v3_rights.js base())
-SECS = (("inh", "Наследует", "Наследует"), ("tools", "Инструменты", "Инструменты, системы, подключения"),
-        ("models", "Модели", "Модели"), ("key", "Ключ и лимит", "Ключи и лимит"),
+# Разделы карточки и шторки прав: id · подпись · заголовок (слово владельца 19.12: одна куча «инструменты,
+# системы, подключения» — мусор, каждый вид своим разделом-аккордеоном). Агента здесь нет: он субъект
+# прав, а не ресурс — его строки не собираются и не показываются
+SECS = (("inh", "Наследует", "Наследует"), ("tools", "Инструменты", "Инструменты · MCP-серверы"),
+        ("systems", "Системы", "Системы"), ("links", "Подключения", "Подключения · каналы, ключи, воркспейсы"),
+        ("clients", "Клиенты", "Клиенты MCP"), ("models", "Модели", "Модели"),
         ("extra", "Доп. права", "Дополнительные роли"), ("who", "Доступ", "Доступ к отделам"))
-SEC_KINDS = {"tools": ("tool", "system", "mcp_client", "channel", "agent", "workspace"), "models": ("models",),
-             "key": ("llm_key",), "extra": ("role",), "who": ("dept",)}
+SEC_KINDS = {"tools": ("tool",), "systems": ("system",), "links": ("channel", "llm_key", "workspace"),
+             "clients": ("mcp_client",), "models": ("models",), "extra": ("role",), "who": ("dept",)}
+HIDDEN_KINDS = ("agent",)
 
 
 # ── доступ, ошибки, срок ─────────────────────────────────────────────────────────────────────
@@ -148,9 +152,42 @@ async def _effect(kind: str, rec: dict, people: list[dict] | None = None):
     return None
 
 
+def _n(n: int, one: str, few: str, many: str) -> str:
+    """«1 инструмент · 2 инструмента · 5 инструментов»."""
+    if n % 10 == 1 and n % 100 != 11:
+        return f"{n} {one}"
+    return f"{n} {few if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14) else many}"
+
+
+def _коротко(text: str) -> str:
+    """Имя системы — первое предложение заметки реестра («Трекер задач (аналог Jira) → issue. …» →
+    «Трекер задач (аналог Jira)»): в шторке длинная заметка и есть «куча мусора»."""
+    for sep in (" → ", ". ", "; ", " — "):
+        i = text.find(sep)
+        if i > 0:
+            text = text[:i]
+    return text.strip()[:60]
+
+
+async def _mcp_clients() -> list[dict]:
+    """Клиенты MCP — headless-клиенты realm abop с префиксом mcp- (те же, что в витрине «Шлюзы»).
+    Keycloak не настроен или не ответил — пусто: шторка прав обязана открыться и без него."""
+    if not kc_admin.configured():
+        return []
+    try:
+        r = await kc_admin.call("GET", f"/admin/realms/{kc_admin.realm()}/clients", params={"max": 200})
+    except Exception:  # noqa: BLE001
+        return []
+    if r.status != 200 or not isinstance(r.body, list):
+        return []
+    return [c for c in r.body if str(c.get("clientId") or "").startswith("mcp-")]
+
+
 async def _catalog() -> dict[tuple[str, str], dict]:
-    """Что можно выдать: живые реестры (роли, отделы, агенты, системы, MCP-серверы, ключи) + всё, что
-    встречается в потолках (org, отделы). Вид `models` — одна строка, модели — её сегменты."""
+    """Что можно выдать — по живым реестрам на момент запроса (шторка открылась — спросили, что есть и
+    что подключено): роли, отделы, системы, MCP-серверы с инструментами, ключи, каналы, клиенты MCP + всё,
+    что встречается в потолках (org, отделы). Строка каталога несёт `live` — {on: bool, txt}: подключено ли
+    сейчас и чем это видно; сводка по каталогу — `_live`. Вид `models` — одна строка, модели — её сегменты."""
     out: dict = {}
 
     def add(kind: str, rid: str, name: str | None = None, **kw) -> None:
@@ -162,17 +199,31 @@ async def _catalog() -> dict[tuple[str, str], dict]:
     for p in await subjects.users():
         seen += p.get("roles") or []
     for r in subjects.known_roles(seen):
-        add("role", r["id"], ladder=r["ladder"], level=r["level"])
+        if not r["id"].startswith("default-roles-"):  # служебная композитная роль realm — не право
+            add("role", r["id"], ladder=r["ladder"], level=r["level"])
     for d in await subjects.departments():
         add("dept", d["id"], d["title"])
-    for a in await subjects.agents():
-        add("agent", a["id"], a.get("name") or a["id"])
     for s in await systems_store.all():
-        add("system", s["id"], s.get("note") or s["id"])
+        scope = [str(x) for x in (s.get("scope") or [])]
+        add("system", s["id"], _коротко(s.get("note") or s["id"]),
+            live={"on": True, "txt": f"{s.get('kind') or 'rest'} · " + ("область: " + ", ".join(scope) if scope else "всем")})
     for s in await mcp_registry.all():
-        add("tool", s["id"], s.get("title") or s["id"], items=[t.get("name") for t in (s.get("tools") or []) if isinstance(t, dict)])
+        if s.get("status") != "approved":
+            continue  # черновик и отозванный — не ресурс, «Настроить» они не мусорят
+        tools = [t.get("name") for t in (s.get("tools") or []) if isinstance(t, dict)]
+        add("tool", s["id"], s.get("title") or s["id"], items=tools,
+            live={"on": True, "txt": "утверждён · " + _n(len(tools), "инструмент", "инструмента", "инструментов")})
     for k in await llm_keys._все():
-        add("llm_key", k.get("id") or "", k.get("name") or k.get("id"))
+        on, used = bool(k.get("active")), str(k.get("last_used_at") or "")[:10]
+        add("llm_key", k.get("id") or "", k.get("name") or k.get("id"),
+            live={"on": on, "txt": ("активен" if on else "выключен") + (f" · расход {used}" if used else "")})
+    binds = await channel_tokens.действующие()
+    for ch in channel_tokens.КАНАЛЫ:
+        n = sum(1 for b in binds if b.get("канал") == ch)
+        add("channel", ch, ch, live={"on": n > 0, "n": n, "txt": _n(n, "привязка", "привязки", "привязок")})
+    for c in await _mcp_clients():
+        cid, on = str(c.get("clientId") or ""), bool(c.get("enabled", True))
+        add("mcp_client", cid, cid, live={"on": on, "txt": "включён" if on else "отключён"})
     add("models", "", "Модели")
     ceil = await store.list_grants(subject_kind="org", state="active") + await store.list_grants(subject_kind="dept", state="active")
     for g in ceil:
@@ -181,6 +232,28 @@ async def _catalog() -> dict[tuple[str, str], dict]:
         if g["resource_kind"] == "models" and isinstance(lst, list):
             out[("models", "")]["items"] = sorted(set(out[("models", "")].get("items") or []) | set(lst))
     return out
+
+
+def _live(cat: dict) -> dict:
+    """«Что подключено сейчас» — строкой в шапку «Настроить»; считается из тех же строк каталога,
+    одним опросом реестров с ними."""
+    lv: dict = {"systems": 0, "servers": 0, "tools": 0, "keys": [0, 0], "channels": {}, "clients": [0, 0], "workspaces": 0}
+    for (_kind, rid), c in cat.items():
+        on = bool((c.get("live") or {}).get("on"))
+        if _kind == "system":
+            lv["systems"] += 1
+        elif _kind == "tool":
+            lv["servers"] += 1
+            lv["tools"] += len(c.get("items") or [])
+        elif _kind == "llm_key":
+            lv["keys"][0 if on else 1] += 1
+        elif _kind == "channel":
+            lv["channels"][rid] = int((c.get("live") or {}).get("n") or 0)
+        elif _kind == "mcp_client":
+            lv["clients"][0 if on else 1] += 1
+        elif _kind == "workspace":
+            lv["workspaces"] += 1
+    return lv
 
 
 def _lvl(name: str) -> int:
@@ -211,7 +284,8 @@ def _row(c: dict, eff, own: list[dict], *, base_roles=(), base_depts=(), limited
         op = "read"
     tills = [g["till"] for g in own if g.get("till")]
     return {"id": f"{c['kind']}:{c['id']}", "kind": c["kind"], "res": c["id"], "name": c["name"],
-            "sub": c.get("sub") or KIND_LABEL.get(c["kind"], c["kind"]),
+            "sub": c.get("sub") or (c.get("live") or {}).get("txt") or KIND_LABEL.get(c["kind"], c["kind"]),
+            "live": c.get("live"),
             "st": st, "op": op, "ops": list(OP) if c["kind"] in ("tool", "system", "agent", "workspace") else ["allow"],
             "seg": list(own_sc.get("list") or sc.get("list") or []),
             "segs": list(c.get("items") or sc.get("list") or []),
@@ -253,7 +327,7 @@ def _dept_secs(cat: dict, own_by: dict, fid: str) -> list[dict]:
     secs = [{"id": i, "tab": t, "title": h, "rows": []} for i, t, h in SECS if i not in ("inh", "extra")]
     by_sec = {s["id"]: s for s in secs}
     for key, c in cat.items():
-        if key[0] == "role":
+        if key[0] in ("role", *HIDDEN_KINDS):
             continue
         if key[0] == "dept":
             if key[1] != fid:  # доступ к самому себе не выдаётся
@@ -290,6 +364,8 @@ async def _card(kind: str, rec: dict, *, mode: str) -> dict:
         if key[0] == "role":
             row = _role_row(c, eff, own_by.get(key, []), base_roles)
             by_sec["extra"]["rows"].append(row)
+        elif key[0] in HIDDEN_KINDS:
+            continue
         elif key[0] == "dept":
             by_sec["who"]["rows"].append(_dept_row(c, own_by.get(key, []), base_depts))
         else:
@@ -315,7 +391,7 @@ async def _card(kind: str, rec: dict, *, mode: str) -> dict:
             "family": rec.get("family"), "status": rec.get("status"), "version": rec.get("version"),
             "autonomy": rec.get("autonomy_max"), "owner": rec.get("created_by")}
     reqs = await store.list_requests(subject_kind=kind, subject_id=rec["id"], state="open")
-    return {"kind": kind, "head": head, "lead": lead, "secs": secs, "requests": reqs,
+    return {"kind": kind, "head": head, "lead": lead, "secs": secs, "live": _live(cat), "requests": reqs,
             "revision": eff.revision if eff is not None else await store.revision(),
             "can": {"edit": mode, "request": kind == "user" and mode == "self"}}
 
@@ -338,7 +414,7 @@ async def rights_me(u: dict = Depends(user)) -> dict:
 async def rights_catalog(kind: str = "", q: str = "", u: dict = Depends(user)) -> dict:
     _read(u)
     cat = await _catalog()
-    items = [c for c in cat.values() if (not kind or c["kind"] == kind)
+    items = [c for c in cat.values() if c["kind"] not in HIDDEN_KINDS and (not kind or c["kind"] == kind)
              and (not q or q.lower() in c["name"].lower() or q.lower() in c["id"].lower())]
     items.sort(key=lambda c: (c["kind"], c["name"].lower()))
     return {"items": items, "kinds": KIND_LABEL}
@@ -479,7 +555,7 @@ async def rights_department(fid: str, u: dict = Depends(user)) -> dict:
             "rows": [_row(c, None, own_by.get(key, [])) for key, c in cat.items() if key in own_by and key[0] != "role"]
             + [_role_row(c, None, own_by.get(key, []), ()) for key, c in cat.items() if key in own_by and key[0] == "role"],
             # вкладка «Настроить»: весь каталог строками «в потолке / не в потолке»; уровень лестницы — сегментом, не строкой
-            "levels": [lv for lv in _LEVELS if lv != "admin"], "secs": _dept_secs(cat, own_by, fid),
+            "levels": [lv for lv in _LEVELS if lv != "admin"], "secs": _dept_secs(cat, own_by, fid), "live": _live(cat),
             "people": [{"id": p["id"], "name": p["name"], "level": p["level"]} for p in people if p.get("dept_id") == fid],
             "agents": [{"id": a["id"], "name": a.get("name") or a["id"], "status": a.get("status")}
                        for a in agents if a.get("family") == fid],

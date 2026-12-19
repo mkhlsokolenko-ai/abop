@@ -158,20 +158,22 @@
           <span style="font-size: 11.5px; color: var(--w55);">люди и агенты отдела — не выше этого уровня</span>
         </div>
         </sc-if>
-        <div style="display: flex; gap: 6px; padding: 4px; border-radius: 12px; background: var(--w5); border: 1px solid var(--w10); flex-wrap: wrap;">
-          <sc-for list="{{ eTabs }}" as="t" hint-placeholder-count="6">
-            <button onClick="{{ t.fn }}" style="display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 6px 12px; border: none; border-radius: 9px; background: {{ t.bg }}; color: {{ t.fg }}; font-size: 12px; font-weight: 600;">
-              <span>{{ t.t }}{{ t.ch }}</span><span style="font-size: 10.5px; font-weight: 500; color: {{ t.sub }};">{{ t.short }}</span>
+        <sc-if value="{{ eLiveHas }}" hint-placeholder-val="{{ false }}"><div title="Спрошено у реестров при открытии шторки: что есть и что подключено сейчас" style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 12px; border-radius: 10px; background: var(--w4); border: 1px solid var(--w8); font-size: 12px; color: var(--w70);"><span style="flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ok-ink);"></span><span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: .8px; text-transform: uppercase; color: var(--w45);">сейчас подключено</span>{{ eLive }}</div></sc-if>
+        <sc-for list="{{ eBlocks }}" as="b" hint-placeholder-count="8">
+          <div style="display: flex; flex-direction: column; gap: 6px;">
+            <button onClick="{{ b.togFn }}" aria-expanded="{{ b.open }}" title="{{ b.togTitle }}" style="display: flex; align-items: center; gap: 8px; width: 100%; padding: 4px 0; border: none; background: transparent; cursor: {{ b.cur }}; text-align: left;">
+              <span style="width: 10px; font-size: 10px; color: var(--w45);">{{ b.chev }}</span>
+              <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: .8px; text-transform: uppercase; color: {{ b.titleFg }}; white-space: nowrap;">{{ b.title }}</span>
+              <span style="flex: 1; min-width: 12px; border-top: 1px solid var(--w8);"></span>
+              <span style="font-size: 12px; color: {{ b.sumFg }}; white-space: nowrap;">{{ b.sum }}</span>
             </button>
-          </sc-for>
-        </div>
-        <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: .8px; text-transform: uppercase; color: var(--w38);">{{ eTitle }}</span>
-        <div style="display: flex; flex-direction: column; gap: 8px;">
-          <sc-for list="{{ eRows }}" as="r" hint-placeholder-count="4">
+            <sc-if value="{{ b.open }}" hint-placeholder-val="{{ false }}">
+            <div style="display: flex; flex-direction: column; gap: 8px;">
+          <sc-for list="{{ b.rows }}" as="r" hint-placeholder-count="4">
             <div style="display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 12px; background: {{ r.cardBg }}; border: 1px solid {{ r.cardBd }};">
               <div style="display: flex; align-items: center; gap: 10px;">
                 <button onClick="{{ r.togFn }}" role="switch" aria-checked="{{ r.togOn }}" aria-label="{{ r.name }}" title="{{ r.togTitle }}" style="flex: none; width: 34px; height: 19px; border-radius: 9999px; border: 1px solid {{ r.togBd }}; background: {{ r.togBg }}; position: relative; pointer-events: {{ r.togPe }};"><span style="position: absolute; top: 2px; left: {{ r.knob }}; width: 13px; height: 13px; border-radius: 50%; background: {{ r.knobBg }};"></span></button>
-                <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px;"><span style="font-size: 12.5px; font-weight: 600; color: {{ r.nameFg }};">{{ r.name }}</span><span style="font-size: 11.5px; color: var(--w55);">{{ r.sub }}</span></span>
+                <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px;"><span style="display: flex; align-items: center; gap: 6px;"><sc-if value="{{ r.hasDot }}" hint-placeholder-val="{{ false }}"><span title="{{ r.dotTitle }}" style="flex: none; width: 7px; height: 7px; border-radius: 50%; background: {{ r.dot }};"></span></sc-if><span style="font-size: 12.5px; font-weight: 600; color: {{ r.nameFg }};">{{ r.name }}</span></span><span style="font-size: 11.5px; color: var(--w55);">{{ r.sub }}</span></span>
                 <span title="{{ r.whyTxt }}" style="font-size: 12px; color: {{ r.stFg }}; text-align: right; max-width: 46%;">{{ r.stTxt }}</span>
               </div>
               <sc-if value="{{ r.hasCtl }}" hint-placeholder-val="{{ false }}">
@@ -211,7 +213,10 @@
               <sc-if value="{{ r.hasWhy }}" hint-placeholder-val="{{ false }}"><span style="font-size: 11.5px; line-height: 1.45; color: var(--w55);">{{ r.whyTxt }}</span></sc-if>
             </div>
           </sc-for>
-        </div>
+            </div>
+            </sc-if>
+          </div>
+        </sc-for>
       </sc-if>
       <sc-if value="{{ pReqs }}" hint-placeholder-val="{{ false }}">
         <span style="font-size: 12px; line-height: 1.5; color: var(--w55);">{{ rHint }}</span>
@@ -317,9 +322,9 @@ class Component extends DCLogic {
   constructor(props) {
     super(props);
     this.state = { tab: 'user', q: '', items: null, names: {}, cat: null, unconf: false, listErr: '',
-      panel: '', sel: null, card: null, cardErr: '', ptab: 'get', sec: 'tools', back: false,
+      panel: '', sel: null, card: null, cardErr: '', ptab: 'get', back: false,
       draft: {}, basis: '', note: null, reqs: null, reqErr: '', reqSel: '', reqAct: 'grant', reqTerm: 30, reqTill: '',
-      reqBasis: '', reqFor: '', reqText: '', matOpen: false, getOpen: {}, dlevel: null };
+      reqBasis: '', reqFor: '', reqText: '', matOpen: false, getOpen: {}, eOpen: {}, dlevel: null };
     this._seq = 0; this._seqc = 0;
   }
   _me() { return (this.props.rt && this.props.rt.me) || {}; }
@@ -345,7 +350,7 @@ class Component extends DCLogic {
   }
   openOuter(o) {
     clearTimeout(this._t);
-    this.setState({ back: true, tab: o.kind, panel: 'card', sel: { kind: o.kind, id: o.id }, card: null, cardErr: '', ptab: 'get', sec: 'tools',
+    this.setState({ back: true, tab: o.kind, panel: 'card', sel: { kind: o.kind, id: o.id }, card: null, cardErr: '', ptab: 'get',
       draft: {}, basis: '', reqFor: '', reqText: '', note: null }, () => this.loadCard());
     if (this.state.cat === null) this.loadCat();
     if (this.state.reqs === null) this.loadReqs();
@@ -359,7 +364,7 @@ class Component extends DCLogic {
     if (this.state.reqs === null) this.loadReqs();
     if (!this._canRead() && !this.state.panel) this.openSelf();
   }
-  openSelf() { this.setState({ panel: 'card', sel: { kind: 'user', id: this._uid() }, ptab: 'get', sec: 'tools', draft: {}, basis: '' }, () => this.loadCard()); }
+  openSelf() { this.setState({ panel: 'card', sel: { kind: 'user', id: this._uid() }, ptab: 'get', draft: {}, basis: '' }, () => this.loadCard()); }
   setQ(e) { const v = e.target.value; this.setState({ q: v }); clearTimeout(this._t); this._t = setTimeout(() => this.loadList(), 250); }
   setTab(id) { if (id === this.state.tab) return; clearTimeout(this._t); this.setState({ tab: id, q: '', items: null, listErr: '' }, () => this.loadList()); }
   loadList() {
@@ -385,7 +390,7 @@ class Component extends DCLogic {
   /* ── панель субъекта ── */
   open(id) {
     clearTimeout(this._t);
-    this.setState({ panel: 'card', sel: { kind: this.state.tab, id }, card: null, cardErr: '', ptab: 'get', sec: 'tools',
+    this.setState({ panel: 'card', sel: { kind: this.state.tab, id }, card: null, cardErr: '', ptab: 'get',
       draft: {}, dlevel: null, basis: '', reqFor: '', reqText: '', note: null }, () => this.loadCard());
   }
   openReqs() { this.setState({ panel: 'reqs', sel: null, card: null, cardErr: '', draft: {}, basis: '', note: null }); this.loadReqs(); }
@@ -413,7 +418,7 @@ class Component extends DCLogic {
       const card = s.kind === 'dept' ? { kind: 'dept', dept: true,
         head: { id: j.id, name: j.name, meta: 'потолок: ' + (LEVEL[j.ceiling] || j.ceiling || 'не задан') },
         lead: j.mission || '', secs: j.secs || [], ceiling: j.ceiling || '', levels: j.levels || [],
-        people: j.people || [], agents: j.agents || [], requests: [], revision: j.revision,
+        people: j.people || [], agents: j.agents || [], requests: [], revision: j.revision, live: j.live || {},
         can: { edit: this._canGrant() ? 'full' : 'none', request: false } } : j;
       this.setState({ card, cardErr: '' });
     });
@@ -600,8 +605,8 @@ class Component extends DCLogic {
       const src = sc.rows || [], n = src.length, k = { on: 0, inh: 0, cut: 0, off: 0 };
       src.forEach(s => { if (s.st === 'on') k.on++; else if (s.st === 'inh') k.inh++; else if ((s.grant_ids || []).length) k.cut++; else k.off++; });
       const dp = !!c.dept;   // у отдела строка в потолке, а не «выдана»
-      const sum = [k.on ? (dp ? 'в потолке ' : 'выдано ') + k.on : '', k.inh ? 'наследует ' + k.inh : '', k.cut ? 'сужено ' + k.cut : '',
-        k.off ? (dp ? 'не в потолке ' : 'не выдано ') + k.off : ''].filter(Boolean).join(' · ');
+      const sum = n ? [k.on ? (dp ? 'в потолке ' : 'выдано ') + k.on : '', k.inh ? 'наследует ' + k.inh : '', k.cut ? 'сужено ' + k.cut : '',
+        k.off ? (dp ? 'не в потолке ' : 'не выдано ') + k.off : ''].filter(Boolean).join(' · ') : 'нет';
       const open = n > 0 && (op[sc.id] != null ? op[sc.id] : n <= 6);
       return { id: sc.id, title: sc.title, none: !n, sum, sumFg: k.on ? 'var(--ok-ink)' : 'var(--w55)', chev: n ? (open ? '▾' : '▸') : '',
         open, cur: n ? 'pointer' : 'default', togFn: () => this.togSec(sc.id), togTitle: open ? 'свернуть' : 'раскрыть',
@@ -621,32 +626,51 @@ class Component extends DCLogic {
     cur[id] = !(blk && blk.open);
     this.setState({ getOpen: cur });
   }
-  _short(sc) {
-    const rows = sc.rows || [];
-    if (sc.id === 'inh') return { t: 'из отдела' };
-    const on = rows.filter(r => (this.state.draft[r.id] || r).st === 'on').length;
-    const p = rows.filter(r => this._need(r)).length;
-    let t = '';
-    if (this.state.card && this.state.card.dept) t = on ? 'в потолке ' + on : (rows.length ? 'пусто' : 'нет');
-    else if (sc.id === 'tools') t = on ? 'вкл ' + on : 'по наследству';
-    else if (sc.id === 'models') {
-      const m = rows[0], cur = m && (this.state.draft[m.id] || m);
-      t = m && cur.st === 'on' && (cur.seg || []).length && (cur.seg || []).length < (m.segs || []).length ? 'сужены ' + cur.seg.length + ' из ' + m.segs.length : 'модели отдела';
-    } else if (sc.id === 'key') t = on ? 'вкл ' + on : 'нет личных ключей';
-    else if (sc.id === 'extra') t = on ? on + ' действует' : 'нет доп. прав';
-    else t = on ? '+' + on + ' отдел' : 'свой отдел';
-    return { t, warn: p > 0 };
-  }
-  _eview() {
-    const st = this.state, c = st.card; if (!c || !c.secs) return { tabs: [], rows: [], title: '' };
-    const o = { full: c.can.edit === 'full', lim: c.can.edit === 'limited', canAsk: c.can.request || c.can.edit === 'limited' };
-    const tabs = c.secs.map(sc => {
-      const n = (sc.rows || []).filter(r => this._isDirty(r.id)).length, sh = this._short(sc), on = sc.id === st.sec;
-      return { id: sc.id, t: sc.tab, ch: n ? ' · ' + n : '', short: sh.t, warn: sh.warn, bg: on ? ACC : 'transparent', fg: on ? '#fff' : 'var(--w62)',
-        sub: sh.warn ? 'var(--warn-ink)' : (on ? 'rgba(255,255,255,.8)' : 'var(--w50)'), fn: () => this.setState({ sec: sc.id }) };
+  // Итог раздела для шапки-аккордеона: что включено / наследуется / сужено / выключено (с учётом черновика)
+  _sum(sc) {
+    const rows = sc.rows || [], dp = !!(this.state.card && this.state.card.dept), k = { on: 0, inh: 0, cut: 0, off: 0 };
+    let need = 0;
+    rows.forEach(s => {
+      const cur = this.state.draft[s.id] || s;
+      if (cur.st === 'on') k.on++; else if (cur.st === 'inh') k.inh++; else if ((s.grant_ids || []).length && !this.state.draft[s.id]) k.cut++; else k.off++;
+      if (this._need(s)) need++;
     });
-    const sc = c.secs.find(x => x.id === st.sec) || c.secs[1] || c.secs[0];
-    return { tabs, rows: (sc.rows || []).map(s => this._erow(s, o)), title: sc.title };
+    if (sc.id === 'inh') return { t: 'роль и отдел', fg: 'var(--w55)' };
+    let t = !rows.length ? 'нет' : [k.on ? (dp ? 'в потолке ' : 'включено ') + k.on : '', k.inh ? 'наследует ' + k.inh : '', k.cut ? 'сужено ' + k.cut : '',
+      k.off ? (dp ? 'не в потолке ' : 'выключено ') + k.off : ''].filter(Boolean).join(' · ');
+    const m = rows[0];
+    if (sc.id === 'models' && m && (m.segs || []).length && k.on + k.inh) t += ' · ' + (((this.state.draft[m.id] || m).seg || []).length) + ' из ' + m.segs.length;
+    return { t, fg: need ? 'var(--warn-ink)' : (k.on || k.inh ? 'var(--ok-ink)' : (rows.length ? 'var(--w55)' : 'var(--w62)')) };
+  }
+  // «Настроить» — разделы-аккордеоны (слово владельца 19.12: одна куча — «мусор», каждый вид своим
+  // дропдауном) + строка «сейчас подключено» из живого опроса реестров (card.live). Короткие разделы
+  // и разделы с черновиком открыты сразу, длинные — свёрнуты до итога.
+  _eview() {
+    const st = this.state, c = st.card; if (!c || !c.secs) return { blocks: [], live: '', liveHas: false };
+    const o = { full: c.can.edit === 'full', lim: c.can.edit === 'limited', canAsk: c.can.request || c.can.edit === 'limited' };
+    const op = st.eOpen || {}, lv = c.live || {};
+    const blocks = c.secs.map(sc => {
+      const src = sc.rows || [], n = src.length, sum = this._sum(sc), dirty = src.some(r => this._isDirty(r.id));
+      const open = n > 0 && (op[sc.id] != null ? op[sc.id] : (n <= 6 || dirty));
+      return { id: sc.id, title: sc.title, open, chev: n ? (open ? '▾' : '▸') : '', cur: n ? 'pointer' : 'default', titleFg: n ? 'var(--w38)' : 'var(--w55)',
+        togFn: () => this.togESec(sc.id), togTitle: open ? 'свернуть' : 'раскрыть', sum: sum.t, sumFg: sum.fg,
+        rows: src.map(s => this._erow(s, o)) };
+    });
+    const n = (v, one, few, many) => v + ' ' + (v % 10 === 1 && v % 100 !== 11 ? one : ([2, 3, 4].indexOf(v % 10) >= 0 && [12, 13, 14].indexOf(v % 100) < 0 ? few : many));
+    const pair = v => v && v[0] + v[1] ? ' ' + v[0] + ' из ' + (v[0] + v[1]) : '';   // [активно, выключено]
+    const parts = [
+      lv.systems ? n(lv.systems, 'система', 'системы', 'систем') : '',
+      lv.servers ? n(lv.servers, 'MCP-сервер', 'MCP-сервера', 'MCP-серверов') + ' · ' + n(lv.tools || 0, 'инструмент', 'инструмента', 'инструментов') : 'MCP-серверов нет',
+      pair(lv.keys) ? 'ключей активно' + pair(lv.keys) : '',
+      Object.keys(lv.channels || {}).filter(k => lv.channels[k] > 0).map(k => k + ' · ' + n(lv.channels[k], 'привязка', 'привязки', 'привязок')).join(', '),
+      pair(lv.clients) ? 'клиентов MCP' + pair(lv.clients) : '',
+      lv.workspaces ? n(lv.workspaces, 'воркспейс', 'воркспейса', 'воркспейсов') : ''].filter(Boolean);
+    return { blocks, live: parts.join(' · '), liveHas: parts.length > 0 };
+  }
+  togESec(id) {
+    const cur = Object.assign({}, this.state.eOpen), blk = this._eview().blocks.find(b => b.id === id);
+    cur[id] = !(blk && blk.open);
+    this.setState({ eOpen: cur });
   }
   _erow(s, o) {
     const st = this.state, inh = { bg: 'rgba(99,102,241,.18)', bd: 'rgba(129,140,248,.4)', knob: '#818cf8' };
@@ -684,6 +708,8 @@ class Component extends DCLogic {
     const ask = o.canAsk && !isReq && !dirty && (isLock || s.st === 'off');
     return {
       name: s.name, sub: s.sub || '', cardBg, cardBd, nameFg,
+      hasDot: !!s.live, dot: s.live && s.live.on ? 'var(--ok-ink)' : 'var(--err-ink)',
+      dotTitle: s.live ? (s.live.on ? 'подключено сейчас' : 'не подключено сейчас') : '',
       togOn, togBg: stt === 'inh' ? inh.bg : (live ? ACC : 'var(--w12)'), togBd: stt === 'inh' ? inh.bd : (live ? 'transparent' : 'var(--w14)'),
       knobBg: stt === 'inh' ? inh.knob : (live ? '#fff' : 'var(--w60)'), knob: togOn ? '18px' : '2px', togPe: togDis ? 'none' : 'auto',
       togTitle: stt === 'inh' ? (o.lim ? 'Наследует: выключение сузит наследство — со сроком' : 'Наследует: тумблер не переключается, запрет — ссылкой «запретить»')
@@ -743,7 +769,7 @@ class Component extends DCLogic {
     const dept = isFull && !!(c && c.dept);
     const full = isFull && !dept, canEdit = isFull || !!(c && c.can && c.can.edit === 'limited');
     const n = c ? this._dirty() : 0, pend = c ? this._pending().length : 0;
-    const e = isCard && st.ptab === 'edit' ? this._eview() : { tabs: [], rows: [], title: '' };
+    const e = isCard && st.ptab === 'edit' ? this._eview() : { blocks: [], live: '', liveHas: false };
     const h = (c && c.head) || {}, cat = st.cat || {};
     const inhSec = c && c.secs ? c.secs.find(x => x.id === 'inh') : null;
     const extra = (h.roles || []).filter(r => r !== h.level);
@@ -784,7 +810,7 @@ class Component extends DCLogic {
       eRole: ((LEVEL[h.level] || h.level || '') + (extra.length ? ' + ' + extra.join(', ') : '')) || '—',
       eDept: (h.depts || []).map(x => cat['dept:' + x] || x).join(', ') || 'без отдела',
       eAdminFn: () => { const rt = this.props.rt; if (rt && rt.toAdmin) rt.toAdmin(); },
-      eTabs: e.tabs, eTitle: e.title, eRows: e.rows,
+      eBlocks: e.blocks, eLive: e.live, eLiveHas: e.liveHas,
       rHint: canRead ? 'Все открытые заявки: выдать со сроком и основанием либо отказать с причиной.' : 'Мои заявки: решение и срок — на стороне админа.',
       rRows: this._rview(), rEmpty: st.panel === 'reqs' && st.reqs !== null && !(st.reqs || []).length, rErrHas: !!st.reqErr, rErr: st.reqErr,
       hasFoot: isCard && !!c && canEdit, hasBasis: isCard && canEdit && st.ptab === 'edit', basis: st.basis, basisFn: (e) => this.setBasis(e),
