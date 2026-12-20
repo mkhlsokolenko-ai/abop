@@ -564,6 +564,30 @@ async def fail(job_id: str, error: str, *, requeue: bool = False) -> None:
             (status, error[:1000], код, requeue, job_id))
 
 
+def _уведомить_о_прогоне(job: dict, итог: str, detail: str = "") -> None:
+    """Слой 3 уведомлений: push инициатору о завершении/провале прогона (вкладка может быть
+    закрыта). Ошибка уведомления не должна влиять на судьбу задания — глушим и пишем в лог."""
+    try:
+        from . import push_send
+        p = job.get("payload") or {}
+        токены = [x for x in (p.get("actor_sub"), job.get("actor")) if str(x or "").strip()]
+        if not токены:
+            return
+        агент = str(p.get("agent_name") or job.get("agent_id") or "агент")
+        if итог == "done":
+            push_send.уведомить_фоном(
+                токены, tenant=str(p.get("tenant") or ""), заголовок="Прогон завершён",
+                тело=агент + " · журнал «Прогоны»", go="go:runs", вид="прогон",
+                тег="job-" + str(job.get("id") or ""))
+        else:
+            push_send.уведомить_фоном(
+                токены, tenant=str(p.get("tenant") or ""), заголовок="Прогон не удался",
+                тело=агент + (" · " + detail[:140] if detail else ""), go="go:runs",
+                вид="прогон", тег="job-" + str(job.get("id") or ""))
+    except Exception:  # noqa: BLE001 — уведомление — не критичный путь прогона
+        log.exception("push: уведомление о прогоне не отправлено")
+
+
 async def await_hitl(job_id: str, checkpoint: dict) -> None:
     """Задание ждёт решения оператора: слот воркера освобождается, чекпоинт сохранён."""
     if not _has_pg():
@@ -947,6 +971,7 @@ async def worker_loop(worker_id: str, handler, *, on_done=None, on_error=None, o
                 else:
                     await finish(job["id"], out.get("run_id"), out.get("checkpoint"))
                     obs.inc("abop_run_jobs_total", status="done")
+                    _уведомить_о_прогоне(job, "done")
                     if on_done:
                         try:
                             await on_done(job, out)
@@ -962,6 +987,8 @@ async def worker_loop(worker_id: str, handler, *, on_done=None, on_error=None, o
                        + (" — продолжим с готовых частей" if rq else " — попытки исчерпаны"))
                 await fail(job["id"], msg, requeue=rq)
                 obs.inc("abop_run_jobs_total", status="requeued" if rq else "failed")
+                if not rq:
+                    _уведомить_о_прогоне(job, "failed", msg)
                 if on_error and not rq:
                     try:
                         await on_error(job, msg)
@@ -973,6 +1000,8 @@ async def worker_loop(worker_id: str, handler, *, on_done=None, on_error=None, o
                 rq = job.get("attempts", 1) < MAX_ATTEMPTS
                 await fail(job["id"], msg, requeue=rq)
                 obs.inc("abop_run_jobs_total", status="requeued" if rq else "failed")
+                if not rq:
+                    _уведомить_о_прогоне(job, "failed", msg)
                 if on_error and not rq:
                     try:
                         await on_error(job, msg)

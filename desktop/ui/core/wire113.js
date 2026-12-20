@@ -905,9 +905,25 @@ cabinet13 = () => {
       entry("schedInfo:" + x, String(s.agent || "агент"), schedDesc(s), "clock", "", s.enabled !== false ? "on" : ""))
       .join("") || empty("У вас нет расписаний. Создайте правило в «Автоматизациях»."),
       ln("go:auto", "Все автоматизации"), "", "clock")
-    + box10("Уведомления", entry("sound13", "Звук уведомлений",
-      "Короткий сигнал при новых решениях и завершённых прогонах",
-      "alert", "", звукВкл13() ? "on" : ""), "", "alert"));
+    + box10("Уведомления",
+      entry("sound13", "Звук уведомлений",
+        "Короткий сигнал при новых решениях и завершённых прогонах",
+        "alert", "", звукВкл13() ? "on" : "")
+      // слои 2–3 — только браузер (WEB): в приложении уведомления ОС идут через ape.os
+      + (WEB ? entry("notif13", "Уведомления браузера",
+        push13.perm === "granted" ? "Всплывающее уведомление ОС, когда вкладка не активна · разрешено"
+          : (typeof Notification === "undefined" ? "Браузер не поддерживает уведомления"
+            : "Всплывающее уведомление ОС, когда вкладка не активна · нужно разрешение"),
+        "alert", "", push13.perm === "granted" ? "on" : "")
+      + entry("push13", "Уведомления на устройстве",
+        !pushПоддержан13() ? "Web Push: нужен браузер по HTTPS (https://abop.engineer-ai.pro/desktop-ui/)"
+          : (!push13.enabled || !push13.key ? "Web Push не настроен на сервере"
+            : (push13.mine > 0 ? "Приходят, даже когда браузер закрыт · подписок: " + push13.mine
+              : "Приходят, даже когда браузер закрыт — включить на этом устройстве")),
+        "clock", "", push13.mine > 0 ? "on" : "")
+      + (push13.mine > 0 ? entry("pushtest13", "Проверить уведомление",
+        "Отправить тестовое push-уведомление на это устройство", "play", "", "") : "") : ""),
+      "", "alert"));
 };
 
 // ── карточка прогона: живая запись в мокаповском модале ────────────────────────────────────────
@@ -3014,6 +3030,129 @@ function известить13(вид, заголовок, тело, куда, т
   } catch { /* HTTP или нет Notification — молчим */ }
 }
 
+// ── уведомления, слои 2–3: Notification API и Web Push (HTTPS-домен, 20.12) ────────────────────
+// Слой 1 (звук, favicon, заголовок) живёт и на http; слой 2 добавляет всплывающее уведомление ОС
+// по разрешению браузера; слой 3 — push через service worker /desktop-ui/sw.js: приходит, даже
+// когда вкладка закрыта. Push — только в браузере по HTTPS (WEB): в Electron уведомления идут
+// через window.ape.os. Подписка — на устройство; выключение снимает её и на сервере.
+const push13 = { supported: false, sw: null, key: "", enabled: false, mine: 0, perm: "default",
+  слушатель: false };
+function pushБайты13(текст) {
+  const п = String(текст || "").replace(/-/g, "+").replace(/_/g, "/");
+  const s = atob(п + "=".repeat((4 - (п.length % 4)) % 4));
+  const б = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) б[i] = s.charCodeAt(i);
+  return б;
+}
+function pushПоддержан13() {
+  return WEB && window.isSecureContext && typeof Notification !== "undefined"
+    && "serviceWorker" in navigator && "PushManager" in window;
+}
+function pushРазрешение13() {
+  push13.perm = typeof Notification !== "undefined" ? Notification.permission : "unsupported";
+  return push13.perm;
+}
+async function pushЗагрузить13() {
+  pushРазрешение13();
+  push13.supported = pushПоддержан13();
+  if (!push13.supported || !ME || !ME.authed) { push13.mine = 0; return; }
+  try {
+    const с = await api("/api/me/push/key");
+    push13.enabled = !!(с && с.enabled);
+    push13.key = String((с && с.key) || "");
+    push13.mine = +(с && с.subscriptions || 0);
+  } catch { /* ручка недоступна — строка кабинета скажет «не настроено» */ }
+}
+async function pushSW13() {
+  if (!push13.supported) return null;
+  if (push13.sw) return push13.sw;
+  try {
+    push13.sw = await navigator.serviceWorker.register("/desktop-ui/sw.js", { scope: "/desktop-ui/" });
+    return push13.sw;
+  } catch (e) { console.warn("push: service worker не зарегистрирован", e); return null; }
+}
+async function pushОтправить13(подписка) {
+  const j = подписка.toJSON();
+  const keys = j.keys || {};
+  await api("/api/me/push/subscription", { method: "POST", body: JSON.stringify({
+    endpoint: j.endpoint, keys: { p256dh: keys.p256dh || "", auth: keys.auth || "" },
+    ua: (navigator.userAgent || "").slice(0, 200) }) });
+}
+async function pushВключить13() {
+  await pushЗагрузить13();
+  if (!push13.supported) { notify12("Web Push не поддерживается: нужен браузер по HTTPS"); return; }
+  if (!push13.enabled || !push13.key) { notify12("Web Push не настроен на сервере"); return; }
+  let разреш = push13.perm;
+  try { разреш = await Notification.requestPermission(); } catch { /* старый браузер */ }
+  if (разреш !== "granted") {
+    notify12("Без разрешения уведомлений push не включить"); pushРазрешение13();
+    if (view === "cabinet") render("cabinet");
+    return;
+  }
+  const рег = await pushSW13();
+  if (!рег) { notify12("Не удалось подключить обработчик уведомлений"); return; }
+  try {
+    let п = await рег.pushManager.getSubscription();
+    if (!п) п = await рег.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: pushБайты13(push13.key) });
+    await pushОтправить13(п);
+    await pushЗагрузить13();
+    notify12("Уведомления на устройстве включены");
+  } catch (e) { notify12("Не включилось: " + (e && e.message || "браузер отказал")); }
+  if (view === "cabinet") render("cabinet");
+}
+async function pushВыключить13() {
+  try {
+    const рег = await pushSW13();
+    const п = рег ? await рег.pushManager.getSubscription() : null;
+    if (п) {
+      const ep = п.endpoint;
+      await п.unsubscribe().catch(() => {});
+      await api("/api/me/push/subscription?endpoint=" + encodeURIComponent(ep), { method: "DELETE" }).catch(() => null);
+    }
+    await pushЗагрузить13();
+    notify12("Уведомления на устройстве выключены");
+  } catch (e) { notify12("Не выключилось: " + (e && e.message || "сеть")); }
+  if (view === "cabinet") render("cabinet");
+}
+async function pushПроверить13() {
+  try {
+    const р = await api("/api/me/push/test", { method: "POST", body: "{}" });
+    notify12("Тестовое уведомление: отправлено " + (+(р && р["отправлено"]) || 0)
+      + (р && р["ошибок"] ? ", ошибок " + р["ошибок"] : ""));
+  } catch (e) { notify12("Не отправилось: " + (e && e.message || "сеть")); }
+}
+function pushПереход13() {
+  // клик по push-уведомлению при закрытом окне: sw.js открывает /desktop-ui/?go=<раздел>
+  try {
+    const п = new URLSearchParams(location.search);
+    const ж = String(п.get("go") || "");
+    if (!/^go:[a-z0-9_]+$/.test(ж)) return;
+    п.delete("go");
+    const ост = п.toString();
+    history.replaceState(null, "", location.pathname + (ост ? "?" + ост : "") + location.hash);
+    setTimeout(() => { try { act(ж); } catch { /* раздел не найден */ } }, 200);
+  } catch { /* адрес не трогаем */ }
+}
+async function pushInit13() {
+  pushРазрешение13();
+  if (!pushПоддержан13()) return;
+  try {
+    if (!push13.слушатель) {
+      push13.слушатель = true;
+      // клик по push при открытом окне: sw.js шлёт abopGo — переходим в раздел
+      navigator.serviceWorker.addEventListener("message", (e) => {
+        const ж = e.data && e.data.abopGo;
+        if (ж && /^go:[a-z0-9_]+$/.test(String(ж))) { try { act(String(ж)); } catch { /* раздел не найден */ } }
+      });
+    }
+    await pushЗагрузить13();
+    const рег = await pushSW13();
+    const п = рег ? await рег.pushManager.getSubscription() : null;
+    // браузер уже подписан, а сервер записи не знает (переустановка/чистка PG) — досылаем
+    if (п && push13.mine === 0) { await pushОтправить13(п).catch(() => {}); await pushЗагрузить13(); }
+  } catch (e) { console.warn("push: старт не удался", e); }
+}
+
 // ── панель «Сейчас»: очередь и прогоны приходят сами (раз в минуту) ─────────────────────────────
 let livePollSeen13 = null;             // id очереди, уже показанных человеку
 async function livePoll13() {
@@ -3082,6 +3221,22 @@ function liveAct(key) {
     if (view === "cabinet") render("cabinet");
     return true;
   }
+  if (key === "notif13") {
+    if (typeof Notification === "undefined") { notify12("Браузер не поддерживает уведомления"); return true; }
+    if (Notification.permission === "granted") { notify12("Уведомления браузера уже разрешены"); return true; }
+    if (Notification.permission === "denied") {
+      notify12("Уведомления запрещены в настройках браузера для этого сайта");
+      return true;
+    }
+    void Notification.requestPermission().then((р) => {
+      pushРазрешение13();
+      notify12(р === "granted" ? "Уведомления браузера разрешены" : "Разрешение не выдано");
+      if (view === "cabinet") render("cabinet");
+    });
+    return true;
+  }
+  if (key === "push13") { void (push13.mine > 0 ? pushВыключить13() : pushВключить13()); return true; }
+  if (key === "pushtest13") { void pushПроверить13(); return true; }
   if (key.startsWith("bdays13:")) { liveSpendDays13 = Math.max(1, Math.min(30, +key.split(":")[1] || 7)); liveBudget(); return true; }
   if (key === "bmetric13:tok" || key === "bmetric13:rub") { liveSpendMetric13 = key.slice(10); liveBudget(); return true; }
   if (key === "csv13" && liveRuns) {
@@ -4138,6 +4293,7 @@ async function initLive() {
   // ровно тот случай, когда нужны уведомления (звук, favicon, заголовок, уведомление ОС)
   livePollSeen13 = new Set((liveQueue || []).map((з) => String(з.id)));
   favicon13();
+  void pushInit13();       // слои 2–3: разрешение браузера, service worker, досылка подписки
   setInterval(() => { void livePoll13(); }, 60000);
   // обновления: готовое/вышедшее подсвечивает кнопку в шапке и без клика
   try {
@@ -4152,6 +4308,7 @@ async function initLive() {
       if (куда) act(куда);
     });
   } catch (e) { /* моста нет — некому открывать */ }
+  pushПереход13();         // клик по push-уведомлению при закрытом окне: /desktop-ui/?go=…
 }
 
 // «Новый чат» мокапа кладёт черновик в threads — живой новый чат создаётся при отправке:

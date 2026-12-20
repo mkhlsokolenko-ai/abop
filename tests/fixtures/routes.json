@@ -77,6 +77,10 @@
 ],
 [
 "DELETE",
+"/api/me/push/subscription"
+],
+[
+"DELETE",
 "/api/methodology/{fid}/matrix/{rid}"
 ],
 [
@@ -550,6 +554,10 @@
 [
 "GET",
 "/api/me/prefs"
+],
+[
+"GET",
+"/api/me/push/key"
 ],
 [
 "GET",
@@ -1494,6 +1502,14 @@
 [
 "POST",
 "/api/me/profile"
+],
+[
+"POST",
+"/api/me/push/subscription"
+],
+[
+"POST",
+"/api/me/push/test"
 ],
 [
 "POST",

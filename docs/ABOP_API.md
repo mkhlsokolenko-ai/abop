@@ -115,6 +115,10 @@ password, port}`; нет воркспейса — `exists:false` с причин
 | `POST /api/me/kb/search` `{q,top_k?}` | личная коллекция | `{куски:[{текст,документ}], сколько}` | поиск по своему (имя документа едет с куском) |
 | `GET /api/me/prefs` | `me_prefs` (PG) | `{prefs:{ключ:значение}}` — личные списки wire113 (избранное/шаблоны/проекты/фильтр/переходы); без PG — память процесса | localStorage → PG (14.12): десктоп читает на старте, сервер сильнее локальной копии |
 | `PUT /api/me/prefs` `{key,value}` | `me_prefs` | `{ок}`; **422** ключ не из whitelist `abop113.*` или значение > 256 КБ | запись одной пары (fire-and-forget от клиента, миграция пустого сервера — по ключу раз) |
+| `GET /api/me/push/key` | `push_send` + `push_subscriptions` | `{enabled, key, subscriptions}` — публичный VAPID-ключ, включён ли Web Push на сервере, число моих подписок | «Кабинет → Уведомления на устройстве» (браузер по HTTPS) |
+| `POST /api/me/push/subscription` `{endpoint,keys:{p256dh,auth},ua?}` | `push_subscriptions` (PG) | `{ок, subscriptions}`; **422** endpoint не https или пустые ключи; ≤ 10 подписок на человека | подписка устройства на Web Push (слой 3) |
+| `DELETE /api/me/push/subscription?endpoint=…` | `push_subscriptions` | `{ок}`; **404** подписка не своя или не найдена | выключить уведомления на устройстве |
+| `POST /api/me/push/test` | `pywebpush` | `{отправлено, ошибок}`; **503** Web Push не настроен | кнопка «Проверить уведомление» |
 | `GET /api/me/workspace-access` | фабрика воркспейсов | `{exists, configured, uid, url, login, password, port}` — только свой воркспейс по `sub` из JWT; нет — `{exists:false, reason}`; без env фабрики — `{configured:false}` | кнопка «Рабочее место» в ТГ-боте |
 | `GET /api/me/quota` | `llm_limits` + прогоны | `{назначено, лимиты:[{скоуп,soft_₽,hard_₽,окно_с,потрачено_₽}], мой_расход_₽}` — скоупы user/dept/global; global без «потрачено» (сумма установки — в вебе); без лимитов `назначено:false` | личная квота в «Кабинете»/«Расходах» (FR-12) |
 | `GET /api/knowledge/sources` | `knowledge_sync` + env | `{источники:[{id,url,подключён,документов,последний_синк}]}` | витрина источников БЗ (фаза 2 §5.14) |

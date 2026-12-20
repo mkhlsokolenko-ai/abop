@@ -73,16 +73,27 @@ async def create(*, run_id: str, agent_id: str, family: str, node: str, title: s
             "addressed_to": addressed_to, "tenant": tenancy.текущий()}
     if not _has_pg():
         _MEM[item["id"]] = item
-        return item
-    from .db import _conn, без_nul
-    async with _conn() as conn:
-        await conn.execute(
-            "INSERT INTO hitl_items (id,run_id,agent_id,family,node,title,channel,to_addr,payload,"
-            "state,requested_by,addressed_to,tenant) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,'pending',%s,%s,%s)",
-            (item["id"], run_id, agent_id, family, node, title, channel, to_addr,
-             json.dumps(без_nul(payload), ensure_ascii=False),  # контекст заявки несёт текст
-             # юзера с NUL — PG его не хранит (db.без_nul)
-             requested_by, addressed_to, item["tenant"]))
+    else:
+        from .db import _conn, без_nul
+        async with _conn() as conn:
+            await conn.execute(
+                "INSERT INTO hitl_items (id,run_id,agent_id,family,node,title,channel,to_addr,payload,"
+                "state,requested_by,addressed_to,tenant) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,'pending',%s,%s,%s)",
+                (item["id"], run_id, agent_id, family, node, title, channel, to_addr,
+                 json.dumps(без_nul(payload), ensure_ascii=False),  # контекст заявки несёт текст
+                 # юзера с NUL — PG его не хранит (db.без_nul)
+                 requested_by, addressed_to, item["tenant"]))
+    # Слой 3 уведомлений: push тому, кому адресовано решение (или инициатору) — при закрытой
+    # вкладке он иначе узнаёт о заявке лишь при следующем заходе. Фон, ошибки не роняют заявку.
+    try:
+        from . import push_send
+        кому = str(item.get("addressed_to") or item.get("requested_by") or "")
+        if кому:
+            push_send.уведомить_фоном([кому], tenant=item["tenant"], заголовок="Нужно решение",
+                                      тело=str(title or "заявка ждёт решения")[:200],
+                                      go="go:decisions", вид="решение", тег=item["id"])
+    except Exception:  # noqa: BLE001 — уведомление — не критичный путь заявки
+        pass
     return item
 
 

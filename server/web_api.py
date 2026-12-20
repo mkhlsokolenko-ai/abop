@@ -490,6 +490,8 @@ from . import bot_links as _bot_links  # noqa: E402
 from .routes import bot as _routes_bot  # noqa: E402
 
 app.include_router(_routes_bot.router)
+from .routes import push as _routes_push  # noqa: E402
+app.include_router(_routes_push.router)
 app.include_router(_routes_control.router)
 app.include_router(_routes_backlog.router)
 
@@ -631,6 +633,9 @@ async def _startup() -> None:
     await personal_kb.init()         # реестр личных документов (личное пространство человека)
     from . import prefs_store
     await prefs_store.init()         # личные списки десктопа (localStorage → PG, 14.12)
+    from . import push_send as _push_send, push_store as _push_store
+    await _push_store.init()         # подписки Web Push (слой 3 уведомлений, 20.12)
+    await _push_send.init()          # VAPID-пара: env → app_config → сгенерировать
     await systems_store.init()
     await systems_store.seed_if_empty()  # одноразовый сид реестра из server-inventory (демо-стенд)
     from . import mcp_registry as _mcp_registry
