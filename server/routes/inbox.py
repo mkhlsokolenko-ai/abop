@@ -24,9 +24,29 @@ from cli import ape
 from .. import dataplane_records as dr
 from .. import findings_registry as реестр
 from .. import hitl_store, systems_store
-from ..deps import can_see_family, require_level, user
+from ..deps import can_decide_family, can_see_family, require_level, user
 
 router = APIRouter()
+
+
+async def _отделы_находок(записи: list[dict]) -> dict[str, str]:
+    """id находки → отдел (G11 плана прав): поле записи, для записей до 02.12 — семья прогона."""
+    пары = {str(с.get("id")): (str(с.get("отдел") or ""), str(с.get("прогон") or "")) for с in записи}
+    if not all(отдел for отдел, _ in пары.values()):
+        from .. import run_store
+        семьи = {str(r.get("id")): str(r.get("family") or "") for r in await run_store.list_runs(limit=1000)}
+        пары = {k: (отдел or семьи.get(прогон, ""), прогон) for k, (отдел, прогон) in пары.items()}
+    return {k: отдел for k, (отдел, _) in пары.items()}
+
+
+def _чужие(u: dict, отделы: dict[str, str], ids: list[str], action: str = "write") -> list[str]:
+    """Известные реестру id чужих отделов — в тени по строке на каждый, наружу прежний ответ."""
+    return [i for i in ids if i in отделы and not can_decide_family(u, отделы[i], action)]
+
+
+def _отказ_чужие(чужие: list[str]) -> HTTPException:
+    перечень = ", ".join(чужие[:20]) + ("…" if len(чужие) > 20 else "")
+    return HTTPException(403, f"решение по чужим отделам ({len(чужие)}): {перечень} — решает отдел записи или admin")
 
 
 @router.get("/api/inbox")
@@ -168,9 +188,13 @@ async def findings_card(finding_id: str, u: dict = Depends(user)) -> dict:
     Снимка карточки на момент решения реестр не хранит: здесь только то, что записано, —
     кто, когда и почему решал, факт исправления и прежние исправления.
     """
-    н = next((s for s in реестр.список() if str(s.get("id")) == finding_id), None)
+    записи = реестр.список()
+    н = next((s for s in записи if str(s.get("id")) == finding_id), None)
     if not н:
         raise HTTPException(404, "находки с таким id в реестре нет")
+    чужие = _чужие(u, await _отделы_находок(записи), [finding_id], action="read")
+    if чужие:
+        raise HTTPException(403, "запись чужого отдела — её читает отдел записи или admin")
     return {"finding": н}
 
 
@@ -186,6 +210,9 @@ async def findings_decide(finding_id: str, body: dict | None = None,
     require_level(u, "manager")
     тело = body or {}
     состояние = str(тело.get("состояние") or "").strip()
+    чужие = _чужие(u, await _отделы_находок(реестр.список()), [str(finding_id)])
+    if чужие:
+        raise _отказ_чужие(чужие)
     try:
         итог = реестр.решение(finding_id, состояние=состояние,
                               кем=str(u.get("name") or u.get("sub") or "—"),
@@ -214,6 +241,9 @@ async def findings_verify(finding_id: str, u: dict = Depends(user)) -> dict:
         raise HTTPException(404, "находки с таким id в реестре нет")
     if str(н.get("состояние") or "") != "подтверждено":
         raise HTTPException(422, "проверяется подтверждённая находка — сначала признать")
+    чужие = _чужие(u, await _отделы_находок(строки), [finding_id])
+    if чужие:
+        raise _отказ_чужие(чужие)
     организация = str(н.get("проект") or н.get("организация") or "").strip()
     клиенты = await _asyncio.to_thread(ape.клиенты, False)
     карточка = next((к for к in клиенты
@@ -275,6 +305,9 @@ async def findings_decide_batch(body: dict | None = None, u: dict = Depends(user
         raise HTTPException(400, "не передано ни одной находки")
     if len(ids) > 500:
         raise HTTPException(400, "за раз решается не больше 500 находок")
+    чужие = _чужие(u, await _отделы_находок(реестр.список()), ids)
+    if чужие:
+        raise _отказ_чужие(чужие)      # пакет целиком: чужие ID — с перечнем, своё не решается без чужого
     состояние = str(тело.get("состояние") or "").strip()
     try:
         итог = реестр.решение_пакетом(

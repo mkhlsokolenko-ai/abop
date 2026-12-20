@@ -61,10 +61,11 @@ def _row(r) -> dict:
 
 
 def allowed_for(system: dict, department: str | None) -> bool:
-    """ABAC: агент/пользователь отдела `department` вправе обращаться к системе? Пустой scope ⇒ всем;
-    admin/support (область '*') ⇒ везде; иначе department должен быть в scope системы."""
+    """ABAC: агент/пользователь отдела `department` вправе обращаться к системе? Пустой scope ⇒ всем
+    (общее); admin (область '*') ⇒ везде; без отдела — только общее (fail-closed); иначе department
+    должен быть в scope системы."""
     scope = (system or {}).get("scope") or []
-    if not scope or department in ("*", None):
+    if not scope or department == "*":
         return True
     return department in scope
 

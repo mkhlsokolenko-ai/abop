@@ -18,6 +18,7 @@ IdP (Keycloak, Okta, Azure AD, …) толкает пользователей и
 """
 from __future__ import annotations
 
+import logging
 import os
 import re
 import secrets
@@ -32,6 +33,7 @@ from .. import kc_admin
 from ..rbac_map import УРОВНИ
 
 router = APIRouter()
+logger = logging.getLogger("abop.scim")
 
 СРЕДА_SCIM = "application/scim+json"
 
@@ -503,6 +505,7 @@ async def get_user(uid: str, _=Depends(require_scim)) -> JSONResponse:
 
 async def _записать(usr: dict, изменения: dict, роли_цель: set[str] | None) -> dict:
     uid = str(usr.get("id") or "")
+    было = _права_человека(usr, await _роли_пользователя(uid))
     if изменения:
         r = await kc_admin.call("PUT", _путь_пользователей() + "/" + uid,
                                 json=_kc_тело(usr, изменения))
@@ -511,7 +514,25 @@ async def _записать(usr: dict, изменения: dict, роли_цел
     if роли_цель is not None:
         await _привести_роли(uid, await _роли_пользователя(uid), роли_цель)
     usr = await _пользователь(uid)
-    return _ресурс_пользователя(usr, await _роли_пользователя(uid))
+    роли = await _роли_пользователя(uid)
+    # Шаг 5 плана прав (docs/ACCESS_RIGHTS_IMPL_PLAN.md §5): смена роли, отдела или отключение аккаунта
+    # закрывают сессии человека — эпоха + logout в Keycloak. Ошибка крючка не ломает ответ: права
+    # в realm уже применены, человек всё равно перелогинится.
+    if "enabled" in изменения or "department" in изменения or роли_цель is not None:
+        from ..rights import hooks
+        try:
+            await hooks.on_identity_change(uid, было, _права_человека(usr, роли), by="scim")
+        except Exception:  # noqa: BLE001
+            logger.exception("scim: сессии после смены прав %s не закрыты", uid)
+    return _ресурс_пользователя(usr, роли)
+
+
+def _права_человека(usr: dict, роли: list[str]) -> dict:
+    """То в записи realm, что определяет права человека: роли-уровни, отдел, включён ли аккаунт."""
+    отдел = (usr.get("attributes") or {}).get("department")
+    return {"roles": sorted(роли),
+            "department": (отдел[0] if isinstance(отдел, list) and отдел else str(отдел or "")).strip(),
+            "enabled": bool(usr.get("enabled", True))}
 
 
 @router.put("/scim/v2/Users/{uid}")

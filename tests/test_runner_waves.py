@@ -15,14 +15,14 @@ def _contract(sid_from: str, path: str, fields: list[str]) -> dict:
     return {"inputs": {"required": [{"from": "skill", "skill": sid_from, "path": path, "fields": fields}]}}
 
 
-def _run(agent, schemas, chat_fn, data=None):
+def _run(agent, schemas, chat_fn, data=None, **kw):
     contract = {"audit_id": "t-w", "autonomy_level": "A1", "criticality": "T3", "metrics": {}}
     return asyncio.run(runner.run_live(
         agent, contract, lambda sid: {"mode": "read", "egress": "internal", "cite": False},
         data_query=lambda e, **kw: (data or {}).get(e, []),
         skill_sources=lambda sid: [{"entity": "doc1c"}] if sid == "first" else [],
         load_body=lambda sid: "методика " + sid,
-        chat_fn=chat_fn, skill_schemas=schemas, user_context="задача оператора"))
+        chat_fn=chat_fn, skill_schemas=schemas, user_context="задача оператора", **kw))
 
 
 def test_waves_order_and_payload_pass_through():
@@ -96,3 +96,51 @@ def test_no_contract_keeps_old_behaviour():
     res = _run(agent, {}, chat_fn, {"doc1c": [{"id": "d1"}]})
     assert len(calls) == 2, "оба навыка запускаются"
     assert res["run_metrics"].get("waves") == 1, "без рёбер — одна волна"
+
+
+def test_record_sink_runs_between_waves():
+    """Расчёты волны ложатся в Data Plane ДО старта следующей: идея-селектор читает оценки оценщика
+    из сущности. Прогон 20.12 — селектор переоценивал заявку и до prioritize не дошёл."""
+    порядок: list[str] = []
+
+    async def chat_fn(messages=None, **kw):
+        sid = "second" if "методика second" in json.dumps(messages, ensure_ascii=False) else "first"
+        порядок.append(f"model:{sid}")
+        text = json.dumps({"находки": [{"id": "A1"}]} if sid == "first" else {"выводы": []}, ensure_ascii=False)
+        return {"text": text, "model": "local/test", "input_tokens": 1, "output_tokens": 1}
+
+    async def record_sink(res):
+        порядок.append("sink:" + ",".join(sorted(r.get("skill", "") for r in res)))
+
+    agent = {"id": "ag-sink", "name": "Запись", "family": "audit", "graph": {
+        "nodes": [{"id": "n1", "kind": "skill", "skill": "first"},
+                  {"id": "n2", "kind": "skill", "skill": "second"}],
+        "edges": [{"from": "n1", "to": "n2"}]}}
+    schemas = {
+        "first": {"instruction": "найди", "template_id": "first", "produces": {"path": "находки", "key": "id"}},
+        "second": dict(_contract("first", "находки", ["id"]), instruction="объясни", template_id="second"),
+    }
+    _run(agent, schemas, chat_fn, {"doc1c": [{"id": "d1", "тип": "Реализация"}]}, record_sink=record_sink)
+    assert порядок == ["model:first", "sink:first", "model:second", "sink:second"]
+
+
+def test_record_sink_failure_does_not_break_run():
+    """Запись — подспорье следующего навыка, а не условие прогона."""
+
+    async def chat_fn(messages=None, **kw):
+        return {"text": json.dumps({"находки": [], "итог": "ок"}, ensure_ascii=False),
+                "model": "local/test", "input_tokens": 1, "output_tokens": 1}
+
+    async def record_sink(res):
+        raise RuntimeError("pool closed")
+
+    agent = {"id": "ag-sink-fail", "name": "Запись падает", "family": "audit", "graph": {
+        "nodes": [{"id": "n1", "kind": "skill", "skill": "first"},
+                  {"id": "n2", "kind": "skill", "skill": "second"}],
+        "edges": [{"from": "n1", "to": "n2"}]}}
+    schemas = {
+        "first": {"instruction": "найди", "template_id": "first", "produces": {"path": "находки", "key": "id"}},
+        "second": dict(_contract("first", "находки", ["id"]), instruction="объясни", template_id="second"),
+    }
+    res = _run(agent, schemas, chat_fn, {"doc1c": [{"id": "d1", "тип": "Реализация"}]}, record_sink=record_sink)
+    assert res["run_metrics"].get("waves") == 2

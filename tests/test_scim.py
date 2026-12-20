@@ -225,6 +225,27 @@ def test_patch_активность_и_отдел(client, kc):
     assert kc.пользователи[uid]["attributes"]["department"] == ["audit"]
 
 
+def test_смена_роли_отдела_или_отключения_закрывает_сессии(client, kc):
+    """Шаг 5 плана прав: права человека меняются из кадровой системы — живые сессии гасят (logout в
+    Keycloak + эпоха в rights_subjects). Правка почты или имени сессий не трогает."""
+    uid = kc.добавить("ivan", roles=["analyst"], attributes={"department": ["audit"]})
+    отдел = "urn:ietf:params:scim:schemas:extension:enterprise:2.0:User:department"
+
+    def patch(*ops):
+        return client.patch(f"/scim/v2/Users/{uid}", json={"Operations": list(ops)}, headers=ЗАГОЛОВОК)
+
+    r = patch({"op": "replace", "path": "emails", "value": [{"value": "new@example.ru"}]},
+              {"op": "replace", "path": "name.givenname", "value": "Иван"})
+    assert r.status_code == 200, r.text
+    assert getattr(kc, "выходов", 0) == 0
+    r = patch({"op": "replace", "path": отдел, "value": "finance"})
+    assert r.status_code == 200 and kc.выходов == 1
+    r = patch({"op": "replace", "path": "groups", "value": [{"display": "manager"}]})
+    assert r.status_code == 200 and kc.выходов == 2
+    r = patch({"op": "replace", "path": "active", "value": False})
+    assert r.status_code == 200 and kc.выходов == 3
+
+
 def test_patch_членство_в_группах(client, kc):
     uid = kc.добавить("ivan", roles=["analyst"])
     тело = {"Operations": [
@@ -290,6 +311,8 @@ def test_админка_заводит_и_правит_пользователя(
     assert kc.пользователи[uid]["enabled"] is False
     assert kc.пользователи[uid]["attributes"]["department"] == ["audit"]
     assert kc.роли_людей(uid) == ["support"]
+    # Шаг 5 плана прав: смена роли/отдела и отключение закрывают сессии и без кнопки logout
+    assert r.json()["sessions_closed"] is True and kc.выходов == 1
 
 
 def test_админка_правка_чужой_ролью_ниже(client, kc):
@@ -330,9 +353,11 @@ def test_админка_сброс_пароля_и_применение_сраз
     r = client.patch(f"/api/admin/users/{uid}", json={"department": "audit", "logout": True})
     assert r.status_code == 200, r.text
     assert r.json()["rights_changed"] is True
-    assert r.json()["sessions_killed"] is True
-    assert kc.выходов == 1
+    assert r.json()["sessions_killed"] is True and r.json()["sessions_closed"] is True
+    # Шаг 5 плана прав: смена отдела сама закрывает сессии (крючок прав), кнопка logout гасит ещё раз
+    assert kc.выходов == 2
 
     r = client.patch(f"/api/admin/users/{uid}", json={"enabled": False})
     assert r.json()["rights_changed"] is False
-    assert kc.выходов == 1  # logout не про статус учётки — сессии не трогаем
+    assert r.json()["sessions_killed"] is False
+    assert r.json()["sessions_closed"] is True and kc.выходов == 3   # отключение = отзыв: сессии гаснут

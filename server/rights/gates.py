@@ -29,7 +29,12 @@ from . import resolver, store
 GATES = {"level": "G1 · уровень", "dept": "G2 · область по отделу", "system": "G6 · системы в прогоне",
          # шаг 4 «Агенты»: гейты вне запроса — эффект инициатора считают сами (`run_allowed`, `run_gate`)
          "run_start": "G4 · создание прогона", "run": "G5 · исполнение прогона",
-         "schedule": "G7 · расписания", "mcp": "G8 · клиент MCP"}
+         "schedule": "G7 · расписания", "mcp": "G8 · клиент MCP",
+         # шаг 6: allowlist моделей шлюза LLM (`llm_policy.разрешённые`); решение и чтение находки реестра —
+         # отдел записи (`deps.can_decide_family`); рабочие копии — отдел копии, список без «manager+ видит всё»
+         "models": "G3 · модели (R-04)", "registry": "G11 · решения по реестру", "workspace": "G10 · воркспейс",
+         # шаг 6: ключ LLM и токен канала выдаются только со сроком (лестница ≤365) — `term_gate`
+         "keys": "G9 · ключи и токены"}
 SHADOW_ONLY = ("system",)   # enforce этих гейтов приезжает со шагом 4 («Агенты»)
 MODES = ("off", "shadow", "enforce")
 KEY = "rightsGates"
@@ -236,6 +241,76 @@ def level_gate(minimum: str, legacy: bool, *, point: bool = False) -> Decision:
     ok = resolver.LEVELS.index(eff.level) >= resolver.LEVELS.index(minimum)
     return _decide("level", eff, legacy, resolver.Verdict(ok, "ok" if ok else "no_grant", eff.why_level),
                    "allow", "role", minimum, point=point)
+
+
+# ── G3 «модели» (шаг 6, R-04): allowlist вместо да/нет ───────────────────────────────────────────
+
+MODELS_KEY = ("models", "")
+
+
+def models_allow(eff) -> list[str] | None:
+    """Allowlist моделей эффекта: None — без ограничений (admin, строка без списка), [] — ничего
+    (нет строки, запрет — старое «пустой список = политики нет» сюда не переносится, §4), список —
+    сужение (`scope.list`)."""
+    if eff is None:
+        return None
+    e = eff.res.get(MODELS_KEY)
+    if e is not None and e["action"] == "deny":
+        return []
+    if eff.admin:
+        return None
+    if e is None:
+        return []
+    lst = resolver._items(e.get("scope") or {})
+    return list(lst) if lst is not None else None
+
+
+def models_diff(legacy: list[str] | None, new: list[str] | None) -> list[tuple[str, bool, bool]]:
+    """Расхождения allowlist: `(ресурс строки, старый вердикт, новый)` — по модели, когда сравниваемы
+    два списка; «всё» (None) с одной стороны — одна строка «-» (какие модели старая политика не знает)."""
+    if legacy is None and new is None:
+        return []
+    if legacy is None:
+        return [("-", True, False)]
+    if new is None:
+        return [("-", False, True)]
+    ушло = [(m, True, False) for m in sorted(set(legacy) - set(new))]
+    return ушло + [(m, False, True) for m in sorted(set(new) - set(legacy))]
+
+
+def models_gate(legacy: list[str] | None, *, eff=None) -> list[str] | None:
+    """G3: allowlist моделей, которым живёт вызов. `legacy` — старая политика (`llm_policy`, глобал ∩
+    роль ∩ отдел ∩ ключ); off или эффекта нет (воркер, CLI, внешний ключ без владельца) — она же;
+    тень — строка на каждое расхождение и наружу старая; enforce — новый список, отказ (модель была
+    разрешена, теперь нет) — в аудит `gate_deny` по модели."""
+    if mode("models") == "off" or eff is None:
+        return legacy
+    new = models_allow(eff)
+    for res_id, was, now in models_diff(legacy, new):
+        # по модели вердикт и код берёт резолвер (narrowed_out, denied, no_grant); строка «-» —
+        # сужение против «всё» (старая политика не знала моделей по именам)
+        v = resolver.check(eff, "allow", *MODELS_KEY, item=None if res_id == "-" else res_id)
+        if v.allow != now:
+            v = resolver.Verdict(now, "narrowed_out" if not now else "ok", v.why)
+        _decide("models", eff, was, v, "allow", "models", res_id)
+    return new if mode("models") == "enforce" else legacy
+
+
+# ── G9 «ключи» (шаг 6): срок выдачи обязателен ───────────────────────────────────────────────────
+
+def term_gate(kind: str, res_id: str = "", *, eff=None) -> bool:
+    """Выдача без срока (ключ LLM, токен канала): True — отказать, 422 `term_required`. Срока прежде не было
+    вовсе — legacy всегда «выдать», тень пишет каждую выдачу без срока (`term_required`), enforce — отказ
+    и строка аудита `gate_deny`. Эффекта нет (стор не готов) — в enforce всё равно отказ: срок обязателен
+    всем, эффект нужен лишь для строки. Сам срок разбирает `terms.parse`: его ошибки — 422 в любом режиме."""
+    m = mode("keys")
+    if m == "off":
+        return False
+    eff = eff if eff is not None else effect()      # обмен кода зовёт бот: эффект — владельца кода
+    if eff is not None:
+        _decide("keys", eff, True, resolver.Verdict(False, "term_required", "срок обязателен"),
+                "issue", kind, res_id)
+    return m == "enforce"
 
 
 def observe(name: str, action: str, kind: str, res_id, legacy: bool) -> None:

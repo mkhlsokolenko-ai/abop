@@ -19,7 +19,7 @@ from pathlib import Path
 
 from .config import settings
 from . import report_form
-from .report_form import is_number, label
+from .report_form import is_number, label, клетка, inline, markdown
 
 REPORTS_DIR = Path(os.environ.get("APE_REPORTS_DIR") or (Path(__file__).resolve().parent.parent / "reports"))
 
@@ -457,11 +457,20 @@ def _card_html(it: dict, esc) -> str:
         if isinstance(v, (dict, list)):
             body.append(f"<div class='cf'><b>{esc(label(k))}</b>{struct_html(v, 2)}</div>")
         else:
-            body.append(f"<div class='cf'><b>{esc(label(k))}:</b> {esc(v)}</div>")
+            body.append(_строка(k, v, "cf", esc))
     return ("<div class='fcard'>"
             + (f"<div class='ch'>{head}</div>" if head else "")
             + (f"<div class='cbs'>{''.join(badges)}</div>" if badges else "")
             + norm + "".join(body) + "</div>")
+
+
+def _строка(k, v, cls: str, esc) -> str:
+    """«ключ: значение» для строки: короткая — в строку; многострочная (обоснование, план) —
+    структурой маркдауна под подписью: раньше абзацы и нумерация слипались в одну строку."""
+    head = f"<b>{esc(label(k))}{'.' if cls == 'lead' else ':'}</b>"
+    if isinstance(v, str) and "\n" in v.strip():
+        return f"<div class='{cls}'>{head}<div class='md'>{markdown(v)}</div></div>"
+    return f"<div class='{cls}'>{head} {inline(v)}</div>"
 
 
 def struct_html(obj, depth: int = 0) -> str:
@@ -488,9 +497,7 @@ def struct_html(obj, depth: int = 0) -> str:
                 rows.append(f"<div class='kv'><b>{esc(label(k))}</b>{struct_html(v, depth + 1)}</div>")
             elif k in plain:
                 cls = "lead" if depth == 0 and isinstance(v, str) and len(v) > 120 else "kv"
-                rows.append(f"<div class='{cls}'>"
-                            + (f"<b>{esc(label(k))}:</b> " if cls == "kv" else f"<b>{esc(label(k))}.</b> ")
-                            + esc(v) + "</div>")
+                rows.append(_строка(k, v, cls, esc))
         return "".join(rows)
     if isinstance(obj, list):
         import builtins
@@ -515,7 +522,7 @@ def struct_html(obj, depth: int = 0) -> str:
             head = "".join(f"<th{' class=n' if c in num else ''}>{esc(label(c))}</th>" for c in cols)
             body = []
             for it in obj[:60]:
-                tds = "".join(f"<td{' class=n' if c in num else ''}>{esc(it.get(c))}</td>" for c in cols)
+                tds = "".join(f"<td{' class=n' if c in num else ''}>{клетка(it.get(c))}</td>" for c in cols)
                 nested = "".join(f"<div class='kv'><b>{esc(label(k))}</b>{struct_html(v, depth + 1)}</div>"
                                  for k, v in it.items() if isinstance(v, (dict, list)) and v)
                 body.append(f"<tr>{tds}</tr>" + (f"<tr><td colspan='{len(cols)}'>{nested}</td></tr>" if nested else ""))
@@ -525,5 +532,6 @@ def struct_html(obj, depth: int = 0) -> str:
             return (f"<table class='tbl{широкая}'><thead><tr>{head}</tr></thead>"
                     f"<tbody>{''.join(body)}</tbody></table>"
                     f"<div class='cnt'>строк: {len(obj)}{more}</div>")
-        return "<ul>" + "".join(f"<li>{struct_html(x, depth + 1) if isinstance(x, (dict, list)) else esc(x)}</li>" for x in obj[:80]) + "</ul>"
+        return "<ul>" + "".join(f"<li>{struct_html(x, depth + 1) if isinstance(x, (dict, list)) else клетка(x)}</li>"
+                                for x in obj[:80]) + "</ul>"
     return esc(obj)

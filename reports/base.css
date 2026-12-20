@@ -295,6 +295,26 @@ pre.code,.sk pre{white-space:pre-wrap;word-break:break-word;background:var(--fil
 .kv b{color:var(--ink);font-weight:700}
 .kv ul{margin:3px 0 var(--s-1) var(--s-5);padding:0}
 
+/* md — текст навыка, как его написала модель (маркдаун): заголовки, списки и таблицы видны
+   структурой, а не слиплись в одну строку. Отступы — между блоками, последний блока не толкает. */
+.md p{margin:0 0 var(--s-2)}
+.md>:last-child{margin-bottom:0}
+.md h4,.md h5,.md h6{color:var(--ink);line-height:var(--lh-tight);margin:var(--s-4) 0 var(--s-2)}
+.md h4{font-size:var(--t-lg);font-weight:700}
+.md h5{font-size:var(--t-base);font-weight:700}
+.md h6{font-size:var(--t-base);font-weight:700;color:var(--ink-2)}
+.md ul,.md ol{margin:0 0 var(--s-2);padding-left:var(--s-5)}
+.md li{margin:var(--s-1) 0}
+.md li ul,.md li ol{margin:var(--s-1) 0 0}
+.md blockquote{margin:0 0 var(--s-2);padding:var(--s-1) var(--s-4);border-left:3px solid var(--line);
+  color:var(--ink-2);background:var(--fill)}
+.md hr{border:0;border-top:1px solid var(--line);margin:var(--s-4) 0}
+.md code{font-family:var(--mono);font-size:var(--t-sm);background:var(--fill);padding:1px var(--s-1);border-radius:3px}
+.md pre.code{margin:0 0 var(--s-2)}
+.md .tbl{margin:0 0 var(--s-2)}
+.kv .md,.cf .md{margin-top:var(--s-1)}
+.lead .md{margin-top:var(--s-2)}
+
 /* ───────────────────── общий отчёт: сводка, находки, навыки ───────────────────── */
 /* Шапка общего отчёта (формы без раскладки). */
 .hd{border-bottom:1px solid var(--rule);padding-bottom:var(--s-4);margin-bottom:var(--s-5)}

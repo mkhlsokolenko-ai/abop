@@ -1103,7 +1103,7 @@ async def agent_get(agent_id: str, u: dict = Depends(user)) -> dict:
     # can_edit: пользователь вправе править агента? user-агента правит его владелец/manager+;
     # methodologist-агента — только admin/support (методолог через ABOP).
     lvl = (u or {}).get("level")
-    a["can_edit"] = True if a["edit_scope"] == "user" else (u.get("department") in ("*", None) or lvl == "admin")
+    a["can_edit"] = True if a["edit_scope"] == "user" else (u.get("department") == "*" or lvl == "admin")
     return a
 
 

@@ -106,7 +106,7 @@ async def process_map(response: Response, layer: str = "as-is", area: str | None
     # карты экран продолжал показывать «карта не создана», хотя на сервере она уже была.
     response.headers["Cache-Control"] = "no-store"
     layer = "to-be" if str(layer).lower() == "to-be" else "as-is"
-    область = (area or u.get("department") or "*")
+    область = (area or u.get("department") or "")
     срез = await process_store.projection(область, layer=layer)
     дерево = срез.get("tree")
     области = {nid: process_store.area_of(дерево, nid)
@@ -482,7 +482,7 @@ async def process_stream(area: str | None = None, u: dict = Depends(user)):
     import asyncio as _asyncio
     import json as _json
     from fastapi.responses import StreamingResponse
-    область = (area or u.get("department") or "*")
+    область = (area or u.get("department") or "")
     actor = u.get("name") or u.get("sub") or "dev"
     очередь = process_store.subscribe(область)
 

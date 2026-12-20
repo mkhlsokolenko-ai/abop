@@ -138,8 +138,8 @@ async def admin_users(u: dict = Depends(user)) -> dict:
             attrs = usr.get("attributes") or {}
             dept = (attrs.get("department") or [None])[0]
             level = _role_level(roles)
-            if level in ("admin", "support"):
-                dept = "*"
+            if level == "admin":
+                dept = "*"     # сквозной доступ — только admin; support без отдела — только общее (fail-closed)
             name = (usr.get("firstName", "") + " " + usr.get("lastName", "")).strip() or usr.get("username")
             out.append({"id": uid, "username": usr.get("username"), "email": usr.get("email"),
                         "name": name, "enabled": usr.get("enabled", True),
@@ -160,6 +160,12 @@ async def _kc_user(uid: str) -> dict:
     if r.status != 200 or not isinstance(r.body, dict):
         raise HTTPException(502, f"Keycloak: не удалось получить пользователя (HTTP {r.status})")
     return r.body
+
+
+def _отдел_человека(usr: dict) -> str:
+    """Атрибут `department` записи realm — строкой (в Keycloak он список)."""
+    d = (usr.get("attributes") or {}).get("department")
+    return str(d[0] if isinstance(d, list) and d else (d or "")).strip()
 
 
 def _имя_из_тела(b: dict) -> tuple[str, str]:
@@ -271,6 +277,7 @@ async def admin_user_patch(uid: str, body: dict, u: dict = Depends(user)) -> dic
     if not _kc_configured():
         raise HTTPException(503, _KC_НЕ_НАСТРОЕН)
     cur = await _kc_user(uid)
+    роли_до = await _роли_пользователя(uid)     # шаг 5 прав: что было — решает, закрывать ли сессии
     payload = {
         "id": uid,
         "username": str(b.get("username") or cur.get("username") or ""),
@@ -324,6 +331,20 @@ async def admin_user_patch(uid: str, body: dict, u: dict = Depends(user)) -> dic
     бот_отвязан = 0
     if права_менялись or not payload["enabled"] or отвязать_бота:
         бот_отвязан = await bot_links.погасить_привязки(uid, tenancy.текущий())
+    # Шаг 5 плана прав (docs/ACCESS_RIGHTS_IMPL_PLAN.md §5): смена роли, отдела или отключение ВСЕГДА
+    # закрывают сессии — эпоха в rights_subjects + logout в Keycloak, аудит `session_close`
+    # (`server/rights/hooks.py`). Кнопочный `{"logout": true}` ниже — погасить ещё раз, без смены прав.
+    сессии_закрыты = False
+    if права_менялись or not payload["enabled"]:
+        from ..rights import hooks as _rights_hooks
+        отдел_после = (payload.get("attributes") or {}).get("department") or [""]
+        try:
+            сессии_закрыты = bool(await _rights_hooks.on_identity_change(
+                uid, {"roles": роли_до, "department": _отдел_человека(cur), "enabled": bool(cur.get("enabled", True))},
+                {"roles": await _роли_пользователя(uid), "department": str(отдел_после[0] or ""),
+                 "enabled": bool(payload["enabled"])}, by=editor))
+        except Exception as _ex:  # noqa: BLE001 — права в realm уже применены, ответ не ломаем
+            obs.log_event("warning", "admin.user.sessions_close_failed", uid=uid, error=str(_ex)[:200])
     сессии_погашены = False
     if права_менялись and b.get("logout"):
         rl = await kc_admin.call("POST", f"/admin/realms/{kc_admin.realm()}/users/{uid}/logout")
@@ -333,6 +354,7 @@ async def admin_user_patch(uid: str, body: dict, u: dict = Depends(user)) -> dic
             "roles": await _роли_пользователя(uid),
             "totp": "CONFIGURE_TOTP" in действия_итог,
             "rights_changed": права_менялись, "sessions_killed": сессии_погашены,
+            "sessions_closed": сессии_закрыты,
             "bot_revoked": бот_отвязан}
 
 

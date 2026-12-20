@@ -545,6 +545,10 @@
 ],
 [
 "GET",
+"/api/me/notify"
+],
+[
+"GET",
 "/api/me/prefs"
 ],
 [
@@ -1474,6 +1478,10 @@
 [
 "POST",
 "/api/me/kb/search"
+],
+[
+"POST",
+"/api/me/notify/sent"
 ],
 [
 "POST",

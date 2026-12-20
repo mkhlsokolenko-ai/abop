@@ -118,7 +118,7 @@ def цена_отдела(семья: str = "") -> dict:
 
 def _ключ_видимости(с: dict, отдел: str | None) -> bool:
     scope = (с or {}).get("scope") or []
-    return not scope or отдел in ("*", None) or отдел in scope
+    return not scope or отдел == "*" or отдел in scope
 
 
 def _проверка_полей(sid: str, spec: dict) -> dict:

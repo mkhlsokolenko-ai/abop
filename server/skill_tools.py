@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import hashlib
 import json
 import os
@@ -277,6 +278,11 @@ async def _mcp_call(sid: str, name: str, args: dict, *, actor: str, safety: dict
     return await _mcp_конверт(res, тул=name, семья=family, прогон=trace_id, actor=actor or "система")
 
 
+# Конверт расчёта последнего MCP-тула — целиком, до обрезки наблюдения: записи Data Plane
+# нужны числа, а не текст, умещающийся в лимит навыка (skill_records).
+_КОНВЕРТ: contextvars.ContextVar = contextvars.ContextVar("конверт_расчёта", default={})
+
+
 async def _mcp_конверт(res, *, тул: str, семья: str, прогон: str, actor: str) -> str:
     """Ответ MCP-тула → наблюдение. Конверт расчёта (structuredContent с ключом `detail`, как у
     mira-calc): модели — компактный текст из content (сервер сам уложил его в лимит), полный
@@ -309,6 +315,8 @@ async def _mcp_конверт(res, *, тул: str, семья: str, прогон
         out = None
     if isinstance(out, dict):
         out.update(ссылка)
+        if isinstance(out.get("result"), dict):
+            _КОНВЕРТ.set(dict(out))                  # целиком — до обрезки наблюдения
         return json.dumps(out, ensure_ascii=False)[:ПРЕДЕЛ_НАБЛЮДЕНИЯ]
     return (текст + "\n" + json.dumps(ссылка, ensure_ascii=False))[:ПРЕДЕЛ_НАБЛЮДЕНИЯ]
 
@@ -566,11 +574,14 @@ async def tool_loop(sid: str, head: str, chat_fn, *, safety: dict | None = None,
         args = act.get("args") if isinstance(act.get("args"), dict) else {}
         if name == "bus_publish":
             args = dict(args, _family=family, _agent_id=agent_id)
-        obs_txt = safety_mod.untrusted(await run_tool(sid, name, args, actor=actor, trace_id=trace_id,
-                                                      safety=safety, family=family), ПРЕДЕЛ_НАБЛЮДЕНИЯ)
+        _КОНВЕРТ.set({})           # конверт только этого вызова: отказ тула не наследует прошлый расчёт
+        raw = await run_tool(sid, name, args, actor=actor, trace_id=trace_id, safety=safety, family=family)
+        obs_txt = safety_mod.untrusted(raw, ПРЕДЕЛ_НАБЛЮДЕНИЯ)
+        конверт = _КОНВЕРТ.get()
         log.append({"step": step + 1, "tool": name, "args": args, "observation": obs_txt[:1200],
                     "input_tokens": int((resp or {}).get("input_tokens") or 0), "output_tokens": int((resp or {}).get("output_tokens") or 0),
-                    "model": (resp or {}).get("model") or ""})
+                    "model": (resp or {}).get("model") or "",
+                    **({"конверт": конверт} if конверт else {})})
         trans += f"\nВызов: {json.dumps({'tool': name, 'args': args}, ensure_ascii=False)[:400]}\nНаблюдение: {obs_txt}\n"
     block = safety_mod.data_block("НАБЛЮДЕНИЯ ИНСТРУМЕНТОВ (получены навыком по единому паттерну tool-calling; цитируй их)",
                                   trans, _потолок_наблюдений(steps)) if trans else ""

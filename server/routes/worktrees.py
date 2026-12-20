@@ -4,13 +4,15 @@
 Слияние — только через HITL (приёмка P1-8): ручка merge СОЗДАЁТ заявку, а не сливает.
 Закрытие копии (без слияния) — manager+: осознанный отказ от ветки, история остаётся
 в общем клоне. Чтение — ABAC: свой отдел; manager+ видит всё (это экран руководителя).
+Права — гейт `workspace` плана прав (G10, `deps.can_work_family`): всё описанное выше — режим `off`;
+в enforce список и действия идут по эффекту («все копии» и копия «общий» — только admin).
 """
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException
 
 from .. import audit_store, hitl_store, worktrees
-from ..deps import require_level, user, уровень_не_ниже
+from ..deps import can_work_family, require_level, user, уровень_не_ниже
 
 router = APIRouter()
 
@@ -21,9 +23,9 @@ def _кто(u: dict) -> str:
 
 @router.get("/api/worktrees")
 async def worktrees_list(u: dict = Depends(user)) -> dict:
-    """Рабочие копии. manager+ — все установки; остальные — своего отдела (ABAC)."""
+    """Рабочие копии. manager+ — все установки; остальные — своего отдела (ABAC; гейт `workspace` в `off`)."""
     отдел = u.get("department") or ""
-    область = "*" if уровень_не_ниже(u, "manager") else отдел
+    область = "*" if can_work_family(u, "*", уровень_не_ниже(u, "manager"), action="read") else отдел
     ряд = await worktrees.список(область)
     return {"worktrees": [{**в, "diff": (в.get("diff") or "")[:400]} for в in ряд],
             "department": отдел}
@@ -39,7 +41,8 @@ async def worktree_merge_request(wid: str, u: dict = Depends(user)) -> dict:
         raise HTTPException(404, "нет такой рабочей копии")
     if вт.get("статус") != "открыта":
         raise HTTPException(409, f"копия уже «{вт['статус']}» — слияние невозможно")
-    if not (u.get("department") in ("*", None) or вт.get("отдел") in (u.get("department"), "общий")):
+    if not can_work_family(u, str(вт.get("отдел") or ""),
+                           u.get("department") == "*" or вт.get("отдел") in (u.get("department"), "общий")):
         raise HTTPException(403, "нет доступа к отделу копии")
     diff = await worktrees.diff(wid)
     item = await hitl_store.create(
@@ -63,7 +66,8 @@ async def worktree_close(wid: str, u: dict = Depends(user)) -> dict:
     вт = await worktrees.get(wid)
     if not вт:
         raise HTTPException(404, "нет такой рабочей копии")
-    if not (u.get("department") in ("*", None) or вт.get("отдел") in (u.get("department"), "общий")):
+    if not can_work_family(u, str(вт.get("отдел") or ""),
+                           u.get("department") == "*" or вт.get("отдел") in (u.get("department"), "общий")):
         raise HTTPException(403, "нет доступа к отделу копии")
     try:
         вт = await worktrees.закрыть(wid, причина=f"закрыл {_кто(u)}")

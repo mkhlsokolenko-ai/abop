@@ -11,9 +11,9 @@ from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 
-from .. import channel_tokens, kc_admin, llm_keys, mail, mcp_registry, systems_store
-from ..deps import _LEVELS, _role_level, уровень_не_ниже, user
-from . import gates, resolver, store, subjects
+from .. import bot_links, channel_tokens, kc_admin, llm_keys, mail, mcp_registry, systems_store, tenancy
+from ..deps import _LEVELS, _role_level, _sub, уровень_не_ниже, user
+from . import gates, hooks, notify, resolver, store, subjects
 
 router = APIRouter()
 
@@ -43,6 +43,11 @@ def _err(status: int, code: str, *why: str) -> HTTPException:
 
 def _actor(u: dict) -> str:
     return str(u.get("sub") or u.get("name") or "?")
+
+
+def _name(u: dict) -> str:
+    """Имя действующего для текста уведомлений (sub — только если имени нет)."""
+    return str(u.get("name") or u.get("display") or _actor(u))
 
 
 def _owns(u: dict, rec: dict) -> bool:
@@ -628,16 +633,12 @@ async def rights_department(fid: str, u: dict = Depends(user)) -> dict:
 # ── ручки: запись ────────────────────────────────────────────────────────────────────────────
 
 async def _close_sessions(kind: str, rec: dict) -> bool:
-    """Эпоха сессий субъекта + logout в Keycloak (для человека). Хуки по остальным сторам — шаг 5."""
-    await store.bump_epoch(kind=kind, subject_id=rec["id"], dept_id=rec.get("dept_id") or rec.get("family"))
-    if kind != "user" or not kc_admin.configured():
-        return False
-    r = await kc_admin.call("POST", f"/admin/realms/{kc_admin.realm()}/users/{rec['id']}/logout")
-    return 200 <= r.status < 300
+    """Эпоха сессий субъекта + logout в Keycloak (для человека)."""
+    return await hooks.close_sessions(kind, rec)
 
 
 async def _apply_rows(kind: str, sid: str, rows: list[dict], *, own_by: dict, eff, cat: dict, base_roles,
-                      base_depts, by: str, basis: str, limited: bool, dry: bool) -> list[str]:
+                      base_depts, by: str, who: str, basis: str, limited: bool, dry: bool) -> list[str]:
     """Пакет строк → гранты/отзывы. Сначала весь пакет проверяется (dry=True), потом применяется тем же
     кодом — ошибка в середине не оставляет половину выдач."""
     notes: list[str] = []
@@ -657,7 +658,8 @@ async def _apply_rows(kind: str, sid: str, rows: list[dict], *, own_by: dict, ef
             if own:
                 if not dry:
                     for g in own:
-                        await store.revoke(grant_id=g["id"], by=by, reason=basis or "выключено строкой", actor_sub=by)
+                        off = await store.revoke(grant_id=g["id"], by=by, reason=basis or "выключено строкой", actor_sub=by)
+                        await notify.revoked(off, off["revoke_reason"], who)
                 notes.append(f"отозвано: {c['name']}")
                 continue
             e = eff.res.get((rkind, resid)) if eff is not None else None
@@ -747,7 +749,7 @@ async def rights_put_subject(kind: str, sid: str, request: Request, if_match: st
         cat = await _catalog()
         base_roles, base_depts = _base(kind, rec, people)
         kw = dict(own_by=own_by, eff=eff, cat=cat, base_roles=base_roles, base_depts=base_depts, by=by,
-                  basis=str(body.get("basis") or "").strip(), limited=mode == "limited")
+                  who=_name(u), basis=str(body.get("basis") or "").strip(), limited=mode == "limited")
         await _apply_rows(kind, sid, rows, dry=True, **kw)
         notes = await _apply_rows(kind, sid, rows, dry=False, **kw)
         store.clear_cache()
@@ -773,11 +775,15 @@ async def rights_revoke_all(kind: str, sid: str, request: Request, u: dict = Dep
         await store.revoke(grant_id=g["id"], by=by, reason=reason, actor_sub=by)
     for r in await store.list_requests(subject_kind=kind, subject_id=sid, state="open"):
         await store.set_request(request_id=r["id"], state="cancelled", by=by, deny_reason=reason, actor_sub=by)
+    # шаг 5 (§5): одни действием — и сторонние сторы: ключи vk-, привязки каналов, MCP-клиенты субъекта
+    stores = await hooks.revoke_stores(kind, rec, by=u, reason=reason)
+    await notify.revoked_all(kind, sid, len(active), reason, _name(u))
     await store.audit(action="revoke_all", subject_kind=kind, subject_id=sid, actor_sub=by,
-                      after={"revoked": [g["id"] for g in active]}, reason=reason)
+                      after={"revoked": [g["id"] for g in active], "stores": stores}, reason=reason)
     sessions = await _close_sessions(kind, rec)
     store.clear_cache()
-    return {"ok": True, "revoked": len(active), "sessions_closed": sessions, "revision": await store.revision()}
+    return {"ok": True, "revoked": len(active), "stores": stores, "sessions_closed": sessions,
+            "revision": await store.revision()}
 
 
 @router.post("/api/rights/subjects/{kind}/{sid}/sessions")
@@ -837,6 +843,7 @@ async def rights_revoke_grant(gid: str, request: Request, u: dict = Depends(user
     new = await store.revoke(grant_id=gid, by=_actor(u), reason=reason, actor_sub=_actor(u))
     if new is None:
         raise _err(404, "not_found", f"строка {gid} не найдена или не активна")
+    await notify.revoked(new, reason, _name(u))
     store.clear_cache()
     return new
 
@@ -863,12 +870,14 @@ async def rights_post_request(request: Request, u: dict = Depends(user)) -> dict
         raise _err(422, "basis_required", "основание обязательно")
     await _live_department(sk, sid, str(b.get("res_kind") or ""), str(b.get("res_id") or ""))
     try:
-        return await store.add_request(subject_kind=sk, subject_id=sid, resource_kind=str(b.get("res_kind") or ""),
-                                       resource_id=str(b.get("res_id") or ""), action=str(b.get("action") or "allow"),
-                                       requested_by=me, scope=b.get("scope") or {}, basis=basis,
-                                       dept_id=b.get("dept_id"), actor_sub=me)
+        req = await store.add_request(subject_kind=sk, subject_id=sid, resource_kind=str(b.get("res_kind") or ""),
+                                      resource_id=str(b.get("res_id") or ""), action=str(b.get("action") or "allow"),
+                                      requested_by=me, scope=b.get("scope") or {}, basis=basis,
+                                      dept_id=b.get("dept_id"), actor_sub=me)
     except ValueError as ex:
         raise _err(422, "bad_request", str(ex))
+    await notify.request_open(req, _name(u))
+    return req
 
 
 @router.post("/api/rights/requests/{rid}/decide")
@@ -907,6 +916,8 @@ async def rights_decide(rid: str, request: Request, u: dict = Depends(user)) -> 
         new = await store.set_request(request_id=rid, state="denied", by=me, deny_reason=reason, actor_sub=me)
     else:
         raise _err(422, "bad_request", "нужно {grant: {term, basis}} или {deny: {reason}}")
+    if new is not None:
+        await notify.request_decided(req, new, _name(u))
     store.clear_cache()
     return new or req
 
@@ -1053,3 +1064,33 @@ async def rights_put_ceiling(fid: str, request: Request, if_match: str | None = 
     store.clear_cache()
     mailed = await _mail_head(d, notes, str(u.get("name") or _actor(u))) if notes else False
     return {"ok": True, "notes": notes, "mailed": mailed, "revision": await store.revision()}
+
+
+# ── ручки: уведомления (шаг 5, аутбокс `rights_notify`) ───────────────────────────────────────
+
+async def _prefs(u: dict) -> dict | None:
+    """Подписки адресата: у бота кабинета — prefs привязки (привязки нет — выключено), у человека — все."""
+    if not u.get("bot_id"):
+        return None
+    тен = u.get("tenant_active") or u.get("tenant") or tenancy.ПО_УМОЛЧАНИЮ
+    настр = await bot_links.настройки(u["bot_id"], тен)
+    return настр["prefs"] if настр else {"mode": "off"}
+
+
+@router.get("/api/me/notify")
+async def me_notify(limit: int = 50, u: dict = Depends(user)) -> dict:
+    """Непрочитанные уведомления прав вызывающего, старые первыми: `{items: [{id, event, flag, text,
+    subject_kind, subject_id, resource_kind, resource_id, created, payload}]}`. Бот кабинета забирает
+    и отправляет в чат по своим подпискам (`PATCH /api/bot/me`: mode, decisions, rights), затем
+    отмечает `POST /api/me/notify/sent`; человек (веб, десктоп) получает всё."""
+    limit = max(1, min(int(limit), 200))
+    prefs = await _prefs(u)
+    items = [r for r in await store.notify_pending(to_sub=_sub(u), limit=limit) if notify.wanted(prefs, r["event"])]
+    return {"items": items}
+
+
+@router.post("/api/me/notify/sent")
+async def me_notify_sent(request: Request, u: dict = Depends(user)) -> dict:
+    """Отметить свои уведомления отправленными: `{ids: [int]}`; чужие и уже отмеченные не считаются."""
+    ids = [x for x in ((await _body(request)).get("ids") or []) if isinstance(x, int) and not isinstance(x, bool)]
+    return {"ok": True, "marked": await store.notify_sent(ids=ids, to_sub=_sub(u))}

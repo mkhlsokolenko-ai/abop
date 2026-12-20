@@ -194,7 +194,7 @@ function toMessages(list) {
 // «скопировано» — прямо на кнопке, тост не нужен.
 const superReady12 = ready12;
 ready12 = (m) => m.plain13
-  ? "<p class='details'>" + esc(String(m.answer || "")) + "</p>"
+  ? (quiz13(m.answer) ? викторинаКарточка13(m) : "<p class='details'>" + esc(String(m.answer || "")) + "</p>")
     // личная база повлияла на ответ — говорим это прямо, а не оставляем догадываться
     + (m.kb13 ? '<div class="thin" style="padding:1px 0 8px">Личная база · в контексте '
       + m.kb13 + " " + скл13(m.kb13, "кусок", "куска", "кусков") + " поиска</div>" : "")
@@ -248,6 +248,61 @@ function тулСтрока13(з) {
 }
 function тулЖурнал13(m) {
   return (m.tools13 && m.tools13.length) ? '<div class="toolLog13">' + m.tools13.map(тулСтрока13).join("") + "</div>" : "";
+}
+
+// ── вопрос викториной (слово владельца 20.12: «допрос в чате — вопросами викторины, как в других
+// чатах, дизайн на примитивах ABOP»). Навык допроса пишет ход строго (skills/grill-me/SKILL.md):
+// «Вопрос N из M · тема», текст вопроса, варианты «А) …» — один вопрос за ход. Чат узнаёт форму
+// в готовом ответе и рисует варианты кнопками: клик отправляет вариант текстом следующим
+// сообщением, модели не надо разгадывать «б». Форму задаёт навык и передаёт модели; чат её только
+// показывает. Пока ответ идёт стримом — текст как есть: кнопки по обрывку ложные.
+const QUIZ_HEAD13 = /^Вопрос\s+(\d+)\s+из\s+(\d+)\s*[·:.—–-]\s*(.*)$/;
+const QUIZ_OPT13 = /^([А-ЯЁA-Z])[.)]\s*(\S.*)$/;
+function quiz13(текст) {
+  const строки = String(текст || "").replace(/\r\n?/g, "\n").split("\n");
+  const чистая = (л) => л.replace(/\*\*(.+?)\*\*/g, "$1").replace(/^[\s*_>]+/, "").replace(/[*_]+$/, "").trim();   // обломки маркдауна модель всё же пишет
+  const от = строки.findIndex((л) => QUIZ_HEAD13.test(чистая(л)));
+  if (от < 0) return null;
+  const [, n, всего, тема] = чистая(строки[от]).match(QUIZ_HEAD13);
+  const вопрос = [];
+  let i = от + 1;
+  for (; i < строки.length && !QUIZ_OPT13.test(чистая(строки[i])); i++) if (строки[i].trim()) вопрос.push(чистая(строки[i]));
+  const варианты = [];
+  for (; i < строки.length; i++) {
+    const м = чистая(строки[i]).match(QUIZ_OPT13);
+    if (!м) break;
+    варианты.push({ буква: м[1], текст: м[2].trim() });
+  }
+  if (варианты.length < 2) return null;                       // одинокий «А)» — не викторина, а перечень
+  const хвост = [];
+  for (; i < строки.length; i++) {
+    const л = чистая(строки[i]);
+    if (л && !/^Свой вариант(\s|$|—|-)/.test(л)) хвост.push(л);   // «свой вариант» у карточки свой, под кнопками
+  }
+  return { n: +n, всего: +всего, тема: тема.trim(), вопрос: вопрос.join("\n"), варианты, хвост: хвост.join("\n"),
+    до: строки.slice(0, от).map(чистая).filter(Boolean).join("\n") };
+}
+// кнопки живы, только пока это последний ответ нити и ничего не идёт: ответ на старый вопрос — новый ход
+function quizАктивен13(m) {
+  return !!m && m.status === "done" && c.messages.at(-1) === m && !c.messages.some((x) => x.status === "running");
+}
+function викторинаКарточка13(m) {
+  const вид = quiz13(m.answer);
+  const активен = quizАктивен13(m);
+  const ход = Math.min(100, Math.round(вид.n / Math.max(вид.всего, вид.n) * 100));
+  return (вид.до ? "<p class='details'>" + esc(вид.до) + "</p>" : "")
+    + '<div class="quiz13' + (активен ? "" : " was13") + '">'
+    + '<div class="qHead13"><b>Вопрос ' + вид.n + " из " + вид.всего + "</b>"
+    + (вид.тема ? "<span>" + esc(вид.тема) + "</span>" : "") + "</div>"
+    + '<div class="roll" aria-hidden="true"><i style="width:' + ход + '%"></i></div>'
+    + (вид.вопрос ? '<p class="details qText13">' + esc(вид.вопрос) + "</p>" : "")
+    + '<div class="qOpts13">' + вид.варианты.map((в, i) =>
+      b("quiz13:" + i + ":" + m.id, "<b>" + esc(в.буква) + ")</b><span>" + esc(в.текст) + "</span>", "", "qOpt13",
+        "Ответить: " + в.текст)).join("") + "</div>"
+    + (вид.хвост ? '<p class="details qTail13">' + esc(вид.хвост) + "</p>" : "")
+    + (активен ? '<div class="qOwn13">'
+      + b("quizOwn13:" + m.id, "Свой вариант — написать в поле ответа", "", "link", "Написать свой ответ") + "</div>" : "")
+    + "</div>";
 }
 // ширина bleed13 задаёт сама колонка .thread (v113.css) — обвязка --pane13 изъята за ненадобностью
 
@@ -3207,6 +3262,22 @@ function liveAct(key) {
       c.draft = String(т.q);
       void liveSend();
     }
+    return true;
+  }
+  // вопрос викториной: выбранный вариант уходит ответом текстом («Б) …») — букву разгадывать не нужно
+  if (a === "quiz13") {
+    const т = c.messages.find((x) => x.id === +k);
+    const вид = т && quiz13(т.answer);
+    const в = вид && вид.варианты[+n];
+    if (в && quizАктивен13(т)) {
+      if ((c.draft || "").trim()) notify12("Поле ответа не пустое — отправьте свой текст или очистите поле");
+      else { c.draft = в.буква + ") " + в.текст; void liveSend(); }
+    }
+    return true;
+  }
+  if (a === "quizOwn13") {
+    const поле = document.querySelector(".compose textarea");
+    if (поле) поле.focus();
     return true;
   }
   if (a === "dlMsg13") { liveDlMsg13(+n); return true; }

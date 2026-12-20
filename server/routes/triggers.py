@@ -61,7 +61,7 @@ async def triggers_mine(u: dict = Depends(user)) -> dict:
     cron, вкл/выкл, куда доставка (чат/система), последний фаер + краткий итог последнего прогона.
     Для раздела «Мои расписания» и уведомлений о завершении."""
     me = _uid_of(u)
-    admin = u.get("department") in ("*", None)
+    admin = u.get("department") == "*"
     out = []
     for t in await triggers.list_triggers():
         if (t.get("source") or "") != "chat.recurring":

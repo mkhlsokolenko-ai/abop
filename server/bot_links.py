@@ -259,7 +259,7 @@ def _цель_поля(цель: dict) -> dict:
         "display": str(цель.get("display") or "").strip(),
         "email": str(цель.get("email") or "").strip(),
         "level": уровень,
-        "department": str(цель.get("department") or "*").strip() or "*",
+        "department": str(цель.get("department") or "").strip(),
     }
 
 
@@ -543,7 +543,7 @@ async def подтвердить_привязку(токен: str, tg_id, пар
         "id": ид_привязки, "token_hash": _хэш(токен_бота), "sub": з["sub"],
         "username": з.get("username") or "", "display": з.get("display") or "",
         "email": з.get("email") or "", "tg_id": тг, "tg_username": str(з.get("tg_username") or ""),
-        "level": уровень, "department": з.get("department") or "*",
+        "level": уровень, "department": з.get("department") or "",
         "scopes": ",".join(области),
         "prefs": json.dumps(ПРЕФС_ПО_УМОЛЧАНИЮ, ensure_ascii=False),
         "onboarding": json.dumps(ОНБОРДИНГ_ПО_УМОЛЧАНИЮ, ensure_ascii=False),
@@ -591,7 +591,7 @@ async def подтвердить_привязку(токен: str, tg_id, пар
         "user": {"sub": з["sub"], "username": з.get("username") or "",
                  "name": з.get("display") or з.get("username") or "",
                  "display": з.get("display") or "", "email": з.get("email") or "",
-                 "level": уровень, "department": з.get("department") or "*", "tenant": тен},
+                 "level": уровень, "department": з.get("department") or "", "tenant": тен},
         "prefs": dict(ПРЕФС_ПО_УМОЛЧАНИЮ), "onboarding": json.loads(json.dumps(ОНБОРДИНГ_ПО_УМОЛЧАНИЮ)),
     }
 
@@ -616,7 +616,7 @@ def личность_по_токену(токен: str) -> dict | None:
         "username": з.get("username") or "",
         "email": з.get("email") or "", "display": з.get("display") or "",
         "roles": [з.get("level") or "analyst"], "level": з.get("level") or "analyst",
-        "department": з.get("department") or "*", "dev": False,
+        "department": з.get("department") or "", "dev": False,
         "tenant": з.get("tenant") or tenancy.ПО_УМОЛЧАНИЮ,
         # Бот: арендатор зафиксирован привязкой, переключать его нельзя; область проверяет deps.
         "bot": True, "bot_id": з.get("id") or "", "bot_tg_id": з.get("tg_id") or "",
@@ -665,6 +665,9 @@ def _правила():
     добавить("GET", r"/api/me/workspace-access", "me")
     добавить("POST", r"/api/me/sessions/revoke", "me")
     добавить("GET", r"/api/families", "me")
+    # notify: непрочитанные уведомления прав (аутбокс `rights_notify`, шаг 5 прав) и отметка отправки
+    добавить("GET", r"/api/me/notify", "notify")
+    добавить("POST", r"/api/me/notify/sent", "notify")
     # inbox: чтение ленты решений
     добавить("GET", r"/api/inbox", "inbox")
     добавить("GET", r"/api/registry/findings", "inbox")
@@ -977,7 +980,7 @@ async def список(тен: str) -> dict:
         "приглашения": [{
             "id": з["id"], "sub": з["sub"], "username": з.get("username") or "",
             "имя": з.get("display") or з.get("username") or "", "email": з.get("email") or "",
-            "уровень": з.get("level") or "analyst", "отдел": з.get("department") or "*",
+            "уровень": з.get("level") or "analyst", "отдел": з.get("department") or "",
             "статус": _статус_приглашения(з, сейчас),
             "создано": з.get("created_at"), "истекает": з.get("expires_at"),
             "открыто": з.get("pw_sent_at"), "used_at": з.get("used_at"),
@@ -988,7 +991,7 @@ async def список(тен: str) -> dict:
             "id": з["id"], "sub": з["sub"], "username": з.get("username") or "",
             "имя": з.get("display") or з.get("username") or "", "email": з.get("email") or "",
             "tg_id": з.get("tg_id") or "", "tg_username": з.get("tg_username") or "",
-            "уровень": з.get("level") or "analyst", "отдел": з.get("department") or "*",
+            "уровень": з.get("level") or "analyst", "отдел": з.get("department") or "",
             "создано": з.get("created_at"), "последнее": з.get("last_used_at"),
             "истекает": з.get("expires_at"),
         } for з in прив],

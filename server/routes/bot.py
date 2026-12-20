@@ -117,12 +117,12 @@ async def _пользователь_kc(тело: dict) -> dict:
     уровень = _role_level(роли)
     атрибуты = usr.get("attributes") or {}
     отдел = str((атрибуты.get("department") or [""])[0] or "").strip()
-    if уровень in ("admin", "support"):
-        отдел = "*"
+    if уровень == "admin":
+        отдел = "*"     # сквозной доступ — только admin; support без отдела — только общее (fail-closed)
     фио = (str(usr.get("firstName") or "") + " " + str(usr.get("lastName") or "")).strip()
     return {"sub": uid, "username": str(usr.get("username") or ""),
             "display": фио or str(usr.get("username") or uid), "email": почта,
-            "level": уровень, "department": отдел or "*"}
+            "level": уровень, "department": отдел}
 
 
 # ── админ: приглашения ──────────────────────────────────────────────────────────────────────────
@@ -234,7 +234,7 @@ async def бот_я(u: dict = Depends(user)) -> dict:
         "user": {"sub": u.get("sub"), "username": u.get("username") or u.get("name") or "",
                  "name": u.get("display") or "", "display": u.get("display") or "",
                  "email": u.get("email") or "", "level": u.get("level") or "analyst",
-                 "department": u.get("department") or "*", "tenant": тен},
+                 "department": u.get("department") or "", "tenant": тен},
         "bot": {"id": u["bot_id"], "tg_id": u.get("bot_tg_id") or "",
                 "scopes": list(u.get("bot_scopes") or [])},
         "prefs": настр["prefs"], "onboarding": настр["onboarding"],

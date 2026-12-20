@@ -151,7 +151,7 @@ password, port}`; нет воркспейса — `exists:false` с причин
 | `GET /api/data/rules/{rid}/dependents` | реверс-лукап: кто применяет набор (П5) | `{предмет,навыки[],агенты[],рецепты[],итог}` | до правки методолог видит зависимых: навыки по data-need, агенты по узлам-источникам, рецепты, кормящие предмет |
 | `POST /api/data/rules/{rid}/dryrun` `{набор?,лимит?}` | `прогнать_набор` на выборке | `{записей,находок,по_правилу{код:сколько},служебные{},ошибки[],находки[]}` | прогон черновика без сохранения |
 | `POST /api/channels/{channel}/code` | `channel_tokens.выдать_код` | `{код,канал,живёт_минут}` — одноразовый, 15 минут | привязать бота; **из бота запрещено (403)** |
-| `POST /api/channels/{channel}/exchange` `{code,external_id}` | код → узкий токен ABOP | `{ok,токен,id,кто,канал,арендатор}` | зовёт БОТ с заголовком `X-Bot-Secret`; предел 10 попыток в минуту |
+| `POST /api/channels/{channel}/exchange` `{code,external_id,term?}` | код → узкий токен ABOP | `{ok,токен,id,кто,канал,арендатор,till}` | зовёт БОТ с заголовком `X-Bot-Secret`; предел 10 попыток в минуту; `term` — срок привязки (G9 прав: в `enforce` гейта `keys` без него 422 `term_required`, код не сгорает — бот спрашивает срок и шлёт снова) |
 | `GET /api/channels` | `channel_tokens.мои` | `{привязки:[{id,канал,куда,создана,последнее}]}` | свои привязки в кабинете |
 | `DELETE /api/channels/{binding}` | отзыв своей привязки | `{ok}`; 404 если нет или уже отозвана | мгновенно, без Keycloak |
 | `GET /api/control/feed?days=` | `control_feed.лента` по журналу решений | `{аномалии[],наружу[по людям],не_дошло[],разрешения[],подпись,чем_посчитано,авто_правил_нет}` | лента контроля руководителя (**manager+**); не согласование — смотреть и управлять полномочиями |
@@ -275,6 +275,8 @@ SSE-события (по мере исполнения):
 | `GET /api/periods/{organisation}/{month}` | `{период, изменения:{есть, на_входе, из_входных_открыты, из_входных_закрыты, появилось_после, почему}, почему}` — один период и сравнение с точкой отсчёта ПО ЭТОЙ организации. Линии нет — так и сказано: это отсутствие замера, а не отсутствие изменений |
 | `POST /api/periods/{organisation}/{month}/calc` `{рецепты:[…]}` | `{период, отчёт:[{рецепт, сущность, записано, отброшено, невалидно, ограничен_организацией, почему}], сбои, организация, почему}` — посчитать ОДНУ организацию: рецепты прогоняются с её именем в источнике. Без списка рецептов отвечает 422: «посчитать всё» молчанием не включается, потому что на сотнях фирм это в сотни раз дороже. Рецепты ПРИЁМА с общей папкой запускаются БЕЗ сужения и говорят об этом в отчёте: они не фильтруют по организации, а проставляют её, и принудительная пометка исказила бы документы других фирм |
 | `POST /api/periods/{organisation}/{month}/close` | `{период}` или 409 с причиной — закрыть период. При открытых находках отказ: запись «закрыт» при открытых вопросах была бы неправдой, а по ней отчитываются перед клиентом |
+
+Отдел записи (G11, шаг 6 прав, 20.12): решение по одной, пакет, чтение записи и проверка исправления идут через гейт `registry` (`deps.can_decide_family`): находка принадлежит отделу записи (поле `отдел`, для записей до 02.12 — семья прогона), решает свой отдел или admin, запись без отдела — только admin. Проверки не было (любой manager решал по любому отделу), поэтому тень считает ровно чужие ID; в enforce пакет с чужими ID отсылается целиком — 403 с перечнем (своё без чужого не решается), неизвестные реестру id — как прежде (`не_найдено`, 404). Сторож — `tests/test_rights_step6_registry.py`.
 
 ### 4.2. Реестр обслуживаемых клиентов (заведение из интерфейса)
 
@@ -474,9 +476,9 @@ SSE-события (по мере исполнения):
 
 | Ручка | Права | Что делает |
 |---|---|---|
-| `GET /api/worktrees` | вход | manager+ — все копии; остальные — своего отдела (ABAC) |
-| `POST /api/worktrees/{wid}/merge` | manager+ | создать HITL-заявку на слияние (само слияние — при approve) |
-| `DELETE /api/worktrees/{wid}` | manager+ | закрыть копию без слияния |
+| `GET /api/worktrees` | вход | manager+ — все копии; остальные — своего отдела (ABAC). Гейт `workspace` (G10 прав, 20.12) в enforce: все копии — только admin, manager — свой отдел; тень пишет строку, когда manager+ смотрит всё |
+| `POST /api/worktrees/{wid}/merge` | manager+ | создать HITL-заявку на слияние (само слияние — при approve); доступ — область «*» или отдел копии (`общий` — всем): в enforce гейта `workspace` — отдел копии по эффекту, копия `общий` — только admin |
+| `DELETE /api/worktrees/{wid}` | manager+ | закрыть копию без слияния (доступ к отделу копии — как у merge, тот же гейт `workspace`) |
 
 Ключ `база` предмета задаёт целевую ветку (по умолчанию `main`). Не открылась копия —
 эскалация подзадачи с причиной: работа «в общем чекауте» молча вернула бы конфликт.
@@ -591,6 +593,20 @@ scope — пул общий.
 до провайдера, компенсация при отказе upstream, fail-closed ветки, сужение v1/models,
 SSE-стрим чанками/usage, поломку keyed-доступа ловит тип-тест кортежа колонок,
 политика роли в чате платформы; `clients.chat` подменён — тесты до провайдера не ходят).
+Права на модели (шаг 6 прав, G3, 20.12): `llm_policy.разрешённые` идёт через гейт `models`
+(`gates.models_gate`) — вид `models` в строках прав (org → отдел-потолок → роль@отдел → субъект,
+`narrow` списком, без строки у не-admin — моделей нет); в `off` и в `shadow` наружу старая
+политика, тень пишет расхождение по модели, в `enforce` отдаёт список прав, отнятое — аудит
+`gate_deny`. Внешний ключ `vk-` живёт правами владельца (`sub` ключа). Сторож —
+`tests/test_rights_step6_models.py`.
+Срок ключа и привязки (G9, шаг 6 прав, 20.12): гейт `keys` (`gates.term_gate`) — ключ LLM (`POST /api/llm/keys`)
+и токен канала (обмен кода) выдаются только со сроком: `term = {days: 7|30|90|180|365} | {date}` (плоские
+`days`/`till` из формы клиента MCP тоже принимаются), ≤365 дней, «бессрочно» не принимается (`rights/terms.py`).
+Срок лежит на записи (`till`, последний день действия) и гасит её по прошествии — внешний вход `vk-`, запуск
+прогона с ключом и разбор токена канала отвечают «как отозван»; ключ без срока не стареет. В `off`/`shadow`
+без срока выдаётся как прежде (тень пишет `term_required` — по имени ключа, для привязки — на владельца
+кода), в `enforce` — 422 `term_required` и аудит `gate_deny`; отказ обмена не сжигает код. До `enforce`
+веб-форма ключа и бот должны слать `term` (шаг 7). Сторож — `tests/test_rights_step6_keys.py`.
 Экран: «LLM Proxy» — вкладки «Пулы моделей» (CRUD в модалке-редакторе: каскад
 вверх/убрать/добавить, живой «итог настройки», выдача отделам, дефолт), «Провайдеры»
 (реестр + свой бокс + «＋ Добавить провайдера»), «Виртуальные ключи» (§5.7 + пул и
@@ -734,8 +750,8 @@ CORS открыт для dev; в проде сузить до домена ср�
 
 | Метод · Путь | Что делает |
 |---|---|
-| `GET /api/llm/keys` | реестр видимых ключей (ABAC: свои — всем; отдел — manager+; всё — admin) с `потрачено_за_день`, `mine`, `allow_no_key`, `allowed_models` (R-04); строки и хэша в ответе нет. |
-| `POST /api/llm/keys` `{name, limit_rub_day?, pool?, allowed_models?}` | выдать ключ СЕБЕ (manager+; «на другого» — §5.8). Возвращает `{id, key}`: `vk-…` — единственный показ строки. Имя обязательно (422), лимит — ₽/день ≥ 0 или без лимита, `pool` — срез-2 (403 чужого отдела), `allowed_models` — allowlist ключа, каждый элемент без запятых/пробелов (422). Аудит `llm.key.create`. |
+| `GET /api/llm/keys` | реестр видимых ключей (ABAC: свои — всем; отдел — manager+; всё — admin) с `потрачено_за_день`, `mine`, `allow_no_key`, `allowed_models` (R-04), `till` и `истёк` (срок ключа, G9); строки и хэша в ответе нет. |
+| `POST /api/llm/keys` `{name, limit_rub_day?, pool?, allowed_models?, term?}` | выдать ключ СЕБЕ (manager+; «на другого» — §5.8); `term` — срок ключа `{days: 7|30|90|180|365}` или `{date}`, ≤365 дней (G9: ошибка в сроке — 422 `term_invalid`/`term_too_long` всегда, без срока в `enforce` — 422 `term_required`). Возвращает `{id, key}`: `vk-…` — единственный показ строки. Имя обязательно (422), лимит — ₽/день ≥ 0 или без лимита, `pool` — срез-2 (403 чужого отдела), `allowed_models` — allowlist ключа, каждый элемент без запятых/пробелов (422). Аудит `llm.key.create`. |
 | `POST /api/llm/keys/{id}/models` `{allowed_models}` | модельный allowlist ключа (R-04): каскад этого ключа сужается пересечением с ним. Правит владелец или admin (чужому — 404 «модели назначает владелец»); пустой список = ключ не сужает политику. Аудит `llm.key.models`. |
 | `POST /api/llm/keys/{id}/revoke` | отзыв: прогоны с ключом получают 404. Владелец или admin; повторный отзыв — 404 «уже отозван» (видимость состояния). Траты остаются в журнале. |
 | `POST /api/llm/keys/policy` `{allow_no_key}` | политика инсталляции «разрешать запуск без вирт-ключа» (admin, `admin_config: llmAllowNoKey`). Дефолт — не задана = разрешено: выкат не ломает существующие запуски. |
@@ -807,7 +823,7 @@ SCIM + фейк httpx для Account REST), срез-2 — `tests/test_llm_keys.
 | `GET /api/rights/subjects?kind=user\|agent\|dept\|service&q=` | support+ | списки вкладок: у людей `personal` (число личных строк) и ближайший `till`, `configured` (админ-API Keycloak); у отделов — реестр (шаг 2, 19.12): `head` (имя руководителя · «не найден» · `null`), `status` (`active\|archived`), `hr_key`; у сервис-аккаунтов (G8, 20.12) — клиенты MCP: `client_id`, `level`, `dept`, `till` (атрибут `until` в realm), `owner` (кто завёл), `personal` |
 | `GET /api/rights/subjects/{kind}/{id}` | support+; о себе — каждый; свой агент — владелец; свой клиент — создатель | карточка: `head, lead, secs[], live{systems, servers, tools, keys[активно, выключено], channels{}, clients[вкл, откл]}, requests[], revision, can{edit: full\|limited\|self\|none, request}`; у отдела — ещё реестр: `head {id, name, username, email, level, enabled} \| null`, `head_sub`, `status`, `hr_key`; у сервис-аккаунта — `head.owner` (создатель) и `head.until` (срок). Разделы `secs`: `inh` (наследует) · `tools` (инструменты — MCP-серверы) · `systems` · `links` (подключения: каналы, ключи, воркспейсы) · `clients` (клиенты MCP) · `models` · `extra` (доп. роли) · `who` (доступ к отделам) — аккордеоны вкладки «Настроить» (слово владельца 19.12; агенты убраны). `lock: true` — строка выше потолка (путь через заявку) |
 | `PUT /api/rights/subjects/{kind}/{id}` `{rows:[{id, st, op?, seg?, lim?, off?, till, dept?}], basis}` + `If-Match: revision` | admin (`full`); manager — свои агенты (`limited`: сузить в пределах потолка, роли/отделы — нельзя) | пакет → гранты (`on`), отзывы (`off` своей строки), строки запрета (`off` унаследованного; у manager — `narrow` до пустого), правка операции/лимита (`amend`, срок не трогается). Проверяется: потолок уровня (422 `exceeds_ceiling`), `admin` лично не выдаётся, доп. роли ≤2 в своём отделе и ≤1 в другом (422 `limit_reached`), ревизия (409 `revision_conflict`). Сначала весь пакет валидируется, потом применяется |
-| `POST /api/rights/subjects/{kind}/{id}/revoke-all` `{reason}` | admin | одно действие: все активные строки → revoked, открытые заявки → cancelled, аудит `revoke_all`, эпоха сессий + logout в Keycloak. Хуки по ключам/каналам/MCP/расписаниям — шаг 5 |
+| `POST /api/rights/subjects/{kind}/{id}/revoke-all` `{reason}` | admin | одно действие: все активные строки → revoked, открытые заявки → cancelled, аудит `revoke_all`, эпоха сессий + logout в Keycloak и сторонние сторы (шаг 5, 20.12): у человека — ключи `vk-`, привязки каналов, заведённые им OAuth-клиенты MCP; у сервис-аккаунта — сам клиент (аккаунт отключается). Ответ `{revoked, stores{llm_keys, channel_tokens, mcp_clients \| mcp_client: число \| "error"}, sessions_closed, revision}`; упавший стор не останавливает отзыв остальных |
 | `POST /api/rights/subjects/{kind}/{id}/sessions` | admin | закрыть сессии (эпоха + KC logout), аудит `session_close` |
 | `POST /api/rights/grants` `{subject_kind, subject_id, res_kind, res_id, action, term, basis, scope?, dept_id?}` | admin | выдать напрямую одной строкой |
 | `PATCH /api/rights/grants/{gid}` `{action?, scope?, basis?}` | admin | сузить / сменить операцию или лимит — не срок (продление = новая строка с новым основанием) |
@@ -820,14 +836,17 @@ SCIM + фейк httpx для Account REST), срез-2 — `tests/test_llm_keys.
 | `PATCH /api/rights/departments/{fid}` `{head_sub?, status?, hr_key?, basis?}` + `If-Match` | admin | реестр отдела (шаг 2, 19.12): руководитель (`sub` действующего пользователя realm), `status` — `active\|archived`, кадровый ключ (строка до 120 знаков, у отдела один). `null` очищает поле, не переданное — остаётся; пишутся только изменённые (`changed[]`). Аудит прав `dept_edit` (было/стало, основание — `basis`). 404 `not_found` (отдел, руководитель), 422 `bad_request` (выключенный руководитель, неизвестный статус, длинный ключ), 409 `hr_key_taken`. Через отдел в архиве новые строки и заявки не заводятся: 422 `dept_archived` в `POST grants`, `PUT subjects/{id}` и заявках |
 | `GET /api/rights/audit?subject=&kind=&limit=` | support+ | журнал `rights_audit`, новые сверху |
 | `GET /api/rights/check?subject=&kind=&res_kind=&res_id=&action=&item=` | support+; о себе — каждый | «Почему есть доступ»: `{allow, code, why[], level, revision}` (`resolver.check`) |
-| `GET /api/rights/gates` | support+ | гейты прав (шаг 1 «Тень»), по гейту `level · dept · system · run_start · run · schedule · mcp`: `mode` (`off\|shadow\|enforce`), `since`, `by`, `forced` (включён сразу, по слову владельца), `diverged_7`, `diverged_30`, `shadow_days`, `days_in_shadow`, `can_enforce`, `why[]`; ещё `recent[]` — последние 20 расхождений `rights_shadow` — и `pruned`. Ничего не включает |
+| `GET /api/rights/gates` | support+ | гейты прав (шаг 1 «Тень»), по гейту `level · dept · system · run_start · run · schedule · mcp · models · registry · workspace · keys`: `mode` (`off\|shadow\|enforce`), `since`, `by`, `forced` (включён сразу, по слову владельца), `diverged_7`, `diverged_30`, `shadow_days`, `days_in_shadow`, `can_enforce`, `why[]`; ещё `recent[]` — последние 20 расхождений `rights_shadow` — и `pruned`. Ничего не включает |
 | `POST /api/rights/gates/{name}` `{mode, force?}` | admin | сменить режим гейта, аудит `gate_switch`; тот же режим — без записи. В `enforce` — только после N чистых дней тени (`ABOP_RIGHTS_SHADOW_DAYS`, 7), иначе 409 `shadow_not_clean`; `force: true` — сразу, по слову владельца (в записи и аудите `forced`, причина в аудите); назад — всегда. 404 `unknown_gate`, 422 `bad_mode`; гейт `system` до шага 4 — только тень, силой тоже |
 
 Гейты (`server/rights/gates.py`) включаются по одному, и пока гейт в `off` — API ведёт себя как
 прежде. `shadow` считает новый вердикт и при расхождении со старым пишет строку `rights_shadow`
 (наружу — старый); `enforce` отвечает новым вердиктом, отказ пишет в аудит `gate_deny`. Сторожи —
 `tests/test_rights_routes.py` (память, фейки Keycloak и сторов субъектов), стор/резолвер —
-`tests/test_rights_store.py`, `tests/test_rights_resolver.py`, гейты — `tests/test_rights_gates.py`.
+`tests/test_rights_store.py`, `tests/test_rights_resolver.py`, гейты — `tests/test_rights_gates.py`,
+модели — `tests/test_rights_step6_models.py`, реестр — `tests/test_rights_step6_registry.py`,
+воркспейс — `tests/test_rights_step6_worktrees.py`,
+ключи и привязки — `tests/test_rights_step6_keys.py`.
 План — `docs/ACCESS_RIGHTS_IMPL_PLAN.md`.
 
 Гейты вне запроса (шаг 4 «Агенты», 19.12): `run_start` — создание прогона (`POST /api/runs`,
@@ -854,6 +873,24 @@ G8 (20.12): в шлюзе отдела и в `tools/list` (`mcp_servers`), и в
 у клиента нет того, чего нет у создателя, и уровень не выше его. Сторожи —
 `tests/test_rights_step4_g8.py`, клиенты — `tests/test_mcp_gateways.py`.
 
+Шаг 5 «Человек» (20.12, `server/rights/{hooks,sweeper}.py`): смена роли, отдела или отключение
+аккаунта закрывают сессии всегда — и из админки (`PATCH /api/admin/users/{uid}`, в ответе
+`sessions_closed`), и из кадровой системы (SCIM `PUT`/`PATCH /scim/v2/Users/{uid}`): эпоха в
+`rights_subjects` + logout в Keycloak, аудит `session_close`; правка почты или имени сессий не
+трогает. Уборка срока — часовой цикл: `active` с `till < сегодня` → `expired`, аудит `expire`
+(на действие права не влияет — резолвер не читает просроченную строку с полуночи). Расписания
+отзыв не выключает — их держит гейт `schedule` (шаг 4); рабочие копии репозиториев владельца по
+sub не имеют и не трогаются. Сторожи — `tests/test_rights_step5_hooks.py`, `tests/test_scim.py`.
+
+Уведомления прав (20.12, аутбокс `rights_notify`, `server/rights/notify.py`): заявка подана →
+действующим admin (кроме подавшего), решена → подавшему, срок кончается через 7 дней и срок истёк
+(часовой уборщик) → субъекту, строка отозвана и «Отозвать доступ» (одно уведомление на всё) →
+субъекту: человеку, агенту — владельцу, сервис-аккаунту — заведшему; отдел и организация — никому.
+`dedup` — раз на событие (срок кончается — одно уведомление на строку). Запись уведомления — не
+часть действия с правами: ошибка идёт в журнал, право отозвано. Строки старше 30 дней снимает
+уборщик. Забирает бот кабинета (`GET /api/me/notify`, область `notify`), человек — то же без
+подписок. Сторожи — `tests/test_rights_step5_notify.py`, PG — `tests/test_rights_store.py`.
+
 ## Telegram-бот: привязка и личный кабинет (`/api/bot/*`, 19.12)
 
 Токен привязки `abopbt_` — узкий (области `me, inbox, findings_decide, hitl_approve, rights_request, rights_decide, runs, reports, notify, admin_users, admin_invites`), живёт в боте в SQLite зашифрованным. Приглашения создаёт админ (`POST /api/bot/invites`, кнопка в боте/веб-панели), письмо со ссылкой `t.me/<бот>?start=<id>` отправляет платформа; сотрудник вводит одноразовый пароль из письма. Ручки `/begin` и `/verify` — с секретом бота (`X-Bot-Secret`), остальные — с Bearer `abopbt_`; `/verify` пароль не логирует и возвращает токен один раз. Код — `server/routes/bot.py`, `server/bot_links.py`; дизайн — `docs/BOT_REDESIGN.md`.
@@ -868,6 +905,7 @@ G8 (20.12): в шлюзе отдела и в `tools/list` (`mcp_servers`), и в
 | `GET /api/bot/me` | Bearer `abopbt_` | кто я для бота: `{user, prefs, onboarding, bot{scopes}}` |
 | `PATCH /api/bot/me` `{prefs?, onboarding?}` | Bearer `abopbt_` | сохранить настройки уведомлений/онбординга: `{ok:true, prefs, onboarding}` |
 | `POST /api/bot/unbind` | Bearer `abopbt_` | отвязать Telegram: привязка и токен аннулируются |
+| `GET /api/me/notify?limit=` · `POST /api/me/notify/sent` `{ids}` | Bearer `abopbt_` (`notify`) | уведомления прав (аутбокс, шаг 5): непрочитанные по подпискам `prefs` (`mode` off → ничего, decisions → только заявки, иначе флаги `decisions`/`rights`; привязки нет — ничего), старые первыми; отправленные отметить `{ok, marked}` — только свои. Тексты готовые, тихие часы применяет бот. Человек (веб, десктоп) читает то же без фильтра |
 
 `PATCH /api/admin/users/{uid}` принимает `bot_unbind: true` — отвязать Telegram пользователя (ответ несёт `bot_revoked` — число снятых привязок).
 

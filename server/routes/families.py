@@ -261,13 +261,15 @@ async def me_workspace(u: dict = Depends(user)) -> dict:
     Всё как у вертикали, но БЕЗ установки: место приходит доступом. Администратор
     (department=*) получает полный рейл — профиль места не назначается."""
     dept = str(u.get("department") or "").strip()
-    if not dept or dept == "*":
-        return {"отдел": dept or "*", "профиль": None,
-                "почему": "полный рейл" if dept == "*" else "отдел не назначен — полный рейл",
-                "полный_рейл": True}
+    if dept == "*":
+        return {"отдел": "*", "профиль": None, "почему": "полный рейл", "полный_рейл": True}
+    if not dept:
+        return {"отдел": "", "профиль": None,
+                "почему": "отдел не назначен — только общее (fail-closed, решение 17.12)",
+                "полный_рейл": False}
     fam = await families_store.get(dept)
     if not fam:
-        return {"отдел": dept, "профиль": None, "почему": "отдел не найден", "полный_рейл": True}
+        return {"отдел": dept, "профиль": None, "почему": "отдел не найден", "полный_рейл": False}
     проф = fam.get("профиль_места") or {}
     return {"отдел": dept, "название": fam.get("title") or dept,
             "профиль": проф or None,

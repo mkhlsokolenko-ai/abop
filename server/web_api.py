@@ -781,6 +781,10 @@ async def _startup() -> None:
         # закрывать = писать в Data Plane, а это не работа воркеров прогонов.
         from . import sessions as _sessions  # noqa: E402
         _asyncio.create_task(_sessions.жнец_loop())
+        # Уборка срока прав (шаг 5 плана прав): active с till < сегодня → expired, раз в час.
+        # На действие права не влияет — резолвер не читает просроченную строку с полуночи.
+        from .rights import sweeper as _rights_sweeper  # noqa: E402
+        _asyncio.create_task(_rights_sweeper.loop())
     obs.log_event("info", "run_queue.started", role=РОЛЬ,
                   workers=run_queue.WORKERS if _исполняем else 0,
                   bus=run_bus.describe().get("bus"))

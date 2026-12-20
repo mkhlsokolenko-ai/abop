@@ -55,6 +55,162 @@ def esc(x) -> str:
     return _html.escape(str(x if x is not None else ""))
 
 
+# ── Маркдаун модели → HTML ──────────────────────────────────────────────────────
+# Навыки отвечают маркдауном: заголовки, списки, таблицы. Отчёт экранировал текст как есть, и
+# нумерованный разбор читался одной слипшейся строкой («1. … 2. …»). Разбираем только то, что
+# модель реально пишет; всё экранировано до разбора, своих тегов текст принести не может.
+_КОД_СТРОКА = re.compile(r"`([^`\n]+)`")
+_ЖИРНЫЙ = re.compile(r"\*\*(?!\s)(.+?)(?<!\s)\*\*")
+_КУРСИВ = re.compile(r"(?<![\w*])\*(?!\s)([^*\n]+?)(?<!\s)\*(?![\w*])")
+_ССЫЛКА = re.compile(r"\[([^\]\n]+)\]\((https?://[^)\s]+)\)")
+_ЗАГОЛОВОК = re.compile(r"^ {0,3}(#{1,6})\s+(.+?)\s*#*\s*$")
+_ЛИНИЯ = re.compile(r"^ {0,3}([-*_])(?:\s*\1){2,}\s*$")
+_РАЗДЕЛИТЕЛЬ = re.compile(r"^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$")
+_ПУНКТ = re.compile(r"^(\s*)([-*+•—–]|\d{1,3}[.)])\s+(.*)$")
+
+
+def inline(x) -> str:
+    """Строчный маркдаун поверх экранированного текста: `код`, **жирный**, *курсив*, [текст](https://…).
+    Подчёркивания не трогаем: pm_intake и snake_case — идентификаторы, а не курсив."""
+    карман: list[str] = []
+
+    def в_карман(m):
+        карман.append(f"<code>{m.group(1)}</code>")
+        return f"\x00{len(карман) - 1}\x00"
+
+    s = _КОД_СТРОКА.sub(в_карман, esc(x))
+    s = _ССЫЛКА.sub(r"<a href='\2' target='_blank' rel='noopener'>\1</a>", s)
+    s = _ЖИРНЫЙ.sub(r"<b>\1</b>", s)
+    s = _КУРСИВ.sub(r"<i>\1</i>", s)
+    return re.sub(r"\x00(\d+)\x00", lambda m: карман[int(m.group(1))], s)
+
+
+def клетка(x) -> str:
+    """Значение в графе таблицы: строчный маркдаун, переносы строки — <br>, маркер списка — точкой.
+    Список разметкой внутри узкой графы рвёт таблицу, а перенос читателю нужен."""
+    return "<br>".join(inline(re.sub(r"^\s*(?:[-*+•—–]|\d{1,3}[.)])\s+", "• ", ч))
+                      for ч in str(x if x is not None else "").replace("\r\n", "\n").split("\n"))
+
+
+def _ячейки(строка: str) -> list[str]:
+    return [c.strip() for c in строка.strip().strip("|").split("|")]
+
+
+def _таблица(шапка: list[str], разделитель: str, тело: list[list[str]]) -> str:
+    def графа(c: str, i: int, тег: str) -> str:
+        м = _ячейки(разделитель)[i] if i < len(_ячейки(разделитель)) else ""
+        стиль = " style='text-align:right'" if м.endswith(":") and м.startswith("-") else \
+            " style='text-align:center'" if м.startswith(":") and м.endswith(":") else ""
+        return f"<{тег}{стиль}>{inline(c)}</{тег}>"
+
+    ряд = lambda ячейки, тег: "<tr>" + "".join(графа(c, i, тег) for i, c in enumerate(ячейки)) + "</tr>"  # noqa: E731
+    return (f"<table class='tbl'><thead>{ряд(шапка, 'th')}</thead>"
+            f"<tbody>{''.join(ряд(р, 'td') for р in тело)}</tbody></table>")
+
+
+def _список(пункты: list) -> str:
+    """Пункты (отступ, маркер, текст, строки продолжения) → вложенные списки: пункт глубже
+    предыдущего — его ребёнок. Номер — из текста модели (`<li value>`): список, разорванный
+    абзацем, не начинает счёт заново."""
+    корни: list = []
+    стек: list = []                                  # [(отступ, узел)]
+    for отступ, маркер, текст, хвост in пункты:
+        у = {"o": маркер[0].isdigit(), "n": маркер.rstrip(".)"), "t": текст, "c": хвост, "д": []}
+        while стек and отступ <= стек[-1][0]:
+            стек.pop()
+        (стек[-1][1]["д"] if стек else корни).append(у)
+        стек.append((отступ, у))
+
+    номер = lambda у: f" value='{у['n']}'" if у["o"] else ""  # noqa: E731
+
+    def рендер(узлы: list) -> str:
+        out, к = [], 0
+        while к < len(узлы):
+            о = узлы[к]["o"]
+            группа = []
+            while к < len(узлы) and узлы[к]["o"] == о:
+                группа.append(узлы[к])
+                к += 1
+            ли = "".join(
+                f"<li{номер(у)}>" + inline(у["t"])
+                + "".join("<br>" + inline(х) for х in у["c"]) + рендер(у["д"]) + "</li>" for у in группа)
+            out.append(f"<ol>{ли}</ol>" if о else f"<ul>{ли}</ul>")
+        return "".join(out)
+
+    return рендер(корни)
+
+
+def _это_таблица(строки: list, i: int) -> bool:
+    return i + 1 < len(строки) and "|" in строки[i] and "|" in строки[i + 1] and bool(_РАЗДЕЛИТЕЛЬ.match(строки[i + 1]))
+
+
+def markdown(text) -> str:
+    """Текст навыка как структура: абзацы, заголовки #…######, списки (вложенность — по отступу),
+    таблицы GFM, цитаты >, линии ---, код ```. Мягкий перенос строки — <br>: как написала модель."""
+    строки = str(text if text is not None else "").replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    out: list[str] = []
+    i = 0
+    while i < len(строки):
+        s = строки[i].strip()
+        if not s:
+            i += 1
+            continue
+        м = _ЗАГОЛОВОК.match(строки[i])
+        if м:
+            ур = min(len(м.group(1)) + 3, 6)        # # в ответе навыка — подзаголовок раздела отчёта: h4…h6
+            out.append(f"<h{ур}>{inline(м.group(2))}</h{ур}>")
+            i += 1
+        elif s.startswith("```"):
+            код = []
+            i += 1
+            while i < len(строки) and not строки[i].strip().startswith("```"):
+                код.append(строки[i])
+                i += 1
+            i += 1
+            out.append(f"<pre class='code'>{esc(chr(10).join(код))}</pre>")
+        elif _ЛИНИЯ.match(s):
+            out.append("<hr>")
+            i += 1
+        elif _это_таблица(строки, i):
+            шапка, разделитель = _ячейки(строки[i]), строки[i + 1]
+            тело, i = [], i + 2
+            while i < len(строки) and строки[i].strip() and "|" in строки[i]:
+                тело.append(_ячейки(строки[i]))
+                i += 1
+            out.append(_таблица(шапка, разделитель, тело))
+        elif s.startswith(">"):
+            цитата = []
+            while i < len(строки) and строки[i].strip().startswith(">"):
+                цитата.append(re.sub(r"^\s*>\s?", "", строки[i]))
+                i += 1
+            out.append(f"<blockquote>{markdown(chr(10).join(цитата))}</blockquote>")
+        elif _ПУНКТ.match(строки[i]):
+            блок = []
+            while i < len(строки):
+                п = _ПУНКТ.match(строки[i])
+                if п:
+                    блок.append((len(п.group(1)), п.group(2), п.group(3), []))
+                elif (строки[i].strip() and блок and not _это_таблица(строки, i)
+                      and not _ЗАГОЛОВОК.match(строки[i]) and not строки[i].strip().startswith(("```", ">"))
+                      and not _ЛИНИЯ.match(строки[i])):
+                    блок[-1][3].append(строки[i].strip())      # ленивое продолжение: перенос строки пункта
+                else:
+                    break
+                i += 1
+            out.append(_список(блок))
+        else:
+            абзац = [s]
+            i += 1
+            while i < len(строки) and строки[i].strip() and not _это_таблица(строки, i):
+                if (_ЗАГОЛОВОК.match(строки[i]) or _ПУНКТ.match(строки[i]) or _ЛИНИЯ.match(строки[i])
+                        or строки[i].strip().startswith(("```", ">"))):
+                    break
+                абзац.append(строки[i].strip())
+                i += 1
+            out.append("<p>" + "<br>".join(inline(x) for x in абзац) + "</p>")
+    return "".join(out)
+
+
 def _dig(obj, path: str):
     """Значение по пути «a.b.c» внутри структуры навыка. Нет такого пути — None."""
     cur = obj
@@ -308,15 +464,17 @@ def _b_prose(b: dict, result: dict, ctx: dict) -> str:
     работа в документ не попадала вовсе.
     """
     if not b.get("src") and str(b.get("text") or "").strip():
-        parts = str(b["text"]).split("\n\n")
-        body = "".join("<p>" + esc(x).replace("\n", "<br>") + "</p>" for x in parts if x.strip())
-        return (_h2(b) + f"<div class='prose'>{body}</div>") if body else ""
+        body = markdown(b["text"])
+        return (_h2(b) + f"<div class='prose md'>{body}</div>") if body else ""
     v = value(result, b.get("src") or "")
     if v in _EMPTY:
         return ""
-    parts = v if isinstance(v, list) else str(v).split("\n\n") if isinstance(v, str) else [v]
-    body = "".join("<p>" + esc(_flat(x)).replace("\n", "<br>") + "</p>" for x in parts if x not in _EMPTY)
-    return (_h2(b) + f"<div class='prose'>{body}</div>") if body else ""
+    if isinstance(v, str):
+        body = markdown(v)                      # маркдаун модели — структурой, а не слипшимся текстом
+    else:
+        body = "".join(markdown(x) if isinstance(x, str) else "<p>" + esc(_flat(x)) + "</p>"
+                       for x in (v if isinstance(v, list) else [v]) if x not in _EMPTY)
+    return (_h2(b) + f"<div class='prose md'>{body}</div>") if body else ""
 
 
 def _b_list(b: dict, result: dict, ctx: dict) -> str:

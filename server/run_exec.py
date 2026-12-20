@@ -38,7 +38,7 @@ from . import observability as obs
 from . import personal_kb, process_store, report_compose, report_store, run_cache_store, run_card
 from . import run_parts_store
 from . import run_queue
-from . import run_store, runner, schema_store, skill_store, skill_templates, skill_tools
+from . import run_store, runner, schema_store, skill_records, skill_store, skill_templates, skill_tools
 from . import slava, systems_store
 from .config import settings
 from .report_context import _labels_ctx, _report_context
@@ -2944,6 +2944,14 @@ async def _execute_agent_run(agent: dict, contract: dict, started_by: str, *, st
         _снимок_входов = _входы_прогона(agent)
     except Exception:  # noqa: BLE001 — снимок не должен ронять прогон
         _снимок_входов = {}
+    _skill_records: list[dict] = []
+
+    async def _record_sink(res):
+        """Расчёты волны — в сущности отдела (pm_assessment): их читает навык следующей волны."""
+        _skill_records.extend(await skill_records.sink(
+            res, contract=contract, actor=started_by,
+            trace_id=(obs.current_trace_id() if hasattr(obs, "current_trace_id") else "") or ""))
+
     result = await runner.run_live(agent, contract, ape.skill_safety,
                                    data_query=ape.data_query,
                                    skill_sources=ape.skill_datasources_resolved,
@@ -2960,7 +2968,9 @@ async def _execute_agent_run(agent: dict, contract: dict, started_by: str, *, st
                                    on_progress=_on_skill_progress,
                                    board=_board, data_snapshot=data_snapshot, arbiter_ask=_arbiter_ask,
                                    limits=_limits or None, long_boards=_long_boards or None,
-                                   parts=_parts)
+                                   parts=_parts, record_sink=_record_sink)
+    if _skill_records:
+        result["skill_records"] = _skill_records      # что и почему записано в Data Plane
     # F11: снимок входов в результате — {сущность: сигнатура версии}; отпечаток тот же, что
     # инвалидирует кэш, так что числа прогона и снимок согласны всегда.
     result["входы"] = _снимок_входов

@@ -78,7 +78,10 @@ async def список(u: dict = Depends(user)) -> dict:
 
 @router.post("/api/llm/keys")
 async def выдать(body: dict, u: dict = Depends(user)) -> dict:
-    """Завести ключ. Строка ключа в ответе — один раз, дальше только хэш."""
+    """Завести ключ. Строка ключа в ответе — один раз, дальше только хэш. Срок (G9 плана прав): `term`
+    обязателен — лестница 7·30·90·180·365 или дата до года. Гейт `keys` в `off`/`shadow` отдаёт ключ
+    без срока как прежде (тень пишет строку `term_required`), в `enforce` — 422 `term_required`."""
+    from ..rights import gates, terms
     require_level(u, "manager")
     name = str((body or {}).get("name") or "").strip()
     if not name:
@@ -89,16 +92,23 @@ async def выдать(body: dict, u: dict = Depends(user)) -> dict:
         raise HTTPException(422, "limit_rub_day: дневной лимит в рублях (число)")
     if лимит < 0:
         raise HTTPException(422, "limit_rub_day: не бывает отрицательного дневного лимита")
+    try:
+        срок, _ = terms.parse(body)                      # ошибка в сроке — 422 в любом режиме гейта
+    except terms.TermError as ош:
+        raise HTTPException(422, f"{ош.code}: {ош.why}")
+    if срок is None and gates.term_gate("llm_key", name[:80]):
+        raise HTTPException(422, "term_required: укажите срок ключа — term: {days: 7|30|90|180|365} "
+                                 "или {date: 'YYYY-MM-DD'}, не дольше года")
     pool = str((body or {}).get("pool") or "").strip()
     await _гейт_пула(pool, u)
     модели = [str(m or "").strip() for m in ((body or {}).get("allowed_models") or [])
               if str(m or "").strip()]
     if any("," in m or " " in m for m in модели):
         raise HTTPException(422, "allowed_models: список имён моделей, каждое — отдельный элемент")
-    rec = await llm_keys.выдать(u, name, лимит or None, pool, модели or None)
+    rec = await llm_keys.выдать(u, name, лимит or None, pool, модели or None, till=срок or "")
     await audit_store.record(u.get("name") or u.get("sub") or "dev", "llm.key.create",
                              rec["id"], {"имя": name, "лимит_день": лимит or None, "пул": pool,
-                                         "allowed_models": модели})
+                                         "allowed_models": модели, "срок": срок or "без срока"})
     obs.log_event("info", "llm.key.create", id=rec["id"], who=u.get("name") or u.get("sub"))
     return rec
 

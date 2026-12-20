@@ -525,13 +525,15 @@ async def run_live(agent: dict, contract: dict, safety_of, *, data_query, skill_
                    tool_loop=None, actor: str = "", trace_id: str = "", on_progress=None,
                    budget: dict | None = None, board=None, data_snapshot: dict | None = None,
                    arbiter_ask=None, limits: dict | None = None,
-                   long_boards: dict | None = None, parts=None) -> dict:
+                   long_boards: dict | None = None, parts=None, record_sink=None) -> dict:
     """НАСТОЯЩИЙ прогон: governance-каркас (run_agent) + для каждого навыка с data-scope
     собирает РЕАЛЬНЫЕ данные из canonical store (data_query) и прогоняет их через LLM
     (тело навыка = методика) → находки на доску. Числа — только из данных (анти-галлюцинация).
     blocked_entities — сущности, закрытые ABAC (система вне scope семьи): навык их НЕ читает.
     long_boards — уже РАЗРЕШЁННЫЕ долгие области доски {«user»|«family»: записи}. Права решает
     вызывающая сторона: рантайм не знает ни JWT, ни семей пользователя, и выдумывать их ему нельзя.
+    record_sink — async (выходы волны) → записи Data Plane: зовётся после каждой волны, до старта
+    следующей (skill_records) — навык читает результат предыдущего из сущности.
     parts — кэш готовых частей между попытками: {"done": {навык: результат}, "save": async (навык, результат)}.
     Длинная цепочка не укладывалась в таймаут попытки, и работа терялась ЦЕЛИКОМ — вместе с уже
     отработавшими навыками и оплаченными токенами. С кэшем следующая попытка считает только то,
@@ -1028,6 +1030,13 @@ async def run_live(agent: dict, contract: dict, safety_of, *, data_query, skill_
                 produced[r["skill"]] = st        # доступно навыкам следующих волн по их контракту
                 _board.put_structured(r["skill"], st,
                                       (skill_schemas.get(r["skill"]) or {}).get("produces"))
+        # Расчёты волны — в сущности отдела ДО старта следующей: идея-селектор читает оценки
+        # оценщика из Data Plane, а не переоценивает заявку (прогон 20.12 — до prioritize не дошёл).
+        if record_sink is not None:
+            try:
+                await record_sink(res)
+            except Exception:  # noqa: BLE001 — запись не условие прогона
+                pass
     base["run_metrics"]["waves"] = len(_waves(skills, graph.get("edges") or []))
     # Навыки, которым не дали ни данных, ни документов. Это не ошибка прогона, но читатель отчёта
     # обязан знать, что часть выводов стоит на общих знаниях модели, а не на его данных.

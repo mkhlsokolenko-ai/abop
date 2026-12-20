@@ -866,7 +866,7 @@ async def run_queue_stats(u: dict = Depends(user)) -> dict:
 async def _finding_system_visible(run: dict, u: dict, cache: dict) -> bool:
     sid = (run.get("audit_scope") or {}).get("граница_расчёта")
     family = u.get("department")
-    if not sid or family in (None, "*"):
+    if not sid or family == "*":
         return True
     if sid not in cache:
         cache[sid] = await systems_store.get(sid) or {}

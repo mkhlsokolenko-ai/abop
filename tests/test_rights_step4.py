@@ -212,7 +212,7 @@ def test_pg_владелец_версии():
 
 def test_гейты_выключены_расписание_идёт_от_владельца_и_ничего_не_считает(env, monkeypatch):
     put = _capture_enqueue(monkeypatch)
-    assert run(gates.modes()) == {n: "off" for n in gates.GATES} and len(gates.GATES) == 7
+    assert run(gates.modes()) == {n: "off" for n in gates.GATES} and len(gates.GATES) == 11
     agent = _agent()
     assert (run(gates.run_allowed("run", "u1", agent)).allow, run(gates.run_allowed("run", "", agent)).verdict) == (True, None)
     assert _fire(agent)["status"] == "fired"

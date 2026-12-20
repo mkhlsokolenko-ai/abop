@@ -88,7 +88,20 @@ async def обменять_код(channel: str, body: dict, request: Request,
         raise HTTPException(429, f"слишком много попыток обмена: предел {_ПРЕДЕЛ} за {int(_ОКНО)} с")
     код = str((body or {}).get("code") or "").strip().upper()
     куда = str((body or {}).get("external_id") or "").strip()
-    итог = await channel_tokens.обменять_код(код, channel, куда)
+    # G9 плана прав: срок привязки обязателен (лестница ≤365). Ошибка в сроке — 422 всегда; без срока
+    # гейт `keys` в off/shadow вяжет как прежде, в enforce — 422, и код НЕ сгорает (гейт до обмена).
+    from ..rights import gates, terms
+    try:
+        срок, _ = terms.parse(body)
+    except terms.TermError as ош:
+        raise HTTPException(422, f"{ош.code}: {ош.why}")
+    if срок is None and gates.mode("keys") != "off":
+        sub = await channel_tokens.владелец_кода(код, channel)      # зовёт бот: строка — на владельца кода
+        eff = await gates.subject_effect(sub) if sub else None
+        if gates.term_gate("channel_token", channel, eff=eff):
+            raise HTTPException(422, "term_required: укажите срок привязки — term: {days: 7|30|90|180|365} "
+                                     "или {date: 'YYYY-MM-DD'}, не дольше года")
+    итог = await channel_tokens.обменять_код(код, channel, куда, till=срок or "")
     if not итог.get("ok"):
         obs.log_event("warning", "channel.exchange_failed", channel=channel)
         raise HTTPException(400, итог.get("почему") or "код не подходит")

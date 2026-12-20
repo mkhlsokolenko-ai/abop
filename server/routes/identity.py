@@ -52,7 +52,7 @@ async def identity_me(u: dict = Depends(user)) -> dict:
 @router.get("/api/identity/{uid}")
 async def identity_get(uid: str, u: dict = Depends(user)) -> dict:
     """Сквозной профиль пользователя по UID. Свой профиль — всем; чужой — только admin/support (*)."""
-    if uid != _uid_of(u) and u.get("department") not in ("*", None):
+    if uid != _uid_of(u) and u.get("department") != "*":
         raise HTTPException(403, "нет доступа к чужой идентичности")
     return await identity_store.bundle(uid)
 

@@ -135,6 +135,25 @@ CREATE TABLE IF NOT EXISTS rights_shadow (
     revision      BIGINT
 );
 CREATE INDEX IF NOT EXISTS rights_shadow_tenant_idx ON rights_shadow (tenant, ts);
+
+CREATE TABLE IF NOT EXISTS rights_notify (
+    id            BIGSERIAL PRIMARY KEY,
+    tenant        TEXT NOT NULL,
+    created       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    to_sub        TEXT NOT NULL,
+    event         TEXT NOT NULL,
+    flag          TEXT NOT NULL,
+    subject_kind  TEXT,
+    subject_id    TEXT,
+    resource_kind TEXT,
+    resource_id   TEXT,
+    text          TEXT NOT NULL,
+    payload       JSONB NOT NULL DEFAULT '{}'::jsonb,
+    dedup         TEXT,
+    sent_at       TIMESTAMPTZ
+);
+CREATE UNIQUE INDEX IF NOT EXISTS rights_notify_dedup_idx ON rights_notify (tenant, dedup) WHERE dedup IS NOT NULL;
+CREATE INDEX IF NOT EXISTS rights_notify_pending_idx ON rights_notify (to_sub, tenant, sent_at) WHERE sent_at IS NULL;
 """
 
 _COLS = ("id tenant subject_kind subject_id dept_id resource_kind resource_id action scope source request_id basis "
@@ -660,6 +679,101 @@ async def shadow_prune(tenant: str | None = None, days: int = 30) -> int:
     from ..db import _conn
     async with _conn() as conn:
         cur = await conn.execute("DELETE FROM rights_shadow WHERE tenant=%s AND ts<%s", (tenant, before))
+        return cur.rowcount or 0
+
+
+# ── аутбокс уведомлений (шаг 5, §5) ────────────────────────────────────────────────────────────
+# «кому, что, создано, отправлено»: строку рождает событие прав, забирает адресат (бот в чате —
+# GET /api/me/notify) и отмечает отправку. `dedup` — «не чаще одного» (срок кончается — раз на строку).
+
+_NOTIFY_COLS = ("id tenant created to_sub event flag subject_kind subject_id resource_kind resource_id text "
+                "payload dedup sent_at").split()
+_NOTIFY_INS = tuple(c for c in _NOTIFY_COLS if c != "id")   # id — BIGSERIAL
+NOTIFY_EVENTS = ("request_open", "request_decided", "expiring", "revoked", "expired")
+
+
+async def notify_add(tenant: str | None = None, *, to_sub: str, event: str, flag: str, text: str,
+                     subject_kind: str | None = None, subject_id: str | None = None,
+                     resource_kind: str | None = None, resource_id: str | None = None,
+                     payload: dict | None = None, dedup: str | None = None) -> int | None:
+    """Строка аутбокса: кому, что, создано. Тот же `dedup` у арендатора уже был — None (повтор не пишется)."""
+    tenant = tenant or текущий()
+    if event not in NOTIFY_EVENTS:
+        raise ValueError(f"event {event!r} не из {NOTIFY_EVENTS}")
+    row = {"tenant": tenant, "created": _now(), "to_sub": to_sub, "event": event, "flag": flag,
+           "subject_kind": subject_kind, "subject_id": subject_id, "resource_kind": resource_kind,
+           "resource_id": resource_id, "text": text, "payload": payload or {}, "dedup": dedup, "sent_at": None}
+    if not _has_pg():
+        box = _mem(tenant).setdefault("notify", [])
+        if dedup and any(r.get("dedup") == dedup for r in box):
+            return None
+        box.append(_jsonable(dict(row)) | {"id": len(box) + 1})
+        return len(box)
+    from ..db import _conn
+    vals = [json.dumps(row[c]) if c == "payload" else row[c] for c in _NOTIFY_INS]
+    marks = ", ".join("%s::jsonb" if c == "payload" else "%s" for c in _NOTIFY_INS)
+    async with _conn() as conn:
+        cur = await conn.execute(
+            "INSERT INTO rights_notify (" + ", ".join(_NOTIFY_INS) + ") VALUES (" + marks + ") "
+            "ON CONFLICT (tenant, dedup) WHERE dedup IS NOT NULL DO NOTHING RETURNING id", vals)
+        rec = await cur.fetchone()
+    return int(rec[0]) if rec else None
+
+
+async def notify_pending(tenant: str | None = None, *, to_sub: str, events=(), limit: int = 50) -> list[dict]:
+    """Неотправленные строки адресата в порядке событий (старые первыми); `events` — отбор по событиям."""
+    tenant = tenant or текущий()
+    if not _has_pg():
+        return [dict(r) for r in _mem(tenant).get("notify", [])
+                if r["to_sub"] == to_sub and not r.get("sent_at") and (not events or r["event"] in events)][:limit]
+    from ..db import _conn
+    sql = ("SELECT " + ", ".join(_NOTIFY_COLS) + " FROM rights_notify WHERE tenant=%s AND to_sub=%s AND sent_at IS NULL")
+    args: list = [tenant, to_sub]
+    if events:
+        sql += " AND event = ANY(%s)"
+        args.append(list(events))
+    async with _conn() as conn:
+        cur = await conn.execute(sql + " ORDER BY id LIMIT %s", args + [int(limit)])
+        return await _rows(cur)
+
+
+async def notify_sent(tenant: str | None = None, *, ids: list[int], to_sub: str = "") -> int:
+    """Отметить отправку; с `to_sub` — только строки адресата (чужие не трогаются). Сколько отмечено."""
+    tenant = tenant or текущий()
+    ids = [int(i) for i in ids if isinstance(i, int) and not isinstance(i, bool)]
+    if not ids:
+        return 0
+    now = _now()
+    if not _has_pg():
+        n = 0
+        for r in _mem(tenant).get("notify", []):
+            if r["id"] in ids and not r.get("sent_at") and (not to_sub or r["to_sub"] == to_sub):
+                r["sent_at"] = now.isoformat()
+                n += 1
+        return n
+    from ..db import _conn
+    sql = "UPDATE rights_notify SET sent_at=%s WHERE tenant=%s AND id = ANY(%s) AND sent_at IS NULL"
+    args: list = [now, tenant, ids]
+    if to_sub:
+        sql += " AND to_sub=%s"
+        args.append(to_sub)
+    async with _conn() as conn:
+        cur = await conn.execute(sql, args)
+        return cur.rowcount or 0
+
+
+async def notify_prune(tenant: str | None = None, days: int = 30) -> int:
+    """Убрать строки старше `days` (отправленные и осевшие без подписки): история живёт в `rights_audit`."""
+    tenant = tenant or текущий()
+    before = _now() - timedelta(days=days)
+    if not _has_pg():
+        box = _mem(tenant).get("notify", [])
+        keep = [r for r in box if r["created"] >= before.isoformat()]
+        _mem(tenant)["notify"] = keep
+        return len(box) - len(keep)
+    from ..db import _conn
+    async with _conn() as conn:
+        cur = await conn.execute("DELETE FROM rights_notify WHERE tenant=%s AND created<%s", (tenant, before))
         return cur.rowcount or 0
 
 

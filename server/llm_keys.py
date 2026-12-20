@@ -31,7 +31,8 @@ CREATE TABLE IF NOT EXISTS llm_keys (
     limit_rub_day NUMERIC,
     active        BOOL NOT NULL DEFAULT true,
     created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
-    last_used_at  TIMESTAMPTZ
+    last_used_at  TIMESTAMPTZ,
+    till          DATE                       # G9 плана прав: последний день действия ключа (срок выдачи)
 );
 """
 
@@ -55,12 +56,14 @@ async def init() -> None:
         # R-04 (16.12): модельный allowlist на ключе — политика шлюза (llm_policy).
         await conn.execute("ALTER TABLE llm_keys ADD COLUMN IF NOT EXISTS allowed_models JSONB "
                            "NOT NULL DEFAULT '[]'::jsonb")
+        # G9 плана прав (20.12): срок ключа — последний день действия; пусто = ключ выдан до сроков
+        await conn.execute("ALTER TABLE llm_keys ADD COLUMN IF NOT EXISTS till DATE")
 
 
 # кортеж имён (R-04 фикс: строка ломала _строка — .index давал позицию СИМВОЛА
 # в строке, а не колонки, keyed-доступ падал IndexError на проде)
 _КОЛОНКИ = ("id", "name", "sub", "owner_name", "department", "limit_rub_day",
-            "active", "created_at", "last_used_at", "pool", "allowed_models")
+            "active", "created_at", "last_used_at", "pool", "allowed_models", "till")
 _SQL_КОЛОНКИ = ", ".join(_КОЛОНКИ)
 
 
@@ -76,7 +79,20 @@ def _строка(r, ключи: tuple) -> dict:
     return {"id": r[0], "name": r[1], "sub": r[2], "owner_name": r[3], "department": r[4],
             "limit_rub_day": float(r[5]) if r[5] is not None else None, "active": bool(r[6]),
             "created_at": str(r[7] or ""), "last_used_at": str(r[8] or ""),
-            "pool": str(r[9] or ""), "allowed_models": [str(m) for m in (ам or [])]}
+            "pool": str(r[9] or ""), "allowed_models": [str(m) for m in (ам or [])],
+            "till": str(r[-1] or "")[:10] if "till" in ключи else ""}
+
+
+def истёк(запись: dict, *, сегодня=None) -> bool:
+    """Срок ключа прошёл (G9): `till` — последний день действия. Ключ без срока не стареет — так жили
+    все ключи до гейта `keys`."""
+    до = str((запись or {}).get("till") or "")[:10]
+    if not до:
+        return False
+    if сегодня is None:
+        import datetime as _dt
+        сегодня = _dt.date.today()
+    return str(сегодня) > до
 
 
 def _хэш(строка: str) -> str:
@@ -97,9 +113,11 @@ def _день_лимита(запись: dict) -> float:
 # ── выдача и поиск ─────────────────────────────────────────────────────────────────────────────
 
 async def выдать(u: dict, name: str, limit_rub_day: float | None, pool: str = "",
-                 allowed_models: list[str] | None = None) -> dict:
+                 allowed_models: list[str] | None = None, till: str = "") -> dict:
     """Завести ключ. Строка возвращается ОДИН раз — дальше её знает только владелец.
-    allowed_models (R-04) — модельный allowlist ключа; пусто = ключ не сужает политику."""
+    allowed_models (R-04) — модельный allowlist ключа; пусто = ключ не сужает политику.
+    till (G9 плана прав) — последний день действия, ISO-дата; пусто — без срока (так выдали все ключи
+    до гейта `keys`; дальше срок обязателен — `routes/llm_keys.выдать`)."""
     строка = _строка_ключа()
     import json as _json
     модели = [str(m or "").strip() for m in (allowed_models or []) if str(m or "").strip()]
@@ -110,16 +128,16 @@ async def выдать(u: dict, name: str, limit_rub_day: float | None, pool: st
            "limit_rub_day": float(limit_rub_day) if limit_rub_day else None,
            "pool": str(pool or "")[:80],
            "allowed_models": list(dict.fromkeys(модели)),
-           "active": True, "created_at": "", "last_used_at": ""}
+           "active": True, "created_at": "", "last_used_at": "", "till": str(till or "")[:10]}
     if _has_pg():
         from .db import _conn
         async with _conn() as conn:
             await conn.execute(
                 "INSERT INTO llm_keys(id,name,key_hash,sub,owner_name,department,limit_rub_day,pool,"
-                "allowed_models,active) VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb,%s)",
+                "allowed_models,active,till) VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb,%s,%s)",
                 (rec["id"], rec["name"], rec["key_hash"], rec["sub"], rec["owner_name"],
                  rec["department"], rec["limit_rub_day"], rec["pool"],
-                 _json.dumps(rec["allowed_models"]), True))
+                 _json.dumps(rec["allowed_models"]), True, rec["till"] or None))
     else:
         _MEM[rec["id"]] = dict(rec)
     out = dict(rec)
@@ -145,7 +163,8 @@ async def найти(id_: str) -> dict | None:
 
 async def найти_по_хэшу(хэш: str) -> dict | None:
     """Ключ по хэшу строки — вход внешнего эндпоинта §5.8 (Bearer vk-…): строку не
-    храним, находим запись хэшем. Не активен — не найден: отозванный ключ отвергается."""
+    храним, находим запись хэшем. Не активен — не найден: отозванный ключ отвергается;
+    с истёкшим сроком (`till` прошёл, G9) — то же."""
     хэш = str(хэш or "").strip()
     if not хэш:
         return None
@@ -153,13 +172,14 @@ async def найти_по_хэшу(хэш: str) -> dict | None:
         from .db import _conn
         async with _conn() as conn:
             cur = await conn.execute(
-                f"SELECT {_SQL_КОЛОНКИ} FROM llm_keys WHERE key_hash=%s AND active", (хэш,))
+                f"SELECT {_SQL_КОЛОНКИ} FROM llm_keys WHERE key_hash=%s AND active "
+                "AND (till IS NULL OR till >= CURRENT_DATE)", (хэш,))
             r = await cur.fetchone()
         if not r:
             return None
         return _строка(r, _КОЛОНКИ)
     for rec in _MEM.values():
-        if rec.get("key_hash") == хэш and rec.get("active"):
+        if rec.get("key_hash") == хэш and rec.get("active") and not истёк(rec):
             return dict(rec)
     return None
 
@@ -197,6 +217,7 @@ async def видимые(u: dict) -> list[dict]:
     for r in видимые_:
         v = dict(r)
         v.pop("key_hash", None)
+        v["истёк"] = истёк(r)
         v["потрачено_за_день"] = round(await потрачено_за_день(r["id"]), 2)
         out.append(v)
     return out
@@ -339,9 +360,9 @@ async def исчерпан(запись: dict) -> bool:
 async def доступен(id_: str, u: dict) -> dict | None:
     """Ключ для запуска: существует, активен, и этот человек имеет право им списывать
     (владелец или коллега по отделу — как видимость, но без admin-обхода: админ
-    запускает СВОИ прогоны, чужой ключ ему брать незачем)."""
+    запускает СВОИ прогоны, чужой ключ ему брать незачем). Истёкший по сроку — как отозванный."""
     rec = await найти(id_)
-    if not rec or not rec.get("active"):
+    if not rec or not rec.get("active") or истёк(rec):
         return None
     sub = str(u.get("sub") or "")
     if rec["sub"] == sub:

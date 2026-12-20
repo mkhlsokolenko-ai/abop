@@ -81,13 +81,25 @@ def разрешённые_слоями(пол: dict, *, level: str = "", depart
 
 async def разрешённые(u: dict | None = None, ключ: dict | None = None) -> list[str] | None:
     """Эффективный allowlist для человека (JWT) и/или виртуального ключа.
-    Внешний вызов по ключу — роли нет (нет JWT): работают global ∩ department(ключа) ∩ ключ."""
+    Внешний вызов по ключу — роли нет (нет JWT): работают global ∩ department(ключа) ∩ ключ.
+    Шаг 6 прав (G3): через гейт `models` — рядом со старой политикой считается allowlist по виду
+    `models` эффекта субъекта (у ключа — его владельца); в enforce отдаёт он."""
     пол = await политика()
-    return разрешённые_слоями(
+    legacy = разрешённые_слоями(
         пол,
         level=str((u or {}).get("level") or ""),
         department=str((u or {}).get("department") or (ключ or {}).get("department") or ""),
         allowed_key=(ключ or {}).get("allowed_models") if ключ else None)
+    from .rights import gates
+    if (await gates.modes()).get("models", "off") == "off":
+        return legacy
+    eff = gates.effect()                                             # эффект задачи запроса (deps.user → prepare)
+    if eff is None:
+        if u is not None:
+            eff = await gates.caller_effect(u)
+        elif (ключ or {}).get("sub"):
+            eff = await gates.subject_effect(str(ключ["sub"]))
+    return gates.models_gate(legacy, eff=eff)
 
 
 def сузить(каскад: list[str] | None, allow: list[str] | None) -> list[str] | None:

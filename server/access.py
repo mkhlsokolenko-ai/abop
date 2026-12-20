@@ -18,8 +18,9 @@ from .deps import _гейты
 
 
 def scope_key(*, department: str | None = None, family: str | None = None) -> str:
-    """Ключ ABAC-области. admin/support приходят с department='*' (сквозной доступ)."""
-    return (department or family or "*") or "*"
+    """Ключ ABAC-области. admin приходит с department='*' (сквозной доступ); без отдела и
+    семьи — пусто: только публичное (fail-closed, решение 17.12)."""
+    return department or family or ""
 
 
 def can_reach_system(key: str, system: dict) -> tuple[bool, str]:
@@ -67,7 +68,7 @@ def can_reach_family(department: str | None, family: str) -> bool:
     """ABAC-изоляция знания: отдел вправе читать/писать корпус семьи? admin/support ('*') ⇒ везде;
     иначе department должен совпасть с family. Так аналитик не читает вектор-корпус архитектуры.
     Гейт G2 плана прав — тот же, что `deps.can_see_family`."""
-    return _гейты().gate("dept", "read", "dept", family, department in ("*", None) or department == family).allow
+    return _гейты().gate("dept", "read", "dept", family, department == "*" or department == family).allow
 
 
 async def audit_denial(actor: str, key: str, system_id: str, action: str, reason: str) -> None:

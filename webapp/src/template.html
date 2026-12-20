@@ -2358,6 +2358,19 @@
                 <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">новый пароль<input value="{{ accPass }}" onInput="{{ setAccPass }}" placeholder="оставьте пустым — пароль не меняется" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px; font-family: 'JetBrains Mono', monospace;" /><span style="font-size: 11px; color: var(--w45);">действующий пароль — человек сменит сам в профиле; значение живёт в Keycloak, ABOP его не хранит</span></label>
                 <label style="display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: var(--w62);"><input type="checkbox" checked="{{ accLogout }}" onChange="{{ setAccLogout }}" style="width: 15px; height: 15px;" />применить сразу — выгнать живые сессии (права придут со следующим входом)</label>
               </div>
+              <!-- BOT_REDESIGN §9.7: приглашение в Telegram-бота и статус привязки в карточке -->
+              <div style="border: 1px solid var(--w14); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px;">
+                <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                  <div style="flex: 1; min-width: 180px; display: flex; flex-direction: column; gap: 3px;">
+                    <span style="font-size: 11px; color: var(--w55);">Telegram-бот</span>
+                    <span style="font-size: 12px; color: {{ accBotColor }};">{{ accBotNote }}</span>
+                  </div>
+                  <button sc-camel-on-click="{{ inviteBot }}" style="padding: 8px 12px; border-radius: 9px; border: 1px solid rgba(129,140,248,.45); background: rgba(99,102,241,.16); color: var(--ink); font-size: 12px; font-weight: 600;">{{ accBotBtn }}</button>
+                </div>
+                <sc-if value="{{ accBotLink }}" hint-placeholder-val="{{ false }}">
+                  <div style="font-size: 11px; color: var(--w45); word-break: break-all; user-select: all;">почта не ушла — передайте ссылку сами: {{ accBotLink }}</div>
+                </sc-if>
+              </div>
               <div style="display: flex; gap: 10px; justify-content: flex-end;">
                 <button sc-camel-on-click="{{ closeDlg7 }}" style="padding: 9px 16px; border: 1px solid var(--w14); border-radius: 10px; background: var(--w5); color: var(--ink); font-size: 12.5px; font-weight: 600;">Отмена</button>
                 <button sc-camel-on-click="{{ saveAccess }}" style="padding: 9px 16px; border: none; border-radius: 10px; background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff; font-size: 12.5px; font-weight: 600;">Сохранить</button>
@@ -4812,6 +4825,7 @@ class Component extends DCLogic {
     linkKind: 'seq', skillEdits: {}, role: 'admin', secTab: 'RBAC', secFilter: 'все',
     modelCfg: { standard: { model: 'local/qwen3-30b-a3b', temp: '0.2' }, research: { model: 'deepseek-v3', temp: '0.2' }, code: { model: 'gpt-oss-120b', temp: '0.0' }, perimeter: { model: 'local-qwen-32b', temp: '0.2' } },
     defaultProfile: 'research', settingsSub: 'over', accDlg: null, massSel: {}, inviteDraft: null,
+    botInvites: { 'приглашения': [], 'привязки': [] }, botInviteBusy: false, botInviteLink: '',
     quotaLimit: '4 000 ₽', quotaPolicy: 'ask', rightsAudit: '', billing: null,
     // «Расходы» (v9, экран #6): период/разрез — состояние экрана, возврат с ЛК их не сбрасывает.
     // spendLimits — лимиты скоупов (manager+), spendLimitDlg — A8: soft ≠ hard, окно, сброс.
@@ -5819,7 +5833,7 @@ class Component extends DCLogic {
     if (window.__abopLive === this) window.__abopLive = null;
   }
 
-  _canMutate() { var m=this.state.me; return !!m && ['manager','support','admin'].indexOf(m.level)>-1; } loadAdmin() { var self=this; self.setState({ adminLoading:true, adminErr:'' }); fetch('/api/admin/users').then(function(r){ if(!r.ok) throw new Error(r.status); return r.json(); }).then(function(d){ self.setState({ adminUsers: d.users||[], adminLoading:false }); }).catch(function(e){ self.setState({ adminUsers:[], adminLoading:false, adminErr:'нет доступа или ошибка ('+e.message+')' }); }); fetch('/api/admin/staff').then(function(r){ return r.ok ? r.json() : {staff:[]}; }).then(function(d){ self.setState({ adminStaff: d.staff||[] }); }).catch(function(){ self.setState({ adminStaff:[] }); }); fetch('/api/admin/audit').then(function(r){ return r.ok ? r.json() : {events:[]}; }).then(function(d){ self.setState({ adminAudit: d.events||[] }); }).catch(function(){ self.setState({ adminAudit:[] }); }); fetch('/api/admin/rbac').then(function(r){ return r.ok ? r.json() : {rows:[]}; }).then(function(d){ self.setState({ adminRbac: d.rows||[], adminRbacEnf: d.enforcement||null }); }).catch(function(){ self.setState({ adminRbac:[], adminRbacEnf:null }); }); fetch('/api/admin/grants').then(function(r){ return r.ok ? r.json() : {grants:[]}; }).then(function(d){ self.setState({ grantsList: d.grants||[] }); }).catch(function(){ self.setState({ grantsList:[] }); });
+  _canMutate() { var m=this.state.me; return !!m && ['manager','support','admin'].indexOf(m.level)>-1; } loadAdmin() { var self=this; self.setState({ adminLoading:true, adminErr:'' }); fetch('/api/admin/users').then(function(r){ if(!r.ok) throw new Error(r.status); return r.json(); }).then(function(d){ self.setState({ adminUsers: d.users||[], adminLoading:false }); }).catch(function(e){ self.setState({ adminUsers:[], adminLoading:false, adminErr:'нет доступа или ошибка ('+e.message+')' }); }); fetch('/api/admin/staff').then(function(r){ return r.ok ? r.json() : {staff:[]}; }).then(function(d){ self.setState({ adminStaff: d.staff||[] }); }).catch(function(){ self.setState({ adminStaff:[] }); }); fetch('/api/admin/audit').then(function(r){ return r.ok ? r.json() : {events:[]}; }).then(function(d){ self.setState({ adminAudit: d.events||[] }); }).catch(function(){ self.setState({ adminAudit:[] }); }); fetch('/api/admin/rbac').then(function(r){ return r.ok ? r.json() : {rows:[]}; }).then(function(d){ self.setState({ adminRbac: d.rows||[], adminRbacEnf: d.enforcement||null }); }).catch(function(){ self.setState({ adminRbac:[], adminRbacEnf:null }); }); fetch('/api/admin/grants').then(function(r){ return r.ok ? r.json() : {grants:[]}; }).then(function(d){ self.setState({ grantsList: d.grants||[] }); }).catch(function(){ self.setState({ grantsList:[] }); }); self.loadBotInvites();
     // #8 v9: рублёвые лимиты LLM (скоупы user/dept/agent/global) — карточки вкладки «Лимиты»
     fetch('/api/admin/llm-limits').then(function(r){ return r.ok ? r.json() : {'лимиты': []}; }).then(function(d){ self.setState({ adminLimits: (d && d['лимиты']) || [] }); }).catch(function(){ self.setState({ adminLimits: [] }); }); fetch('/scim/v2/ServiceProviderConfig').then(function(r){ self.setState({ scimOn: (r.status === 200 || r.status === 401) }); }).catch(function(){ self.setState({ scimOn: false }); }); } loadMcp() { var self=this; fetch('/api/mcp/servers').then(function(r){ return r.ok ? r.json() : {servers:[]}; }).then(function(d){ self.setState({ mcpServers: d.servers||[] }); }).catch(function(){ self.setState({ mcpServers:[] }); }); } mcpAction(id, act) { var self=this; var body='{}'; if(act==='reject'||act==='revoke'){ var n=window.prompt(act==='reject'?'Причина отклонения (обязательна):':'Причина отзыва (по желанию):'); if(act==='reject' && !n) return; body=JSON.stringify({ note:n||'' }); } fetch('/api/mcp/servers/'+encodeURIComponent(id)+'/'+act, { method:'POST', headers:{ 'Content-Type':'application/json' }, body:body }).then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ return {ok:r.ok, j:j||{}}; }); }).then(function(x){ if(!x.ok){ self.showToast('Не выполнено: '+((x.j&&x.j.detail)||'ошибка')); return; } var msg={discover:'Сервер проверен — тулы записаны', submit:'Отправлено на ревью', approve:'Опубликован', reject:'Отклонён', revoke:'Отозван'}[act]||'Готово'; self.showToast(msg); self.loadMcp(); }).catch(function(){ self.showToast('ABOP недоступен'); }); } mcpSave() { var self=this; var d=this.state.mcpDraft||{}; var body={ id:String(d.id||'').trim(), title:String(d.title||'').trim(), url:String(d.url||'').trim(), scope:String(d.scope||'').split(',').map(function(x){ return x.trim(); }).filter(Boolean) }; if(!body.id || !body.url){ self.showToast('Нужны имя и URL сервера'); return; } fetch('/api/mcp/servers', { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify(body) }).then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ return {ok:r.ok, j:j||{}}; }); }).then(function(x){ if(!x.ok){ self.showToast('Не сохранено: '+((x.j&&x.j.detail)||'ошибка')); return; } self.setState({ mcpDraft:{ id:'', title:'', url:'', scope:'' } }); self.loadMcp();
   // Archestra-приём «test & create»: проверка сервера в том же действии, что сохранение, —
@@ -6295,7 +6309,8 @@ class Component extends DCLogic {
     var u = (this.state.adminUsers || []).filter(function (x) { return x.id === uid; })[0];
     if (!u) return;
     var имя = String(u.name || u.username || '').split(' ');
-    this.setState({ modal: 'access', accDlg: { id: u.id, username: u.username, name: u.name || u.username, level: u.level || 'analyst', department: (u.department === '—' ? '' : u.department) || '', enabled: u.enabled !== false, password: '', logout: false, first: имя[0] || '', last: имя.slice(1).join(' ') || '' } });
+    this.setState({ modal: 'access', botInviteLink: '', accDlg: { id: u.id, username: u.username, name: u.name || u.username, level: u.level || 'analyst', department: (u.department === '—' ? '' : u.department) || '', enabled: u.enabled !== false, password: '', logout: false, first: имя[0] || '', last: имя.slice(1).join(' ') || '' } });
+    this.loadBotInvites();
     if (!(this.state.famOptions || []).length) {
       var self = this;
       fetch('/api/families').then(function (r) { return r.ok ? r.json() : { families: [] }; })
@@ -6423,6 +6438,29 @@ class Component extends DCLogic {
         self.loadAdmin();
       })
       .catch(function (e) { self.showToast('Не создано: ' + ((e && e.message) || e)); });
+  }
+  // BOT_REDESIGN §9.7: приглашение в Telegram-бота из карточки пользователя (POST /api/bot/invites)
+  loadBotInvites() {
+    var self = this;
+    fetch('/api/bot/invites').then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) { if (d && typeof d === 'object') self.setState({ botInvites: d }); })
+      .catch(function () {});
+  }
+  inviteBot() {
+    var self = this, d = this.state.accDlg;
+    if (!d || !d.id || this.state.botInviteBusy) return;
+    this.setState({ botInviteBusy: true, botInviteLink: '' });
+    fetch('/api/bot/invites', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sub: d.id }) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j || {} }; }); })
+      .then(function (x) {
+        self.setState({ botInviteBusy: false });
+        if (!x.ok) { self.showToast('В бота не приглашён: ' + ((x.j && x.j.detail) || 'ошибка')); return; }
+        var j = x.j || {};
+        if (j.mail_ok) self.showToast('Приглашение в бота отправлено на ' + (j.email || 'почту') + ' — пароль в письме');
+        else { self.setState({ botInviteLink: j.link || '' }); self.showToast('Почта не ушла — ссылку передайте сами' + (j.link ? '' : (j.diag ? ' (' + j.diag + ')' : ''))); }
+        self.loadBotInvites();
+      })
+      .catch(function () { self.setState({ botInviteBusy: false }); self.showToast('ABOP недоступен'); });
   }
 
   // «Отчёт ▸»: бланк отчёта живёт у прогона, а прогон клиента — у его находок. Прогонов
@@ -11321,6 +11359,25 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
         v: lv, label: ({ admin: 'администратор', support: 'поддержка', manager: 'менеджер', analyst: 'аналитик' })[lv],
         sel: ((s.accDlg || {}).level || 'analyst') === lv ? 'true' : 'false'
       })),
+      // BOT_REDESIGN §9.7: статус привязки к Telegram-боту и приглашение из карточки
+      accBotNote: (function () {
+        var a = s.accDlg || {}, bi = s.botInvites || {};
+        var priv = (bi['привязки'] || []).filter(function (x) { return x.sub === a.id; })[0];
+        if (priv) return 'привязан' + (priv.tg_username ? ' · @' + priv.tg_username : (priv.tg_id ? ' · tg ' + priv.tg_id : '')) + (priv.истекает ? ' · до ' + String(priv.истекает).slice(0, 10) : '');
+        var inv = (bi['приглашения'] || []).filter(function (x) { return x.sub === a.id; })[0];
+        if (inv) return 'приглашение: ' + (inv.статус || 'создано') + (inv.email ? ' · ' + inv.email : '');
+        return 'приглашения нет';
+      })(),
+      accBotColor: (function () {
+        var a = s.accDlg || {}, bi = s.botInvites || {};
+        return (bi['привязки'] || []).some(function (x) { return x.sub === a.id; }) ? 'var(--ok-ink)' : 'var(--w62)';
+      })(),
+      accBotBtn: s.botInviteBusy ? 'Отправляем…' : ((function () {
+        var a = s.accDlg || {}, bi = s.botInvites || {};
+        return (bi['приглашения'] || []).some(function (x) { return x.sub === a.id; });
+      })() ? 'Выслать заново' : 'Пригласить в бота'),
+      accBotLink: s.botInviteLink || '',
+      inviteBot: () => this.inviteBot(),
       inviteDlg: s.modal === 'invite',
       inv: s.inviteDraft || {},
       invUser: (s.inviteDraft || {}).username || '',
@@ -11362,7 +11419,7 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
       resetLimitOp: (s.spendLimitDlg || {}).есть ? 1 : 0.5,
       closeLimitDlg: () => this.setState({ modal: null, spendLimitDlg: null }),
       // #7: закрытие B1/B2/invite-окон — все черновики прав умирают вместе с окном
-      closeDlg7: () => this.setState({ modal: null, accDlg: null, inviteDraft: null, massDlg: null }),
+      closeDlg7: () => this.setState({ modal: null, accDlg: null, inviteDraft: null, massDlg: null, botInviteLink: '' }),
       saveAccess: () => this.saveAccess(),
       openInvite: () => this.openInvite(),
       saveInvite: () => this.saveInvite(),
@@ -11825,7 +11882,7 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
     var s = this.state, areas = s.procAreas || {};
     var path = (s.path && s.path.length) ? s.path : ['org'];
     for (var i = path.length - 1; i >= 0; i--) if (areas[path[i]] && areas[path[i]] !== '*') return areas[path[i]];
-    return (s.me && s.me.department) || '*';
+    return (s.me && s.me.department) || '';
   }
 
   // Карта процессов с сервера. AS-IS — применённая редакция (факт), TO-BE — она же с наложенным

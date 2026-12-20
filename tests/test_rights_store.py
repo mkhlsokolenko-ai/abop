@@ -151,7 +151,7 @@ def run_pg(body):
             await store.init()
             async with pool.connection() as c:   # чистый лист: тесты не зависят друг от друга
                 await c.execute("TRUNCATE rights_grants, rights_requests, rights_audit, rights_subjects, "
-                                "rights_meta, rights_shadow RESTART IDENTITY")
+                                "rights_meta, rights_shadow, rights_notify RESTART IDENTITY")
             await store.init()  # идемпотентно
             await body(pool)
         finally:
@@ -171,8 +171,8 @@ def test_pg_схема_выдача_и_эффект():
     async def body(pool):
         tables = [t[0] for t in await _q(pool, "SELECT table_name FROM information_schema.tables "
                                              "WHERE table_name ~ '^rights_' ORDER BY 1")]
-        assert tables == ["rights_audit", "rights_grants", "rights_meta", "rights_requests", "rights_shadow",
-                          "rights_subjects"]
+        assert tables == ["rights_audit", "rights_grants", "rights_meta", "rights_notify", "rights_requests",
+                          "rights_shadow", "rights_subjects"]
         assert [t[0] for t in await _q(pool, "SELECT tgname FROM pg_trigger WHERE tgrelid = 'rights_audit'::regclass")] \
             == ["rights_audit_ro"]
         g1 = await store.add_grant("acme", **DEPT)
@@ -283,4 +283,34 @@ def test_pg_тень_гейтов():
         assert await store.shadow_prune("acme", days=30) == 1 and await store.shadow_prune("acme", days=30) == 0
         assert [r["id"] for r in await store.shadow_rows("acme")] == [1]        # чужой арендатор не тронут
         assert len(await store.shadow_rows("other")) == 1
+    run_pg(body)
+
+
+@pg
+@pytest.mark.usefixtures("pg_")
+def test_pg_аутбокс_уведомлений():
+    """`rights_notify` (шаг 5): dedup — частичный уникальный индекс (пропущенная вставка сжигает id
+    последовательности — поэтому адресация по возвращённым id), чтение адресата, отметка, уборка."""
+    async def body(pool):
+        kw = dict(to_sub="iss|u1", event="revoked", flag="rights", text="отозвано")
+        first = await store.notify_add("acme", dedup="revoked:g1", **kw)
+        assert await store.notify_add("acme", dedup="revoked:g1", **kw) is None       # тот же dedup — не пишется
+        second = await store.notify_add("acme", **kw)                                 # без dedup — каждая запись своя
+        b = await store.notify_add("acme", to_sub="iss|u2", event="request_open", flag="decisions", text="заявка",
+                                   payload={"request_id": "req-1"}, subject_kind="user", subject_id="iss|u1")
+        assert (first, second, b) == (1, 3, 4)
+        assert await store.notify_add("other", dedup="revoked:g1", **kw) == 5        # dedup — в границах арендатора
+        assert [r["id"] for r in await store.notify_pending("acme", to_sub="iss|u1")] == [first, second]
+        assert [r["id"] for r in await store.notify_pending("acme", to_sub="iss|u1", limit=1)] == [first]
+        assert await store.notify_pending("acme", to_sub="iss|zz") == []
+        assert await store.notify_sent("acme", ids=[first, b, 99], to_sub="iss|u1") == 1  # чужая и несуществующая не считаются
+        assert [r["id"] for r in await store.notify_pending("acme", to_sub="iss|u1")] == [second]
+        row = await _q(pool, f"SELECT sent_at IS NOT NULL, payload->>'request_id', flag FROM rights_notify "
+                             f"WHERE tenant='acme' AND id IN ({first}, {b}) ORDER BY id")
+        assert [(bool(r[0]), r[1], r[2]) for r in row] == [(True, None, "rights"), (False, "req-1", "decisions")]
+        assert await store.notify_sent("acme", ids=[first]) == 0                      # уже отправлено
+        async with pool.connection() as c:
+            await c.execute(f"UPDATE rights_notify SET created = now() - interval '40 days' WHERE id = {second}")
+        assert await store.notify_prune("acme", days=30) == 1 and await store.notify_prune("acme", days=30) == 0
+        assert len(await _q(pool, "SELECT 1 FROM rights_notify WHERE tenant='other'")) == 1
     run_pg(body)

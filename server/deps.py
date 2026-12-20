@@ -115,8 +115,10 @@ def _identity(claims: dict, dev: bool = False) -> dict:
     dept = claims.get("department")
     if isinstance(dept, list):
         dept = dept[0] if dept else None
-    # admin/support видят всё (ABAC-область = *), даже если department не задан
-    if level in ("admin", "support"):
+    # fail-closed (решение 17.12, переход по техсписку 20.12): admin видит всё (область «*»)
+    # даже без department; support — не суперпользователь, отдел остаётся из токена; без
+    # атрибута — пустая область (только общее уровня организации).
+    if level == "admin":
         dept = "*"
     имя = str(claims.get("preferred_username") or claims.get("name") or "dev")
     return {"sub": claims.get("sub", "dev"), "name": имя,
@@ -126,7 +128,7 @@ def _identity(claims: dict, dev: bool = False) -> dict:
             "email": str(claims.get("email") or ""),
             "display": str(claims.get("name") or " ".join(
                 filter(None, (claims.get("given_name"), claims.get("family_name"))))),
-            "roles": roles, "level": level, "department": dept or "*", "dev": dev,
+            "roles": roles, "level": level, "department": dept or "", "dev": dev,
             # Токен сервис-аккаунта (client_credentials): это не человек, а субъект вида `service`
             # (шаг 4 прав, G8). Поле — clientId клиента, у людей пусто.
             "service": имя[len(СЕРВИС_ПРЕФИКС):] if имя.startswith(СЕРВИС_ПРЕФИКС) else "",
@@ -327,10 +329,24 @@ def _legacy_уровень(u: dict, minimum: str) -> bool:
 
 
 def can_see_family(u: dict, family: str) -> bool:
-    """ABAC: admin/support (область *) видят все семьи; иначе только свою (department == family).
-    Гейт G2 плана прав (§4): в тени новый вердикт только считается, наружу — этот; в enforce — новый."""
-    legacy = u.get("department") in ("*", None) or u.get("department") == family
+    """ABAC: admin (область *) видит все семьи; иначе только свою (department == family); без отдела —
+    отказ (fail-closed, решение 17.12). Гейт G2 плана прав (§4): в тени новый вердикт только считается,
+    наружу — этот; в enforce — новый."""
+    legacy = u.get("department") == "*" or u.get("department") == family
     return _гейты().gate("dept", "read", "dept", family, legacy).allow
+
+
+def can_decide_family(u: dict, family: str, action: str = "write") -> bool:
+    """G11 плана прав (§4): решение и чтение записи реестра — тому, кто в отделе записи (или admin).
+    Проверки не было вовсе: любой manager решал по любому отделу — поэтому legacy всегда True, и тень
+    считает ровно чужие ID. Запись без отдела (прогон ушёл) — только admin."""
+    return _гейты().gate("registry", action, "dept", family or "-", True).allow
+
+
+def can_work_family(u: dict, family: str, legacy: bool, action: str = "write") -> bool:
+    """G10 плана прав (§4): рабочая копия отдела — по эффекту (список: family «*» — «все копии», прежде
+    их видел manager+). `legacy` — прежнее правило вызывающего."""
+    return _гейты().gate("workspace", action, "dept", family or "-", legacy).allow
 
 
 def уровень_не_ниже(u: dict, minimum: str) -> bool:

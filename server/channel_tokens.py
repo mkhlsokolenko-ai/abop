@@ -130,7 +130,7 @@ CREATE TABLE IF NOT EXISTS channel_tokens (
     token_hash   TEXT NOT NULL,
     sub          TEXT NOT NULL,
     name         TEXT NOT NULL DEFAULT '',
-    department   TEXT NOT NULL DEFAULT '*',
+    department   TEXT NOT NULL DEFAULT '',
     created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
     last_used_at TIMESTAMPTZ,
     revoked      BOOLEAN NOT NULL DEFAULT FALSE
@@ -141,7 +141,7 @@ CREATE TABLE IF NOT EXISTS channel_codes (
     channel     TEXT NOT NULL,
     sub         TEXT NOT NULL,
     name        TEXT NOT NULL DEFAULT '',
-    department  TEXT NOT NULL DEFAULT '*',
+    department  TEXT NOT NULL DEFAULT '',
     expires_at  TIMESTAMPTZ NOT NULL,
     used        BOOLEAN NOT NULL DEFAULT FALSE
 );
@@ -173,6 +173,17 @@ async def init() -> None:
     from .db import _conn
     async with _conn() as conn:
         await conn.execute(SCHEMA)
+        # G9 плана прав (20.12): срок привязки — последний день действия; пусто = привязка до сроков
+        await conn.execute("ALTER TABLE channel_tokens ADD COLUMN IF NOT EXISTS till DATE")
+
+
+def истёк(запись: dict) -> bool:
+    """Срок привязки прошёл (G9 плана прав): `till` — последний день действия; без срока не стареет."""
+    до = str((запись or {}).get("till") or "")[:10]
+    if not до:
+        return False
+    import datetime as _dt
+    return _dt.date.today().isoformat() > до
 
 
 # ── одноразовый код ─────────────────────────────────────────────────────────────────────────────
@@ -185,7 +196,7 @@ async def выдать_код(u: dict, канал: str = "telegram") -> dict:
         "code_hash": _хэш(код), "channel": канал,
         "sub": str(u.get("sub") or u.get("name") or "dev"),
         "name": str(u.get("name") or ""),
-        "department": str(u.get("department") or "*"),
+        "department": str(u.get("department") or ""),
         "expires_at": time.time() + КОД_ЖИВЁТ, "used": False,
         "tenant": tenancy.текущий(),
     }
@@ -205,8 +216,10 @@ async def выдать_код(u: dict, канал: str = "telegram") -> dict:
     return {"код": код, "канал": канал, "живёт_минут": КОД_ЖИВЁТ // 60}
 
 
-async def обменять_код(код: str, канал: str, external_id: str) -> dict:
+async def обменять_код(код: str, канал: str, external_id: str, *, till: str = "") -> dict:
     """Код → токен канала. Код гасится, даже если им воспользовались «почти одновременно».
+    `till` (G9) — последний день действия токена; пусто — без срока (обязателен ли срок, решает
+    гейт `keys` в `routes/channels.обменять_код` — до обмена, код не сгорая).
 
     Возвращает `{ok, токен, кто}` либо `{ok: False, почему}`. Причина отказа общая и для
     просроченного, и для использованного, и для несуществующего кода: по разнице в ответах код
@@ -235,7 +248,7 @@ async def обменять_код(код: str, канал: str, external_id: str
             строка = await cur.fetchone()
         if not строка:
             return отказ
-        sub, имя, отдел, арендатор = строка[0], строка[1] or "", строка[2] or "*", строка[3]
+        sub, имя, отдел, арендатор = строка[0], строка[1] or "", строка[2] or "", строка[3]
     else:
         з = _МЕМ_КОДЫ.get(ч)
         if not з or з.get("used") or з["channel"] != канал or з["expires_at"] < time.time():
@@ -249,16 +262,35 @@ async def обменять_код(код: str, канал: str, external_id: str
         from .db import _conn
         async with _conn() as conn:
             await conn.execute(
-                "INSERT INTO channel_tokens(id,channel,external_id,token_hash,sub,name,department,tenant) "
-                "VALUES(%s,%s,%s,%s,%s,%s,%s,%s)",
-                (ид, канал, str(external_id), _хэш(токен), sub, имя, отдел, арендатор))
+                "INSERT INTO channel_tokens(id,channel,external_id,token_hash,sub,name,department,tenant,till) "
+                "VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                (ид, канал, str(external_id), _хэш(токен), sub, имя, отдел, арендатор, str(till or "")[:10] or None))
     else:
         _МЕМ_ТОКЕНЫ[_хэш(токен)] = {
             "id": ид, "channel": канал, "external_id": str(external_id), "sub": sub,
             "name": имя, "department": отдел, "tenant": арендатор, "revoked": False,
-            "created_at": time.time(), "last_used_at": None}
+            "created_at": time.time(), "last_used_at": None, "till": str(till or "")[:10]}
     return {"ok": True, "токен": токен, "id": ид, "кто": имя or sub, "канал": канал,
-            "арендатор": арендатор}
+            "арендатор": арендатор, "till": str(till or "")[:10]}
+
+
+async def владелец_кода(код: str, канал: str) -> str | None:
+    """Кому выдан живой код — не гася его: гейт срока (`keys`) стоит до обмена, отказ не сжигает код."""
+    канал, ч = нормализовать_канал(канал), _хэш(код)
+    if not канал:
+        return None
+    if _есть_pg():
+        from .db import _conn
+        async with _conn() as conn:
+            cur = await conn.execute(
+                "SELECT sub FROM channel_codes WHERE code_hash=%s AND channel=%s AND used=FALSE "
+                "AND expires_at > now()", (ч, канал))
+            r = await cur.fetchone()
+        return r[0] if r else None
+    з = _МЕМ_КОДЫ.get(ч)
+    if not з or з.get("used") or з["channel"] != канал or з["expires_at"] < time.time():
+        return None
+    return з["sub"]
 
 
 # ── проверка токена ─────────────────────────────────────────────────────────────────────────────
@@ -274,12 +306,12 @@ def личность_по_токену(токен: str) -> dict | None:
     запись = _МЕМ_ТОКЕНЫ.get(_хэш(токен))
     if запись is None and _есть_pg():
         запись = _из_pg(_хэш(токен))
-    if not запись or запись.get("revoked"):
+    if not запись or запись.get("revoked") or истёк(запись):      # истёкшая привязка — как отозванная
         return None
     return {
         "sub": запись["sub"], "name": запись.get("name") or запись["sub"],
         "roles": [УРОВЕНЬ], "level": УРОВЕНЬ,
-        "department": запись.get("department") or "*",
+        "department": запись.get("department") or "",
         "dev": False,
         "tenant": запись.get("tenant") or tenancy.ПО_УМОЛЧАНИЮ,
         # По этим двум полям маршрут решает, можно ли действие в канале, а доставка — куда отвечать.
@@ -302,7 +334,7 @@ def _из_pg(хэш: str) -> dict | None:
     try:
         with psycopg.connect(settings.pg_dsn, connect_timeout=3) as conn:
             cur = conn.execute(
-                "SELECT id,channel,external_id,sub,name,department,tenant,revoked "
+                "SELECT id,channel,external_id,sub,name,department,tenant,revoked,till "
                 "FROM channel_tokens WHERE token_hash=%s", (хэш,))
             r = cur.fetchone()
     except Exception:            # noqa: BLE001 — база недоступна: канал не пускаем, но не падаем
@@ -310,7 +342,7 @@ def _из_pg(хэш: str) -> dict | None:
     if not r:
         return None
     з = {"id": r[0], "channel": r[1], "external_id": r[2], "sub": r[3], "name": r[4],
-         "department": r[5], "tenant": r[6], "revoked": bool(r[7])}
+         "department": r[5], "tenant": r[6], "revoked": bool(r[7]), "till": str(r[8] or "")[:10] if r[8] else ""}
     if not з["revoked"]:
         _МЕМ_ТОКЕНЫ[хэш] = з          # кэш на процесс: привязок мало, запросов много
     return з
@@ -336,7 +368,7 @@ async def отметить_обращение(ид: str) -> None:
 async def мои(sub: str) -> list[dict]:
     """Привязки человека: что показать в кабинете и что можно отозвать."""
     if not _есть_pg():
-        return [{"id": з["id"], "канал": з["channel"], "куда": з["external_id"],
+        return [{"id": з["id"], "канал": з["channel"], "куда": з["external_id"], "срок": з.get("till") or "",
                  "создана": з.get("created_at"), "последнее": з.get("last_used_at")}
                 for з in _МЕМ_ТОКЕНЫ.values()
                 if з["sub"] == sub and not з.get("revoked")
@@ -344,39 +376,41 @@ async def мои(sub: str) -> list[dict]:
     from .db import _conn
     async with _conn() as conn:
         cur = await conn.execute(
-            "SELECT id,channel,external_id,created_at,last_used_at FROM channel_tokens "
+            "SELECT id,channel,external_id,created_at,last_used_at,till FROM channel_tokens "
             "WHERE sub=%s AND revoked=FALSE AND tenant=%s ORDER BY created_at DESC",
             (sub, tenancy.текущий()))
         строки = await cur.fetchall()
-    return [{"id": r[0], "канал": r[1], "куда": r[2],
+    return [{"id": r[0], "канал": r[1], "куда": r[2], "срок": str(r[5])[:10] if r[5] else "",
              "создана": r[3].isoformat() if r[3] else None,
              "последнее": r[4].isoformat() if r[4] else None} for r in строки]
 
 
-async def действующие(*, отдел: str = "") -> list[dict]:
+async def действующие(*, отдел: str = "*") -> list[dict]:
     """Действующие привязки каналов — то есть постоянные разрешения, выданные людьми себе.
 
     Для ленты контроля руководителя: после привязки агенты человека запускаются из переписки и
     готовят письма коллегам. Это и есть «кто сам себе разрешил» в сегодняшнем продукте — авто-правил
     «подтверждать за меня» в ABOP нет, и подставлять в ленту несуществующую сущность нельзя.
 
-    `отдел` пустой или `*` — все (admin/support); иначе только свой отдел.
+    `отдел` — `*` только явно для admin/support (сквозной доступ); иначе строго свой отдел, а без
+    отдела (`""`) — только привязки людей без отдела (общее), не «все» (fail-closed, решение 17.12).
     """
     if not _есть_pg():
         изб = [з for з in _МЕМ_ТОКЕНЫ.values()
-               if not з.get("revoked") and з.get("tenant") == tenancy.текущий()
-               and (отдел in ("", "*") or з.get("department") == отдел)]
+               if not з.get("revoked") and not истёк(з) and з.get("tenant") == tenancy.текущий()
+               and (отдел == "*" or str(з.get("department") or "") == отдел)]
         return [{"id": з["id"], "канал": з["channel"], "куда": з.get("external_id"),
                  "кто": з.get("name") or з.get("sub"), "sub": з.get("sub"),
                  "отдел": з.get("department"), "создана": з.get("created_at"),
                  "последнее": з.get("last_used_at")} for з in изб]
     from .db import _conn
-    усл = "" if отдел in ("", "*") else " AND department=%s"
-    пар: tuple = (tenancy.текущий(),) if отдел in ("", "*") else (tenancy.текущий(), отдел)
+    усл = "" if отдел == "*" else " AND department=%s"
+    пар: tuple = (tenancy.текущий(),) if отдел == "*" else (tenancy.текущий(), отдел)
     async with _conn() as conn:
         cur = await conn.execute(
             "SELECT id,channel,external_id,name,sub,department,created_at,last_used_at "
-            "FROM channel_tokens WHERE revoked=FALSE AND tenant=%s" + усл
+            "FROM channel_tokens WHERE revoked=FALSE AND (till IS NULL OR till >= CURRENT_DATE) "
+            "AND tenant=%s" + усл
             + " ORDER BY created_at DESC", пар)
         строки = await cur.fetchall()
     return [{"id": r[0], "канал": r[1], "куда": r[2], "кто": r[3] or r[4], "sub": r[4],
@@ -389,21 +423,21 @@ async def снять(ид: str, *, отдел: str) -> dict | None:
 
     Отличается от `отозвать` намеренно: тот — самообслуживание («только своё»), этот — управление
     полномочиями в своём отделе. Поэтому область обязательна и проверяется в самом запросе:
-    проверка в маршруте защищала бы от интерфейса, а не от запроса. `*` (admin/support) снимает
-    любую: у них и так есть доступ к базе, прятать кнопку бессмысленно.
+    проверка в маршруте защищала бы от интерфейса, а не от запроса. `*` (admin) снимает любую;
+    без отдела (`""`) — только привязки людей без отдела (общее), не «все» (fail-closed, 17.12).
     """
     if not _есть_pg():
         for хэш, з in list(_МЕМ_ТОКЕНЫ.items()):
             подходит = (з.get("id") == ид and з.get("tenant") == tenancy.текущий()
-                        and (отдел in ("", "*") or з.get("department") == отдел))
+                        and (отдел == "*" or str(з.get("department") or "") == отдел))
             if подходит:
                 з["revoked"] = True
                 _МЕМ_ТОКЕНЫ.pop(хэш, None)
                 return {"id": ид, "кто": з.get("name") or з.get("sub"), "канал": з.get("channel")}
         return None
     from .db import _conn
-    усл = "" if отдел in ("", "*") else " AND department=%s"
-    пар: tuple = ((ид, tenancy.текущий()) if отдел in ("", "*")
+    усл = "" if отдел == "*" else " AND department=%s"
+    пар: tuple = ((ид, tenancy.текущий()) if отдел == "*"
                   else (ид, tenancy.текущий(), отдел))
     async with _conn() as conn:
         cur = await conn.execute(

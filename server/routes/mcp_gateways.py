@@ -66,7 +66,9 @@ async def gateways(u: dict = Depends(user)) -> dict:
     все = await _шлюзы()
     отдел = str(u.get("department") or "")
     if not уровень_не_ниже(u, "manager"):
-        все = [ш for ш in все if str(ш.get("department") or "") in ("", "*", отдел)]
+        # «*» — общий шлюз организации; шлюз без отдела (`""`) — только admin (fail-closed, 17.12)
+        видимые = {"*", отдел} if отдел else {"*"}
+        все = [ш for ш in все if str(ш.get("department") or "") in видимые]
     return {"gateways": все, "settings": await _настройки(),
             "mcp_enabled": mcp_server.включён(), "department": отдел}
 
@@ -79,8 +81,11 @@ async def gateway_create(body: dict, u: dict = Depends(user), request: Request =
     имя = str((body or {}).get("name") or "").strip()
     if not _ИМЯ.match(имя):
         raise HTTPException(422, "имя шлюза: 2–120 символов")
-    отдел = str((body or {}).get("department") or "").strip() or str(u.get("department") or "")
-    if отдел != "*" and отдел != str(u.get("department") or "") and not уровень_не_ниже(u, "admin"):
+    свой = str(u.get("department") or "")
+    отдел = str((body or {}).get("department") or "").strip() or свой
+    if not отдел:
+        raise HTTPException(422, "укажите department: у менеджера без отдела шлюз не заводится")
+    if отдел != свой and not уровень_не_ниже(u, "admin"):
         raise HTTPException(403, "шлюз для чужого отдела заводит только admin")
     тир = str((body or {}).get("tier") or "").upper()
     if тир not in ТИРЫ:
@@ -135,7 +140,11 @@ async def gateway_delete(gid: str, u: dict = Depends(user), request: Request = N
     шлюз = next((ш for ш in все if str(ш.get("id")) == gid), None)
     if not шлюз:
         raise HTTPException(404, "нет такого шлюза")
-    if (str(шлюз.get("department") or "") not in ("", "*", str(u.get("department") or ""))
+    отдел_ш = str(шлюз.get("department") or "")
+    if отдел_ш == "":
+        if not уровень_не_ниже(u, "admin"):
+            raise HTTPException(403, "шлюз без отдела снимает только admin")
+    elif (отдел_ш != "*" and отдел_ш != str(u.get("department") or "")
             and not уровень_не_ниже(u, "admin")):
         raise HTTPException(403, "чужой шлюз снимает только admin")
     await admin_store.save("mcpGateways", [ш for ш in все if str(ш.get("id")) != gid],
@@ -165,7 +174,10 @@ async def gateway_tools(gid: str, body: dict, u: dict = Depends(user), request: 
     if not шлюз:
         raise HTTPException(404, "нет такого шлюза")
     отдел = str(шлюз.get("department") or "")
-    if отдел not in ("", "*", str(u.get("department") or "")) and not уровень_не_ниже(u, "admin"):
+    if отдел == "":
+        if not уровень_не_ниже(u, "admin"):
+            raise HTTPException(403, "инструменты шлюза без отдела настраивает только admin")
+    elif отдел != "*" and отдел != str(u.get("department") or "") and not уровень_не_ниже(u, "admin"):
         raise HTTPException(403, "инструменты чужого шлюза настраивает admin")
     режим = str((body or {}).get("tools_mode") or "").strip()
     if режим not in ("", "all", "selected"):
@@ -234,7 +246,10 @@ async def gateway_journal(gid: str, u: dict = Depends(user)) -> dict:
     if not шлюз:
         raise HTTPException(404, "нет такого шлюза")
     отдел = str(шлюз.get("department") or "")
-    if (отдел not in ("", "*", str(u.get("department") or ""))
+    if отдел == "":
+        if not уровень_не_ниже(u, "manager"):
+            raise HTTPException(403, "журнал шлюза без отдела — manager+")
+    elif (отдел != "*" and отдел != str(u.get("department") or "")
             and not уровень_не_ниже(u, "manager")):
         raise HTTPException(403, "журнал чужого шлюза — manager+")
     return {"gateway": gid, "journal": mcp_server.журнал_шлюза(gid)}

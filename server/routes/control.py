@@ -36,12 +36,12 @@ async def control_feed_route(u: dict = Depends(user),
     решённые = [з for з in await hitl_store.решённые(дней=days)
                 if can_see_family(u, з.get("family"))]
     ждущие = [з for з in await hitl_store.list_pending() if can_see_family(u, з.get("family"))]
-    разрешения = await channel_tokens.действующие(отдел=отдел if отдел not in ("", "*") else "*")
+    разрешения = await channel_tokens.действующие(отдел=отдел)
     прежние = await hitl_store.адресаты_до(дней=days)
     лента = control_feed.лента(решённые=решённые, ждущие=ждущие, разрешения=разрешения,
                                прежние_адресаты=прежние)
     лента["окно_дней"] = days
-    лента["отдел"] = отдел or "*"
+    лента["отдел"] = отдел
     return лента
 
 
@@ -54,7 +54,7 @@ async def снять_разрешение(binding: str, u: dict = Depends(user))
     """
     require_level(u, "manager")
     отдел = str(u.get("department") or "")
-    снято = await channel_tokens.снять(binding, отдел=отдел if отдел not in ("", "*") else "*")
+    снято = await channel_tokens.снять(binding, отдел=отдел)
     if not снято:
         # Одинаковый ответ на «нет такой привязки» и «чужой отдел» — намеренно: иначе по кодам
         # ответа можно перебрать, у кого какие привязки есть.
