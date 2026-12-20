@@ -39,3 +39,9 @@ minio.engineer-ai.pro {
 # mcp.engineer-ai.pro {
 #     reverse_proxy mcp:8787
 # }
+
+# ABOP prod (server-1 5.129.192.63:8091): веб-платформа и тонкий клиент /desktop-ui/.
+# Отдельный поддомен: портал курса и его вход auth.engineer-ai.pro не затронуты.
+abop.engineer-ai.pro {
+    reverse_proxy 5.129.192.63:8091
+}
