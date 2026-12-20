@@ -3,346 +3,492 @@
 
 > (Записи старше перенесены в devlog-archive.md)
 
+- 09:0x–09:15 — `fae027f` (70 файлов): шаг 5 (hooks/sweeper/notify, права `rights_notify`), шаг 6 (гейты models/registry/workspace/keys в `off`, `terms.py`, `till` у `llm_keys`/`channel_tokens`), G12 (abop-6b: `mcp_server._ворота_шлюза`, `access.py`, `systems_store.py`, `routes/admin,control,process,families,bot,mcp_gateways`, `tests/test_rights_failclosed.py` — 13 тестов), кнопка «Пригласить в бота» (`webapp/src/template.html`: `loadBotInvites/inviteBot`, `accBotNote/accBotColor/accBotBtn/accBotLink`, пересобран `webapp/index.html`, `tests/test_bot_invite_button.py`, `procArea` без отдела → `""`), фиксы Оценщика (`skill_records.py`, `report_form/store`), markdown-отчёта, викторины (`wire113.js`/`v113.css`).
+- 09:15–09:25 — остановка выката (abop-16): `#`-комментарий в `CREATE TABLE llm_keys` → `5c29415`: `server/llm_keys.py:35` чистый, сторож `tests/test_sql_literals.py` (24 строки, в SQL-литералах `server/**` нет `#`).
+- Ворота: полный pytest на экспорте `5c29415` — 4060 passed, 1 failed (артефакт экспорта `test_gitignore_packages` без `.git`), 22 skipped, 1 xfailed; PG-дым `llm_keys.init/выдать till/найти_по_хэшу/видимые` и `channel_tokens.init/выдать_код/обменять_код till/личность_по_токену/мои/действующие` на :55432 (`smoke_fae027f_pg.py`) — OK; полный `_startup()` и путь обновления на PG — зелёные (abop-16, `startup_full_20261220.py`, `upgrade_check_20261220.py`); dry-run схемы на прод-PG с откатом — OK; тройная сверка дрейфа — чисто.
+- 09:31–09:35 — выкат `5c29415` поверх `edaa45a`: `_deploy_5c29415.tar` (md5 `f47e0018f94b02481658bfd85a93654a`, 861 запись), откат — образ `prev-edaa45a` + `_rollback_edaa45a.tar`; `deploy_run/watch/post_verify/rollback_5c29415.lf.sh` в `C:\Temp\abopops`. После: StartedAt 06:31:41 UTC, restarts 0, health 200, tracebacks 0, md5 12 файлов в контейнере сошлись (llm_keys `832aca8d`), отдаётся страница с «Пригласить в бота»/`inviteBot`, env 78, секреты без изменений, `/api/bot/invites` и `/api/me/notify` анонимно → 401, `.deployed-commit`=5c29415, диск 93%; на прод-PG есть `till` у `llm_keys`/`channel_tokens` и таблица `rights_notify`.
+- `a0b31e5` — строка 20.12 09:15–09:35 в `docs/DEPLOY.md` «Журнал решений» (выкат `5c29415`). Память обновлена (`access-rights-live-audit`, `prod-drift-check`, `MEMORY.md`).
 
 ## In progress
-- Жду фиксы соседей в рабочей копине: `server/bot_links.py` (abop-6b), `server/mcp_registry.py` + `tests/test_mcp_registry.py` (abop-16, коммитит своим pathspec). Не моё — не трогаю и не коммичу. devlog.md: лежит незаkommиченная запись чекпоинта abop-6b (22:21) — свою стажирую отдельно.
+- Ничего не начато; рабочая копия и прод на `a0b31e5`/`5c29415`. Остаток шага 6: каскад моделей в воркере (`run_exec.py`), G12 «прочие `*`»; шаг 7 (веб: форма ключа со сроком).
 
 ## Next steps
-- Повторный выкат (слово «пуш коммит и деплой» в силе; перед ним свериться с abop-6b, чтобы не катить дважды): (1) дождаться коммитов соседей и зелёного CI; (2) на экспорте HEAD полный pytest с `ABOP_TEST_PG_DSN` на локальном PG 55432; (3) `prod_drift3` → tar → `deploy_run_<hash>.sh` (откат — `prev-9f2bc93`) со сторожем; при «health-check не прошёл» — откат по DEPLOY.md §2 сразу; (4) `post_verify`, строка журнала, пуш. Слепой участок: `ABOP_BOT_LINK_SECRET` на проде нет — приглашения бота живут до рестарта; секрет в `.env` — только по слову.
-- Кнопка «Пригласить» в webapp (просьба владельца через abop-6b 21:56; бэкенд `/api/bot/invites*` в `1ec5917`, макет `docs/BOT_REDESIGN.md` §5.6/§13) — после повторного выката: на проде ручек пока нет.
-- Спросить владельца: чистка образов на проде (dangling 3, диск 85%).
-- По слову: `--apply` снимка прав (переснять dry-run: семья `product`, MCP mira-calc approved, scope `product`), руководители/`hr_key` 12 отделов, срок ключей LLM.
+- Тень/enforce гейтов (`run_start/run/schedule/mcp/models/registry/workspace/keys`) — только по слову владельца (тень = репетиция запрета).
+- Решить, какое окно остаётся (abop-6b / abop-16 / abop-44).
 
-## 2026-12-19 23:20 · session-20261219-2320.md
+## 2026-12-20 11:12 · session-20261220-1112.md
 
 ### Решения
-- (владелец, «делай») mira-calc — отдельный stateless-сервис на 127.0.0.1:8791 (8790 занят sandbox-раннером), токен в OpenBao + KeePassXC, запись реестра со scope `product`.
-- (владелец, «делай») снять старые `prev-*`, оставить `prev-4839a8f` и `prev-9f2bc93`; `docker image prune -a` не делать — снесёт `abop-toolbox-*` песочницы.
-- (моё, в рамках «делай») релиз desktop не делался: `desktop/` не менялся с `desktop-v1.0.73` — сборка была бы той же.
-- (моё) HITL `hitl-1047c87d1bdd` не отменять — оставлен на решение владельца.
+- (мои, не владельца) Каскад в воркере: фильтр по эффекту инициатора через ContextVar в `clients.chat`/`chat_stream` (единая точка — навыки, арбитр, semantic_pick); без fail-fast на пустом allowlist (агенты без LLM работают); тень — строка на модель за прогон; ACP-рантайм вне фильтра.
+- (мои) Веб-форма ключа строже сервера в `off`: срок обязателен и без дефолта — экран несёт целевое состояние плана (принцип 4), тень меряет только легаси-клиентов.
+- (мои) G12 «*» = админ: источник (`deps._identity`) без слова не трогать — вынесено владельцу (варианты а/б, Приложение А); рукописные проверки — через гейт `level` с legacy, в `off` инертно.
 
 ### Исправления
-- `server/mcp_registry.py`: INSERT 15 колонок / 14 значений → 500 на всех ручках записи реестра на настоящем PG; исправлен `_INSERT_SQL` + сторож (`fc91b46`). На проде заработает только после повторного выката — живой процесс держит кэш реестра.
-- `tests/test_mcp_registry.py`: PG-тест переписан на один цикл событий (`db.init_pool()` → `db.close_pool()` в finally) — на общем пуле между несколькими `asyncio.run` интерпретатор вис на выходе.
-- `C:\Temp\abopops\product_run2_prod.py`: подсказка в контексте прогона про `data_get(fields=…)` неверна — у `data_get` нет `fields`; тело заявки читается через `data_query`.
+- `server/llm_keys.py:35` — убран `#`-комментарий из `CREATE TABLE` (PG `syntax error at or near "#"`; пойман дымом на локальном PG за 10 минут до выката) — коммит `5c29415` (abop-6b), сторож `tests/test_sql_literals.py`.
+- Грабли: Git Bash `/tmp` не виден Windows-Python (пути `C:/Temp/...`); тесты с `run_exec` требуют `cli` в `sys.path`; запись субъекта для `subject_effect` — с ключом `"id"`; user-level `allow` со списком выше потолка даёт `ceiling` (в тестах — org-строки).
+- Чужое (abop-44, в работе): `server/routes/desktop_compat.py` (+813, 52+ ручек) роняет `test_routes_modules::test_домены_не_пустые_и_не_слиплись` и `test_routes_inventory::test_поверхность_не_изменилась` — не моё, не трогал, в коммиты не подхватывать (pathspec).
 
 ### Саммери
-# Сессия abop-16 — 19.12 21:56 → 23:20 (слова: «доделываем Продуктовую вертикаль», «делай»)
+# Сессия abop-16 (второе окно abop-44) — 2026-12-20 09:35–11:12 (МСК)
 
 ## Goal
-Закрыть по слову «делай» хвосты Продуктовой вертикали: пуш; mira-calc на проде (образ, контейнер, токен, реестр MCP со scope product); установка пакета product + первый прогон Оценщика; чистка prev-*/dangling; релиз — если менялся desktop/.
+Без слова владельца: остаток шага 6 плана прав (каскад моделей в воркере, G12 «прочие `*`») и первый срез шага 7 (форма ключа со сроком) — только в рабочей копии, всё в `off`.
 
 ## Done
-- Пуш: `fc91b46` (фикс INSERT реестра MCP) и `e2bde47` (журнал DEPLOY) в origin/main. CI: `fc91b46`, `7a77450` — success; `e2bde47` — failure, но не из-за него: сторож `tests/test_routes_inventory.py` не знает `GET /api/me/workspace-access` из `3a3ff51` (abop-6b) — автору сообщено.
-- Фикс реестра: `server/mcp_registry.py` (`_КОЛОНКИ`, `_INSERT_SQL`, `_записать`); тесты `tests/test_mcp_registry.py` (секция «настоящий PostgreSQL»: сторож баланса + круг заявки на PG) — 10 passed, 11 с `ABOP_TEST_PG_DSN`.
-- mira-calc на проде: образ `mira-calc:38c3cda`, контейнер `127.0.0.1:8791`, `/opt/mira-calc/mira-calc.env` (600), токен в OpenBao `vault:mcp/mira-calc` + KeePassXC; реестр MCP approved, scope `product`, 6 тулов. Рецепт — `docs/DEPLOY.md` §2 «Свой MCP-сервер через реестр: mira-calc».
-- Пакет `verticals/product` установлен (`POST /api/verticals/product/install`): контракт `product-assess-2026`, рецепты `product_intake` + `ref_infra_benchmarks` (63), агент `product-assess-2026.v1`, заявка `pm-001-ref-cron`, baseline сохранён; файл заявки в томе `abop_ape`.
-- Два прогона Оценщика (`…-95d343`, `…-c3dc32`) — честно «без расчёта»: причины и рецепт прогона без простоя — `docs/DEPLOY.md` §2 «Грабли (19.12)».
-- Чистка образов: снято 11 тегов `prev-*`, dangling 233 МБ, диск 85 → 84 %; оставлены `prev-4839a8f`, `prev-9f2bc93`, `rollback-2512` (`C:\Temp\abopops\clean_prev_20261219.sh`).
-- Журнал решений `docs/DEPLOY.md`: три строки 19.12 (mira-calc и прогоны / чистка / фикс `fc91b46`).
-- Память: новый `mcp-registry-first-run.md`; MEMORY.md сжат 19,9 → 15,4 КБ, указатели на все файлы сверены скриптом.
+- 09:15–09:35 — стоп-сигнал abop-6b: `#` в SQL `llm_keys` (старт на PG падал бы) → `5c29415`; сторож `tests/test_sql_literals.py`; на локальном PG :55432 — дым, полный `_startup()` ×2 (77 таблиц), путь обновления (базу строит `23c249e`, поднимает новый код) — зелёные (`C:\Temp\abopops\{pg_smoke_till,startup_full,upgrade_check}_20261220.py`). Прод = `5c29415` с 09:32 (выкат — abop-6b).
+- 09:50–10:15 — каскад моделей в воркере: `server/rights/gates.py:301` `run_models_filter`, `server/clients.py` (`каскад_под_фильтром`/`_под_фильтром` в `chat`/`chat_stream`), `server/run_exec.py:~2466` заводит фильтр инициатора; `tests/test_rights_step6_worker.py` (6).
+- 10:00–10:20 — шаг 7, G9 веб: `webapp/src/template.html` — модалка «Завести ключ»: лестница 7·30·90·180·365 / дата ≤365, без дефолта и без «бессрочно», `term` в `POST /api/llm/keys`; карточка — чип «до ДАТА»/«без срока»/«истёк»; `webapp/index.html` пересобран (build/lint/check ок); `tests/test_web_llm_key_term.py` (3).
+- 10:20–11:00 — G12 остаток: инвентаризация 89 литералов `*` в `server/` (Explore-агент + сверка) → план Приложение А (классы B/D/A/сужения/C, два вопроса владельцу); рукописное `department == "*"` = «админ» в 5 маршрутах → `server/deps.py` `сквозной` (гейт `level`, admin): `routes/departments.py:420,430`, `routes/identity.py:55`, `routes/triggers.py:64`, `routes/families.py:264`, `routes/agents.py:1106`; `tests/test_rights_g12_star.py` (4, AST-сторож).
+- Доки: `docs/ABOP_API.md` (G3-воркер в §5з, G9-веб, G12 в §прав), `docs/ACCESS_RIGHTS_IMPL_PLAN.md` (§9 строки 6–7, Приложение А). Память: `access-rights-live-audit.md`, `MEMORY.md`. Состав отправлен abop-6b.
+- Полный pytest 11:05: 4084 passed, 10 skipped, 1 xfailed, 2 deselect (чужие — Fixes).
 
 ## In progress
-- Прод = `9f2bc93` (контейнер `abop-webapi:prev-9f2bc93`). Повторный выкат `e2bde47` (со `fc91b46`) катают abop-44/abop-6b по слову владельца одним ходом вместе с fabric-gateway и ботом; я ничего не разворачиваю, соседям передано, что у меня на проде незаконченного нет.
-- HITL `hitl-1047c87d1bdd` (узел `out` Оценщика, «Пакет к решению → файл», адресован Mikhail Sokolov) — ждёт решения владельца.
+- Ничего не начато. Рабочая копия (моё, без коммита): `server/{clients,deps,run_exec}.py`, `server/rights/gates.py`, `server/routes/{departments,identity,triggers,families,agents}.py`, `webapp/{index.html,src/template.html}`, `tests/test_rights_step6_worker.py`, `tests/test_rights_g12_star.py`, `tests/test_web_llm_key_term.py`, `docs/{ABOP_API,ACCESS_RIGHTS_IMPL_PLAN}.md`. HEAD = `a0b31e5`, прод = `5c29415`.
 
 ## Next steps
-- По слову — правки пакета product: в навыках читать заявку через `data_query(fields=["описание"])`, поднять `tool_steps`/автономию узлов, добавить `fields` в `data_get`, допрос заявки в чате (HITL в фоновом прогоне не паузит).
-- По слову — шаблон Coder «Product» (нет механизка `profile` в fabric-gateway), удаление останок codex-ws на проде (2 контейнера + `abop-codex-ws:1/:2`), ротация секретов.
-- После чекпойнта новое в этом окне не начинать — сначала `/clear`.
+- По слову владельца: «коммит и деплой» этого состава (без `desktop_compat.py`, `test_desktop_web_compat.py`, `devlog.md`); перед выкатом — полный pytest на экспорте + `_startup()`/путь обновления на локальном PG.
+- Вопросы владельцу (план, Приложение А): источник «*» у не-админа (`deps._identity` → `""`, одна строка, меняет `off` для такой учётки) или по одному через тень `dept`; правка общего шлюза («*») любым manager.
+- Шаг 7 дальше — экраны «Пользователи» → «Агенты» → «Отделы» по одному с подтверждением владельца; бот: `term` в обмене канала/выдаче ключа до enforce `keys` (abop-6b).
+- Тень/enforce любых гейтов и коммит из этого окна — только по слову. Следующий чекпоинт ≈ 13:10.
 
-## 2026-12-20 00:00 · session-20261220-0000.md
+## 2026-12-20 10:48 · session-20261220-1048.md
 
 ### Решения
-- (владелец, «делай правки пакета», 19.12 23:30–23:50) — `data_get` с `fields`; итоговый блок из полных наблюдений; навыки читают заявку одним вызовом с полями; рубрика = девять критериев 1–3 калькулятора (прежние восемь 0–5 и сумма из 40 кодом не считались); допрос — в чате: `grill-me` в фоне даёт карту пробелов, `idea-scorer` не считает заявку «новая» (без расчёта, баллы 0). `tool_steps` узлов не поднимал — поле только снижает потолок среды (на проде 3); навыки уложены в два шага. Отклонено: пауза на вопрос навыка в фоновом прогоне (механизма нет).
-- (моё, в рамках слова) правки в рабочей копии без коммита и выката — ждут слова; на проде заработают после выката (навыки в образе) и переустановки пакета.
+- (мои) Расщепление по доменам сайдкара, лимит 40 не трогаем: сторож «файл = домен» (abop-16); фасады берут helpers из ядра, обратных импортов нет.
+- (мои) Отказ локальным ручкам — один справочник с причиной; сторож-тест сверки с маршрутами сайдкара — следующий шаг.
+- (мои) Внутренние форварды в ручках — подряд, не `asyncio.gather`: под TestClient gather вложенных ASGI-форвардов вешал `cabinet/usage` намертво; в чистом asyncio (как uvicorn) — работает (`probe_gather3_20261220.py`). Оставлен только в `chat/abop-agents`.
 
 ### Исправления
-- Регресс планировщика от моих текстов навыков: `test_подбор_не_стал_хуже` дал 30/43 вместо 31 — слова «прогон» (idea-selector) и «статус» (grill-me) подняли df стемов «прог»/«стат», и кейс «прогноз бюджета по статьям» с преимуществом 0,0012 (0,6512 против 0,65) перевернулся. Перефразировано без этих стемов: `skills/idea-selector/SKILL.md:13`, `skills/grill-me/SKILL.md:21,31,71,72`. На чистом экспорте HEAD с моими файлами — 31/43, в плане 34/51; `python ops/planner_eval.py`, разбор — `C:\Temp\abopops\_pe_why.py`.
-- Новые тесты: `json.dumps` без `ensure_ascii=False` превращал кириллицу в 6-значные экранирования и наблюдение не влезало в 4000 — исправлено в `test_tool_loop_итог_видит_наблюдение_целиком…`.
+- `server/routes/runs.py:1064` — неверный относительный импорт, `GET /api/runs/search` падал 500.
+- `server/routes/desktop_cabinet.py` — `cabinet/usage`, `connectors/list`, `verticals/list` подряд (зависание под TestClient).
+- `desktop_cabinet.py` `РОЛИ_АГЕНТОВ` — «Ресёрcher» → «Ресёрчер» (как `ROLE_PRESETS` сайдкара).
 
 ### Саммери
-# Сессия abop-16 — 19.12 23:20 → 20.12 00:00 (слово: «делай правки пакета»)
+# Сессия abop-44 (тонкий клиент: «всё, что в десктопе») — 2026-12-20 09:0x–10:48 (МСК)
 
 ## Goal
-По слову «делай правки пакета» — довести Оценщика (`product-assess-2026.v1`, семья `product`) до расчёта mira-calc: `data_get` с `fields`, чтение заявки одним вызовом, рубрика = шкала калькулятора, допрос заявки — в чате. Без коммита и выката.
+Слово владельца «надо сделать что бы все было доступно в тонком клиенте что и в десктопе» / «делай А»: UI на `/desktop-ui` должен доходить до всех ручек сайдкара через совместимый слой `/api/modules/*`; честный 501 с причиной — только реально локальным.
 
 ## Done
-- Платформа: `cli/ape.py:6606` `data_get(…, fields=)`, `:11201` описание тула, `:5815` подсказка `pm_assessment`; `server/skill_tools.py:543,570,575` — итоговый блок `tool_loop` из полных наблюдений (бюджет с конца: `result` в конверте идёт последним ключом), `:75` описание тула.
-- Навыки: `skills/grill-me/SKILL.md` (чтение с полями; без собеседника — карта пробелов), `skills/idea-scorer/{SKILL.md,references/rubric.md,template.json}` (девять критериев 1–3, конверт `initiative_score`, вердикт над конвертом, заявка «новая» → без расчёта), `skills/idea-selector/{SKILL.md,template.json}` (ранги по ICE через `prioritize`, квадранты).
-- Агент `verticals/product/agent_body.json`: титулы узлов и «зачем»; флаги `hitl` без изменений.
-- Доки: `docs/PRODUCT_FAMILY_ARCHITECTURE.md` (контракт mira-calc и навыки — по факту glue.js), `docs/REPORT_TEMPLATES_CATALOG.md` (§9 перегенерирован), `docs/DEPLOY.md` (строка журнала + «Грабли (19.12)», CRLF сохранён).
-- Тесты: `tests/test_dataplane_records.py:136`, `tests/test_bus_tools.py:66,77`, `tests/test_vertical_product.py:270,292`. После правок таргетный набор (5 файлов) — 58 passed; `skills_check.py` — 0 проблем. Полный набор гонялся до перефразировки: 4 failed — 3 × `test_rights_gates` (незакоммиченный WIP abop-44) + регресс планировщика (исправлен, см. Fixes).
-- Память: `mcp-registry-first-run.md` (правки пакета + грабли планировщика), MEMORY.md.
+- 10:05–10:30 — расщепление `server/routes/desktop_compat.py` (62 ручки → ядро 17: `_КАРТА`, `_внутрь`, стрим, вход, ловушка) на фасады `desktop_agents.py` (24), `desktop_cabinet.py` (10), `desktop_decisions.py` (10), `desktop_chat.py` (1) — механически по AST, `C:\Temp\abopops\compat_split_20261220.py --go`; копия до — `C:\Temp\abopops\desktop_compat_before_split.py`. pyflakes чисто.
+- `server/web_api.py:379-388` — фасады подключены ДО ядра (ловушка `/api/modules/{mod}/{rest:path}` остаётся последней).
+- Ядро: справочник `ТОЛЬКО_В_ПРИЛОЖЕНИИ` (26 «METHOD модуль/хвост» → причина) + `_почему_локально` вместо черновых словарей; ловушка отдаёт 501 с причиной (`desktop_compat.py:588-660`); `_внутрь` пропускает `content-disposition`; `/api/llm-status` отказ — данными `{"ок": false, "ошибка"}`; `кто_я` режет служебные роли Keycloak.
+- `server/routes/runs.py:1064` — `from .db` → `from ..db` (500 `ModuleNotFoundError` на `GET /api/runs/search` с `150dc47`); в dev без PG ручка висит на открытии пула (`db.py:18`) — платформенное, не моё.
+- `tests/fixtures/routes.json` пересобран (+33 маршрута). Тесты `test_desktop_web_compat` + `test_routes_modules` + `test_routes_inventory` — 24 passed (10:46). Дым TestClient по фасадам и ловушке — ок (`C:\Temp\abopops\_smoke_split.txt`, `_smoke_rest.txt`).
+- 10:40 — abop-6b по слову «выкатывай» коммитит партию abop-16 (`06f7a37`); предупреждён: мои `web_api.py`, `routes.json`, `runs.py`, `desktop_*.py` не включать (фасад без ядра = падение импорта) — не включил.
 
 ## In progress
-- Прод = `e2bde47` (пакет `product` установлен в прежнем виде); HITL `hitl-1047c87d1bdd` ждёт решения владельца.
-- Незакоммиченное моё: `cli/ape.py`, `server/skill_tools.py`, `skills/{grill-me,idea-scorer,idea-selector}`, `verticals/product/agent_body.json`, `docs/{DEPLOY.md,PRODUCT_FAMILY_ARCHITECTURE.md,REPORT_TEMPLATES_CATALOG.md}`, `tests/{test_vertical_product,test_bus_tools,test_dataplane_records}.py`.
-- Незакоммиченное соседей (шаг 4 прав, abop-44): `server/{agent_store,rights/*,routes/*,run_exec,run_queue,supervisor,triggers,web_api}.py`, `docs/{ABOP_API,ACCESS_RIGHTS_IMPL_PLAN}.md`, `devlog.md` — не трогать; `mcp_server.py` и `mcp_gateways.py` соседям отданы (у меня там чисто).
+- Контрактные правки фасадов НЕ начаты: автор агента, `board/from-run`, budget PUT, `graphlens/job`, `cabinet/sources`, `runs/report` → одноразовая ссылка на скачивание, `report-html` → `{html}`, chat-фасад (note, autotitle, meta, run-agent, run-job + `_run_summary`, catchup → 200-заглушка, agents, send, artifact/save, мягкий cancel), `_КОНВЕРТ`/`_ОТКАЗ_200`/`_С_ПОМЕТКОЙ_ОК={clients,findings,kb}`, строки `subtasks/{sid}/retry`, `verticals/{vid}/activate`, `connectors/list` по маппингу сайдкара, `security/me`/`cabinet/usage` как у сайдкара.
 
 ## Next steps
-- По слову: коммит своим списком (pathspec), пуш после `git fetch`; выкат (abop-6b), переустановка пакета (`POST /api/verticals/product/install`), реальный прогон Оценщика: допрос в чате → правка файла заявки → «в оценке» → девять оценок → `initiative_score`.
-- По слову: потолок шагов среды («Настройки → Прогон» / `limits.tool_steps` запуска), перенос уточнений из чата в `pm_intake` (сейчас руками), шаблон Coder «Product», останки codex-ws на проде, ротация секретов.
-- После чекпойнта новое в этом окне не начинать — сначала `/clear`.
+- Дописать фасадs по контрактам сайдкара (читать `desktop/sidecar/modules/{runs:269,chat:733,cabinet:100,203,security:16,graphlens:358,agents:255}.py`, `connectors/module.py`); сторожа: полнота (каждый маршрут сайдкара ∈ `_КАРТА` ∪ фасад ∪ нативный ∪ `ТОЛЬКО_В_ПРИЛОЖЕНИИ`), ловушка последняя, статические копии (`ПОЛИТИКА`, `ПАНЕЛЯМ_*`, `РОЛИ_АГЕНТОВ`, `_КАНАЛ_RU`).
+- `docs/ABOP_API.md` (новые маршруты, фасады), DEPLOY.md строка журнала («делай А»), полный pytest, отчёт владельцу со списком честных 501; перед правкой `desktop/ui` (`fileToast` веб-ветка) — предупредить abop-16.
+- Коммит/деплой — только по слову; перед выкатом убедиться, что abop-6b закончил свой.
 
-## 2026-12-20 00:15 · session-20261220-0015.md
+## 2026-12-20 10:16 · session-20261220-1016.md
 
 ### Решения
-- Гейты G4/G5/G7/G8 регистрируются в `off` — прод ведёт себя как прежде; тень включает админ (`POST /api/rights/gates/{имя}`), enforce — 7 чистых дней или `force` по слову владельца. Решение моё, владельцу доложено.
-- «Прогон без sub невозможен» держат гейты (маршрут G4, расписание G7, воркер G5), не `enqueue` — ошибка там ломает юнит-тесты очереди. Новая версия наследует владельца первой; правка чужого черновика владельца не меняет, пустое заполняется. «Отдел в версии» = `family` (колонки нет). Ручной запуск триггера — от человека (G4), крон/событие — от владельца (G7).
-- Соседи: abop-6b — прод = HEAD подтверждён (журнал не дублирую); abop-16 00:05 освободил `mcp_server.py` и `mcp_gateways.py` под G8, их незакоммиченные файлы не трогаю.
+- Владельца 10:37: «* пока доверяй, потом в ручную исправим, правку оставь любым» — источник `deps._identity` не трогаем, правку общего шлюза («*») любым manager оставляем.
+- (мои) Каскад в воркере: фильтр по эффекту инициатора через ContextVar в `clients.chat`/`chat_stream`; без fail-fast на пустом allowlist; тень — строка на модель за прогон; ACP-рантайм вне фильтра.
+- (мои) Веб-форма ключа строже сервера в `off`: срок обязателен и без дефолта (экран несёт целевое состояние плана, тень меряет только легаси-клиентов).
+- (мои) G12: рукописные проверки — через гейт `level` с legacy, в `off` инертно.
 
 ### Исправления
-- Тест `test_гейты_выключены…` в полном прогоне падал (`dept: shadow` остался от чужого теста в `admin_store._MEM`) — фикстура `env` чистит `admin_store._MEM` (`tests/test_rights_step4.py:55`); до фикса 1 failed / 3989 passed.
-- Сверка прода: ssh `… 'cat > /tmp/x.sh; bash /tmp/x.sh'` без `< prod_md5.sh` висел ~20 мин (cat ждал stdin) — остановил, повторил со скриптом на stdin.
-- Тесты: `sys.path.insert(0, cli)` для `run_exec` (`ape` импортирует `checks` по имени); async-хелперы вместо `asyncio.run` внутри `go()`.
+- `server/llm_keys.py:35` — убран `#`-комментарий из `CREATE TABLE` (PG `syntax error at or near "#"`), пойман дымом на локальном PG до выката — `5c29415`, сторож `tests/test_sql_literals.py`.
+- Грабли: Git Bash `/tmp` не виден Windows-Python (пути `C:/Temp/...`); тесты с `run_exec` требуют `cli` в `sys.path`; запись субъекта для `subject_effect` — с ключом `"id"`; user-level `allow` выше потолка даёт `ceiling`.
+- Чужое (abop-44): `server/routes/desktop_compat.py` роняет `test_routes_modules::test_домены_не_пустые_и_не_слиплись` и `test_routes_inventory::test_поверхность_не_изменилась` — не моё, не трогал, в коммиты не подхватывать.
 
 ### Саммери
+# Сессия abop-16 (второе окно abop-44) — 2026-12-20 09:35–10:16 (МСК). Часы в окне шли вперёд: файл был назван «11:12», времена ниже приблизительные. Продолжение — `session-20261220-1055.md`.
+
 ## Goal
-Слово владельца 19.12 23:28 «возвращайся к плану — что там дальше?» (до него — чистка диска C:, RedTeam не тронут). Я — `abop-44`; соседи в той же копии: `abop-16` (Продуктовая вертикаль, MCP), `abop-6b` (бот-кабинет). План — `docs/ACCESS_RIGHTS_IMPL_PLAN.md` §9, текущий шаг 4 «Агенты».
+Без слова владельца: остаток шага 6 плана прав (каскад моделей в воркере, G12 «прочие `*`») и первый срез шага 7 (форма ключа со сроком) — только в рабочей копии, всё в `off`.
 
 ## Done
-- Выкат `e2bde47` (делал abop-6b, строка журнала — их) перепроверен 20:51 UTC: прод и контейнер = HEAD (700 файлов, 0 расхождений; 53 файла вне образа — Dockerfile, docs/guide, ops), `.deployed-commit` = e2bde47, env 77 имён, md5 секретов прежние. main = origin/main = `2b920fb`.
-- Шаг 4 (a)–(c), (e) — в рабочей копии, без коммита:
-  - владелец версии: `agent_versions.created_by_sub` (`server/agent_store.py:40`), `owner_sub` (`:145`), чтение (`:225`, `:257`); запись — `routes/agents.py:197` (revise), `:1364/:1388/:1419` (новая версия наследует владельца), оба `save_draft`.
-  - владелец агента по sub: `rights/subjects.py:125 owner_sub_of`; `owner_of(…, created_by_sub)` — sub важнее имени (`rights/routes.py`).
-  - sub у всех источников: `run_queue.py:236/257` (`payload.actor_sub`), `triggers.py:204` (крон/событие — владелец, ручной — человек), `routes/{runs:294,pipelines:86,triggers:35,hitl:405-412,departments}.py`, `supervisor.py:167/212` (дефект «имя вместо sub» исправлен), `web_api.py:1052/1119/1230`.
-  - гейты вне запроса: `rights/gates.py:29` (GATES = 7: + `run_start`, `run`, `schedule`, `mcp`), `:256 _no_one`, `:263 subject_effect`, `:282 run_allowed`, `_spawn :360`; G4 `routes/runs.py:294`, G5 `run_exec.py:2545`, G7 `triggers.py:204` (enforce: `skipped` + аудит `trigger.paused_owner`, час на триггер).
-- Тесты: `tests/test_rights_step4.py` (12; PG — колонка и UPSERT), `tests/test_rights_gates.py` под 7 гейтов; полный pytest рабочей копии (без PG): **3990 passed, 9 skipped, 1 xfailed** (`C:\Temp\abopops\_t44_full2.txt`); PG по файлам с DSN: step4 11, agent_store_family 2, rights_store 9, families_registry 2, tenancy 35.
-- Доки: `docs/ABOP_API.md` (7 гейтов + абзац «Гейты вне запроса»), план — две датированные правки (строка шага 4, Приложение Б). Память: `access-rights-live-audit.md`, индекс.
+- 09:15–09:35 — стоп-сигнал abop-6b: `#` в SQL `llm_keys` (старт на PG падал бы) → `5c29415`; сторож `tests/test_sql_literals.py`; на локальном PG :55432 — дым, полный `_startup()` ×2 (77 таблиц), путь обновления (`C:\Temp\abopops\{pg_smoke_till,startup_full,upgrade_check}_20261220.py`). Прод = `5c29415` с 09:32 (выкат — abop-6b).
+- ≈09:35–09:50 — каскад моделей в воркере: `server/rights/gates.py:301` `run_models_filter`, `server/clients.py` (`каскад_под_фильтром`/`_под_фильтром` в `chat`/`chat_stream`), `server/run_exec.py:~2466` заводит фильтр инициатора; `tests/test_rights_step6_worker.py` (6).
+- ≈09:50–09:57 — шаг 7, G9 веб: `webapp/src/template.html` — модалка «Завести ключ»: лестница 7·30·90·180·365 / дата ≤365, без дефолта и без «бессрочно», `term` в `POST /api/llm/keys`; карточка — чип «до ДАТА»/«без срока»/«истёк»; `webapp/index.html` пересобран (build/lint/check ок); `tests/test_web_llm_key_term.py` (3).
+- ≈09:57–10:10 — G12 остаток: инвентаризация 89 литералов `*` в `server/` → Приложение А плана (классы B/D/A/сужения/C); рукописное `department == "*"` = «админ» в 5 маршрутах → `server/deps.py` `сквозной` (гейт `level`, admin): `routes/departments.py:420,430`, `routes/identity.py:55`, `routes/triggers.py:64`, `routes/families.py:264`, `routes/agents.py:1106`; `tests/test_rights_g12_star.py` (4, AST-сторож).
+- ≈10:10 — полный pytest: 4084 passed, 10 skipped, 1 xfailed, 2 deselect (чужие — Fixes). Доки: `docs/ABOP_API.md`, `docs/ACCESS_RIGHTS_IMPL_PLAN.md` (§9, Приложение А). Состав передан abop-6b.
+- 10:16–10:37 — ответ владельца на два вопроса Приложения А → журнал `docs/DEPLOY.md` (10:37), две ячейки Приложения А.
 
 ## In progress
-- Незакоммиченное моё (ждёт слова «коммит»): `server/{agent_store,triggers,run_queue,run_exec,supervisor,web_api}.py`, `server/routes/{agents,triggers,runs,pipelines,departments,hitl}.py`, `server/rights/{gates,routes,subjects}.py`, `tests/test_rights_{step4,gates}.py`, `docs/ABOP_API.md`, `docs/ACCESS_RIGHTS_IMPL_PLAN.md`. Соседское в копии — не моё.
-- devlog.md: незакоммиченная запись abop-16 (`session-20261219-2320`) — свою стажирую отдельно.
+- На момент файла: рабочая копия передана abop-6b на «коммит и деплой». Исход — в `session-20261220-1055.md`.
 
 ## Next steps
-- Шаг 4 (d) G8 — оба файла свободны: `routes/mcp_gateways.py:288 client_create` — не копировать роли создателя (сейчас сервис-аккаунт получает admin): в Keycloak сервис-аккаунту атрибут `department` = отдел-владелец (обязателен; у создателя с `*` — из body) и роль лестницы не выше уровня создателя (admin не даётся), срок ≤365, аудит с отделом/уровнем/сроком; `mcp_server.py`: гейт `mcp` в `mcp_servers` (`:212`, tools/list — фильтр каталога по `resolver.check`) и `mcp_tool` (`:236`, tools/call), эффект на каждый вызов по sub → отзыв действует на открытой сессии; `_ворота_шлюза` (`:181`) остаётся legacy; субъект kind `service` (резолвер поддерживает), id = `service-account-<clientId>`. Сторож «клиент MCP не видит чужого каталога». Потом отчёт владельцу и коммит по слову; перед деплоем — полный pytest на экспорте WITH `ABOP_TEST_PG_DSN` (новая колонка).
-- «Пригласить» в webapp (просьба владельца через abop-6b; бэкенд `/api/bot/invites*`, `docs/BOT_REDESIGN.md` §5.6/§13, пересборка `webapp/index.html`) — сразу после шага 4, уведомить abop-6b.
-- Дальше по плану: шаг 5 «Человек», 6 «Модели», 7 «Экраны» — по одному, после каждого сверка с владельцем.
-- По слову: `--apply` снимка прав (переснять dry-run), руководители/`hr_key` 12 отделов, `ABOP_BOT_LINK_SECRET` в `.env` прода, образы `abop-codex-ws` ≈12 ГБ на проде.
+- См. `session-20261220-1055.md`.
 
-## 2026-12-20 00:27 · session-20261220-0027.md
+## 2026-12-20 10:53 · session-20261220-1053.md
 
 ### Решения
-- (владелец, «Да, запиши секреты») `ABOP_BOT_SECRET` берём из env платформы, `ABOP_BOT_DB_KEY` новый, храним в OpenBao `secret/abop/bot/onboarding-db-key`.
-- (владелец, «добавляй и направь новое письмо») `ABOP_BOT_USERNAME=ABOPs_bot` в прод-env + пересоздание webapi.
-- (владелец, «Чини и выкатывай») фикс `065567c` коммитом и выкатом, затем новое приглашение.
-- (моё) правку пакета `product` и его журнал не трогаю — зона abop-44 (выкатывает шаг 4 своим путём, перед выкатом предупредит).
+- Владельца 10:37: «* пока доверяй, потом в ручную исправим, правку оставь любым» (журнал `docs/DEPLOY.md`, Приложение А плана).
+- (мои) Бот шлёт `term` уже в `off` (строже сервера), дефолта и «бессрочно» нет; срок спрашивает текстом — бот целиком на сообщениях (`allowed_updates=["message"]`), inline-клавиатура потребовала бы нового типа обновлений; срок выбирает человек в переписке, контракт выдачи кода из кабинета не менялся.
+- (мои) Истёкшая привязка: бот сверяет `till` локально до обращения к серверу и честно просит новый код (на сервере она и так мертва — `личность_по_токену`).
 
 ### Исправления
-- `server/routes/bot.py:214`: `obs.log_event(..., level=…)` падал `TypeError: multiple values for argument 'level'` → 500 на `verify` после создания привязки и записи аудита (`bot.bind`), бот не получал токен и удалял код.
-- Письмо с кодом может попадать в спам Gmail: DKIM в DNS (`abop._domainkey.engineer-ai.pro`, 392 симв.) не совпадает с ключом контейнера `abop-mailrelay` (428 симв., сгенерирован 16.12); SPF ок. Не чинил — нужен доступ к DNS.
+- Чекпоинт «11:12» написан в 10:16 — переименован в `session-20261220-1016.md`, времена помечены «≈»; `date` сверять до записи, не после.
+- `tests/test_paths_after_split.py` в изоляции падает (`No module named 'checks'` — `cli` не в sys.path при отдельном запуске) — артефакт запуска, в полном прогоне зелёный.
 
 ### Саммери
-# Сессия abop-6b — 20.12 00:00 → 00:27 (слово владельца: приглашение на почту → вход в бота v4)
+# Сессия abop-16 (второе окно abop-44) — 2026-12-20 10:37–10:53 (МСК). Предыдущий: `session-20261220-1016.md` (переименован из «11:12» — часы шли вперёд).
 
 ## Goal
-Довести владельца до входа в бота `@ABOPs_bot`: секреты пилота, правильная ссылка-приглашение на `mkhlsokolenko@gmail.com`, починка привязки по коду.
+Слово владельца ≈10:38: «Бот: до enforce гейта keys обмен канала и выдача ключа из бота должны слать term — делай». Приём отчёта abop-6b о выкате моей партии.
 
 ## Done
-- env пилота: `ABOP_BOT_SECRET` (из `/opt/abop/.env` server-1) + новый `ABOP_BOT_DB_KEY` → `~/abop-bot.env` (600, бэкап `.bak-20261219`), копия DB_KEY в OpenBao `secret/abop/bot/onboarding-db-key`; `abop-onboarding-bot` пересоздан 20:57 UTC, предупреждений нет, `verify`-проба с секретом — 422 (секрет принят).
-- `ABOP_BOT_USERNAME=ABOPs_bot` добавлен в `/opt/abop/.env` server-1 (бэкап `.env.bak-20261220-botuser`), `abop-webapi` пересоздан 21:06 UTC: `ссылка_бота` → `https://t.me/ABOPs_bot?start=…`.
-- Фикс `server/routes/bot.py:214` (`level=` → `user_level=`), коммит `065567c` запушен в `origin/main`, выкат 21:22 UTC: тег отката `abop-webapi:prev-e2bde47`, health 200, tracebacks 0, `.deployed-commit=065567c`.
-- Приглашения владельцу (`C:\Temp\abopops\bot_invite_create.py` — вызов `bot_links.создать_приглашение` в контейнере webapi): последнее `4d850df0f3367536e58d86bef7221a36`, `mail_ok=true`.
-- Журнал `docs/DEPLOY.md` (в рабочей копии, вместе с правками abop-44): 3 строки — env бота, `ABOP_BOT_USERNAME`, фикс `065567c`.
+- 10:46 — прод = `06f7a37` (abop-6b по слову «выкатывай»): каскад моделей воркера (G3), G12 `*` → `deps.сквозной`, веб-форма ключа со сроком (G9); health 200, гейты в `off`; журнал — `04c3121`.
+- 10:38–10:52 — срок (G9) в привязке из Telegram-бота, только в рабочей копии:
+  - `ops/telegram_bot.py`: `разобрать_срок` (`7|30|90|180|365`, «N дней», `ГГГГ-ММ-ДД`, `ДД.ММ.ГГГГ`; «навсегда»/0/>365/прошедшая дата — отказ на месте), `_без_привязки` (код → `ВОПРОС_О_СРОКЕ` → срок; одним сообщением «код 30»; «отмена»; ждущий код `_ЖДУТ_СРОКА` забывается через `КОД_ЖИВЁТ`=15 мин), `привязать(чат, код, срок)` — обмен всегда с `term`, `till` из ответа → `bindings.json` и «до ДАТА включительно»; истёкшая привязка (`till`) — «срок истёк, возьмите новый код», локально убирается; `/start` и докстринг — про срок; `_похож_на_код` — только латиница/цифры.
+  - `desktop/ui/modules/cabinet/panel.js:362,377` — в списке привязок «до ДАТА включительно»/«без срока»; тост про код предупреждает, что бот спросит срок.
+  - Тесты: `tests/test_telegram_bot.py` (+9, в т.ч. сторож `test_обмен_всегда_несёт_срок`), `tests/test_channel_tokens.py::test_бот_и_сервер_сходятся_на_сроке_по_настоящему_проводу` (настоящий обмен через приложение: код из ручки → вопрос → «30» → токен с `till`, истёкший — мёртв). Срез 123 passed.
+  - Доки: `docs/KANAL_TELEGRAM.md` (схема + абзац «Срок привязки называет сам человек»), `docs/guide/RUKOVODSTVO_POLZOVATELYA.html` («Как привязать»), `docs/ABOP_API.md` (G9), `docs/ACCESS_RIGHTS_IMPL_PLAN.md` (строка G9).
+- «Выдача ключа из бота»: `/api/llm/keys` в `ops/` не зовётся ни одним ботом — делать нечего (записано в ABOP_API).
 
 ## In progress
-- Владелец вводит код по приглашению `4d850d…` (ждёт ввода `pw_hash`, TTL 15 мин).
-- В `bot_bindings` 2 записи владельца без токена у бота (от упавших `verify` 21:15/21:17) — безвредны.
-- По слову владельца через abop-44 (00:15): кнопка «Пригласить» в webapp (`docs/BOT_REDESIGN.md` §5.6/§13, компонент, `webapp/build.py`) — моя, не начата.
+- Ничего не начато. Рабочая копия (моё, без коммита, ждёт слова): `ops/telegram_bot.py`, `tests/test_telegram_bot.py`, `tests/test_channel_tokens.py`, `desktop/ui/modules/cabinet/panel.js`, `docs/{KANAL_TELEGRAM,ABOP_API,ACCESS_RIGHTS_IMPL_PLAN}.md`, `docs/guide/RUKOVODSTVO_POLZOVATELYA.html`. HEAD = `04c3121`, прод = `06f7a37`.
 
 ## Next steps
-- После `/clear`: кнопка «Пригласить» в webapp; по слову — обновить DKIM TXT в DNS `engineer-ai.pro`; чистка stale-строк `bot_bindings`; не выкатывать одновременно с abop-44 (шаг 4).
+- По слову владельца: «коммит и деплой» партии бота (состав выше; без чужого — `desktop_compat.py`, `desktop_*` фасадов, `runs.py`, `web_api.py`, `tests/fixtures/routes.json`, `devlog.md`, `desktop/ui/core/*`). Бот — отдельный процесс: правка вступает после его перезапуска с новым файлом; сервер менять не нужно, кабинет — с выкатом UI.
+- Шаг 7 дальше — «Пользователи» → «Агенты» → «Отделы» по одному с подтверждением владельца; тень/enforce любых гейтов и любой коммит — только по слову. Следующий чекпоинт ≈ 12:53.
 
-## 2026-12-20 01:12 · session-20261220-0112.md
+## 2026-12-20 12:09 · session-20261220-1209.md
 
 ### Решения
-- 20.12 00:55–01:05 — `a23cad5` выкатан на прод поверх `390d4b4`, пакет переустановлен, живой прогон pm-002 дошёл до mira-calc (19/27, «доработать»), PDF ушёл в Telegram; срок/бюджет «не задан» вошли в оценку; замечания (selector без `prioritize`, grill-me в фоне, PDF в `/app/ape_work`) — правки по слову.
-- 20.12 00:50 — базовая линия планировщика (`tests/test_planner_quality.py`, «первым ≥ 31») должна калиброваться автоматически, не константой; реализация — по слову.
+- 20.12: срок привязки называет сам человек в переписке (текст, без inline-клавиатуры — бот слушает только `message`), дефолта и «бессрочно» нет, неприемлемый срок не доходит до сервера, код не сгорает; бот шлёт `term` всегда, даже при гейте `keys` в `off` (строже сервера) — перед enforce менять нечего.
+- 20.12: выкат `95cb861` по слову «коммит и деплой»; `ops/` и `tests/` в тар не входят (как всегда), старый инертный `/opt/abop/ops/telegram_bot.py` на проде не трогал.
+- 20.12: PDF руководств не пересобран (`docs/guide/build_pdf.py` тянет все три, ~13 МБ бинарников; RAZRABOTCHIKA устарел с `43e01e7`) — вынесено владельцу, по слову.
 
 ### Исправления
-- Новых правок кода нет; в скрипте отправки отчёта опечатка `строк` → `строки` исправлена до отправки (`C:\Temp\abopops\bot_send_report_20261220.py:23`).
+- Ворота поймали `test_инлайновый_бюджет_не_растёт` (1162 > 1161): мой новый `style="` в `desktop/ui/modules/cabinet/panel.js:362` → срок перенесён в строку «последний раз» (`95cb861`), тар и md5-листы пересобраны под новый хеш.
+- Журнал `docs/DEPLOY.md`: патчер дал `\r\r\n` → одинокие CR → git счёл файл бинарным, коммит на 6145 строк; переделан (`git reset --soft`, `\r\r\n`→`\r\n`) — в `caa6f57` blob LF, +1 строка. Правило: EOL в `новое` нормализовать (`\r\n`→`\n`→eol), проверять `git show --stat HEAD`.
+- `build_tar_fc1b770.py`: NameError `с_гиты` (ы/а) — имя унифицировано.
 
 ### Саммери
-# Сессия abop-16 — 2026-12-20 00:26–01:12 (МСК)
-
 ## Goal
-Слова владельца 20.12: «коммит и деплой» (правки пакета product: `data_get` с `fields`, наблюдения целиком, потолок 10000), «прогони инициативу — маркетплейс партнёрского ПО…», «хочу посмотреть, как выглядит отчёт итоговый», «отчёт мне в бота».
+Шаги 6–7 плана прав (`docs/ACCESS_RIGHTS_IMPL_PLAN.md`). Последнее слово владельца — «коммит и деплой» партии «срок привязки Telegram» (G9): выполнено, прод = `95cb861`.
 
 ## Done
-- Коммит `a23cad5` (16 файлов) + пуш; выкат на прод поверх `390d4b4` (19.12 21:53–21:54 UTC): md5 в контейнере = HEAD, health ok, секреты не тронуты; образ-откат `abop-webapi:prev-390d4b4`. Журнал — `37df625` (`docs/DEPLOY.md:989` строка журнала, `:32` отчёт из бота, `:121` примечание про `/app/ape_work`), пуш.
-- Пакет `product` переустановлен на месте (upsert черновика агента, граф = пакет): `C:\Temp\abopops\product_reinstall_prod_20261220.py`; заявка `pm-002-partner-software-marketplace.md` прочитана рецептом `product_intake` (брак 0).
-- Прогон `run-product-assess-2026.v1-6aff41` живыми воркерами очереди (`product_run3_prod_20261220.py`): idea-scorer дошёл до `mcp:mira-calc:initiative_score` — 19/27, priority medium, квадрант mp, «доработать», ICE 0.7 / RICE 13; 1 м 22 с, 3.80 ₽. HITL `hitl-869760de0b0e` подтверждён по слову (`product_hitl_approve_prod_20261220.py`) → `product-6aff41.pdf`, 8 стр.
-- PDF отправлен владельцу в Telegram ботом (`bot_send_report_20261220.py`, sendDocument 200). Вид отчёта: «Заявка на решение» (проблема/метрики) → «Рекомендация» (доработать, сумма баллов, что проверить первым) → «Находки» → «Риски» → «Журнал решений».
-- Память обновлена: `product-department-scenario`, `mcp-registry-first-run`, `prod-drift-check`, новый `bot-report-push`.
+- Коммиты (слово владельца, только мои файлы): `fc1b770` — бот `ops/telegram_bot.py` спрашивает срок текстом (лестница 7·30·90·180·365 или дата ≤365, «отмена», ждущий код живёт 15 мин) и всегда шлёт `term` в `POST /api/channels/{channel}/exchange`; истёкшая привязка просит новый код; кабинет `desktop/ui/modules/cabinet/panel.js` показывает срок и говорит о нём в тосте кода; доки `KANAL_TELEGRAM.md`, руководство, `ABOP_API.md`, план прав. `95cb861` — фикс потолка инлайнов. `caa6f57` — журнал `docs/DEPLOY.md` (строка 20.12 12:03–12:04) + «в рабочей копии» → хеши в плане и ABOP_API.
+- Тесты: `tests/test_telegram_bot.py` (9 новых/обновлённых + сторож `test_обмен_всегда_несёт_срок`), `tests/test_channel_tokens.py::test_бот_и_сервер_сходятся_на_сроке_по_настоящему_проводу` (настоящий TestClient), кабинет `test_в_кабинете_сказано_про_срок_и_виден_срок_привязки`.
+- Выкат `95cb861` поверх `06f7a37` (12:03–12:04 МСК): тар `_deploy_95cb861.tar` md5 2893541f0ca7fd04b5375a4fc4d4cc87 = `_deploy_06f7a37.tar` + 2 файла (`panel.js`, `docs/guide/RUKOVODSTVO_POLZOVATELYA.html`); ворота — pytest на экспорте 4083 passed / 0 красных; тройная сверка — чужой дрейф 0; SQL нет. Прод: StartedAt 09:03:42 UTC, образ `30e56eee3c8c`, health 200, restarts 0, tracebacks 0, env 78, md5 секретов прежние, `.deployed-commit` = 95cb861; откат `prev-06f7a37` + `_rollback_06f7a37.tar`. Скрипты `*_95cb861.lf.sh`, `build_tar_95cb861.py` в `C:\Temp\abopops\`.
+- Бот нигде не запущен (server-1, пилот) — перезапускать нечего; ключей LLM бот не выдаёт (`/api/llm/keys` в `ops/` не зовётся).
+- Память: `telegram-channel-term.md`, `prod-drift-check.md` (абзац 95cb861), индекс MEMORY.md. Отчёт отправлен abop-6b.
 
 ## In progress
-- Ничего не запущено. В рабочей копии чужие незакоммиченные правки (abop-44: `server/rights/*`, `server/mcp_server.py`, `server/deps.py`, `server/routes/mcp_gateways.py`; abop-6b: 3 строки в `docs/DEPLOY.md`) — не мои, не трогать.
+Ничего незакрытого. Чужие незакоммиченные файлы (abop-44: `desktop_compat.py`, `desktop_*.py`, `runs.py`, `web_api.py`, `routes.json`, `Rights.dc.html`; `devlog.md` хука) не трогал.
 
 ## Next steps
-- Ждут слова: автокалибровка планировщика; идея-селектор (писать конверт скорера в `pm_assessment`, чтобы дошёл до `prioritize`); прохождение по остальным 20 навыкам семьи `product`; `hitl-1047c87d1bdd`; шаблон Coder «Product»; чистка образов на проде (диск 93%, теги `prev-*`: 390d4b4, 065567c, e2bde47, 9f2bc93, 4839a8f).
+- Ждать слова владельца: шаг 7 дальше — по одному экрану с подтверждением; тень гейтов — только по слову.
+- По слову: пересборка PDF руководств; чистка `prev-*` (6 тегов, диск 93% / 5,7 ГБ, dangling 2).
+- Если владелец захочет живого канал-бота — запускать `ops/telegram_bot.py` из репозитория (не старый файл на проде).
 
-## 2026-12-20 01:48 · session-20261220-0148.md
+## 2026-12-20 12:21 · session-20261220-1221.md
 
 ### Решения
-- 20.12 00:15 — порядок: шаг 4 → G8 → шаги 5, 6, 7 по одному; «Пригласить» в боте делает abop-6b (template.html/index.html ей переданы).
-- 20.12 00:25 — шаг 4 на проде, гейты `run_start`/`run`/`schedule`/`mcp` в `off`; перевод в тень — отдельное слово (классификатор прав переключение не пустил — не ретраить).
-- 20.12 00:38 — G8: клиент = сервис-аккаунт realm (отдел, срок ≤ 365, роль ≤ создателя), гейт в `tools/list` и `tools/call`, эффект на каждый вызов, токен `mcp-*` только на `/mcp/{id}` (моё решение — подтвердить у владельца); admin-создатель не сужает.
-- 20.12 01:30 — шаг 5: расписания не выключаются вручную (держит гейт `schedule`), рабочие копии без владельца по sub не трогаются, отключение аккаунта = закрытие сессий (abop-6b: отдельного решения владельца не было); кнопочный `logout: true` оставлен.
+- (мои) «Продолжай» = следующий пункт плана, не коммит (прецедент 13.12, 19.12). Коммит webapp-правок — только по слову.
+- (мои) Харнесс: [46–48] остаются FAIL как маркер отклонения D1; [42] в режиме «сам» подвала редактора нет — проверяется строка («заявка у админа», «отменить заявку») и отсутствие «Сохранить/Отмена», это не дефект.
+- (владельца — ждёт) D1: унаследованные модели — мокап «сузить» чипами без срока; живая шторка предлагает только «запретить» со сроком; сервер требует срок для любой строки `on`, в т.ч. `narrow` (`server/rights/routes.py` `_apply_rows`). Либо отпускать `narrow` без срока (сервер + карточка + шторка), либо мокап тут неверен. Не менял.
+- Поправка: `session-20261220-1209.md` записал `Rights.dc.html` в чужие файлы abop-44 — это файл этого окна (abop-16), см. «В рабочей копии».
 
 ### Исправления
-- `gates.service_effect`: срок сравнивался с UTC-датой → локальная `date.today()` (в 01:10 МСК проверка на час врала).
-- `tools/list` писал аудит на каждый сервер → одна проверка `audit=False`, аудит только на вызов (`server/mcp_server.py`).
-- Новая ручка `/api/mcp/clients/{cid}/revoke` ломала сторож поверхности → снимок `tests/fixtures/routes.json` (`C:\Temp\abopops\routes_snapshot_add_g8_20261220.py`).
+- `webapp/src/components/Rights.dc.html:339` — D2: «бессрочно» в «Настроить» показывалось «срок не выбран» (`tillText` смотрел только `till`).
+- `webapp/src/components/Rights.dc.html:770` — D3: янтарная подложка была на всём черновике (`dirty`), теперь только на строке без срока (`need`, как `.need` мокапа).
+- `webapp/src/components/Rights.dc.html:298,900` — D4: «Отмена» видна только при несохранённых правках (`cancelShow: canEdit && n > 0`), не всё время редактирования.
+- `webapp/index.html` пересобран (`build`/`lint`/`check` ok). Харнесс: стабы по карточке (`PFX` секций), контекст с `x-dev-level` через `new_context`, запись заявки с `resource_kind/resource_id`.
 
 ### Саммери
-# Сессия abop-44 — 2026-12-20 00:15–01:48 (МСК)
+# Сессия abop-16 (второе окно abop-44) — 2026-12-20 10:53–12:21 (МСК). Предыдущий: `session-20261220-1053.md`.
 
 ## Goal
-Слово владельца 20.12 00:15: «коммит и деплой шаг 4 затем G8 и бери шаги 5,6,7 кнопку в боте отдай сессии которая сейчас бота».
+Слово владельца ≈10:55: «продолжай» = следующий незакрытый пункт плана прав (не коммит): приёмка шага 7, §8.9 п.4 — проверки мокапа (`_deck_tmp/r4v3_rights_check.py`, 67) на живой шторке «Права агента». Параллельно abop-6b закоммитил и выкатил партию бота: `fc1b770` + `95cb861`, журнал `caa6f57` — прод = `95cb861` (см. `session-20261220-1209.md`).
 
 ## Done
-- Шаг 4 «Агенты» закоммачен `390d4b4` и выкачен (00:25–00:38); прод затем перешёл на `a23cad5` (выкатил abop-16), HEAD `37df625`.
-- G8 «клиент MCP = сервис-аккаунт» — в рабочей копии, без коммита: `server/routes/mcp_gateways.py` (create/revoke, 410), `server/mcp_server.py` (`_ГейтТулов`), `server/deps.py`, `server/rights/{gates,resolver,routes,subjects}.py`, `tests/test_mcp_gateways.py`, `tests/test_rights_step4_g8.py` (9), `webapp/src/template.html` + `webapp/index.html`, `docs/ABOP_API.md`.
-- Шаг 5 «Человек», первый срез — в рабочей копии: `server/rights/hooks.py` (отзыв по сторам, закрытие сессий), `server/rights/sweeper.py` (часовая уборка срока); проводка — `server/rights/routes.py` (`revoke-all` → `stores{}`), `server/routes/scim.py` (`_записать`), `server/routes/admin.py` (`admin_user_patch`, согласовано с abop-6b, ответ `sessions_closed`), `server/web_api.py` (цикл уборки); тесты `tests/test_rights_step5_hooks.py` (6), `tests/test_scim.py`.
-- Полный pytest рабочей копии (G8 + шаг 5): 4025 passed, 9 skipped, 1 xfailed; PG-файлы по файлу зелёные (19/2/11/11/9); веб build/check/lint зелёные.
-- Доки: журнал `docs/DEPLOY.md` — 4 строки 20.12 (00:15, 00:25, 00:38, 01:30), план §9 — датированные пометки в строках 4 и 5, `docs/ABOP_API.md` — G8 и шаг 5; память `access-rights-live-audit.md`, `prod-drift-check.md`, MEMORY.md обновлены.
+- Харнесс Playwright `C:\Temp\abopops\pw_rights_states.py` (стенд `dev_rights_server2.py` :8091, `ABOP_DEV_AUTH=1`, стабы маршрутов на реальной карточке `_card_ag1.json`; два прохода: admin по агенту `ag1`, «сам» по `/api/rights/subjects/user/dev`). Итог `_pw_rights_states_20261220.txt`: 49 групп, ok 48, неперенесённых 7; скриншоты `rights_states_{1_clean,2_need_term,3_dirty2,4_saved,5_self_wait}.png`. Стенд остановлен (12:20).
+- Неперенесённые группы: [10–13] шесть вкладок → аккордеоны (слово 19.12); [14–15] ширины 438/670 → живая 640; [16–20] шрифты/токены мокапа (§8.9 п.5); [47–48] зависят от [46]; [50] значок «выдано админом · заявка · срок» и [54–61] «кому доступен» (сегмент, свой срок, клик по сроку) — в живой шторке нет; [64] светлая тема.
+- Доки: `docs/ACCESS_RIGHTS_IMPL_PLAN.md` — поправка 20.12 в §8.8 (перенос, D2–D4, вопрос D1, неперенесённое) + пометка в §8.9 п.4. Память: `access-rights-live-audit.md`, индекс MEMORY.md.
 
 ## In progress
-- Незакоммечено (моё): G8 + шаг 5 — файлы из «Done», `docs/DEPLOY.md` (мои 4 строки; 3 строки там — abop-6b, не коммитить), `docs/ACCESS_RIGHTS_IMPL_PLAN.md`. Чужое в копии: abop-16 — `server/run_exec.py`, `server/runner.py`, `server/skill_tools.py`, `server/skill_records.py`, `skills/idea-*`, `tests/test_runner_waves.py`.
+В рабочей копии (моё, без коммита, ждёт слова): `webapp/src/components/Rights.dc.html`, `webapp/index.html`, `docs/ACCESS_RIGHTS_IMPL_PLAN.md`. HEAD = `caa6f57`, прод = `95cb861`. Чужие файлы (abop-44: `desktop_compat.py`, `desktop_{agents,cabinet,chat,decisions}.py`, `runs.py`, `web_api.py`, `routes.json`; `devlog.md` хука) не трогал.
 
 ## Next steps
-- Ждут слова владельца: «коммит и деплой» G8 (свои файлы по pathspec; `routes.py` без шага 5 — срез `C:\Temp\abopops\_g8_only_routes_20261220.py` через `git hash-object -w --path`, либо G8 + шаг 5 одним ходом — спросить); тень гейтов `run_start/run/schedule/mcp`; создатели 20/24 агентов (`created_by` свободным текстом); клиент `luda-seam` (отдел/создатель или отзыв); диск прода 93%.
-- Шаг 5 дальше: `--apply` снимка `accessGrants` (по слову), fail-closed по списку, аутбокс `rights_notify` (доставка ботом — abop-6b); затем шаг 6 «Модели», шаг 7 «Экраны» — по одному (`docs/ACCESS_RIGHTS_IMPL_PLAN.md` §9).
-- Следующий чекпоинт ≈ 03:50 МСК.
+- Ждать слова владельца: (1) D1 — «сузить» без срока да/нет; (2) нужны ли в шторке «кому доступен» и значок выдачи, ширина 640 или 670 (§8.4); (3) «коммит и деплой» webapp-правок (3 файла выше; только UI, без SQL и сервера — тар с `webapp/index.html`); (4) сверка шторки с владельцем на живых данных прода; тень гейтов — по слову.
+- Шаг 7 дальше («Отделы» и далее) — по одному экрану с подтверждением. Следующий чекпоинт ≈ 14:21.
 
-## 2026-12-20 08:11 · session-20261220-0811.md
+## 2026-12-20 12:34 · session-20261220-1234.md
 
 ### Решения
-— (в сводке не отмечены)
+- 20.12: срок привязки называет сам человек в переписке (текст, без дефолта и «бессрочно»), бот шлёт `term` всегда, даже при гейте `keys` в `off`.
+- 20.12 12:31 (слово «пересобирай пдф и чисти диск»): PDF руководств пересобран — изменился только `RUKOVODSTVO_POLZOVATELYA.pdf`, два других текстом не изменились, оставлены закоммиченные версии; чистка прода — сняты 5 тегов `prev-*` и dangling, оставлены `latest`, `prev-06f7a37` (откат с `95cb861`), `rollback-2512`; codex-ws, toolbox, старые тары не тронуты.
 
 ### Исправления
-— (в сводке не отмечены)
+- `test_инлайновый_бюджет_не_растёт` (1162 > 1161): мой новый `style="` в `desktop/ui/modules/cabinet/panel.js:362` → срок в строке «последний раз» (`95cb861`).
+- Журнал `docs/DEPLOY.md`: патчер дал `\r\r\n` → git счёл файл бинарным, коммит на 6145 строк; переделан (`caa6f57`, blob LF, +1 строка). Правило: EOL в новом тексте нормализовать (`\r\n`→`\n`→eol), проверять `git show --stat HEAD` и `tr -cd '\r'` блоба.
+- `build_tar_fc1b770.py`: NameError `с_гиты` — имя унифицировано.
 
 ### Саммери
-# Сессия abop-44 — 2026-12-20 08:11 (МСК)
-
 ## Goal
-Пауза между сессиями (01:48 → 08:11): работы не велось, состояние то же, что в session-20261220-0148.
+Шаги 6–7 плана прав (`docs/ACCESS_RIGHTS_IMPL_PLAN.md`). Слова владельца 20.12: «коммит и деплой» (партия «срок привязки Telegram», G9 — выполнено, прод = `95cb861`) и «пересобирай пдф и чисти диск» (выполнено, без коммита — ждёт слова).
 
 ## Done
-- Нового нет. Прод = `a23cad5`, HEAD `37df625`.
-- В рабочей копии без коммита: G8 «клиент MCP = сервис-аккаунт» и первый срез шага 5 «Человек» (`server/rights/hooks.py`, `server/rights/sweeper.py`, тесты `tests/test_rights_step4_g8.py`, `tests/test_rights_step5_hooks.py`); чужое — abop-16 (`server/run_exec.py`, `server/runner.py`, `server/skill_tools.py`, `server/skill_records.py`, `skills/idea-*`).
+- Коммиты: `fc1b770` (бот `ops/telegram_bot.py`: код → вопрос «на сколько» → обмен с `term`; кабинет, доки), `95cb861` (потолок инлайнов), `caa6f57` (журнал DEPLOY.md + хеши в плане и ABOP_API). Выкат `95cb861` поверх `06f7a37` в 12:03–12:04: тар md5 2893541f0ca7fd04b5375a4fc4d4cc87, ворота 4083 passed, чужой дрейф 0; прод health 200, restarts 0, tracebacks 0, env 78, секреты прежние, `.deployed-commit` = 95cb861, откат `prev-06f7a37` + `_rollback_06f7a37.tar`. Скрипты `*_95cb861.lf.sh` в `C:\Temp\abopops\`.
+- PDF руководств пересобран 12:32 (`docs/guide/build_pdf.py`): изменился только `docs/guide/RUKOVODSTVO_POLZOVATELYA.pdf` (78 стр., абзац «Как привязать» про срок — сверка текста PyMuPDF с `git show HEAD:<pdf>`); ADMINISTRATORA и RAZRABOTCHIKA текстом не изменились → возвращены `git checkout`.
+- Чистка прода 12:33 (`clean_prev_20261220b.sh`): сняты 5 тегов `prev-*`, dangling 45 МБ; остались `latest`, `prev-06f7a37`, `rollback-2512`; диск 93% → 92% (6,5 ГБ), контейнер не трогали. codex-ws, toolbox, старые тары — не тронуты.
+- Строка журнала 20.12 12:31–12:33 в `docs/DEPLOY.md` (рабочая копия). Память: `telegram-channel-term.md`, `prod-drift-check.md`, MEMORY.md. abop-6b предупреждён.
 
 ## In progress
-- Ждут слова владельца: «коммит и деплой» G8 и/или G8 + шаг 5 одним ходом (`routes.py` общий — срез `C:\Temp\abopops\_g8_only_routes_20261220.py`).
+В рабочей копии ждут слова на коммит (мои): `docs/guide/RUKOVODSTVO_POLZOVATELYA.pdf`, `docs/DEPLOY.md` (строка 12:31). Чужое не трогать: `desktop_compat.py`, `desktop_*.py`, `runs.py`, `web_api.py`, `routes.json`, `Rights.dc.html`, `docs/ACCESS_RIGHTS_IMPL_PLAN.md` (чья-то правка после `caa6f57`), `devlog.md` (хук).
 
 ## Next steps
-- Тень гейтов `run_start`/`run`/`schedule`/`mcp` — только по слову.
-- Шаг 5 дальше: `--apply` снимка `accessGrants`, fail-closed по списку, аутбокс `rights_notify` (доставка ботом — abop-6b); затем шаг 6 «Модели», шаг 7 «Экраны» — по одному (`docs/ACCESS_RIGHTS_IMPL_PLAN.md` §9).
-- Диск прода 93%; создатели 20/24 агентов (`created_by`); клиент `luda-seam`.
-- Следующий чекпоинт ≈ 10:11 МСК.
+- По слову «коммит»: `docs(guide, deploy): PDF руководства пользователя пересобран (срок привязки); журнал 20.12 — PDF и чистка прода` — только два моих файла.
+- Шаг 7 дальше — по одному экрану с подтверждением; тень гейтов, codex-ws/тары на проде — только по слову.
+- Если нужен живой канал-бот — запускать `ops/telegram_bot.py` из репозитория.
 
-## 2026-12-20 02:27 · session-20261220-0227.md
+## 2026-12-20 12:52 · session-20261220-1252.md
 
 ### Решения
-- 20.12 01:10 — слово «делай»: конверт скорера пишет код прогона (sink по волнам, контракт `capability_request.modules` write — fail-closed), не навык; селектор читает `pm_assessment` и не переоценивает.
-- 20.12 01:30 — викторина: формат — в тексте навыка (без маркдауна, чат маркдаун не рендерит), кнопки собирает клиент; `webapp/*` и сайдкар не трогать; grill-me в фоне — карта пробелов (по дизайну).
-- 20.12 02:25 — «коммит пуш и деплой» (селектор + отчёт + викторина). Не решено (ждут слова): автоподключение инструментов навыка в чате (сейчас «+ инструмент»).
+- 20.12: срок привязки называет сам человек в переписке, бот шлёт `term` всегда (даже при гейте `keys` в `off`).
+- 20.12 12:31 (слово «пересобирай пдф и чисти диск»): PDF пересобран — изменён только `RUKOVODSTVO_POLZOVATELYA.pdf`; чистка — 5 тегов `prev-*` и dangling, оставлены `latest`, `prev-06f7a37`, `rollback-2512`.
+- 20.12 12:41 (слово «коммить - деплой и чисти то что не удачно собралось»): выкат `55b23e6` (PDF) поверх `95cb861`, откат `prev-95cb861`; сняты остатки неудачных сборок codex-ws (2 exited-контейнера, dangling `033197a2ebbc`, итерации `:1`/`:2` без контейнеров), рабочая `:3` не тронута; `redteam-scan-worker-1`, dangling `fd1e8d0274f1` (3 живых контейнера), `abop-coder-sso:1`, `prev-06f7a37`, `rollback-2512` — не тронуты.
 
 ### Исправления
-- `server/report_store.py:467` — перед блоком `<div class='md'>` оставался лишний пробел; многострочные значения идут структурой под подписью.
-- `desktop/ui/core/wire113.js` — `чистая` снимает `**…**`; JS `\b` не работает с кириллицы → `/^Свой вариант(\s|$|—|-)/`; `QUIZ_HEAD13` принимает `.` как разделитель шапки.
-- `desktop/ui/core/v113.css` — токена `--text-1` нет → `--text`; файл пересобран как HEAD + блок (глобальная замена задела 7 чужих строк).
+- `test_инлайновый_бюджет_не_растёт` (1162 > 1161): новый `style="` в `desktop/ui/modules/cabinet/panel.js:362` → срок в строке «последний раз» (`95cb861`).
+- Журнал `docs/DEPLOY.md`: патчер давал `\r\r\n` → git счёл файл бинарным (коммит на 6145 строк) — переделан (`caa6f57`, blob LF). Дальше — `stage_deploy_line.py "<маркер>"` (индекс = HEAD + своя строка) и вставка в рабочую копию байтами с одной конвертацией EOL.
+- `build_tar_fc1b770.py`: NameError `с_гиты` — имя унифицировано.
 
 ### Саммери
-# Сессия abop-16 — 2026-12-20 01:12–02:27 (МСК)
-
 ## Goal
-Слова владельца 20.12: «делай» (п.1 — idea-selector до `prioritize`; п.3 — чистка образов прода), «допрос в чате не происходит по grill-me — доработать чат викториной на примитивах ABOP, прописать в скилле и передавать модели; структурируй отчёт», вопрос «подключён к веб-версии, агенты все доступны» (ответ: он admin realm `abop`, отдел `*` — каталог не сужается; гейты шага 4 в `off`). **02:25 — «коммит пуш и деплой»** — слово пришло вместе с наступившим чекпоинтом: работа уходит в новое окно.
+Шаги 6–7 плана прав (`docs/ACCESS_RIGHTS_IMPL_PLAN.md`). Слова владельца 20.12 — все выполнены: «коммит и деплой» (G9 срок привязки), «пересобирай пдф и чисти диск», «коммить - деплой и чисти то что не удачно собралось». Прод = `55b23e6` с 12:49, HEAD = `038cf6e`.
 
 ## Done
-- Селектор: конверт скорера → `pm_assessment` после каждой волны — `server/skill_records.py:225` (`sink`), `server/skill_tools.py:283` (`_КОНВЕРТ`), `server/runner.py:528,1035` (`run_live(record_sink=)`), `server/run_exec.py:2949` (`_record_sink`); ранг — новой версией той же записи `asm-<intake_id>`. Тесты `tests/test_skill_records.py`, `tests/test_runner_waves.py:101,127`.
-- Отчёт: маркдаун модели → структура — `server/report_form.py:72,88,147` (`inline`, `клетка`, `markdown`), `server/report_store.py:467` (`_строка`), `reports/base.css` (`.md`), `tests/test_report_markdown.py` (6).
-- Викторина в чате: протокол — `skills/grill-me/SKILL.md` (раздел «Вопрос викториной», ход без маркдауна: «Вопрос N из M · тема», «А) …», «Моя рекомендация:»); клиент — `desktop/ui/core/wire113.js:259-306` (`quiz13`, `викторинаКарточка13`), `liveAct` `quiz13`/`quizOwn13` (~3267), `desktop/ui/core/v113.css` (+20 строк `.quiz13…`, токены ABOP); harness `C:\Temp\abopops\quiz_harness_20261220.py` (dark/light, клик → «Б) …» в поле). Память `chat-quiz-protocol.md`.
-- Чистка образов прода (~01:15, `clean_prev_20261220.sh`): сняты `prev-065567c`, `prev-e2bde47`, `prev-9f2bc93`, `prev-4839a8f`; остались `latest`, `prev-390d4b4` (откат с `a23cad5`), `rollback-2512`; диск 92% / 6,8 ГБ, health 200.
-- Журнал `docs/DEPLOY.md`: строка 20.12 01:10–02:10 на 991; версия без 7 чужих строк для индекса — `C:\Temp\abopops\_abop16_deploy_md_staged3.md` (скрипт `deploy_md_edit_abop16_3.py`). Память: `product-department-scenario`, `mcp-registry-first-run`, `prod-drift-check`, MEMORY.md. abop-44 получили ответ (чужих правок у меня нет; чистка).
-- Проверки: полный pytest рабочей копии 02:06 — **4031 passed, 9 skipped, 1 xfailed**; desktop+chat (`-k "desktop or thin or wire or chat_tools"`) — 549 passed; `node --check` OK; `ops/planner_eval.py` — «первым 31, в плане 34 из 51»; цепочка записей на настоящем PG 55432 — `C:\Temp\abopops\skill_records_pg_20261220.py` зелёная (оценка → ранг новой версией → чтение навыком `ape.data_query`).
+- Коммиты: `fc1b770` (бот Telegram спрашивает срок и шлёт `term`; кабинет, доки), `95cb861` (потолок инлайнов), `caa6f57` (журнал), `55b23e6` (пересобранный `docs/guide/RUKOVODSTVO_POLZOVATELYA.pdf` + строка журнала 12:31), `038cf6e` (журнал: выкат 55b23e6 + чистка codex-ws).
+- Выкаты: `95cb861` (12:04, 2 файла) и `55b23e6` поверх `95cb861` (12:46–12:50, 1 файл PDF): тар `_deploy_55b23e6.tar` md5 9ed4ab3bfed76e202218f4ca4d26fc31, ворота 4083 passed / 0 красных, чужой дрейф 0; прод: StartedAt 09:49:43 UTC, образ `0dbafa1e3f41`, health 200, restarts 0, tracebacks 0, env 78, секреты прежние, PDF отдаётся `/guide/RUKOVODSTVO_POLZOVATELYA.pdf`, `.deployed-commit` = 55b23e6; откат `prev-95cb861` + `_rollback_95cb861.tar`. Скрипты `*_55b23e6.lf.sh`, `build_tar_55b23e6.py`, `journal_55b23e6.py` в `C:\Temp\abopops\`.
+- Чистка прода: 12:33 — 5 тегов `prev-*`, dangling; 12:44 — неудачные сборки codex-ws (2 exited-контейнера тестовых запусков 18.12, dangling `033197a2ebbc`, `abop-codex-ws:1`/`:2`); диск 93% → 78% (17 ГБ). Рабочая `abop-codex-ws:3`, ws-factory, coder, coder-db не тронуты.
+- PDF: из трёх изменился только POLZOVATELYA (сверка текста PyMuPDF), ADMINISTRATORA/RAZRABOTCHIKA возвращены. Память: `telegram-channel-term.md`, `prod-drift-check.md`, MEMORY.md. abop-6b получил базу для следующего выката.
 
 ## In progress
-- Незакоммичено (моё, зелёное): `server/{skill_tools,skill_records,runner,run_exec,report_form,report_store}.py`, `reports/base.css`, `skills/{grill-me,idea-scorer,idea-selector}/*`, `desktop/ui/core/{wire113.js,v113.css}`, `tests/{test_skill_records,test_report_markdown,test_runner_waves}.py`, `docs/DEPLOY.md` (только моя строка). Прод = `a23cad5`.
+Незакрытого нет. Чужое в рабочей копии не трогать: `desktop_compat.py`, `desktop_*.py`, `runs.py`, `web_api.py`, `routes.json`, `Rights.dc.html`, `webapp/index.html`, `docs/ACCESS_RIGHTS_IMPL_PLAN.md`, строка журнала 12:34 abop-6b в `docs/DEPLOY.md`, `devlog*.md` (хук).
 
 ## Next steps
-- **Коммит** (по pathspec, файлы из «In progress» кроме DEPLOY.md) + DEPLOY.md через `git hash-object -w --path=docs/DEPLOY.md C:/Temp/abopops/_abop16_deploy_md_staged3.md` → `git update-index --cacheinfo 100644,<blob>,docs/DEPLOY.md` → `git diff --cached --stat` (ровно мои файлы + DEPLOY.md 1 строка) → `git commit -q -F <LF-файл>` (в конце `Co-Authored-By: Claude Code <noreply@anthropic.com>`); если abop-44/6b добавили строки в DEPLOY.md — пересобрать staged-версию без них; `git fetch` → push.
-- **Деплой** (правила `prod-drift-check.md`): полный pytest на экспорте HEAD + PG-файлы по одному (`ABOP_TEST_PG_DSN=postgresql://postgres@127.0.0.1:55432/rights_test`; PG перезапущен abop-44 в 02:23), сверка дрейфа ([3] = 0), тег `prev-a23cad5`, скрипты по образцу `deploy_run_a23cad5.sh`/`watch_a23cad5.sh`/`post_verify_a23cad5.sh`, rollback-скрипт ДО запуска; параллельно с соседом не катить.
-- После выката: `POST /api/verticals/product/install` (`product_reinstall_prod_20261220.py`), прогон pm-002 (`product_run3_prod_20261220.py`) → в журнале idea-selector `mcp:mira-calc:prioritize`, в `pm_assessment` запись с рангом; HITL — по слову; PDF глазами (структура); викторина в веб-чате (чип `grill-me` + «+ инструмент → data_query», «допроси заявку pm-002-partner-software-marketplace»).
-- Ждут слова: автокалибровка планировщика; остальные 20 навыков семьи `product`; `hitl-1047c87d1bdd`; шаблон Coder «Product»; codex-ws; ротация секретов.
+- Ждать слова владельца: шаг 7 дальше — по одному экрану с подтверждением; тень гейтов — только по слову.
+- По слову: снятие `prev-06f7a37` (устаревший откат), старые тары `_deploy_*.tar`/`_rollback_*.tar` на проде; `docs/guide/claude-sessions` и `retake_shots.py` на хосте прода (попадают в образ через `COPY docs/guide`) — чужой мусор.
+- Если нужен живой канал-бот — запускать `ops/telegram_bot.py` из репозитория.
 
-## 2026-12-20 08:55 · session-20261220-0855.md
+## 2026-12-20 14:05 · session-20261220-1405.md
 
 ### Решения
-- 08:12 — вопрос владельца «зачем MCP в тень?»: тень = аудит без блокировки; в `enforce` до переноса снимка и создателей 20/24 агентов гейт резал бы живые прогоны; порядок — перенос → тень → чистые дни → enforce. Гейты не переключались.
-- 08:16 — увидев параллельное окно (свежие `_commit_msg_*` в `C:\Temp\abopops`, новая строка в `git log`), в общий индекс не лез: только pathspec-коммит веб-файлов и индексные блобы своих строк журнала.
+- 20.12 ~13:40 (слово «делаем»): запушить 13 коммитов, переустановить пакет `product` после фиксов, повторить прогон pm-002; HITL, PDF глазами, викторина в веб-чате — после, по слову.
 
 ### Исправления
-- Дыра выката `830b683`: сервер требовал `department`, старая форма слала `{name}` → 422 на проде 08:27–08:48; закрыта `edaa45a`.
-- PG 55432: стоп/старт `pg_ctl` с теми же опциями, общий лог `C:/Temp/abop-pg/server.log`.
+- Код не правил. Грабли диагностики: `docker logs abop-webapi` после старта процесса не содержит события `log_event` (только uvicorn access log) — искать в `/metrics` (`abop_llm_fallback_total`) или Loki; в exec-процессе события идут в stdout.
+- `product_probe8`: Latin `ag` вместо `аг` → NameError; `python -X utf8` в контейнере ломает site — обычный `python` + `sys.stdout.reconfigure`.
 
 ### Саммери
-# Сессия abop-44 (окно №1) — 2026-12-20 01:48–08:55 (МСК)
-
 ## Goal
-Слова владельца 20.12: «коммитить G8» (08:12) и «деплой» (08:40) — при параллельно работающем втором окне abop-44.
+Окно abop-16 [a756fe] (с 20.12 08:11 — второе окно abop-44, линия прав); с ~13:30 по слову владельца «делаем» — Продуктовая вертикаль: пуш, переустановка пакета `product` после фиксов `fae027f`, повторный прогон pm-002. Прод = `998ae05` (выкат abop-6b ~14:00), HEAD = `452d1f6` (на 2 впереди origin/main `038cf6e`).
 
 ## Done
-- 02:23 — перезапущен локальный PG 55432 (после падения autovacuum-воркера в 01:52 каждый бэкенд падал с «error code 487»); `tests/test_rights_store.py` — 9 passed; соседи предупреждены.
-- 08:16 — серверная часть G8 закоммачена и 08:27 выкачена вторым окном abop-44 (`830b683`) — без веб-файлов.
-- 08:37 — `edaa45a`: веб-часть G8 (`webapp/src/template.html`, `webapp/index.html`, только G8) по слову «коммитить G8».
-- 08:48 — `edaa45a` выкачен по слову «деплой»: полный pytest на экспорте 3989 passed (1 красный — артефакт экспорта), дрейф чужой 0 / обновилось 2, health 200, tracebacks 0, env 78, секреты без изменений, диск 92%; прод `.deployed-commit` = `edaa45a`, откат — `prev-830b683` + `_rollback_830b683.tar` (`C:\Temp\abopops\*_edaa45a.sh`).
-- 08:51 — `0e19534` docs(deploy): мои 2 строки журнала + пометка плана §9 (G8 на проде). Память: `access-rights-live-audit`, `prod-drift-check`, `git-commits-owner-permission`.
+- Пуш: `1022a87..038cf6e` (13 коммитов); скан секретов `C:\Temp\abopops\_push_scan_20261220.py` — 5060 добавленных строк, 0 попаданий; запрещённых путей нет. Дальше abop-6b закоммитило `998ae05`+`452d1f6` и выкатело — пуш этой пары только по слову.
+- Переустановка пакета `product` на проде 10:44 UTC (`product_reinstall2_prod_20261220.py`): фиксы в контейнере, контракт уже принят, рецепты обновлены, агент v1 (family product) переустановлен.
+- Повторный прогон `run-product-assess-2026.v1-9efe7a` (`product_run4_prod_20261220.py`, 1 м 24 с, 2.30 ₽, 46 тыс. токенов): скорер — 1 шаг `data_query`, девять нулей «без расчёта: mira-calc недоступен, конверт не получен»; `skill_records` null, `pm_assessment` 0 записей, селектор — портфель пуст, `prioritize` не вызван. HITL `hitl-f7ee2ab155ce` (node out, pdf) ждёт слова.
+- Диагноз (пробы `C:\Temp\abopops\product_probe{4..10}_prod_20261220.py` + `.txt`; повтор цикла скорера ×4 — `product_scorer_probe_prod_20261220.py`): реестр, доступ и прямой вызов калькулятора исправны (`skill_tools.run_tool("mcp:mira-calc:initiative_score")` → total 19). Причина — маршрут моделей: (1) modelCfg.standard = `deepseek-v4-pro` без префикса → routerai 400 «Model not found» → cascade_fallback + cooldown 300 с в каждом свежем процессе; (2) `tool_loop` `max_tokens=400` (`server/skill_tools.py:550,565-566`): reasoning DeepSeek-v4-pro входит в бюджет → обрезанный JSON (`finish_reason=length`) → `parse_action` None → цикл останавливается молча (`:570-572`); пустой content → `server/clients.py:417-422` молча уводит на flash (без события `llm.cascade_fallback`). Прямые вызовы routerai: pro/400 — 1 из 2 обрезан; pro/1200 — 1 пустой, 1 зовёт `mcp:mira-calc:initiative_score`; flash — `data_get`. В удачном прогоне 6aff41 шаги 2–3 обслужил `GLM/glm-5.4`.
+- Память обновлена: `product-department-scenario.md` (статус 14:05), `llm-route-abop.md` (обе грабли), MEMORY.md. abop-6b ответило через SendMessage.
 
 ## In progress
-- Второе окно abop-44 пишет остаток шага 5 (`server/rights/notify.py`, `store.py` +114: таблица `rights_notify`); abop-6b — fail-closed по списку (`deps.py`, `access.py`, `systems_store.py`, `tests/test_rights_failclosed.py`) и перенёс снимок `accessGrants` на прод (43 строки, 08:30). Всё без коммита.
+- Жду слова владельца на правку: (a) `tool_loop` — бюджет шагов ≥1200 и один повтор при `finish_reason=length`; (b) `clients.chat:419-422` — событие на пустой content; (c) `tool_loop` — лог причины остановки (finish_reason, model, обрезок ответа); (d) `skills/idea-scorer/SKILL.md:38` — «без расчёта» только при отказе тула; (e) Настройки → Модели: standard → `deepseek/deepseek-v4-pro` (настройка владельца). После слова: правка (файлы `skill_tools.py`/`clients.py` правились abop-6b в 998ae05 — читать заново) → тесты → коммит → выкат → переустановка пакета → повторный прогон → строка журнала `docs/DEPLOY.md`.
+- Чужое в рабочей копии не трогать: `server/routes/desktop_compat.py`, `desktop_{agents,cabinet,chat,decisions}.py`, `runs.py`, `server/web_api.py`, `tests/fixtures/routes.json`, `webapp/index.html`, `Rights.dc.html`, `docs/ACCESS_RIGHTS_IMPL_PLAN.md`, чужая правка `docs/DEPLOY.md`, `devlog*.md` (хук).
 
 ## Next steps
-- Владелец решает, какое окно остаётся (рекомендация — второе: у него слово на шаги 5–7).
-- Ждут слова: тень гейтов `run_start`/`run`/`schedule`/`mcp`; создатели 20/24 агентов; клиент `luda-seam`; пуш; чистка `prev-a23cad5`/`prev-390d4b4` (диск 92%).
-- Следующий чекпоинт ≈ 10:55.
+- По слову: HITL `hitl-f7ee2ab155ce` (прогон 9efe7a) и `hitl-925f2efff168` (прогон владельца 87b054), PDF глазами, викторина в веб-чате (фикс чата abop-6b теперь на проде).
+- По слову: строка журнала DEPLOY.md за «делаем» (пуш 038cf6e, переустановка, прогон 9efe7a) — `stage_deploy_line.py`; пух пары 998ae05+452d1f6.
+- Права: шаг 7 — по одному экрану с подтверждением; тень гейтов, снятие `prev-06f7a37`, старые тары, мусор `docs/guide` на проде — только по слову.
+- Вертикаль, ждут слова: автокалибровка планировщика, остальные 20 навыков семьи `product`, шаблон Coder «Product».
 
-## 2026-12-20 09:14 · session-20261220-0914.md
+## 2026-12-20 14:30 · session-20261220-1430.md
 
 ### Решения
-- (мои, владельцем не подтверждены) G3: allowlist, а не да/нет; admin и строка без списка — без ограничений; нет строки у не-admin — моделей нет; enforce отдаёт список прав; внешний `vk-` ключ живёт правами владельца.
-- G11: legacy всегда allow (проверки не было); пакет с чужими ID отсылается целиком с перечнем; запись без отдела — только admin; гейт и на одиночное решение, чтение, проверку (шире плана).
-- G10: legacy списка — «manager+ → область «*»»; enforce — свой отдел; копия «общий» — только admin (в списке отдела видна, действовать нельзя; `worktrees.список` умеет один отдел — многоотделность не выражается).
-- G9: срок обязателен только в enforce; в off/shadow ключ без срока выдаётся как прежде; указанный срок хранится и гасит запись в любом режиме (явный выбор выдающего, не принуждение); `never` для ключей не принимается (§4 «≤365»); отказ обмена не сжигает код; без эффекта (стор не готов) в enforce всё равно отказ.
+- 20.12 ~13:40 (слово «делаем»): запушить 13 коммитов, переустановить пакет `product`, повторить прогон pm-002.
+- 20.12 14:06 (слово «правь» на предложение a–d): бюджет шага инструментов 2000 с одним повтором ×3 при обрезке; причина остановки цикла — в журнал; пустой content модели — событие каскада (без cooldown: бюджет лечится бюджетом); правило 38 скорера — расчёт обязателен, когда калькулятор в списке. Пункт (e) — modelCfg `standard` → `deepseek/deepseek-v4-pro` — настройка владельца в веб-платформе, самому не менять.
 
 ### Исправления
-- Тень шага 6 протекала в соседние тесты (enforce оставался в `admin_store._MEM` → `test_channel_tokens::test_обмен_требует_секрета_бота` ловил 422): фикстуры `tests/test_rights_step6_*.py` гасят режим гейта в финализаторе.
-- `server/llm_keys.py:35-37` — при правке схемы снёс закрывающие кавычки SCHEMA, возвращён сразу (до тестов).
-- Тесты G9: срез `detail[:14]` давал `term_required:` → `startswith`; `audit_store.record` — позиционный 4-й аргумент; код отказа в аудите прав — поле `reason`.
+- `tool_loop` больше не обрывается молча на обрезанном ответе reasoning-модели (`skill_tools.py:555-611`); пустой content виден в событиях (`clients.py:419-433`).
+- Проба `product_scorer_probe2`: `json.loads` литерала Python → `ТЕЛО = <литерал>` (JSON-кодирование строки совместимо с Python-литералом).
 
 ### Саммери
-# Сессия abop-44 (второе окно; по ListAgents — `abop-16 [a756fe]`) — 2026-12-20 08:11–09:15 (МСК)
-
 ## Goal
-Слово владельца 20.12 00:15 «…бери шаги 5,6,7» — шаг 6 прав без слова владельца: гейты в `off`, тень/enforce — по слову. «Продолжай» после /clear.
+Окно abop-16 [a756fe] (линия прав abop-44); по словам владельца 20.12 — «делаем» (пуш, переустановка пакета product, повторный прогон pm-002) и «правь» (правка маршрута шагов инструментов после неудачного прогона). Прод = `998ae05` (с 10:54 UTC), HEAD = `452d1f6` (на 2 впереди origin/main `038cf6e`).
 
 ## Done
-- 08:11–08:49 — G3 `models` (`gates.models_gate`, `gates.py:249-294`; `llm_policy.разрешённые` через него; `tests/test_rights_step6_models.py`, 7), G11 `registry` (`deps.can_decide_family`; `routes/inbox.py` — решение, пакет, чтение карточки, проверка; `tests/test_rights_step6_registry.py`, 4), G10 `workspace` (`deps.can_work_family`; `routes/worktrees.py:26,42-44,67-69`; `tests/test_rights_step6_worktrees.py`, 3).
-- 08:49–08:55 — полный pytest рабочей копии 4058 passed (правок во время прогона нет).
-- 08:57–09:05 — G9 `keys` (11-й в `GATES`): `server/rights/terms.py` (новый; `term = {days 7|30|90|180|365} | {date}`, ≤365, плоские `days`/`till` G8 тоже), `gates.term_gate` (`gates.py:301`), `llm_keys.py:35,60,83,86-95,115-140,164-178,220,360` (колонка `till`, `истёк`, истёкший ключ = отозванный), `routes/llm_keys.py:91-101` (422 `term_required`/`term_invalid`/`term_too_long`), `channel_tokens.py:177,180,219,277,309,345,368-375,388-402` (срок привязки, `владелец_кода`), `routes/channels.py:91-103` (гейт до обмена — отказ не сжигает код). Тесты `tests/test_rights_step6_keys.py` (5); `tests/test_tenancy.py:236` — сквозной читатель назван с причиной; счётчик гейтов 11 в `test_rights_gates.py`, `test_rights_step4.py`.
-- 09:07–09:11 — полный pytest 4064 passed, 10 skipped, 1 xfailed, 0 failed (`C:\Temp\abopops\_t44_full_20261220_0907.txt`).
-- Доки: `docs/ABOP_API.md` (абзацы G3/G11/G9, строки worktrees/keys/exchange, список гейтов `… · workspace · keys`), план §4 (G3, G9, G10, G11) + §9 шаг 6. Память `access-rights-live-audit` обновлена.
-- 09:08 — abop-6b отправлен контракт бота: `GET /api/me/notify` / `POST /api/me/notify/sent` (шаг 5) и `term` в обмене кода (G9).
-- Из `session-20261220-0855.md` и `git log`: G8 закоммачен и выкачен первым окном (`830b683` + `edaa45a`, прод = `edaa45a`), снимок `accessGrants` применён abop-6b (08:30). HEAD = `23c249e`.
+- «делаем» (см. `session-20261220-1405.md`): пуш `038cf6e`; пакет переустановлен 10:44 UTC; прогон `run-product-assess-2026.v1-9efe7a` до mira-calc не дошёл — причина: modelCfg `deepseek-v4-pro` без префикса (routerai 400) + `max_tokens=400` в `tool_loop` (reasoning pro съедает бюджет → обрезанный JSON/пустой content → цикл останавливался молча / молча уходил на flash).
+- «правь» — в рабочей копии (5 файлов, чужое не тронуто): `server/skill_tools.py:40` `TOOL_MAX_TOKENS = 2000` (env `ABOP_TOOL_MAX_TOKENS`); `:555-580` `_есть_действие` / `_действие_модели` — ответ без действия при `finish_reason=length` один раз повторяется с бюджетом ×3; `:607` остановка не по воле модели пишется в журнал (`stop`: нет JSON / без тула / обрезан по бюджету / пустой ответ; `name` «остановка: …» — так её показывает `runner.tool_usage`; ответ-обрезок, finish_reason, токены, модель), `final` — без записи. `server/clients.py:419-433` — пустой content → событие `llm.cascade_fallback` (`error: empty content: reasoning исчерпал max_tokens=N`) + счётчик `abop_llm_fallback_total`, без cooldown. `skills/idea-scorer/SKILL.md:38` — «калькулятор в списке — расчёт обязателен, карточку не перечитывать; «без расчёта» только если тула нет или вызов отказал». Тесты: `tests/test_tool_loop_budget.py` (2), `tests/test_llm_empty_content.py` (2).
+- Проверка живьём (`C:\Temp\abopops\product_scorer_probe2_prod_20261220.py`, новый текст навыка + бюджет 1200, ×4): до калькулятора 4 из 4, шаг 2 — pro (650–1164 выходных токенов); при 400 раньше — 0 из 4. Ворота: `_gate_fix16.sh` — экспорт `452d1f6` + 5 файлов, 4087 passed / 22 skipped / 1 xfailed, build check ok, `test_gitignore_packages` в репо зелёный (лог `_gate_fix16.log`).
+- Диагностические пробы: `product_probe{9,10}_prod_20261220.py` (маршрут профиля standard, тело 400, пустой content при 400/1200), `product_scorer_probe_prod_20261220.py` (повтор цикла ×4 при 400 — 0 из 4). Память: `product-department-scenario.md`, `llm-route-abop.md`, MEMORY.md. Переписка: abop-6b (таймлайн выката, 998ae05 сервер не трогал), abop-44 (берёт автокалибровку планировщика, мои файлы не трогает).
 
 ## In progress
-- Рабочая копия без коммита: шаг 5 (`server/rights/{hooks,sweeper,notify}.py`, `store.py` + `rights_notify`, `access.py`, `bot_links.py`, `channel_tokens.py`, `mcp_registry.py`, `systems_store.py`, `routes/{admin,agents,identity,runs,triggers}.py`, `tests/test_rights_step5_{hooks,notify}.py`, `test_rights_store.py`) + шаг 6 (`deps.py`, `gates.py`, `terms.py`, `llm_policy.py`, `llm_keys.py`, `channel_tokens.py`, `routes/{inbox,worktrees,llm_keys,channels}.py`, `tests/test_rights_step6_*.py`, `test_rights_{gates,step4}.py`, `test_tenancy.py`, доки). `deps.py` содержит и fail-closed правку abop-6b (хунки `_identity`, `can_see_family`) — коммитить по хункам; `access.py`, `systems_store.py`, `tests/test_rights_failclosed.py` — abop-6b.
-- Наблюдение: `GET /api/registry/findings` фильтр `отдел` — клиентский, чужой список сервером не закрывается (вне G11).
+- Жду слова «коммит и деплой» на 5 файлов правки (свои по pathspec; в `docs/DEPLOY.md` чужая правка — журнал через `stage_deploy_line.py`: строки за «делаем» и «правь»). Затем: выкат → переустановка пакета `product` (SKILL.md менялся) → повторный прогон pm-002 → проверка `pm_assessment`/`prioritize`.
+- Чужое в рабочей копии не трогать: `server/routes/desktop_compat.py`, `desktop_{agents,cabinet,chat,decisions}.py`, `runs.py`, `server/web_api.py`, `tests/fixtures/routes.json`, `webapp/index.html`, `Rights.dc.html`, `docs/ACCESS_RIGHTS_IMPL_PLAN.md`, `docs/DEPLOY.md` (чужое), `devlog*.md` (хук); abop-44 — `ops/planner_eval.py`, `server/planner.py`, `tests/test_planner_quality.py`, `tests/fixtures/planner_*.json`.
 
 ## Next steps
-- Ждут слова: «коммит и деплой» шага 5 + 6 (pathspec, `deps.py` по хункам, полный pytest на экспорте дерева); тень/enforce любых гейтов (`run_start/run/schedule/mcp/models/registry/workspace/keys`).
-- Остаток шага 6: каскад моделей в воркере (`run_exec.py` — в рабочей копии с незакоммиченными правками); G12 «прочие `*`» (Приложение А — по одному через тень; `dept` уже enforce на проде → новые точки G2 только отдельным словом); уведомление об истёкших ключах через аутбокс (не сделано).
-- Шаг 7 (только веб, по экрану с подтверждением): форма ключа — лестница срока без умолчания + `till`/«истёк» в карточке (`webapp/src/template.html`, пересборка `index.html`); до enforce `keys` бот спрашивает срок (abop-6b уведомлён).
-- Владелец решает, какое окно остаётся. Следующий чекпоинт ≈ 11:15.
+- По слову: HITL `hitl-f7ee2ab155ce` и `hitl-925f2efff168`, PDF глазами, викторина в веб-чате; пуш пары `998ae05`+`452d1f6`; (e) — напомнить владельцу про «Настройки → Модели».
+- Права: шаг 7 — по одному экрану с подтверждением; тень гейтов, снятие `prev-06f7a37`, старые тары, мусор `docs/guide` на проде — только по слову.
+- Вертикаль, ждут слова: остальные 20 навыков семьи `product`, шаблон Coder «Product».
+
+## 2026-12-20 14:41 · session-20261220-1441.md
+
+### Решения
+- 20.12 ≈13:40 («делаем»): пуш 13 коммитов, переустановить пакет `product`, повторить прогон pm-002.
+- 20.12 14:06 («правь»): бюджет шага инструментов 2000 с одним повтором ×3 при обрезке; причина остановки цикла — в журнал; пустой content — событие каскада без cooldown; правило скорера «расчёт обязателен». Отклонено: cooldown за пустой content, flash хардкодом.
+- 20.12 14:33 («коммить и настрой модель сам»): закоммитить правку (журнал отдельным коммитом, как принято в репо); профиль `standard` на проде → `deepseek/deepseek-v4-pro`.
+
+### Исправления
+- `tool_loop` не обрывается молча на обрезанном ответе reasoning-модели (`skill_tools.py:555-611`); пустой content виден в событиях (`clients.py:419-433`) — `b54cf9d`.
+- Строка журнала за «делаем» несла BEL вместо `\a` пути (`C:\Temp\abopops` в литерале скрипта вставки) и время 14:40 вместо фактического 14:33 — исправлено до коммита (`C:\Temp\abopops\deploy_lines_fix_20261220.py`).
+
+### Саммери
+## Goal
+Окно abop-16 [a756fe] (линия прав abop-44; по слову владельца с 20.12 ~13:30 — также вертикаль «Продуктовый отдел»). Слова владельца 20.12: «делаем» (пуш, переустановка пакета product, повторный прогон pm-002 — сделано, прогон не дошёл до mira-calc), «правь» (маршрут шагов инструментов — сделано), «коммить и настрой модель сам, твой план дальше?» (сделано, план предложен — ждёт слова «деплой»). Прод = `998ae05`; мои коммиты `b54cf9d` → `f97d820` (14:39), поверх них соседняя сессия закоммитила `eac3664` (14:40, desktop-ui уведомления тонкого клиента); origin/main = `038cf6e`.
+
+## Done
+- `b54cf9d` fix(llm), 5 файлов по pathspec (чужое не тронуто): `server/skill_tools.py:40` `TOOL_MAX_TOKENS=2000` (env `ABOP_TOOL_MAX_TOKENS`); `:555-580` `_есть_действие`/`_действие_модели` — ответ без действия при `finish_reason=length` один раз повторяется с бюджетом ×3; `:607` остановка не по воле модели пишется в журнал (`stop`, `name` «остановка: …», ответ-обрезок, finish_reason, токены, модель). `server/clients.py:419-433` — пустой content → событие `llm.cascade_fallback` + `abop_llm_fallback_total`, без cooldown. `skills/idea-scorer/SKILL.md:38` — «калькулятор в списке — расчёт обязателен, карточку не перечитывать». Тесты `tests/test_tool_loop_budget.py`, `tests/test_llm_empty_content.py`.
+- `f97d820` docs(deploy) — 3 строки журнала (≈13:40 «делаем», 14:06 «правь», 14:33 «коммить и настрой модель сам»); индексная версия — `git reset -- docs/DEPLOY.md` + `stage_deploy_line.py` ×3 (A→B→C), чужие строки остались в рабочей копии.
+- Модель на проде (14:34): `modelCfg.standard.model` → `deepseek/deepseek-v4-pro` (`C:\Temp\abopops\product_modelcfg_prod_20261220.py` — путь ручки `POST /api/admin/config` + аудит `admin.config`, редактор — владелец); `/api/models`: каскад standard `[deepseek/deepseek-v4-pro, deepseek/deepseek-v4-flash]`, без рестарта; code/research/perimeter уже были с префиксом.
+- Проверка правки (до коммита, `session-20261220-1430.md`): ворота 4087 passed на экспорте `452d1f6`+5 файлов; живьём 4 из 4 до `mira-calc:initiative_score` (при 400 — 0 из 4). Память: `product-department-scenario.md`, `llm-route-abop.md`, MEMORY.md.
+
+## In progress
+- План «дальше» предложен владельцу, ждёт слова «деплой»: (1) ворота на экспорте HEAD на момент слова (`_gate_fix16.sh`, хеш заменить); (2) выкат по DEPLOY.md §2 (сверка drift, тар, откат `prev-998ae05`, health, `.deployed-commit`) — деревом HEAD (сейчас `eac3664`: мои 2 + уведомления тонкого клиента; `998ae05`/`452d1f6` уже на проде); (3) переустановка пакета `product` (SKILL.md менялся; docker exec в `abop-webapi` — по слову в чате); (4) повторный прогон pm-002 (паттерн `product_run4_prod_20261220.py`) — ожидание: скорер → `mcp:mira-calc:initiative_score`, `pm_assessment` `asm-pm-002-partner-software-marketplace` с рангами, селектор → `prioritize`; (5) HITL нового прогона по слову, PDF глазами; (6) викторина в веб-чате; (7) пуш по слову; (8) остаток вертикали: 20 навыков семьи `product`, шаблон Coder «Product», панель «Портфель» (автокалибровка планировщика — abop-44).
+- Чужое в рабочей копии не трогать: `server/{bot_links,rights/terms,web_api}.py`, `server/routes/{bot,desktop_compat,runs,desktop_agents,desktop_cabinet,desktop_chat,desktop_decisions}.py`, `tests/{test_bot_links,fixtures/routes.json}`, `webapp/index.html`, `webapp/src/components/Rights.dc.html`, `docs/ACCESS_RIGHTS_IMPL_PLAN.md`, `docs/DEPLOY.md` (чужие строки, в т.ч. «один бот»), `devlog*.md` (хук).
+
+## Next steps
+- По слову «деплой»: пункты 1–4, отчёт владельцу по журналу прогона. HITL `hitl-f7ee2ab155ce` (прогон 9efe7a «без расчёта») — предложить отклонить; `hitl-925f2efff168` (прогон владельца 87b054) — по слову.
+- По слову: пуш; права — шаг 7 по одному экрану, тень гейтов, снятие `prev-06f7a37`, старые тары, мусор `docs/guide` на проде.
+
+## 2026-12-20 14:58 · session-20261220-1458.md
+
+### Решения
+- 20.12 ≈14:30 — один бот @ABOPs_bot; второй бот и правка канал-бота отклонены (журнал DEPLOY.md).
+- 20.12 ≈14:38 — срок: явный + продление (лестница 30/90/180/365, по умолчанию 90, ≤365 дней от сегодня; истёкший — новое приглашение); канал-механизм погасить целиком; PG-таблицу не трогать (журнал DEPLOY.md). Выкат сервера и бота — только парой.
+- `{days: 0}` в `terms.parse` = «срока нет» (общий контракт прав, `tests/test_rights_step6_keys.py:141`) → у бота даёт 90 дней; `server/rights/terms.py` не трогал.
+- Снятие канала до чекпоинта не начинал: ~40 файлов, пять из них — чужие грязные (`runs.py`, `web_api.py`, `desktop_compat.py`, `routes.json`, `webapp/index.html`); риск оставить тесты красными.
+
+### Исправления
+- Edit в `routes/bot.py` снёс декоратор `/api/bot/unbind` — восстановлен до `отвязать_бота`.
+- Тест «Привязка действует —.»: колбэк `term` брал старую привязку — переведён на `_срок_показать` (обновление через `/api/bot/me`).
+- Время строки журнала ≈14:50 → ≈14:38: мои оценки времени бегут вперёд на 10–15 мин — сверять с `date`.
+
+### Саммери
+# Сессия abop-44 (один бот @ABOPs_bot: явный срок; канал — тушим; калибровка планировщика — дизайн) — 2026-12-20 13:45–14:58 (МСК). Предыдущий свой: `session-20261220-1221.md`; новее есть чужие (`-1405`, `-1430`, `-1441`) — не мои, свою линию подтверждать `ListAgents`.
+
+## Goal
+Слово владельца «оставляем только @ABOPs_bot» и ответы: срок привязки = «явный срок + продление»; канал-механизм погасить целиком («вход для стороннего бота… эту ветку тушим»), PG-таблицу `channel_tokens` не трогать. Дальше по слову — продуктовый отдел: автокалибровка планировщика («линия должна калиброваться автоматически, а не константой»; дизайн предложить, код — по слову).
+
+## Done
+- Срок, сервер: `server/bot_links.py` — `СРОК_ПО_УМОЛЧАНИЮ = 90`, `срок_в_днях`, `срок_привязки`, `продлить_срок`; `подтвердить_привязку(term=)`; `отметить_обращение` больше не продлевает; `настройки()` отдаёт `term`; правило области `POST /api/bot/me/term` → `me`.
+- `server/routes/bot.py`: verify принимает `term` (неприемлемый — 422 ДО сверки пароля), `GET /api/bot/me` → `bot.term`, новый `POST /api/bot/me/term` (409 «срок истёк», аудит `bot.term`); `tests/fixtures/routes.json` +1 строка (байтово, LF).
+- Бот `ops/onboarding_bot/bot.py`: `ЛЕСТНИЦА_СРОКА`, `_срок_строкой`, `_срок_карточка`, `_срок_показать`, `_срок_выбран`; после пароля — «На какой срок привязать этот Telegram?»; команда `/срок` (`/term`), кнопка «Срок привязки» в профиле; 409 → снятие привязки, «нужно новое приглашение».
+- Тесты: `tests/test_bot_links.py` (+3), `tests/test_onboarding_bot.py` (+1, фейк платформы с `term`). Зелёные: 66 passed / 1 skipped (бот, скорость, links, routes inventory); `test_rights_step6_keys.py`; docs-sync + inventory 20 passed; pyflakes чисто.
+- Доки: `docs/ABOP_API.md` (абзац «Срок привязки — явный», строки verify/me/term), `docs/BOT_REDESIGN.md:371,464-469`, `ops/onboarding_bot/README.md` (флоу, `/срок`, раздел «Срок привязки»).
+- Замер хрупкости планировщика (только чтение): `C:\Temp\abopops\planner_margins_20261220.py` → `planner_margins_1425.txt`. Дизайн автокалибровки: `C:\Temp\abopops\planner_calibration_design.md`.
+- План снятия канала с полной картой использования: `C:\Temp\abopops\channel_retire_plan.md`.
+- Прод не трогал; abop-16 сообщило: прод = `eac3664` с 14:52:44, сверка 705/705, откат `prev-998ae05`.
+
+## In progress
+- Незакоммичено моё: `server/bot_links.py`, `server/routes/bot.py`, `ops/onboarding_bot/bot.py`, `tests/test_bot_links.py`, `tests/test_onboarding_bot.py`, `docs/ABOP_API.md`, `docs/BOT_REDESIGN.md`, `ops/onboarding_bot/README.md`; общие файлы — `docs/DEPLOY.md` (2 моих строки журнала), `tests/fixtures/routes.json` (1 моя + 212 чужих). Коммит — по слову, общие файлы ставить хунками (`git apply --cached`).
+
+## Next steps
+- Жду слова владельца: коммит/деплой срока (сервер + бот парой); калибровка планировщика (дизайн предложён в конце сессии, файл выше); §7.9 руководства — по умолчанию заменить на «@ABOPs_bot: приглашение → пароль → срок», PDF пересобрать по слову.
+- Снятие канала — строго по `C:\Temp\abopops\channel_retire_plan.md` (этап 1 сервер → 2 клиенты → 3 доки; `webapp/index.html` — через `webapp/build.py`); перед правкой чужих грязных файлов — сообщение abop-16 / abop-6b.
+- «Задача словами с телефона» в @ABOPs_bot — после снятия канала, если владелец не против. Опционально: предупреждение за 7 дней до истечения срока.
+- Ждут слова: тонкий клиент (партия А — убрать/отказать 3 веб-only настройки в `_КАРТА`, добавить 14 действий) и партия Б (шторка прав) + экран «Отделы». Следующий чекпоинт — ≈16:58.
+
+## 2026-12-20 15:15 · session-20261220-1515.md
+
+### Решения
+- (20.12 14:44, слово «деплой!») выкат `eac3664` моим конвертом поверх `998ae05`, затем переустановка пакета и повторный прогон — сделано; строка в журнале DEPLOY.md 14:52.
+- Пропуск записи по контракту теперь виден чеком (раньше — тишина, из-за неё дефект не был виден два прогона).
+- Запись a08146 в Data Plane руками не пишу: только через повторный прогон после выката правки (честный путь кода, провенанс прогона).
+
+### Исправления
+- `skill_records._разрешено` читал `capability_request` на верхнем уровне записи `contract_store.get`, а контракт лежит под `bundle` → чек всегда пуст (тесты кормили сырым контрактом пакета).
+- `skill_tools._mcp_конверт` ставил `_КОНВЕРТ` только при `detail` в structuredContent; mira-calc `initiative_score`/`prioritize` отдают расчёт без `detail` → в журнале шага нет `конверта` → «без расчёта». Обе правки — в рабочей копии, ждут коммита и выката.
+
+### Саммери
+# Сессия abop-16 (права; с 13:30 — вертикаль «Продукт»): выкат eac3664 по слову, повторный прогон a08146, диагноз «pm_assessment пуст»
+
+## Goal
+Слово владельца 20.12 14:44 «деплой! каких агентов для отдела Продукт ты сделаешь?» — план 1–3 (выкат → переустановка пакета product → повторный прогон pm-002) + ответ о составе агентов отдела.
+
+## Done
+- Выкат `eac3664` поверх `998ae05` (14:52:44 МСК): ворота 4087 passed на экспорте (`_gate_eac3664.sh`), чужой дрейф 0, конверт `_deploy_eac3664.tar` (`build_tar_eac3664.py`, md5 470905bb…), health 200, env 78, секреты прежние, `.deployed-commit`=eac3664, прод = HEAD 705/705, откат `prev-998ae05` + `_rollback_998ae05.tar`. Скрипты `C:\Temp\abopops\*_eac3664.*`. Соседям отправлены heads-up и отбой.
+- Пакет `product` переустановлен (`product_reinstall3_prod_20261220.py`): правила в контейнере на месте, агент `product-assess-2026.v1` draft v1.
+- Повторный прогон pm-002 `run-product-assess-2026.v1-a08146` (`product_run5_prod_20261220.py`): 2 м 01 с, 4.01 ₽, все шаги `deepseek/deepseek-v4-pro`, `остановка:` ×0; скорер → `mcp:mira-calc:initiative_score` → 18/27 (medium, квадрант qw, слабое «Готовность команды»); селектор → `prioritize` → ранг 1, ICE 2. Новый HITL `hitl-176867fd897f` (узел out, pdf) — по слову.
+- Диагноз «pm_assessment пуст, skill_records: null» — две причины в коде, обе подтверждены на проде только чтением (`product_probe7_contract_prod_20261220.py`, `product_probe8_envelope_prod_20261220.py` + `.txt`).
+- Правка в рабочей копии (НЕ закоммичено): `server/skill_records.py:210-216` (`_разрешено` разворачивает `bundle`), `server/skill_records.py:233-237` (пропуск = чек «контракт не просит запись»), `server/skill_tools.py:301-306` (конверт = structuredContent при `result`-словаре), тесты `tests/test_skill_records.py` (+`test_контракт_прогона_запись_стора_контракт_под_bundle`), `tests/test_mcp_envelope_artifact.py` (+`test_без_detail_конверт_расчёта_всё_равно_попадает_в_журнал`). Все модули, трогающие skill_tools/skill_records: 214 passed, 1 skipped.
+- Строка журнала выката — в рабочей копии `docs/DEPLOY.md` под строкой abop-6b (`deploy_line_eac3664_20261220.py`), без коммита. Память обновлена (product-department-scenario, llm-route-abop, prod-drift-check, MEMORY.md).
+
+## In progress
+- Жду слова: коммит 4 файлов → ворота на экспорте → выкат → повторный прогон pm-002 (≈2 мин / 4 ₽). До него HITL `hitl-176867fd897f` (отчёт с «pm_assessment пуст») и `hitl-f7ee2ab155ce` — предложить отклонить.
+- HEAD = `bb5f73a` (abop-44, 15:13, не на проде); прод = `eac3664`. origin/main = `038cf6e` (пуш — по слову).
+
+## Next steps
+- Ответить владельцу на «каких агентов для отдела Продукт» (состав и порядок готовы: Оценщик → Исследователь → Экономист → Планировщик ИИ-инфры → Постановщик → Аналитик → Хранитель роадмапа → Супервайзер).
+- По слову: коммит правки (pathspec 4 файла), ворота, выкат, повторный прогон, запись в pm_assessment с рангами, HITL по слову.
+- Дальше по вертикали: остальные навыки (20), Coder-шаблон «Product», панель «Портфель»; викторина в веб-чате; чистка `prev-*` — по слову.
+
+## 2026-12-20 16:08 · session-20261220-1608.md
+
+### Решения
+- (20.12, слово «пересобирай») единый выкат с abop-44: конверт от базы `_deploy_d6bcea2.tar`, `.deployed-commit` = `fec79b1`; очередь соседей: abop-16 → abop-6b → abop-44 (отбой ждать, не только `.deployed-commit`).
+- HTTPS Coder-воркспейса НЕ делали: нужна A-запись `coder` → 201.51.5.24 (reg.ru) — только владелец.
+
+### Исправления
+- `server/run_queue.py:588` F821 `log`: логгер был локальным в `worker_loop` → модульный `logging.getLogger("abop.run_queue")` (`fec79b1`); поймано воротами `test_undefined_names_guard` (4102+1 failed на `6ff6aa7`).
+
+### Саммери
+# Сессия abop-6b (прод: HTTPS-вход, push-слои 2–3 тонкого клиента, Coder-вопрос) — 2026-12-20 13:30–16:08 (МСК). Предыдущий свой: `session-20261220-1252.md`; новее чужие (`-1405`…`-1515`) — не мои.
+
+## Goal
+Слова владельца 20.12: «делай» (слои 2–3 уведомлений: Notification API + Web Push), «https сделал на кодер воркспейсе? … - пересобирай» — выкат push-слоёв webapi на прод + ответ про HTTPS Coder-воркспейса.
+
+## Done
+- Слои 2–3 реализованы (коммиты `b95d892`, `6ff6aa7`, fix `fec79b1`): `server/push_store.py`, `server/push_send.py`, `server/routes/push.py`, `desktop/ui/sw.js`, `wire113.js` (`notif13`, `push13`, `pushПроверить13`, `pushПереход13`), поводы `hitl_store.create` и `run_queue._уведомить_о_прогоне`, `Dockerfile.webapi` + `pywebpush`; тесты `tests/test_push.py`, снимок `routes.json`, `веб_только`, `docs/ABOP_API.md`, `docs/ТОНКИЙ_КЛИЕНТ_ДЕЙСТВИЯ_И_НАСТРОЙКИ.md`.
+- HTTPS: `Caddyfile` + раздел DEPLOY.md + строка журнала 15:05 — коммит `b95d892`; прод `https://abop.engineer-ai.pro` (Caddy пилота) проверен с пилота: health 200, sw.js 200, `/api/me/push/key` 401.
+- Выкат `fec79b1` (16:02:05 МСК) поверх `d6bcea2` одним конвертом `_deploy_fec79b1.tar` (md5 `228308af…`, база `_deploy_d6bcea2.tar`): мои 9 файлов + docs/guide `366824e` (abop-44). Ворота на экспорте: 4103 passed, 22 skipped, 1 xfailed (15:46–15:56), `push_pg_check_20261220.py` OK, `upgrade_check_20261220.py` 77→78 error=None. Образ `a6017beba660`, откат `prev-d6bcea2` + `_rollback_d6bcea2.tar`. Проверено: md5 host=container (11 файлов), push `enabled: True` (key 87, `pushVapid` в `app_config`, subs 0), openapi 3 пути, PDF руководства 200 7860952, env 78, секреты прежние, restarts 0, tracebacks 0. Строка журнала 16:02 — коммит `e514135`. Память: `prod-drift-check`, `desktop-ui-remote-path-a`, MEMORY.md.
+- Coder: факты собраны (стек ~7 ГБ: coder, abop-codex-ws:3 6.07 ГБ, coder-db, abop-coder-sso, шаблон в `/tmp/coder-template/main.tf` внутри контейнера coder, `CODER_ACCESS_URL=http://5.129.192.63:7080`, SSO cookie host-only 5.129.192.63).
+
+## In progress
+- **DNS**: авторитетные `ns1/ns2.reg.ru` отдают NXDOMAIN для `abop.engineer-ai.pro` (16:07; 8.8.8.8/1.1.1.1 тоже); пилот резолвит из кэша (201.51.5.24), `auth.engineer-ai.pro` жив. Вероятно, запись в reg.ru пропала/не сохранена — сообщить владельцу, попросить восстановить A `abop` → 201.51.5.24 (сертификат LE уже выпущен).
+- HEAD = `e514135` (журнал); origin/main отстаёт (пуш — по слову). Теги `prev-*` — 8.
+
+## Next steps
+- По слову владельца: восстановить DNS `abop`; после DNS A `coder` → 201.51.5.24 — vhost пилота `coder.engineer-ai.pro → 5.129.192.63:7080`, `CODER_ACCESS_URL=https://coder.engineer-ai.io`, URL `coder_app "abop"` → `https://abop.engineer-ai.pro/desktop-ui/`, схема SSO-cookie (sso.coder/chat.coder, Domain=coder.engineer-ai.pro); миграция Coder на пилот — отдельно, по слову.
+- Живая проверка Web Push: владелец в браузере на HTTPS жмёт «Включить» в Кабинете; проверить `POST /api/me/push/test` и доставку FCM.
+
+## 2026-12-20 16:10 · session-20261220-1610.md
+
+### Решения
+- (15:05–15:08, слово владельца) порядок «деплой → бот → руководство»; выкатывать сервер и бота строго по порядку — у пары рассинхрон (новый бот/старый сервер → 404 на `/api/bot/me/term`, старый бот/новый сервер молча теряет продление); калибровка планировщика — слова не было.
+- (15:53) второй выкат руководства — одним конвертом с push (`fec79b1`): ворота `366824e` нашли только дефект соседа (`run_queue.py` F821), отдельная пересборка подряд (≈3 мин простоя) — без пользы; свой `_deploy_366824e.tar`, собранный от дефектного `6ff6aa7`, с хоста удалён.
+- (16:02) запись выката; откат общий — `prev-d6bcea2` + `_rollback_d6bcea2.tar`.
+
+### Исправления
+- `tests/test_guide_docs_sync.py`: проверки канал-бота («Код из 8 знаков», границы канала) падали на переписанном §7.9 — заменены сверкой с кодом (файл: строки 235–287).
+- Стадинг журнала при чужих строках и новых коммитах соседей: `stage_mine_guide_20261220.py` / `stage_mine_journal_20261220.py` (индексный блоб = HEAD + свои строки по времени), строка в рабочую копию — `journal_add_line.py`; коммит без pathspec после сверки `git diff --cached --name-only`.
+
+### Саммери
+# Сессия abop-44: срок привязки @ABOPs_bot — выкат пары (сервер + бот) и руководство §7.9
+
+## Goal
+Слово владельца 20.12 ≈15:05 «делай по твоему плану - бот, руководство но сначало деплой»: выкат срока привязки на прод → бот `@ABOPs_bot` на пилоте → §7.9 руководства пользователя с PDF.
+
+## Done
+- Сервер: `bb5f73a` на проде с 15:21 поверх `eac3664` (`server/bot_links.py`, `server/routes/bot.py`; ворота 4091 passed + PG-файл 22; конверт `_deploy_bb5f73a.tar` 8365b741…; откат `prev-eac3664` + `_rollback_eac3664.tar`). Скрипты `C:\Temp\abopops\*_bb5f73a.*`.
+- Бот: `~/onboarding_bot` на пилоте с 15:22 (контейнер `abop-onboarding-bot`, образ `:new`; откат `prev-20261220`, бэкапы `~/bot.py.bak-20261220-pre-bb5f73a`); договор проверен из контейнера бота: `/api/bot/me` → `bot.term` (90 дней, до 2027-03-20).
+- Руководство: коммит `366824e` (15:36) — `docs/guide/RUKOVODSTVO_POLZOVATELYA.html` §7.9 «Telegram: личный бот @ABOPs_bot» (приглашение → пароль → срок, `/срок`, что есть, команды, чего не делает) + колонка «Telegram» таблицы §3; PDF 79 стр. (админ/разработчик текстом не изменились — возвращены); `docs/guide/README.md`; `tests/test_guide_docs_sync.py:235-287` — проверки канал-бота заменены сверкой §7.9 с кодом (`bot.ЛЕСТНИЦА_СРОКА`, `bot_links.СРОК_ПО_УМОЛЧАНИЮ`, команды = подсказка бота ⊆ маршрутизация).
+- На проде с 16:02: руководство ехало внутри конверта `fec79b1` (abop-6b, push тонкого клиента) поверх `d6bcea2`; проверено read-only 16:05 — md5 трёх файлов `docs/guide` хост/контейнер, PDF по HTTP (200, 7860952 байта) и извне по IP.
+- Журнал DEPLOY.md: 15:08 и 15:21–15:22 — в `366824e`; 15:53 и 16:02 — `bbef71d` (16:08). Память обновлена: telegram-one-bot-term, prod-drift-check, MEMORY.md.
+
+## In progress
+- Ничего не запущено. Прод = `fec79b1` (16:02, abop-6b; StartedAt 13:02:05Z, диск 80%), бот на пилоте = `bb5f73a`.
+
+## Next steps
+- Ждут слова владельца: **push** (main впереди origin/main на 14); чистка 7 тегов `prev-*` на проде; снятие канал-механизма `abopch_` (план `C:\Temp\abopops\channel_retire_plan.md`); «Задача словами с телефона» в @ABOPs_bot; калибровка планировщика (`C:\Temp\abopops\planner_calibration_design.md`).
+- Чужое/мелочи: `docs/DEMO_2026-12-22.md:13` — привязка без шага «срок»; `abop.engineer-ai.pro` — NXDOMAIN (abop-6b пишет владельцу); `tests/test_paths_after_split.py` в одиночку красный (порядок импортов, в полном наборе зелёный).
