@@ -18,9 +18,16 @@ UI десктопа сегодня ходит на локальный сайдк
 (кабинет, соединители, права), desktop_decisions (решения, первичка), desktop_chat (ручки
 чата поверх серверного стора); каждый подключается ДО ловушки этого файла.
 
-Ручки сайдкара, живущие локально (вложения чата, догон, присмотр за папками), в вебе не
-форвардятся: на них — честный 501 «только в приложении», а не пустышка. Их переезд на
-сервер — отдельные шаги фичи (см. PRODUCT_BACKLOG).
+У каждой ручки сайдкара ровно одна судьба (слово владельца 20.12 13:40: десктоп и тонкий
+клиент — область работы, веб-платформа — область настройки и управления):
+  * работа — таблица, фасад или нативная ручка платформы под тем же префиксом;
+  * настройка (лимиты, права, установка пакетов) — `НА_ВЕБ_ПЛАТФОРМЕ`: 501 с причиной и
+    адресом, потому что настройки меняются только на веб-платформе;
+  * живёт на компьютере пользователя (вложения, присмотр за папками, локальные графы) —
+    `ТОЛЬКО_В_ПРИЛОЖЕНИИ`: честный 501 «только в приложении», а не пустышка.
+Полноту держит сторож tests/test_desktop_compat_completeness.py: ручка сайдкара без судьбы
+и запись без ручки сайдкара одинаково красные. Догон и очередь прогонов чата в вебе ведут
+фасады desktop_chat; переезд вложений — отдельные шаги фичи (см. PRODUCT_BACKLOG).
 """
 from __future__ import annotations
 import asyncio
@@ -53,8 +60,7 @@ _КАРТА: list[tuple[str, str, str]] = [
     ("PATCH", "/api/modules/chat/threads/{tid}", "/api/chat/threads/{tid}"),
     ("DELETE", "/api/modules/chat/threads/{tid}", "/api/chat/threads/{tid}"),
     ("GET", "/api/modules/chat/threads/{tid}/messages", "/api/chat/threads/{tid}/messages"),
-    ("POST", "/api/modules/chat/threads/{tid}/messages", "/api/chat/threads/{tid}/messages"),
-    ("PATCH", "/api/modules/chat/threads/{tid}/messages/{mid}", "/api/chat/threads/{tid}/messages/{mid}"),
+    # запись сообщения и правка meta — фасады desktop_chat (конверт сайдкара `{ok, …}`)
     # каталог тулов с контрактом (server/chat_tools.py; `?чат=1` — подмножество для чипов чата)
     # и байты артефакта: в вебе «сохранить» — скачивание из браузера, папки пользователя нет
     ("GET", "/api/modules/chat/abop-tools", "/api/tools"),
@@ -62,6 +68,9 @@ _КАРТА: list[tuple[str, str, str]] = [
     # прогоны: список и один прогон — те же данные, что у сайдкара через /api/runs/*
     ("GET", "/api/modules/runs/list", "/api/runs"),
     ("GET", "/api/modules/runs/item/{rid}", "/api/runs/{rid}"),
+    # находки, клиенты, личная база: платформа отвечает своим конвертом, сайдкар — `{ok:true, …}`;
+    # пометку добавляет `совместимая_ручка` ниже (`_С_ПОМЕТКОЙ_ОК`); `findings/list` у сайдкара
+    # без `ok` (журнал находок как есть) — исключение `_БЕЗ_ПОМЕТКИ`
     ("GET", "/api/modules/findings/list", "/api/findings"),
     ("POST", "/api/modules/findings/mark", "/api/registry/findings/decide-batch"),
     # карточка доказательств: «Проверить повторно» и «История решений» — те же ручки реестра
@@ -69,8 +78,7 @@ _КАРТА: list[tuple[str, str, str]] = [
     ("GET", "/api/modules/findings/history/{fid}", "/api/registry/findings/{fid}"),
     ("GET", "/api/modules/findings/canon", "/api/data/canon"),
     ("GET", "/api/modules/findings/canon/{key}", "/api/data/canon/{key}"),
-    # клиенты: реестр, проба базы, карточка, перечитка, вкл/выкл. UI тонкого клиента ждёт контракт
-    # сайдкара (`{ok:true, ...}`) — обёртку добавляет `совместимая_ручка` ниже (mod == "clients").
+    # клиенты: реестр, проба базы, карточка, перечитка, вкл/выкл — тем же конвертом сайдкара
     ("GET", "/api/modules/clients/registry", "/api/clients"),
     ("POST", "/api/modules/clients/probe", "/api/clients/probe"),
     ("POST", "/api/modules/clients/save", "/api/clients"),
@@ -79,8 +87,9 @@ _КАРТА: list[tuple[str, str, str]] = [
     # ── 20.12, слово владельца: «в тонком клиенте должно быть доступно всё, что в десктопе». До этого
     # дня тонкий клиент получал 501 на большинстве ручек и молча показывал демо-мокап (жалоба
     # «в десктопе и в тонком клиенте разные агенты и права»). Ниже — ручки сайдкара, где ответ
-    # платформы идёт в UI как есть; ручки с перекладкой контракта — обработчики ниже, перед
-    # таблицей-ловушкой; живущие только на компьютере пользователя — `_ТОЛЬКО_В_ПРИЛОЖЕНИИ`.
+    # платформы идёт в UI как есть; ручки с перекладкой контракта — фасады и обработчики ниже, перед
+    # таблицей-ловушкой; настройки — `НА_ВЕБ_ПЛАТФОРМЕ`, живущие только на компьютере пользователя —
+    # `ТОЛЬКО_В_ПРИЛОЖЕНИИ`.
     # агенты: карточка, паспорт, слоты, откаты, архив (Лимб), доска фактов, HITL, цепочки, методолог
     ("GET", "/api/modules/agents/detail/{agent_id}", "/api/agents/{agent_id}"),
     ("GET", "/api/modules/agents/passport/{agent_id}", "/api/agents/{agent_id}/passport"),
@@ -93,10 +102,12 @@ _КАРТА: list[tuple[str, str, str]] = [
     ("POST", "/api/modules/agents/restore/{agent_id}", "/api/agents/{agent_id}/restore"),
     ("DELETE", "/api/modules/agents/{agent_id}", "/api/agents/{agent_id}"),
     ("GET", "/api/modules/agents/departments/{fid}/autonomy", "/api/departments/{fid}/autonomy"),
+    # бюджет отдела — только чтение: лимит меняют на веб-платформе (`НА_ВЕБ_ПЛАТФОРМЕ`)
     ("GET", "/api/modules/agents/departments/{fid}/budget", "/api/departments/{fid}/budget"),
-    ("PUT", "/api/modules/agents/departments/{fid}/budget", "/api/departments/{fid}/budget"),
     ("GET", "/api/modules/agents/departments/{fid}/tasks", "/api/departments/{fid}/tasks"),
     ("GET", "/api/modules/agents/departments/{fid}/tasks/{tid}", "/api/departments/{fid}/tasks/{tid}"),
+    ("POST", "/api/modules/agents/departments/{fid}/tasks/{tid}/subtasks/{sid}/retry",
+     "/api/departments/{fid}/tasks/{tid}/subtasks/{sid}/retry"),
     ("POST", "/api/modules/agents/ncr/{ncr_id}/close", "/api/audit/ncr/{ncr_id}/close"),
     ("GET", "/api/modules/agents/board", "/api/board"),
     ("POST", "/api/modules/agents/board/from-run/{run_id}", "/api/runs/{run_id}/to-board"),
@@ -122,12 +133,11 @@ _КАРТА: list[tuple[str, str, str]] = [
     ("POST", "/api/modules/chat/agents-match", "/api/agents/match"),
     ("POST", "/api/modules/chat/plan/feedback", "/api/plan/feedback"),
     ("POST", "/api/modules/chat/plan/build", "/api/plan/auto/build"),
-    ("GET", "/api/modules/chat/threads/{thread_id}/run-job/{job_id}", "/api/runs/jobs/{job_id}"),
+    # опрос задания прогона из чата — фасад desktop_chat (готовая карточка пишется в тред)
     # соединители, контроль, решения, прогоны, личная база, вертикали
     ("GET", "/api/modules/connectors/health", "/api/health/links"),
     ("GET", "/api/modules/control/feed", "/api/control/feed"),
     ("GET", "/api/modules/control/backlog", "/api/backlog/review"),
-    ("DELETE", "/api/modules/control/permissions/{binding}", "/api/control/permissions/{binding}"),
     ("GET", "/api/modules/decisions/item/{item_id}", "/api/hitl/{item_id}"),
     ("POST", "/api/modules/decisions/fields/{document}/confirm",
      "/api/pervichka/documents/{document}/confirm"),
@@ -145,8 +155,12 @@ _КАРТА: list[tuple[str, str, str]] = [
     ("POST", "/api/modules/kb/add", "/api/me/kb"),
     ("POST", "/api/modules/kb/search", "/api/me/kb/search"),
     ("DELETE", "/api/modules/kb/{doc_id}", "/api/me/kb/{doc_id}"),
-    ("POST", "/api/modules/verticals/{vid}/install", "/api/verticals/{vid}/install"),
+    # установка пакета отдела — настройка веб-платформы (`НА_ВЕБ_ПЛАТФОРМЕ`); нулевой прогон —
+    # процедура установки, но кнопки его на веб-платформе пока нет, поэтому остаётся работой;
+    # переключение активной — то же, что делает рейл (`/api/vertical/activate`), и в веб-платформе
+    # переключателя пока нет: кандидат в `НА_ВЕБ_ПЛАТФОРМЕ`, когда он там появится
     ("POST", "/api/modules/verticals/{vid}/zero-scan", "/api/verticals/{vid}/zero-scan"),
+    ("POST", "/api/modules/verticals/{vid}/activate", "/api/verticals/{vid}/activate"),
     ("GET", "/api/modules/verticals/{vid}/baseline", "/api/verticals/{vid}/baseline"),
 ]
 def _подобрать(метод: str, путь: str) -> str | None:
@@ -609,6 +623,8 @@ _ФАЙЛЫ = "вложения чата хранит приложение на 
     "DELETE graphlens/graphs/{gid}": "графы GraphLens хранятся на компьютере пользователя",
     "POST graphlens/check": "графы GraphLens хранятся на компьютере пользователя",
     "POST graphlens/run": "графы GraphLens хранятся на компьютере пользователя",
+    "GET graphlens/job/{job_id}": "графы GraphLens строятся на компьютере пользователя; "
+                                  "в веб-версии GraphLens не делается (решение владельца 20.12)",
     "GET connectors/recent": "недавние файлы — это папки компьютера пользователя",
     "POST connectors/ingest": "чтение локального файла — на компьютере пользователя",
     "GET cabinet/abop": "адрес сервера задаёт приложение (в вебе он и есть origin)",
@@ -620,17 +636,35 @@ _ФАЙЛЫ = "вложения чата хранит приложение на 
     "DELETE chat/threads/{thread_id}/files/{att_id}": _ФАЙЛЫ,
     "GET chat/threads/{thread_id}/files/{att_id}/raw": _ФАЙЛЫ,
     "POST chat/threads/{thread_id}/export": "экспорт чата пишет файл в папку «Загрузки» компьютера пользователя",
+    "POST chat/abop-artifact/{art_id}/save": "файл в папку «Загрузки» кладёт приложение; "
+                                              "в вебе скачайте его из браузера (GET chat/abop-artifact/{id})",
 }
-def _почему_локально(метод: str, путь: str) -> str | None:
-    """Причина отказа для ручки из `ТОЛЬКО_В_ПРИЛОЖЕНИИ`; путь — `модуль/хвост` без /api/modules/."""
-    for ключ, причина in ТОЛЬКО_В_ПРИЛОЖЕНИИ.items():
+# Ручки сайдкара — НАСТРОЙКИ. Слово владельца 20.12 13:40 (docs/DEPLOY.md «Журнал решений»): десктоп
+# и тонкий клиент — область работы, веб-платформа — область настройки и управления; настройки, лимиты,
+# права и новые источники меняются только там, у админов ограничений нет. Отсюда — честный 501 с
+# причиной и адресом, а не форвард: «METHOD модуль/хвост» → что это за настройка и где её менять.
+НА_ВЕБ_ПЛАТФОРМЕ: dict[str, str] = {
+    "PUT agents/departments/{fid}/budget":
+        "лимит отдела меняет администратор на веб-платформе; в тонком клиенте бюджет только читается",
+    "DELETE control/permissions/{binding}":
+        "разрешения выдают и отзывают на веб-платформе — раздел «Права доступа», «отозвать» в карточке",
+    "POST verticals/{vid}/install":
+        "пакет отдела ставится на веб-платформе — «Настройки» → «Вертикали» → «Установить»",
+}
+def _причина(справочник: dict[str, str], метод: str, путь: str) -> str | None:
+    """Причина отказа по справочнику (`ТОЛЬКО_В_ПРИЛОЖЕНИИ` / `НА_ВЕБ_ПЛАТФОРМЕ`); путь — `модуль/хвост`."""
+    for ключ, причина in справочник.items():
         м, шаблон = ключ.split(" ", 1)
         if м == метод and re.fullmatch(
                 re.sub(r"\{[^}]+\}", lambda с: ".+" if ":path" in с.group(0) else "[^/]+", шаблон), путь):
             return причина
     return None
 _МЕТОДЫ = ["GET", "POST", "PATCH", "DELETE", "PUT"]
-_С_ПОМЕТКОЙ_ОК = {"clients"}
+# Модули, чей UI ждёт конверт сайдкара `{ok:true, …}` поверх ответа платформы (иначе оболочка читает
+# ответ как «не пришло» и молча оставляет демо-мокап — жалобы 19.12 и 20.12). У сайдкара `findings/list`
+# — исключение без `ok`: журнал находок как есть.
+_С_ПОМЕТКОЙ_ОК = {"clients", "findings", "kb"}
+_БЕЗ_ПОМЕТКИ = {("findings", "list")}
 def _с_пометкой_ок(ответ: Response) -> Response:
     if not (200 <= ответ.status_code < 300):
         return ответ
@@ -643,15 +677,27 @@ def _с_пометкой_ок(ответ: Response) -> Response:
         return Response(json.dumps(тело, ensure_ascii=False).encode("utf-8"),
                         status_code=ответ.status_code, media_type="application/json")
     return ответ
+def _отказ_200(код: int, данные: Any) -> Response:
+    """Отказ сайдкара там, где тот отвечал 200 с `{ok: false, error}`: ручки чата читают `ok`, не статус."""
+    return _json_ответ({"ok": False, "error": _деталь(код, данные), "status": код})
 @router.api_route("/api/modules/{mod}/{rest:path}", methods=_МЕТОДЫ)
 async def совместимая_ручка(mod: str, rest: str, запрос: Request) -> Response:
-    """Форвард по таблице; ручки мимо таблицы — честный отказ с причиной, не пустышка."""
+    """Форвард по таблице; ручки мимо таблицы — честный отказ с причиной, не пустышка.
+
+    Порядок отказа — «работа / настройка»: сначала «это настройка — на веб-платформе», затем
+    «живёт на компьютере пользователя» и только потом «ещё не переехала». Третья ветка —
+    долг: сторож полноты не оставляет ей ни одной ручки сайдкара.
+    """
     путь = f"/api/modules/{mod}/{rest}"
     платформа = _подобрать(запрос.method, путь)
     if платформа:
         ответ = await _внутрь(запрос.method, платформа, запрос)
-        return _с_пометкой_ок(ответ) if mod in _С_ПОМЕТКОЙ_ОК else ответ
-    почему = _почему_локально(запрос.method, f"{mod}/{rest}")
+        return _с_пометкой_ок(ответ) if mod in _С_ПОМЕТКОЙ_ОК and (mod, rest) not in _БЕЗ_ПОМЕТКИ else ответ
+    настройка = _причина(НА_ВЕБ_ПЛАТФОРМЕ, запрос.method, f"{mod}/{rest}")
+    if настройка:
+        raise HTTPException(501, f"Ручка «{mod}/{rest}» — настройка, а не работа: настройки, лимиты и права "
+                                 f"меняются только на веб-платформе ABOP. {настройка}")
+    почему = _причина(ТОЛЬКО_В_ПРИЛОЖЕНИИ, запрос.method, f"{mod}/{rest}")
     if почему:
         raise HTTPException(501, f"Ручка «{mod}/{rest}» доступна только в приложении ABOP Desktop: {почему}")
     raise HTTPException(501, f"Ручка «{mod}/{rest}» ещё не переехала в веб-версию — "

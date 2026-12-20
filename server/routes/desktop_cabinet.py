@@ -56,19 +56,42 @@ async def код_телеграм_веб(запрос: Request) -> Response:
     if код >= 400:
         return _json_ответ({"ok": False, "error": _деталь(код, данные), "status": код})
     return _json_ответ(данные if isinstance(данные, dict) else {})
+@router.get("/api/modules/cabinet/sources")
+async def источники_веб(запрос: Request) -> Response:
+    """Рабочие источники — чтение, не настройка: Data Plane платформы и RBAC/ABAC realm abop, как
+    у сайдкара (cabinet/module.py::sources). Локальных файлов компьютера в браузере нет; новые
+    источники подключают на веб-платформе — здесь честная строка об этом вместо двух заглушек."""
+    return _json_ответ({
+        "connectors": [{"id": "abop-data", "title": "ABOP Data Plane (коннекторы + рецепты)", "status": "ready"}],
+        "локально": "файлов этого компьютера в вебе нет; новые источники подключают на веб-платформе ABOP",
+        "rbac": {"status": "enforced",
+                 "note": "роли/доступ к инструментам и источникам — RBAC/ABAC ABOP (realm abop)"}})
 @router.get("/api/modules/connectors/list")
 async def соединители_веб(запрос: Request) -> dict:
-    """Витрина соединителей: коннекторы и рецепты Data Plane платформы. Локальных источников
-    (файлы этого компьютера) в вебе нет — список пуст, поле на месте: панель рисует по нему раздел."""
+    """Витрина соединителей теми же полями, что у сайдкара (connectors/module.py::connectors):
+    коннекторы и рецепты Data Plane платформы. Локальных источников (файлы этого компьютера) в
+    вебе нет — список пуст, поле на месте: панель рисует по нему раздел."""
     код_к, коннекторы = await _json("GET", "/api/data/connectors", запрос, параметры={})
     код_р, рецепты = await _json("GET", "/api/data/recipes", запрос, параметры={})
-    ошибка = ""
-    если_список = lambda x: (x.get("connectors") or []) if isinstance(x, dict) else (x or [])   # noqa: E731
+    ошибка = None
     if код_к >= 400 or код_р >= 400:
         ошибка = _деталь(код_к if код_к >= 400 else код_р, коннекторы if код_к >= 400 else рецепты)
-    return {"connectors": [] if код_к >= 400 else если_список(коннекторы),
-            "recipes": [] if код_р >= 400 else ((рецепты.get("recipes") or []) if isinstance(рецепты, dict) else (рецепты or [])),
-            "local": [], "abop_error": ошибка}
+    список_коннекторов, список_рецептов = [], []
+    for c in ((коннекторы or {}).get("connectors") or []) if код_к < 400 and isinstance(коннекторы, dict) else []:
+        c = c if isinstance(c, dict) else {}
+        система = c.get("system") or {}
+        заметка = f"{система.get('kind', '')} · {система.get('egress', '')}".strip(" ·") if система else ""
+        список_коннекторов.append({
+            "id": c.get("id"), "title": c.get("title") or c.get("id"), "kind": "abop",
+            "note": заметка or (c.get("adapter") or c.get("target") or ""),
+            "status": "ready" if c.get("allowed", True) else "blocked",
+            "allowed": c.get("allowed", True), "access_reason": c.get("access_reason")})
+    for р in ((рецепты or {}).get("recipes") or []) if код_р < 400 and isinstance(рецепты, dict) else []:
+        р = р if isinstance(р, dict) else {}
+        список_рецептов.append({"id": р.get("name") or р.get("id"), "title": р.get("title") or р.get("name"),
+                                "entity": р.get("entity") or р.get("target"),
+                                "note": р.get("note") or р.get("source") or "", "status": "ready"})
+    return {"connectors": список_коннекторов, "recipes": список_рецептов, "local": [], "abop_error": ошибка}
 @router.get("/api/modules/security/me")
 async def права_мои_веб(запрос: Request) -> dict:
     """Реальные права текущего пользователя из `/api/me` платформы (RBAC/ABAC по ролям и отделу

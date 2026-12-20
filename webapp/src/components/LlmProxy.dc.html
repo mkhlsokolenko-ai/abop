@@ -1,0 +1,1351 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>LlmProxy</title>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <style>
+  </style>
+</helmet>
+<!-- LLM Proxy — clean-дизайн мокапа (перенос 20.12): шапка, вкладки-подчёркивания Каталог · Профили маршрутизации ·
+     Доступы · Виртуальные ключи. Строка → правая панель; помощников рядом с таблицами нет. Данные — живые ручки:
+     /api/admin/providers, /api/llm/pools, /api/llm/keys, /api/llm/status, /api/llm/model-policy, /api/llm/routing,
+     /api/llm/runs-route, /api/rights/catalog. Компонент всегда смонтирован, экран гасится стилем в шаблоне. -->
+<sc-if value="{{ screenOn }}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-direction: column; gap: 18px; max-width: 1510px; animation: ab-in .35s ease-out;">
+  <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap;">
+    <div style="display: flex; flex-direction: column; gap: 4px;">
+      <h1 style="margin: 0; font-size: 28px; font-weight: 800; letter-spacing: -.7px; color: var(--ink);">LLM Proxy</h1>
+      <p style="margin: 0; font-size: 13px; color: var(--w55);">Модели, маршрутизация и доступы</p>
+    </div>
+    <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+      <span style="display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: {{ stFg }}; white-space: nowrap;"><i style="display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: {{ stDot }};"></i>{{ stTxt }}</span>
+      <button onClick="{{ simFn }}" style="padding: 8px 12px; border: 1px solid var(--w14); border-radius: 10px; background: transparent; color: var(--ink); font-size: 12px; font-weight: 600; white-space: nowrap;">Проверить маршрут ↗</button>
+    </div>
+  </div>
+  <nav aria-label="LLM Proxy" style="display: flex; gap: 24px; border-bottom: 1px solid var(--w12); flex-wrap: wrap;">
+    <sc-for list="{{ tabs }}" as="t" hint-placeholder-count="4">
+      <button onClick="{{ t.fn }}" style="padding: 13px 2px; border: none; border-bottom: 2px solid {{ t.bar }}; background: transparent; color: {{ t.fg }}; font-size: 13px; font-weight: 600; cursor: pointer;">{{ t.t }}</button>
+    </sc-for>
+  </nav>
+  <sc-if value="{{ noteHas }}" hint-placeholder-val="{{ false }}"><div role="status" style="padding: 10px 14px; border-radius: 10px; border: 1px solid {{ noteBd }}; background: {{ noteBg }}; color: {{ noteFg }}; font-size: 12.5px;">{{ noteText }}</div></sc-if>
+
+  <!-- ══ КАТАЛОГ: мини-вкладки Модели · Подключения, поиск и фильтр провайдера ══ -->
+  <sc-if value="{{ isCatalog }}" hint-placeholder-val="{{ false }}">
+  <div style="display: flex; flex-direction: column; gap: 14px;">
+    <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+      <h2 style="margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -.25px; color: var(--ink);">Каталог моделей</h2>
+      <button onClick="{{ copyEpFn }}" title="Скопировать OpenAI-совместимый endpoint /api/llm/v1" style="padding: 8px 12px; border: 1px solid var(--w14); border-radius: 10px; background: transparent; color: var(--ink); font-size: 12px; font-weight: 600; white-space: nowrap;">Endpoint ↗</button>
+    </div>
+    <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+      <div style="display: flex; gap: 3px; padding: 3px; border-radius: 8px; background: var(--w5); border: 1px solid var(--w10);">
+        <sc-for list="{{ catTabs }}" as="t" hint-placeholder-count="2">
+          <button onClick="{{ t.fn }}" style="padding: 7px 10px; border: none; border-radius: 5px; background: {{ t.bg }}; color: {{ t.fg }}; font-size: 12px; font-weight: 600;">{{ t.t }}</button>
+        </sc-for>
+      </div>
+      <span style="flex: 1;"></span>
+      <sc-if value="{{ mFilterOn }}" hint-placeholder-val="{{ false }}">
+      <input value="{{ modelQ }}" onInput="{{ modelQFn }}" aria-label="Поиск модели" placeholder="Поиск модели…" style="width: 240px; padding: 8px 11px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w4); color: var(--ink); font-size: 12px;" />
+      <select value="{{ provF }}" onChange="{{ provFFn }}" aria-label="Провайдер" style="padding: 8px 10px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w4); color: var(--ink); font-size: 12px;">
+        <sc-for list="{{ provOpts }}" as="o" hint-placeholder-count="4"><option value="{{ o.v }}">{{ o.t }}</option></sc-for>
+      </select>
+      </sc-if>
+    </div>
+    <sc-if value="{{ catModels }}" hint-placeholder-val="{{ false }}">
+    <div style="border: 1px solid var(--w12); border-radius: 10px; background: var(--w4); overflow: hidden;">
+      <div style="display: grid; grid-template-columns: {{ gridM }}; align-items: center; padding: 10px 16px; background: var(--w5); font-size: 11px; color: var(--w55); font-weight: 600;">
+        <span>Модель</span><span>Провайдер</span><span>Контур</span><span>Вход / выход · ₽/млн</span><span>Профили</span><span>Статус</span><span></span>
+      </div>
+      <sc-for list="{{ mRows }}" as="r" hint-placeholder-count="6">
+        <div onClick="{{ r.open }}" style="display: grid; grid-template-columns: {{ gridM }}; align-items: center; padding: 13px 16px; border-top: 1px solid var(--w10); cursor: pointer;">
+          <span style="display: flex; align-items: center; gap: 10px; min-width: 0;">
+            <span style="width: 36px; height: 36px; flex: none; display: flex; align-items: center; justify-content: center; border: 1px solid var(--w12); border-radius: 9px; background: {{ r.avBg }}; font-weight: 700; font-size: 13px; color: {{ r.avFg }};">{{ r.mark }}</span>
+            <span style="display: flex; flex-direction: column; gap: 2px; min-width: 0;"><span style="font-size: 13px; font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ r.id }}</span><span style="font-size: 11px; color: var(--w55); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ r.sub }}</span></span>
+          </span>
+          <span style="font-size: 12px; color: var(--w72);">{{ r.prov }}</span>
+          <span style="font-size: 12px; color: var(--w72);">{{ r.cLabel }}</span>
+          <span style="font-size: 12px; color: var(--w72); font-family: 'JetBrains Mono', monospace;">{{ r.price }}</span>
+          <span style="font-size: 12px; color: var(--w55);">{{ r.pCount }}</span>
+          <span><span style="padding: 3px 8px; border-radius: 9999px; background: {{ r.pBg }}; color: {{ r.pFg }}; font-size: 11px; font-weight: 600; white-space: nowrap;">{{ r.stLabel }}</span></span>
+          <button onClick="{{ r.open }}" aria-label="Открыть модель" style="justify-self: end; padding: 4px 8px; border: none; border-radius: 7px; background: transparent; color: var(--w62); font-size: 15px;">···</button>
+        </div>
+      </sc-for>
+    </div>
+    <div style="font-size: 11px; color: var(--w45);">{{ mCount }}</div>
+    </sc-if>
+    <sc-if value="{{ catProvs }}" hint-placeholder-val="{{ false }}">
+    <div style="border: 1px solid var(--w12); border-radius: 10px; background: var(--w4); overflow: hidden;">
+      <div style="display: grid; grid-template-columns: {{ gridP }}; align-items: center; padding: 10px 16px; background: var(--w5); font-size: 11px; color: var(--w55); font-weight: 600;">
+        <span>Провайдер</span><span>Endpoint / секрет</span><span>Модели</span><span>Статус</span><span></span>
+      </div>
+      <sc-for list="{{ provRows }}" as="r" hint-placeholder-count="5">
+        <div style="display: grid; grid-template-columns: {{ gridP }}; align-items: center; padding: 13px 16px; border-top: 1px solid var(--w10);">
+          <span style="display: flex; align-items: center; gap: 10px; min-width: 0;">
+            <span style="width: 36px; height: 36px; flex: none; display: flex; align-items: center; justify-content: center; border: 1px solid var(--w12); border-radius: 9px; background: {{ r.avBg }}; font-weight: 700; font-size: 13px; color: {{ r.avFg }};">{{ r.mark }}</span>
+            <span style="display: flex; flex-direction: column; gap: 2px; min-width: 0;">
+              <button onClick="{{ r.open }}" style="padding: 0; border: none; background: transparent; color: var(--ink); font-size: 13px; font-weight: 600; text-align: left;">{{ r.name }}</button>
+              <span style="font-size: 11px; color: var(--w55);">{{ r.cLabel }}</span>
+            </span>
+          </span>
+          <span style="display: flex; flex-direction: column; gap: 2px; min-width: 0;"><span style="font-size: 12px; color: var(--w72); font-family: 'JetBrains Mono', monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ r.endpoint }}</span><span style="font-size: 11px; color: var(--w55);">{{ r.secret }}</span></span>
+          <span style="font-size: 12px; color: var(--w72);">{{ r.models }}</span>
+          <span style="display: flex; flex-direction: column; gap: 3px; align-items: flex-start;"><span style="padding: 3px 8px; border-radius: 9999px; background: {{ r.pBg }}; color: {{ r.pFg }}; font-size: 11px; font-weight: 600; white-space: nowrap;">{{ r.stLabel }}</span><sc-if value="{{ r.testHas }}" hint-placeholder-val="{{ false }}"><span style="font-size: 11px; color: {{ r.testFg }}; line-height: 1.4;">{{ r.testTxt }}</span></sc-if></span>
+          <span style="display: flex; gap: 6px; justify-content: flex-end; align-items: center;">
+            <button onClick="{{ r.testFn }}" style="padding: 6px 10px; border: 1px solid var(--w14); border-radius: 8px; background: transparent; color: var(--ink); font-size: 11.5px; font-weight: 600; white-space: nowrap;">Проверить</button>
+            <button onClick="{{ r.open }}" aria-label="Настроить" style="padding: 4px 8px; border: none; border-radius: 7px; background: transparent; color: var(--w62); font-size: 15px;">···</button>
+          </span>
+        </div>
+      </sc-for>
+    </div>
+    <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+      <span style="font-size: 11px; color: var(--w45);">{{ provCountTxt }}<sc-if value="{{ provErrHas }}" hint-placeholder-val="{{ false }}"> · {{ provErr }}</sc-if></span>
+      <span style="flex: 1;"></span>
+      <sc-if value="{{ canM }}" hint-placeholder-val="{{ false }}"><button onClick="{{ provNewFn }}" style="padding: 8px 12px; border: 1px solid var(--w14); border-radius: 10px; background: var(--w5); color: var(--ink); font-size: 12px; font-weight: 600;">＋ Добавить подключение</button></sc-if>
+    </div>
+    </sc-if>
+  </div>
+  </sc-if>
+
+  <!-- ══ ПРОФИЛИ МАРШРУТИЗАЦИИ: мини-вкладки Профили · Назначения ══ -->
+  <sc-if value="{{ isProfiles }}" hint-placeholder-val="{{ false }}">
+  <div style="display: flex; flex-direction: column; gap: 14px;">
+    <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+      <div style="display: flex; flex-direction: column; gap: 4px;">
+        <h2 style="margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -.25px; color: var(--ink);">Профили маршрутизации</h2>
+        <p style="margin: 0; font-size: 12.5px; color: var(--w55);">Формируйте переиспользуемые каскады для рабочих сценариев.</p>
+      </div>
+      <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+        <sc-if value="{{ canRoute }}" hint-placeholder-val="{{ false }}"><button onClick="{{ rtToggleFn }}" title="Автороутинг: лёгкие и сложные запросы → свои пулы (PUT /api/llm/routing)" style="padding: 8px 12px; border: 1px solid var(--w14); border-radius: 10px; background: var(--w5); color: var(--ink); font-size: 12px; font-weight: 600;">автороутинг: {{ rtOnTxt }}</button></sc-if>
+        <sc-if value="{{ showPoolNew }}" hint-placeholder-val="{{ false }}"><button onClick="{{ poolNewFn }}" style="padding: 8px 12px; border: 1px solid #7477f4; border-radius: 10px; background: #6265e8; color: #fff; font-size: 12px; font-weight: 600;">＋ Создать профиль</button></sc-if>
+      </div>
+    </div>
+    <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+      <div style="display: flex; gap: 3px; padding: 3px; border-radius: 8px; background: var(--w5); border: 1px solid var(--w10);">
+        <sc-for list="{{ profTabs }}" as="t" hint-placeholder-count="2">
+          <button onClick="{{ t.fn }}" style="padding: 7px 10px; border: none; border-radius: 5px; background: {{ t.bg }}; color: {{ t.fg }}; font-size: 12px; font-weight: 600;">{{ t.t }}</button>
+        </sc-for>
+      </div>
+    </div>
+    <sc-if value="{{ profProfiles }}" hint-placeholder-val="{{ false }}">
+    <div style="border: 1px solid var(--w12); border-radius: 10px; background: var(--w4); overflow: hidden;">
+      <div style="display: grid; grid-template-columns: {{ gridPool }}; align-items: center; padding: 10px 16px; background: var(--w5); font-size: 11px; color: var(--w55); font-weight: 600;">
+        <span>Профиль</span><span>Каскад</span><span>Бюджет</span><span>Использование</span><span>Статус</span><span></span>
+      </div>
+      <sc-for list="{{ poolRows }}" as="r" hint-placeholder-count="4">
+        <div onClick="{{ r.open }}" style="display: grid; grid-template-columns: {{ gridPool }}; align-items: center; padding: 13px 16px; border-top: 1px solid var(--w10); cursor: pointer;">
+          <span style="display: flex; align-items: center; gap: 10px; min-width: 0;">
+            <span style="width: 36px; height: 36px; flex: none; display: flex; align-items: center; justify-content: center; border: 1px solid var(--w12); border-radius: 9px; background: {{ r.avBg }}; font-weight: 700; font-size: 13px; color: {{ r.avFg }};">{{ r.mark }}</span>
+            <span style="display: flex; flex-direction: column; gap: 2px; min-width: 0;"><span style="font-size: 13px; font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ r.name }}</span><span style="font-size: 11px; color: var(--w55);">{{ r.sub }}</span></span>
+          </span>
+          <span style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0;">
+            <span style="border: 1px solid var(--w12); background: var(--w4); padding: 3px 7px; border-radius: 6px; font-size: 11px; font-family: 'JetBrains Mono', monospace; max-width: 230px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ r.chain }}</span>
+            <span style="font-size: 11px; color: var(--w55);">{{ r.more }}</span>
+          </span>
+          <span style="font-size: 12px; color: var(--w72);">{{ r.budget }}</span>
+          <span style="font-size: 12px; color: var(--w55);">{{ r.usage }}</span>
+          <span><span style="padding: 3px 8px; border-radius: 9999px; background: {{ r.pBg }}; color: {{ r.pFg }}; font-size: 11px; font-weight: 600; white-space: nowrap;">{{ r.stLabel }}</span></span>
+          <button onClick="{{ r.open }}" aria-label="Настроить профиль" style="justify-self: end; padding: 4px 8px; border: none; border-radius: 7px; background: transparent; color: var(--w62); font-size: 15px;">···</button>
+        </div>
+      </sc-for>
+    </div>
+    </sc-if>
+    <sc-if value="{{ profAssigns }}" hint-placeholder-val="{{ false }}">
+    <div style="border: 1px solid var(--w12); border-radius: 10px; background: var(--w4); overflow: hidden;">
+      <div style="display: grid; grid-template-columns: {{ gridAssign }}; align-items: center; padding: 10px 16px; background: var(--w5); font-size: 11px; color: var(--w55); font-weight: 600;">
+        <span>Кому</span><span>Задача</span><span>Профиль</span><span>Статус</span><span></span>
+      </div>
+      <sc-for list="{{ asgRows }}" as="r" hint-placeholder-count="4">
+        <div onClick="{{ r.open }}" style="display: grid; grid-template-columns: {{ gridAssign }}; align-items: center; padding: 13px 16px; border-top: 1px solid var(--w10); cursor: pointer;">
+          <span style="font-size: 12.5px; color: var(--ink);">{{ r.who }}</span>
+          <span style="font-size: 12.5px; color: var(--w72);">{{ r.task }}</span>
+          <span style="font-size: 12.5px; color: var(--ink);">{{ r.pool }}</span>
+          <span><span style="padding: 3px 8px; border-radius: 9999px; background: {{ r.pBg }}; color: {{ r.pFg }}; font-size: 11px; font-weight: 600; white-space: nowrap;">{{ r.stLabel }}</span></span>
+          <button onClick="{{ r.open }}" style="justify-self: end; padding: 6px 10px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--ink); font-size: 11.5px; font-weight: 600; white-space: nowrap;">Изменить</button>
+        </div>
+      </sc-for>
+    </div>
+    </sc-if>
+    <span style="font-size: 11.5px; color: var(--w55);">Профиль определяет порядок выбора модели. Права на модели — вкладка «Доступы»; персональные назначения — в «Правах доступа».</span>
+  </div>
+  </sc-if>
+
+  <!-- ══ ДОСТУПЫ: политика моделей R-04 на живом /api/llm/model-policy (слои организация / отделы / роли) ══ -->
+  <sc-if value="{{ isAccess }}" hint-placeholder-val="{{ false }}">
+  <div style="display: flex; flex-direction: column; gap: 14px;">
+    <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+      <div style="display: flex; flex-direction: column; gap: 4px;">
+        <h2 style="margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -.25px; color: var(--ink);">Доступы к моделям</h2>
+        <p style="margin: 0; font-size: 12.5px; color: var(--w55);">Политика моделей: организация ∩ роль ∩ отдел ∩ список ключа</p>
+      </div>
+      <sc-if value="{{ canA }}" hint-placeholder-val="{{ false }}"><button onClick="{{ failFn }}" title="fail-closed: нет политики или пула — отказ 403, без тихих уходов к дефолтному маршруту" style="padding: 8px 12px; border: 1px solid {{ failBd }}; border-radius: 10px; background: {{ failBg }}; color: {{ failFg }}; font-size: 12px; font-weight: 600; white-space: nowrap;">fail-closed: {{ failTxt }}</button></sc-if>
+      <sc-if value="{{ noAdmin }}" hint-placeholder-val="{{ false }}"><span style="padding: 6px 11px; border: 1px solid {{ failBd }}; border-radius: 9999px; background: {{ failBg }}; color: {{ failFg }}; font-size: 12px; font-weight: 600; white-space: nowrap;">fail-closed: {{ failTxt }}</span></sc-if>
+    </div>
+    <div style="border: 1px solid var(--w12); border-radius: 10px; background: var(--w4); overflow: hidden;">
+      <div style="display: grid; grid-template-columns: {{ gridAcc }}; align-items: center; padding: 10px 16px; background: var(--w5); font-size: 11px; color: var(--w55); font-weight: 600;">
+        <span>Название</span><span>Что получает</span><span></span>
+      </div>
+      <sc-for list="{{ accRows }}" as="r" hint-placeholder-count="6">
+        <div onClick="{{ r.open }}" style="display: grid; grid-template-columns: {{ gridAcc }}; align-items: center; padding: 13px 16px; border-top: 1px solid var(--w10); cursor: pointer;">
+          <span style="display: flex; flex-direction: column; gap: 2px; min-width: 0;"><span style="font-size: 13px; font-weight: 600; color: var(--ink);">{{ r.name }}</span><span style="font-size: 11px; color: var(--w55);">{{ r.kindLabel }}</span></span>
+          <span style="display: flex; align-items: center; gap: 8px; min-width: 0;">
+            <span style="flex: none; padding: 3px 8px; border-radius: 9999px; background: {{ r.pBg }}; color: {{ r.pFg }}; font-size: 11px; font-weight: 600; white-space: nowrap;">{{ r.pTxt }}</span>
+            <span title="{{ r.txt }}" style="font-size: 11.5px; color: var(--w55); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ r.txt }}</span>
+          </span>
+          <button onClick="{{ r.open }}" style="justify-self: end; padding: 6px 10px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--ink); font-size: 11.5px; font-weight: 600; white-space: nowrap;">{{ r.act }}</button>
+        </div>
+      </sc-for>
+    </div>
+    <span style="font-size: 11.5px; color: var(--w55);">Итог = пересечение непустых списков: организация ∩ роль ∩ отдел ∩ список ключа; пустой список слой не ограничивает, пустое пересечение непустых — отказ 403. Персональные модели — в «Права доступа» (гейт G3).</span>
+  </div>
+  </sc-if>
+
+  <!-- ══ ВИРТУАЛЬНЫЕ КЛЮЧИ: /api/llm/keys, срок (G9), пул, список моделей, отзыв ══ -->
+  <sc-if value="{{ isKeys }}" hint-placeholder-val="{{ false }}">
+  <div style="display: flex; flex-direction: column; gap: 14px;">
+    <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+      <div style="display: flex; flex-direction: column; gap: 4px;">
+        <h2 style="margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -.25px; color: var(--ink);">Виртуальные ключи</h2>
+        <p style="margin: 0; font-size: 12.5px; color: var(--w55);">Ключи приложений и цифровых сотрудников.</p>
+      </div>
+      <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+        <sc-if value="{{ canA }}" hint-placeholder-val="{{ false }}"><button onClick="{{ noKeyFn }}" title="Политика инсталляции: разрешать запуск без виртуального ключа (POST /api/llm/keys/policy)" style="padding: 8px 12px; border: 1px solid {{ noKeyBd }}; border-radius: 10px; background: var(--w5); color: {{ noKeyFg }}; font-size: 12px; font-weight: 600; white-space: nowrap;">без ключа: {{ noKeyTxt }}</button></sc-if>
+        <sc-if value="{{ canM }}" hint-placeholder-val="{{ false }}"><button onClick="{{ keyNewFn }}" style="padding: 8px 12px; border: 1px solid #7477f4; border-radius: 10px; background: #6265e8; color: #fff; font-size: 12px; font-weight: 600; white-space: nowrap;">＋ Создать ключ</button></sc-if>
+      </div>
+    </div>
+    <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+      <input value="{{ keyQ }}" onInput="{{ keyQFn }}" aria-label="Поиск ключа" placeholder="Поиск ключа или владельца…" style="width: 260px; padding: 8px 11px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w4); color: var(--ink); font-size: 12px;" />
+      <span style="font-size: 11px; color: var(--w45);">{{ keyCountTxt }}</span>
+    </div>
+    <div style="border: 1px solid var(--w12); border-radius: 10px; background: var(--w4); overflow: hidden;">
+      <div style="display: grid; grid-template-columns: {{ gridKey }}; align-items: center; padding: 10px 16px; background: var(--w5); font-size: 11px; color: var(--w55); font-weight: 600;">
+        <span>Ключ</span><span>Владелец</span><span>Профиль</span><span>Лимит</span><span>Статус</span><span></span>
+      </div>
+      <sc-for list="{{ keyRows }}" as="r" hint-placeholder-count="3">
+        <div onClick="{{ r.open }}" style="display: grid; grid-template-columns: {{ gridKey }}; align-items: center; padding: 13px 16px; border-top: 1px solid var(--w10); cursor: pointer;">
+          <span style="display: flex; align-items: center; gap: 10px; min-width: 0;">
+            <span style="width: 36px; height: 36px; flex: none; display: flex; align-items: center; justify-content: center; border: 1px solid var(--w12); border-radius: 9px; background: rgba(99,102,241,.09); font-weight: 700; font-size: 13px; color: var(--acc-ink2);">{{ r.mark }}</span>
+            <span style="display: flex; flex-direction: column; gap: 2px; min-width: 0;"><span style="font-size: 13px; font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ r.name }}</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w55);">{{ r.sub }}</span></span>
+          </span>
+          <span style="display: flex; flex-direction: column; gap: 2px; min-width: 0;"><span style="font-size: 12.5px; color: var(--w72); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ r.owner }}</span><span style="font-size: 11px; color: var(--w55);">{{ r.till }}</span></span>
+          <span style="font-size: 12.5px; color: var(--w72);">{{ r.pool }}</span>
+          <span style="font-size: 12px; color: var(--w72);">{{ r.limit }}</span>
+          <span><span style="padding: 3px 8px; border-radius: 9999px; background: {{ r.pBg }}; color: {{ r.pFg }}; font-size: 11px; font-weight: 600; white-space: nowrap;">{{ r.stLabel }}</span></span>
+          <span style="justify-self: end;"><sc-if value="{{ r.canEdit }}" hint-placeholder-val="{{ false }}"><button onClick="{{ r.open }}" aria-label="Настроить ключ" style="padding: 4px 8px; border: none; border-radius: 7px; background: transparent; color: var(--w62); font-size: 15px;">···</button></sc-if></span>
+        </div>
+      </sc-for>
+    </div>
+    <span style="font-size: 11.5px; color: var(--w55);">Ключ сужает права владельца. Секреты провайдера не передаются приложению.</span>
+  </div>
+  </sc-if>
+</div>
+</sc-if>
+
+<!-- Правая панель: строка → панель «что получает / настроить»; Esc и клик по затемнению закрывают -->
+<sc-if value="{{ dOpen }}" hint-placeholder-val="{{ false }}">
+<div style="position: fixed; inset: 0; z-index: 72; display: flex; justify-content: flex-end;">
+  <div onClick="{{ closeFn }}" style="position: absolute; inset: 0; background: var(--scrim); backdrop-filter: blur(5px);"></div>
+  <div role="dialog" aria-modal="true" aria-label="{{ dTitle }}" style="position: relative; width: 670px; max-width: 96vw; height: 100%; display: flex; flex-direction: column; background: var(--bg2); border-left: 1px solid var(--w10); animation: ab-slide-in .28s cubic-bezier(.4,0,.2,1);">
+    <div style="display: flex; align-items: flex-start; gap: 12px; padding: 22px 26px 0;">
+      <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px;">
+        <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: .8px; text-transform: uppercase; color: var(--w45);">{{ dKick }}</span>
+        <span style="font-size: 20px; font-weight: 800; letter-spacing: -.4px; color: var(--ink); word-break: break-word;">{{ dTitle }}</span>
+        <span style="font-size: 12.5px; color: var(--w55); line-height: 1.5;">{{ dSub }}</span>
+      </div>
+      <button onClick="{{ closeFn }}" title="Закрыть (Esc)" style="width: 30px; height: 30px; border: 1px solid var(--w12); border-radius: 9px; background: var(--w5); color: var(--ink);">✕</button>
+    </div>
+    <sc-if value="{{ dTabHas }}" hint-placeholder-val="{{ false }}">
+    <div style="display: flex; gap: 6px; padding: 14px 26px 0; border-bottom: 1px solid var(--w8);">
+      <sc-for list="{{ dTabs }}" as="t" hint-placeholder-count="2">
+        <button onClick="{{ t.fn }}" style="padding: 8px 14px; border: none; border-bottom: 2px solid {{ t.bar }}; background: transparent; color: {{ t.fg }}; font-size: 12.5px; font-weight: 600;">{{ t.t }}</button>
+      </sc-for>
+    </div>
+    </sc-if>
+    <sc-if value="{{ noteHas }}" hint-placeholder-val="{{ false }}"><div role="status" style="margin: 12px 26px 0; padding: 10px 14px; border-radius: 10px; border: 1px solid {{ noteBd }}; background: {{ noteBg }}; color: {{ noteFg }}; font-size: 12.5px;">{{ noteText }}</div></sc-if>
+    <div style="flex: 1; overflow-y: auto; padding: 18px 26px 24px; display: flex; flex-direction: column; gap: 16px;">
+
+      <!-- модель (только чтение) -->
+      <sc-if value="{{ dModel }}" hint-placeholder-val="{{ false }}">
+        <div><span style="padding: 3px 10px; border-radius: 9999px; background: {{ mPillBg }}; color: {{ mPillFg }}; font-size: 11.5px; font-weight: 600;">{{ mStatus }}</span></div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+          <div style="display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 10px; background: var(--w4); border: 1px solid var(--w8);"><span style="font-size: 11px; color: var(--w50);">Провайдер</span><span style="font-size: 13px; color: var(--ink); font-weight: 600;">{{ mProv }}</span></div>
+          <div style="display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 10px; background: var(--w4); border: 1px solid var(--w8);"><span style="font-size: 11px; color: var(--w50);">Контур</span><span style="font-size: 13px; color: var(--ink); font-weight: 600;">{{ mContour }}</span></div>
+          <div style="display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 10px; background: var(--w4); border: 1px solid var(--w8);"><span style="font-size: 11px; color: var(--w50);">Вход · ₽/млн токенов</span><span style="font-size: 13px; color: var(--ink); font-weight: 600;">{{ mIn }}</span></div>
+          <div style="display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 10px; background: var(--w4); border: 1px solid var(--w8);"><span style="font-size: 11px; color: var(--w50);">Выход · ₽/млн токенов</span><span style="font-size: 13px; color: var(--ink); font-weight: 600;">{{ mOut }}</span></div>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 8px;">
+          <span style="font-size: 11px; text-transform: uppercase; letter-spacing: .6px; color: var(--w45);">Используется в профилях</span>
+          <sc-if value="{{ mPoolsEmpty }}" hint-placeholder-val="{{ false }}"><span style="font-size: 12px; color: var(--w55);">Не входит ни в один профиль</span></sc-if>
+          <sc-for list="{{ mPools }}" as="p" hint-placeholder-count="2">
+            <div style="display: flex; align-items: center; gap: 8px; padding: 9px 11px; border-radius: 10px; background: var(--w4); border: 1px solid var(--w8);">
+              <span style="flex: 1; font-size: 12.5px; color: var(--ink);">{{ p.name }}</span>
+              <button onClick="{{ p.open }}" style="padding: 5px 10px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--ink); font-size: 11.5px; font-weight: 600;">Открыть</button>
+            </div>
+          </sc-for>
+        </div>
+        <span style="font-size: 11.5px; color: var(--w55);">Доступность модели для субъекта задаёт политика вкладки «Доступы» и список ключа.</span>
+      </sc-if>
+
+      <!-- свой бокс: эндпоинт и модель -->
+      <sc-if value="{{ dSelf }}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 10px; background: var(--w4); border: 1px solid var(--w8);"><span style="font-size: 11px; color: var(--w50);">Эндпоинт</span><input value="{{ f.base }}" onInput="{{ setBase }}" placeholder="http://host:port/v1" style="padding: 8px 10px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--ink); font-size: 12.5px; font-family: 'JetBrains Mono', monospace;" /></div>
+        <div style="display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 10px; background: var(--w4); border: 1px solid var(--w8);"><span style="font-size: 11px; color: var(--w50);">Модель</span><input value="{{ f.model }}" onInput="{{ setModel }}" placeholder="qwen3-30b-a3b" style="padding: 8px 10px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--ink); font-size: 12.5px; font-family: 'JetBrains Mono', monospace;" /></div>
+        <div style="font-size: 12.5px; color: var(--ink);">{{ sHealth }}</div>
+        <div style="font-size: 11.5px; color: var(--w55);">{{ sOverride }}</div>
+        <span style="font-size: 11.5px; color: var(--w55);">Пустой эндпоинт и «Сбросить» возвращают значение из .env. Смена — без рестарта (POST /api/admin/llm).</span>
+      </sc-if>
+
+      <!-- подключение провайдера: поля, тест, учётки -->
+      <sc-if value="{{ dProv }}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 10px; background: var(--w4); border: 1px solid var(--w8);"><span style="font-size: 11px; color: var(--w50);">Название</span><input value="{{ f.name }}" onInput="{{ setProvName }}" placeholder="DeepSeek" style="padding: 8px 10px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--ink); font-size: 12.5px;" /></div>
+        <div style="display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 10px; background: var(--w4); border: 1px solid var(--w8);"><span style="font-size: 11px; color: var(--w50);">Endpoint</span><input value="{{ f.base_url }}" onInput="{{ setProvBase }}" placeholder="https://api.example.com/v1" style="padding: 8px 10px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--ink); font-size: 12.5px; font-family: 'JetBrains Mono', monospace;" /></div>
+        <div style="display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 10px; background: var(--w4); border: 1px solid var(--w8);"><span style="font-size: 11px; color: var(--w50);">Секрет</span><input value="{{ f.api_key }}" onInput="{{ setProvKey }}" placeholder="{{ provKeyPh }}" style="padding: 8px 10px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--ink); font-size: 12.5px; font-family: 'JetBrains Mono', monospace;" /></div>
+        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+          <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w50);">подключение</span>
+          <span style="display: flex; gap: 4px; padding: 3px; border-radius: 10px; background: var(--w5); border: 1px solid var(--w10);">
+            <sc-for list="{{ provOnOpts }}" as="o" hint-placeholder-count="2"><button onClick="{{ o.fn }}" style="padding: 5px 10px; border: none; border-radius: 7px; background: {{ o.bg }}; color: {{ o.fg }}; font-size: 11.5px; font-weight: 600;">{{ o.t }}</button></sc-for>
+          </span>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 10px; background: var(--w4); border: 1px solid var(--w8);"><span style="font-size: 11px; color: var(--w50);">Модели</span><textarea value="{{ f.modelsText }}" onChange="{{ setProvModels }}" rows="5" placeholder="deepseek-v4-pro; 39; 78" style="padding: 8px 10px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--ink); font-size: 12px; font-family: 'JetBrains Mono', monospace; line-height: 1.5; resize: vertical;"></textarea><span style="font-size: 11px; color: var(--w50);">по строке: id; вход ₽/млн; выход ₽/млн (цены можно оставить пустыми)</span></div>
+        <div style="display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 10px; background: var(--w4); border: 1px solid var(--w8);"><span style="font-size: 11px; color: var(--w50);">Заметка</span><input value="{{ f.note }}" onInput="{{ setProvNote }}" placeholder="необязательно" style="padding: 8px 10px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--ink); font-size: 12.5px;" /></div>
+        <sc-if value="{{ dTestHas }}" hint-placeholder-val="{{ false }}"><div style="font-size: 12px; color: {{ dTestFg }};">{{ dTestTxt }}</div></sc-if>
+        <sc-if value="{{ provAcctHas }}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; flex-direction: column; gap: 8px;">
+          <span style="font-size: 11px; text-transform: uppercase; letter-spacing: .6px; color: var(--w45);">Учётки · {{ acctN }}</span>
+          <sc-for list="{{ acctRows }}" as="a" hint-placeholder-count="1">
+            <div style="display: flex; align-items: center; gap: 8px; padding: 9px 11px; border-radius: 10px; background: var(--w4); border: 1px solid var(--w8); flex-wrap: wrap;">
+              <span style="display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 120px;"><span style="font-size: 12.5px; color: var(--ink); font-weight: 600;">{{ a.name }}</span><span style="font-size: 11px; color: var(--w55);">{{ a.mask }} · {{ a.note }}</span></span>
+              <button onClick="{{ a.togFn }}" style="padding: 5px 9px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--ink); font-size: 11.5px; font-weight: 600;">{{ a.stLabel }}</button>
+              <button onClick="{{ a.delFn }}" style="padding: 5px 9px; border: 1px solid rgba(239,68,68,.35); border-radius: 8px; background: rgba(239,68,68,.12); color: var(--err-ink); font-size: 11.5px; font-weight: 600;">Удалить</button>
+            </div>
+          </sc-for>
+          <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+            <input value="{{ f.acctKey }}" onInput="{{ setAcctKey }}" placeholder="новый api_key учётки" style="flex: 1; min-width: 160px; padding: 8px 10px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--ink); font-size: 12px; font-family: 'JetBrains Mono', monospace;" />
+            <input value="{{ f.acctNote }}" onInput="{{ setAcctNote }}" placeholder="заметка" style="width: 150px; padding: 8px 10px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--ink); font-size: 12px;" />
+            <button onClick="{{ acctAddFn }}" style="padding: 8px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--w5); color: var(--ink); font-size: 12px; font-weight: 600;">＋ Добавить</button>
+          </div>
+        </div>
+        </sc-if>
+        <span style="font-size: 11.5px; color: var(--w55);">Отключение влияет на маршруты всех связанных пулов. Ключ наружу не отдаётся — только маска.</span>
+      </sc-if>
+
+      <!-- профиль маршрутизации: каскад, стратегия, лимит, выдача -->
+      <sc-if value="{{ dPool }}" hint-placeholder-val="{{ false }}">
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+          <div style="display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 10px; background: var(--w4); border: 1px solid var(--w8);"><span style="font-size: 11px; color: var(--w50);">Название</span><input value="{{ f.name }}" onInput="{{ setPoolName }}" placeholder="standard" style="padding: 8px 10px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--ink); font-size: 12.5px;" /></div>
+          <div style="display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 10px; background: var(--w4); border: 1px solid var(--w8);"><span style="font-size: 11px; color: var(--w50);">Бюджет ₽/день</span><input value="{{ f.limit }}" onInput="{{ setPoolLimit }}" type="number" min="0" step="1" style="padding: 8px 10px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--ink); font-size: 12.5px;" /><span style="font-size: 11px; color: var(--w50);">0 — без денежного лимита</span></div>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 10px; background: var(--w4); border: 1px solid var(--w8);">
+          <span style="font-size: 11px; color: var(--w50);">Стратегия</span>
+          <select value="{{ f.strategy }}" onChange="{{ setPoolStrategy }}" style="padding: 8px 10px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--ink); font-size: 12.5px;">
+            <sc-for list="{{ poolStratOpts }}" as="o" hint-placeholder-count="2"><option value="{{ o.v }}">{{ o.t }}</option></sc-for>
+          </select>
+        </div>
+        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+          <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w50);">фейловер</span>
+          <span style="display: flex; gap: 4px; padding: 3px; border-radius: 10px; background: var(--w5); border: 1px solid var(--w10);">
+            <sc-for list="{{ poolFailOpts }}" as="o" hint-placeholder-count="2"><button onClick="{{ o.fn }}" style="padding: 5px 10px; border: none; border-radius: 7px; background: {{ o.bg }}; color: {{ o.fg }}; font-size: 11.5px; font-weight: 600;">{{ o.t }}</button></sc-for>
+          </span>
+        </div>
+        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+          <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w50);">контур</span>
+          <span style="display: flex; gap: 4px; padding: 3px; border-radius: 10px; background: var(--w5); border: 1px solid var(--w10);">
+            <sc-for list="{{ poolLocalOpts }}" as="o" hint-placeholder-count="2"><button onClick="{{ o.fn }}" style="padding: 5px 10px; border: none; border-radius: 7px; background: {{ o.bg }}; color: {{ o.fg }}; font-size: 11.5px; font-weight: 600;">{{ o.t }}</button></sc-for>
+          </span>
+          <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w50);">дефолт</span>
+          <span style="display: flex; gap: 4px; padding: 3px; border-radius: 10px; background: var(--w5); border: 1px solid var(--w10);">
+            <sc-for list="{{ poolDefOpts }}" as="o" hint-placeholder-count="2"><button onClick="{{ o.fn }}" style="padding: 5px 10px; border: none; border-radius: 7px; background: {{ o.bg }}; color: {{ o.fg }}; font-size: 11.5px; font-weight: 600;">{{ o.t }}</button></sc-for>
+          </span>
+        </div>
+        <span style="font-size: 11px; color: var(--w55);">Локальный контур — только local/-модели, без выхода наружу. Дефолтный пул ровно один: перенос со старого.</span>
+        <div style="display: flex; flex-direction: column; gap: 8px;">
+          <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; text-transform: uppercase; letter-spacing: .6px; color: var(--w45);">выдача отделам</span>
+          <div style="display: flex; flex-wrap: wrap; gap: 6px;">
+            <sc-for list="{{ scopeOpts }}" as="o" hint-placeholder-count="6">
+              <button onClick="{{ o.fn }}" style="padding: 5px 10px; border: 1px solid {{ o.bd }}; border-radius: 9999px; background: {{ o.bg }}; color: {{ o.fg }}; font-size: 11.5px; font-weight: 600;">{{ o.name }}</button>
+            </sc-for>
+          </div>
+          <span style="font-size: 11px; color: var(--w55);">Пусто — пул доступен всем; выбранные — только этим отделам (и админу).</span>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 8px;">
+          <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; text-transform: uppercase; letter-spacing: .6px; color: var(--w45);">порядок каскада</span>
+          <sc-if value="{{ pEmpty }}" hint-placeholder-val="{{ false }}"><span style="font-size: 12px; color: var(--w55);">Добавьте хотя бы одну модель.</span></sc-if>
+          <sc-for list="{{ pMembers }}" as="mi" hint-placeholder-count="3">
+            <div style="display: flex; align-items: center; gap: 8px; padding: 9px 11px; border-radius: 10px; background: var(--w4); border: 1px solid var(--w8);">
+              <span style="width: 18px; font-size: 12px; font-weight: 700; color: var(--w50);">{{ mi.i }}</span>
+              <span style="flex: 1; min-width: 0; font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--ink); word-break: break-all;">{{ mi.id }}</span>
+              <button onClick="{{ mi.upFn }}" title="Выше" style="opacity: {{ mi.upOp }}; padding: 4px 8px; border: 1px solid var(--w14); border-radius: 7px; background: var(--w5); color: var(--ink); font-size: 12px;">↑</button>
+              <button onClick="{{ mi.dnFn }}" title="Ниже" style="opacity: {{ mi.dnOp }}; padding: 4px 8px; border: 1px solid var(--w14); border-radius: 7px; background: var(--w5); color: var(--ink); font-size: 12px;">↓</button>
+              <button onClick="{{ mi.rmFn }}" style="padding: 4px 9px; border: 1px solid var(--w14); border-radius: 7px; background: var(--w5); color: var(--ink); font-size: 11.5px; font-weight: 600;">Убрать</button>
+            </div>
+          </sc-for>
+          <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+            <select value="{{ f.add }}" onChange="{{ setPoolAdd }}" aria-label="Добавить модель" style="flex: 1; min-width: 180px; padding: 8px 10px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--ink); font-size: 12px;">
+              <sc-for list="{{ addOpts }}" as="o" hint-placeholder-count="4"><option value="{{ o.v }}">{{ o.t }}</option></sc-for>
+            </select>
+            <button onClick="{{ poolAddFn }}" style="padding: 8px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--w5); color: var(--ink); font-size: 12px; font-weight: 600;">＋ Добавить модель</button>
+          </div>
+        </div>
+        <span style="font-size: 11.5px; color: var(--w55);">Если политика R-04 ссылается на пул как группу, изменения его состава изменят итоговое пересечение.</span>
+      </sc-if>
+
+      <!-- назначение: поверхность вызова → профиль -->
+      <sc-if value="{{ dAssign }}" hint-placeholder-val="{{ false }}">
+        <span style="font-size: 12px; line-height: 1.5; color: var(--w55);">{{ aHint }}</span>
+        <sc-if value="{{ aShowOn }}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+          <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w50);">автороутинг</span>
+          <span style="display: flex; gap: 4px; padding: 3px; border-radius: 10px; background: var(--w5); border: 1px solid var(--w10);">
+            <sc-for list="{{ aOnOpts }}" as="o" hint-placeholder-count="2"><button onClick="{{ o.fn }}" style="padding: 5px 10px; border: none; border-radius: 7px; background: {{ o.bg }}; color: {{ o.fg }}; font-size: 11.5px; font-weight: 600;">{{ o.t }}</button></sc-for>
+          </span>
+        </div>
+        </sc-if>
+        <sc-if value="{{ aShowMode }}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+          <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w50);">режим прогонов</span>
+          <span style="display: flex; gap: 4px; padding: 3px; border-radius: 10px; background: var(--w5); border: 1px solid var(--w10);">
+            <sc-for list="{{ aModeOpts }}" as="o" hint-placeholder-count="2"><button onClick="{{ o.fn }}" style="padding: 5px 10px; border: none; border-radius: 7px; background: {{ o.bg }}; color: {{ o.fg }}; font-size: 11.5px; font-weight: 600;">{{ o.t }}</button></sc-for>
+          </span>
+        </div>
+        </sc-if>
+        <sc-if value="{{ aShowPool }}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 10px; background: var(--w4); border: 1px solid var(--w8);">
+          <span style="font-size: 11px; color: var(--w50);">Пул</span>
+          <select value="{{ f.pool }}" onChange="{{ setAssignPool }}" style="padding: 8px 10px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--ink); font-size: 12.5px;">
+            <sc-for list="{{ poolOpts }}" as="o" hint-placeholder-count="4"><option value="{{ o.v }}">{{ o.t }}</option></sc-for>
+          </select>
+        </div>
+        </sc-if>
+        <span style="font-size: 11.5px; color: var(--w55);">Сохранение пишется в журнал (PUT /api/llm/routing · /api/llm/runs-route · /api/llm/pools).</span>
+      </sc-if>
+
+      <!-- доступы: что получает / настроить (политика моделей) -->
+      <sc-if value="{{ dAccess }}" hint-placeholder-val="{{ false }}">
+        <sc-if value="{{ aGet }}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; flex-direction: column; gap: 8px;">
+          <sc-for list="{{ aView }}" as="v" hint-placeholder-count="3">
+            <div style="display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 10px; background: var(--w4); border: 1px solid {{ v.bd }};">
+              <span style="font-size: 11px; color: var(--w50);">{{ v.k }}</span>
+              <span style="font-size: 12.5px; color: {{ v.fg }}; line-height: 1.5; word-break: break-word;">{{ v.v }}</span>
+            </div>
+          </sc-for>
+        </div>
+        <span style="font-size: 11.5px; color: var(--w55);">Слои пересекаются: организация ∩ роль ∩ отдел ∩ список ключа. Пустой список слой не ограничивает; пустое пересечение непустых — отказ 403. Персональные права на модели — в «Права доступа» (гейт G3).</span>
+        </sc-if>
+        <sc-if value="{{ aEdit }}" hint-placeholder-val="{{ false }}">
+        <span style="font-size: 12px; line-height: 1.5; color: var(--w55);">Отметьте модели слоя. Пусто — слой не ограничивает. Выбранные разрешаются субъектам слоя и пересекаются с остальными слоями и списком ключа.</span>
+        <div style="display: flex; flex-wrap: wrap; gap: 6px;">
+          <sc-for list="{{ aOpts }}" as="o" hint-placeholder-count="6">
+            <button onClick="{{ o.fn }}" style="padding: 4px 9px; border: 1px solid {{ o.bd }}; border-radius: 9999px; background: {{ o.bg }}; color: {{ o.fg }}; font-size: 11px; font-weight: 600; font-family: 'JetBrains Mono', monospace;">{{ o.t }}</button>
+          </sc-for>
+        </div>
+        <span style="font-size: 11.5px; color: var(--w55);">Выбрано: {{ aN }} · «Сохранить» записывает всю политику (PUT /api/llm/model-policy).</span>
+        </sc-if>
+      </sc-if>
+
+      <!-- существующий ключ: пул, список моделей, отзыв -->
+      <sc-if value="{{ dKey }}" hint-placeholder-val="{{ false }}">
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+          <div style="display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 10px; background: var(--w4); border: 1px solid var(--w8);"><span style="font-size: 11px; color: var(--w50);">Владелец</span><span style="font-size: 12.5px; color: var(--ink); font-weight: 600; word-break: break-word;">{{ kOwner }}</span></div>
+          <div style="display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 10px; background: var(--w4); border: 1px solid var(--w8);"><span style="font-size: 11px; color: var(--w50);">Статус</span><span style="font-size: 12.5px; color: {{ kStatusFg }}; font-weight: 600;">{{ kStatus }}</span></div>
+          <div style="display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 10px; background: var(--w4); border: 1px solid var(--w8);"><span style="font-size: 11px; color: var(--w50);">Создан</span><span style="font-size: 12.5px; color: var(--ink);">{{ kCreated }}</span></div>
+          <div style="display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 10px; background: var(--w4); border: 1px solid var(--w8);"><span style="font-size: 11px; color: var(--w50);">Срок</span><span style="font-size: 12.5px; color: var(--ink);">{{ kTill }}</span></div>
+          <div style="display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 10px; background: var(--w4); border: 1px solid var(--w8);"><span style="font-size: 11px; color: var(--w50);">Последний вызов</span><span style="font-size: 12.5px; color: var(--ink);">{{ kLast }}</span></div>
+          <div style="display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 10px; background: var(--w4); border: 1px solid var(--w8);"><span style="font-size: 11px; color: var(--w50);">Потрачено за сутки</span><span style="font-size: 12.5px; color: var(--ink);">{{ kSpent }}</span></div>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 10px; background: var(--w4); border: 1px solid var(--w8);">
+          <span style="font-size: 11px; color: var(--w50);">Пул</span>
+          <select value="{{ f.pool }}" onChange="{{ setKeyPool }}" style="padding: 8px 10px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--ink); font-size: 12.5px;">
+            <sc-for list="{{ kPoolOpts }}" as="o" hint-placeholder-count="4"><option value="{{ o.v }}">{{ o.t }}</option></sc-for>
+          </select>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 8px;">
+          <span style="font-size: 11px; text-transform: uppercase; letter-spacing: .6px; color: var(--w45);">доп. список моделей · пусто — ключ не сужает</span>
+          <div style="display: flex; flex-wrap: wrap; gap: 6px;">
+            <sc-for list="{{ kOpts }}" as="o" hint-placeholder-count="6">
+              <button onClick="{{ o.fn }}" style="padding: 4px 9px; border: 1px solid {{ o.bd }}; border-radius: 9999px; background: {{ o.bg }}; color: {{ o.fg }}; font-size: 11px; font-weight: 600; font-family: 'JetBrains Mono', monospace;">{{ o.t }}</button>
+            </sc-for>
+          </div>
+        </div>
+        <span style="font-size: 11.5px; color: var(--w55);">Ключ сужает права владельца: итог — пересечение политики и этого списка. Пул и список правит владелец или админ.</span>
+      </sc-if>
+
+      <!-- новый ключ: форма → строка ключа (показывается один раз) -->
+      <sc-if value="{{ dKeyNew }}" hint-placeholder-val="{{ false }}">
+        <sc-if value="{{ kSecretHas }}" hint-placeholder-val="{{ false }}">
+        <div style="padding: 12px 14px; border-radius: 12px; border: 1px solid rgba(245,158,11,.35); background: rgba(245,158,11,.10); color: var(--warn-ink); font-size: 12.5px; line-height: 1.5;">Строка ключа показывается один раз — сохраните её сейчас: дальше сервер хранит только хэш.</div>
+        <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+          <code style="flex: 1; min-width: 200px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--w14); background: var(--s70); color: var(--ink); font-family: 'JetBrains Mono', monospace; font-size: 12px; word-break: break-all;">{{ kSecret }}</code>
+          <button onClick="{{ copySecretFn }}" style="padding: 8px 12px; border: 1px solid var(--w14); border-radius: 9px; background: var(--w5); color: var(--ink); font-size: 12px; font-weight: 600;">Скопировать</button>
+        </div>
+        </sc-if>
+        <sc-if value="{{ kFormOn }}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 10px; background: var(--w4); border: 1px solid var(--w8);"><span style="font-size: 11px; color: var(--w50);">Имя ключа</span><input value="{{ f.name }}" onInput="{{ setKeyName }}" placeholder="например, Агенты аудита" style="padding: 8px 10px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--ink); font-size: 12.5px;" /></div>
+        <div style="display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 10px; background: var(--w4); border: 1px solid var(--w8);"><span style="font-size: 11px; color: var(--w50);">Лимит ₽/день</span><input value="{{ f.limit }}" onInput="{{ setKeyLimit }}" type="number" min="0" step="1" style="padding: 8px 10px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--ink); font-size: 12.5px;" /><span style="font-size: 11px; color: var(--w50);">0 — без денежного лимита</span></div>
+        <div style="display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 10px; background: var(--w4); border: 1px solid var(--w8);">
+          <span style="font-size: 11px; color: var(--w50);">Пул</span>
+          <select value="{{ f.pool }}" onChange="{{ setKeyPool }}" style="padding: 8px 10px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--ink); font-size: 12.5px;">
+            <sc-for list="{{ kPoolOpts }}" as="o" hint-placeholder-count="4"><option value="{{ o.v }}">{{ o.t }}</option></sc-for>
+          </select>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 8px;">
+          <span style="font-size: 11px; text-transform: uppercase; letter-spacing: .6px; color: var(--w45);">доп. список моделей · пусто — наследует политику</span>
+          <div style="display: flex; flex-wrap: wrap; gap: 6px;">
+            <sc-for list="{{ kOpts }}" as="o" hint-placeholder-count="6">
+              <button onClick="{{ o.fn }}" style="padding: 4px 9px; border: 1px solid {{ o.bd }}; border-radius: 9999px; background: {{ o.bg }}; color: {{ o.fg }}; font-size: 11px; font-weight: 600; font-family: 'JetBrains Mono', monospace;">{{ o.t }}</button>
+            </sc-for>
+          </div>
+        </div>
+        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+          <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w50);">срок</span>
+          <span style="display: flex; gap: 4px; padding: 3px; border-radius: 10px; background: var(--w5); border: 1px solid var(--w10);">
+            <sc-for list="{{ kTermOpts }}" as="o" hint-placeholder-count="5"><button onClick="{{ o.fn }}" style="padding: 4px 10px; border: none; border-radius: 7px; background: {{ o.bg }}; color: {{ o.fg }}; font-size: 11.5px; font-weight: 600; font-family: 'JetBrains Mono', monospace;">{{ o.t }}</button></sc-for>
+          </span>
+          <input type="date" value="{{ f.date }}" onChange="{{ setKeyDate }}" aria-label="Своя дата" style="padding: 5px 9px; border: 1px solid var(--w14); border-radius: 8px; background: var(--s70); color: var(--ink); font-size: 12px;" />
+        </div>
+        <span style="font-size: 11.5px; color: var(--w55);">Срок обязателен: ключ гаснет в конце срока (гейт G9). Лестница 7·30·90·180·365 или дата до года. Владелец ключа — вы.</span>
+        </sc-if>
+      </sc-if>
+
+      <!-- проверка маршрута: живое состояние -->
+      <sc-if value="{{ dRoute }}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; flex-direction: column; gap: 8px;">
+          <sc-for list="{{ routeView }}" as="v" hint-placeholder-count="6">
+            <div style="display: flex; align-items: baseline; gap: 10px; padding: 9px 12px; border-radius: 10px; background: var(--w4); border: 1px solid var(--w8);">
+              <span style="width: 160px; flex: none; font-size: 11px; color: var(--w50);">{{ v.k }}</span>
+              <span style="flex: 1; min-width: 0; font-size: 12.5px; color: {{ v.fg }}; word-break: break-word;">{{ v.v }}</span>
+            </div>
+          </sc-for>
+        </div>
+        <span style="font-size: 11.5px; color: var(--w55);">Живые значения: /api/llm/status, /api/llm/pools, /api/llm/keys. Итог вызова для субъекта — пересечение политики, пула и списка ключа.</span>
+      </sc-if>
+    </div>
+    <div style="display: flex; align-items: center; gap: 8px; justify-content: flex-end; padding: 14px 26px; border-top: 1px solid var(--w12); background: var(--s80); flex-wrap: wrap;">
+      <sc-for list="{{ dBtns }}" as="b" hint-placeholder-count="3">
+        <button onClick="{{ b.fn }}" style="padding: 9px 14px; border: 1px solid {{ b.bd }}; border-radius: 10px; background: {{ b.bg }}; color: {{ b.fg }}; font-size: 12.5px; font-weight: 600;">{{ b.t }}</button>
+      </sc-for>
+    </div>
+  </div>
+</div>
+</sc-if>
+<script data-dc-script type="text/plain" data-props='{"lp":{"editor":null,"tsType":"object"}}'>
+/* Чистый LLM Proxy: состояние в state, данные — живое API. Строка → правая панель (тип в state.drawer).
+   Каждое действие: запрос → loadAll() → note. Секрет ключа показывается один раз (поле key ответа POST /api/llm/keys). */
+const ACC = 'linear-gradient(135deg,#6366f1,#8b5cf6)';
+const PRI = '#6265e8';
+const CTXT = { local: 'Локально', cloud: 'Облако', sub: 'Подписка' };
+const STXT = { priority: 'Приоритетный каскад', round: 'Круговой баланс' };
+const TABS = [['catalog', 'Каталог'], ['profiles', 'Профили маршрутизации'], ['access', 'Доступы'], ['keys', 'Виртуальные ключи']];
+const TERM = [7, 30, 90, 180, 365];
+const GRID_M = 'minmax(200px,1.4fr) 130px 96px 150px 150px 130px 40px';
+const GRID_P = 'minmax(200px,1.25fr) minmax(220px,1.6fr) 76px 150px 160px';
+const GRID_POOL = 'minmax(170px,1fr) minmax(210px,1.5fr) 140px 170px 130px 40px';
+const GRID_ASSIGN = 'minmax(120px,.8fr) minmax(190px,1.4fr) minmax(140px,1fr) 120px 96px';
+const GRID_ACC = 'minmax(180px,1fr) minmax(260px,1.9fr) 104px';
+const GRID_KEY = 'minmax(170px,1.2fr) minmax(160px,1fr) 120px 120px 100px 40px';
+const P_OK = ['rgba(16,185,129,.14)', 'var(--ok-ink)'];
+const P_WARN = ['rgba(245,158,11,.14)', 'var(--warn-ink)'];
+const P_BAD = ['rgba(239,68,68,.12)', 'var(--err-ink)'];
+const P_MUT = ['var(--w8)', 'var(--w62)'];
+const P_ACC = ['rgba(99,102,241,.16)', 'var(--acc-ink2)'];
+function money(n) { n = Number(n || 0); return n > 0 ? n.toLocaleString('ru-RU') + ' ₽' : '0 ₽'; }
+function rub(n) { return n == null ? '—' : String(n); }
+function plural(n, a, b, c) { n = Math.abs(Number(n) || 0) % 100; const m = n % 10; if (n > 10 && n < 20) return c; if (m > 1 && m < 5) return b; if (m === 1) return a; return c; }
+function ru(s) { return s && s.length >= 10 ? s.slice(8, 10) + '.' + s.slice(5, 7) + '.' + s.slice(0, 4) : ''; }
+function get(u, o) { return fetch(u, o).then(r => r.json().catch(() => ({})).then(j => ({ ok: r.ok, j }))); }
+function send(method, u, b) { return get(u, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b || {}) }); }
+function whyOf(j) {
+  const d = j && j.detail;
+  if (Array.isArray(d && d.why)) return d.why.join(' · ');
+  if (typeof d === 'string') return d;
+  if (d && (d.code || d.msg)) return String(d.code || d.msg);
+  if (j && j.error) return String(j.error);
+  return 'ошибка запроса';
+}
+function segBtn(t, on, fn) {
+  return { t, fn, bg: on ? ACC : 'transparent', fg: on ? '#fff' : 'var(--w55)' };
+}
+function provContour(p) {
+  const id = String((p && (p.id || p.name)) || '').toLowerCase();
+  const url = String((p && p.base_url) || '');
+  if (/chatgpt|codex|oauth|sub/.test(id)) return 'sub';
+  if (/^https?:\/\/(127\.|localhost|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(url)) return 'local';
+  return 'cloud';
+}
+function findProv(provs, pre) {
+  const s = String(pre || '').toLowerCase();
+  if (!s) return null;
+  return provs.find(p => String(p.id || '').toLowerCase() === s
+    || String(p.name || '').toLowerCase().split(/[^a-zа-яё0-9]+/)[0] === s) || null;
+}
+function baseOf(member, provs) {
+  const m = String(member || '');
+  if (!m) return '';
+  const all = [];
+  provs.forEach(p => (p['модели'] || p.models || []).forEach(x => { if (x && x.id) all.push(String(x.id)); }));
+  if (all.indexOf(m) >= 0) return m;
+  const i = m.indexOf('/');
+  if (i < 0) return m;
+  const tail = m.slice(i + 1);
+  if (all.indexOf(tail) >= 0) return tail;
+  if (/^local$/i.test(m.slice(0, i))) return tail;
+  return findProv(provs, m.slice(0, i)) ? tail : m;
+}
+
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = {
+      tab: 'catalog', catView: 'models', profView: 'profiles', modelQ: '', provF: 'all', keyQ: '',
+      prov: null, provErr: '', pools: null, routing: null, runs: null, policy: null, cands: [],
+      keys: null, noKey: null, status: null, catItems: [],
+      drawer: '', sel: null, ptab: 'get', f: {}, draft: [], kSecret: '', test: null, note: null
+    };
+    this._n = 0; this._uid = '';
+  }
+  _me() { return (this.props.lp && this.props.lp.me) || {}; }
+  _lvl() { return this._me().level || ''; }
+  _canManage() { const l = this._lvl(); return l === 'admin' || l === 'support' || l === 'manager'; }
+  _canAdmin() { return this._lvl() === 'admin'; }
+  _note(kind, text) { clearTimeout(this._n); this.setState({ note: { kind, text, at: this.state.drawer || '' } }); this._n = setTimeout(() => this.setState({ note: null }), 7000); }
+  _fail(j) { this._note('bad', whyOf(j)); }
+  _sv(k) { return (e) => { const nf = Object.assign({}, this.state.f); nf[k] = e.target.value; this.setState({ f: nf }); }; }
+  _fb(k, v) { const nf = Object.assign({}, this.state.f); nf[k] = v; this.setState({ f: nf }); }
+  _tog(k, v) { const nf = Object.assign({}, this.state.f); const a = (nf[k] || []).slice(); const i = a.indexOf(v); if (i >= 0) a.splice(i, 1); else a.push(v); nf[k] = a; this.setState({ f: nf }); }
+  _draftTog(v) { const a = (this.state.draft || []).slice(); const i = a.indexOf(v); if (i >= 0) a.splice(i, 1); else a.push(v); this.setState({ draft: a }); }
+  _catName(kind, id) { const c = (this.state.catItems || []).find(x => x.kind === kind && x.id === id); return (c && c.name) || id; }
+  _chip(t, on, fn) { return { t, fn, bg: on ? 'rgba(99,102,241,.20)' : 'var(--w4)', fg: on ? 'var(--acc-ink2)' : 'var(--w62)', bd: on ? 'rgba(129,140,248,.5)' : 'var(--w12)' }; }
+
+  componentDidMount() {
+    this._esc = (e) => { if (e.key === 'Escape' && this.state.drawer) { e.stopPropagation(); this.close(); } };
+    window.addEventListener('keydown', this._esc, true);
+    if (this.props.lp && this.props.lp.active) this.enter();
+  }
+  componentWillUnmount() { window.removeEventListener('keydown', this._esc, true); }
+  componentDidUpdate(prev) {
+    const a = this.props.lp && this.props.lp.active, b = prev.lp && prev.lp.active;
+    const m = this.props.lp && this.props.lp.me, pm = prev.lp && prev.lp.me;
+    const uid = m && (m.sub || m.id || ''), puid = pm && (pm.sub || pm.id || '');
+    if (a && !b) { this._uid = ''; this.enter(); }
+    else if (a && uid !== puid && uid) { this._uid = ''; this.enter(); }
+  }
+  enter() {
+    const uid = this._me().sub || this._me().id || '';
+    if (!uid) return;
+    if (uid !== this._uid || this.state.pools === null) { this._uid = uid; this.loadAll(); }
+  }
+  loadAll() {
+    Promise.all([
+      get('/api/admin/providers').then(r => ['prov', r]),
+      get('/api/llm/pools').then(r => ['pools', r]),
+      get('/api/llm/keys').then(r => ['keys', r]),
+      get('/api/llm/status').then(r => ['status', r]),
+      get('/api/rights/catalog').then(r => ['cat', r])
+    ]).then(arr => {
+      const out = {};
+      arr.forEach(([k, r]) => {
+        const j = r.j || {};
+        if (k === 'prov') { out.prov = r.ok ? (j['провайдеры'] || []) : []; out.provErr = r.ok ? '' : whyOf(j); }
+        else if (k === 'pools' && r.ok) {
+          out.pools = j.pools || [];
+          out.routing = j.routing || { on: false, fast: '', complex: '' };
+          out.runs = j.runs_route || { mode: 'pool', pool: '' };
+          out.policy = j.policy || { failClosed: false, default: [], roles: {}, departments: {} };
+          out.cands = j.candidates || [];
+        }
+        else if (k === 'keys' && r.ok) { out.keys = j.keys || []; out.noKey = !!j.allow_no_key; }
+        else if (k === 'status' && r.ok) out.status = j;
+        else if (k === 'cat' && r.ok) out.catItems = j.items || [];
+      });
+      this.setState(out);
+    });
+  }
+  close() { this.setState({ drawer: '', sel: null, test: null }); }
+
+  /* ── строки таблиц ─────────────────────────────────────────────── */
+  _modelsAll() {
+    const st = this.state, provs = st.prov || [], pools = st.pools || [], status = st.status || {};
+    const map = {}, order = [];
+    const add = (id, o) => {
+      if (!map[id]) { map[id] = Object.assign({ id, pools: [], env: false, self: false, provId: '', provName: '', c: 'cloud', in_rub: null, out_rub: null, enabled: true, memberFull: '' }, o || {}); order.push(id); }
+      return map[id];
+    };
+    provs.forEach(p => (p['модели'] || []).forEach(m => {
+      if (!m || !m.id) return;
+      add(m.id, { provId: p.id, provName: p.name || p.id, c: provContour(p), in_rub: m.input_rub, out_rub: m.output_rub, enabled: !!p.enabled });
+    }));
+    const loc = status.local || {};
+    if (loc.model) add(String(loc.model), { provName: 'свой бокс', c: 'local', enabled: !!(loc.health && loc.health.ok), self: true });
+    const envAdd = (mm) => {
+      const b = baseOf(mm, provs);
+      if (!b) return null;
+      let r = map[b];
+      if (!r) {
+        const i = mm.indexOf('/');
+        const pre = i > 0 ? mm.slice(0, i) : '';
+        const isLoc = pre.toLowerCase() === 'local';
+        const p = pre && !isLoc ? findProv(provs, pre) : null;
+        r = add(b, p ? { provId: p.id, provName: p.name || p.id, c: provContour(p), enabled: !!p.enabled, env: true }
+          : { provId: '', provName: isLoc ? 'свой бокс' : (pre || 'каскад среды'), c: isLoc ? 'local' : 'cloud', enabled: true, env: true });
+      }
+      if (!r.memberFull) r.memberFull = mm;
+      return r;
+    };
+    pools.forEach(p => (p.members || []).forEach(mm => { const r = envAdd(mm); if (r && r.pools.indexOf(p.name || p.id) < 0) r.pools.push(p.name || p.id); }));
+    (status.cascade || []).forEach(envAdd);
+    return order.map(id => map[id]);
+  }
+  _mrow() {
+    const st = this.state, q = String(st.modelQ || '').trim().toLowerCase(), pf = st.provF || 'all';
+    return this._modelsAll().filter(m => (pf === 'all' || (m.provName || '') === pf) && (!q || m.id.toLowerCase().indexOf(q) >= 0 || String(m.provName || '').toLowerCase().indexOf(q) >= 0)).map(m => {
+      const stl = m.self ? (m.enabled ? 'Подключена' : 'Не отвечает') : (m.env && !m.provId ? 'Каскад среды' : (m.enabled ? 'Подключена' : 'Отключена'));
+      const pc = m.enabled ? P_OK : (m.env && m.provId ? P_WARN : (m.env ? P_MUT : P_WARN));
+      const av = m.c === 'local' ? ['rgba(16,185,129,.08)', 'var(--ok-ink)'] : m.c === 'sub' ? ['rgba(245,158,11,.07)', 'var(--warn-ink)'] : ['rgba(99,102,241,.09)', 'var(--acc-ink2)'];
+      return {
+        id: m.id, mark: String(m.id || 'M').charAt(0).toUpperCase(),
+        sub: m.provName || '—',
+        avBg: av[0], avFg: av[1], prov: m.provName || '—', cLabel: CTXT[m.c] || 'Облако',
+        price: m.in_rub != null || m.out_rub != null ? rub(m.in_rub) + ' / ' + rub(m.out_rub) : '—',
+        pCount: m.pools.length ? m.pools.length + ' · ' + m.pools.slice(0, 2).join(', ') + (m.pools.length > 2 ? ' …' : '') : '—',
+        stLabel: stl, pBg: pc[0], pFg: pc[1], open: () => this.openModel(m.id)
+      };
+    });
+  }
+  _provRows() {
+    const st = this.state, t = st.test || {};
+    const rows = (st.prov || []).map(p => {
+      const c = provContour(p);
+      const tr = t.id === p.id ? t : null;
+      const av = c === 'local' ? ['rgba(16,185,129,.08)', 'var(--ok-ink)'] : c === 'sub' ? ['rgba(245,158,11,.07)', 'var(--warn-ink)'] : ['rgba(99,102,241,.09)', 'var(--acc-ink2)'];
+      const pc = p.enabled ? P_OK : P_WARN;
+      return {
+        id: p.id, mark: String(p.name || p.id || 'P').charAt(0).toUpperCase(), avBg: av[0], avFg: av[1],
+        name: p.name || p.id, cLabel: CTXT[c] || 'Облако', endpoint: p.base_url || '—',
+        secret: p['секрет_в'] === 'vault' ? 'секрет в хранилище · ' + (p['ключ'] || '***') : (p['ключ'] || 'без ключа'),
+        models: String((p['модели'] || []).length), stLabel: p.enabled ? 'Подключён' : 'Отключён', pBg: pc[0], pFg: pc[1],
+        testHas: !!tr, testTxt: tr ? (tr['доступен'] ? 'Проверен: доступен · ' + (tr['моделей'] || 0) + ' ' + plural(tr['моделей'] || 0, 'модель', 'модели', 'моделей') : 'Недоступен' + (tr['причина'] ? ': ' + tr['причина'] : (tr['код'] ? ' · ' + tr['код'] : ''))) : '',
+        testFg: tr ? (tr['доступен'] ? 'var(--ok-ink)' : 'var(--err-ink)') : 'var(--w55)',
+        testFn: () => this.testProv(p.id, p.base_url || ''), open: () => this.openProv(p.id)
+      };
+    });
+    const loc = (st.status || {}).local || {}, health = loc.health || {};
+    const tr = t.id === '__self__' ? t : null;
+    const conf = !!(health.configured || loc.configured);
+    const ok = !!(conf && health.ok);
+    const pc = ok ? P_OK : (conf ? P_WARN : P_MUT);
+    rows.push({
+      id: '__self__', mark: 'Q', avBg: 'rgba(16,185,129,.08)', avFg: 'var(--ok-ink)', name: 'Свой бокс · vLLM', cLabel: 'Локально',
+      endpoint: loc.base_url || 'не задан', secret: loc.override ? 'override из панели' : 'из .env',
+      models: loc.model ? '1' : '0', stLabel: !conf ? 'Не задан' : (ok ? 'Подключён' : 'Не отвечает'), pBg: pc[0], pFg: pc[1],
+      testHas: !!(tr || (conf && health.error)), testTxt: tr ? (tr['доступен'] ? 'Проверен: доступен · ' + (tr['моделей'] || 0) + ' ' + plural(tr['моделей'] || 0, 'модель', 'модели', 'моделей') : 'Недоступен' + (tr['причина'] ? ': ' + tr['причина'] : '')) : (health.error ? 'Ошибка: ' + health.error : ''),
+      testFg: tr ? (tr['доступен'] ? 'var(--ok-ink)' : 'var(--err-ink)') : 'var(--err-ink)',
+      testFn: () => this.testProv('__self__', loc.base_url || ''), open: () => this.openSelf()
+    });
+    return rows;
+  }
+  _asgDefs() {
+    const st = this.state, pools = st.pools || [], rt = st.routing || {}, rr = st.runs || {};
+    const def = pools.find(p => p.default) || null;
+    return [
+      { key: 'fast', task: 'Чат · лёгкий запрос (auto)', poolId: rt.fast || '', defId: def ? def.id : '', mode: 'pool' },
+      { key: 'complex', task: 'Чат · сложный запрос (auto)', poolId: rt.complex || '', defId: def ? def.id : '', mode: 'pool' },
+      { key: 'runs', task: 'Прогоны агентов', poolId: rr.mode === 'pool' ? (rr.pool || '') : '', defId: '', mode: rr.mode || 'pool' },
+      { key: 'default', task: 'API v1 · без явной модели', poolId: '', defId: def ? def.id : '', mode: 'pool' }
+    ];
+  }
+  _asgRows() {
+    const st = this.state, pools = st.pools || [], rt = st.routing || {};
+    const pn = (id) => { const p = pools.find(x => x.id === id); return p ? (p.name || p.id) : ''; };
+    const def = pools.find(p => p.default) || null;
+    return this._asgDefs().map(d => {
+      if (d.key === 'runs' && d.mode !== 'pool') {
+        return { who: 'Организация', task: d.task, pool: 'профили среды', stLabel: 'Профили среды', pBg: P_MUT[0], pFg: P_MUT[1], open: () => this.openAssign('runs') };
+      }
+      const own = d.key === 'default' ? d.defId : d.key === 'runs' ? d.poolId : (rt.on ? d.poolId : '');
+      const resolved = own || (d.key === 'runs' ? '' : d.defId);
+      const nm = resolved ? pn(resolved) : '';
+      const via = !own && !!resolved;
+      return {
+        who: 'Организация', task: d.task,
+        pool: nm ? nm + (via ? ' (по умолчанию)' : '') : '— не задан',
+        stLabel: nm ? 'Доступен' : 'Не задан', pBg: nm ? P_OK[0] : P_WARN[0], pFg: nm ? P_OK[1] : P_WARN[1],
+        open: () => this.openAssign(d.key)
+      };
+    });
+  }
+  _poolRows() {
+    const st = this.state, pools = st.pools || [], keys = st.keys || [], provs = st.prov || [];
+    const mm = {}; this._modelsAll().forEach(m => { mm[m.id] = m; });
+    const asg = this._asgDefs();
+    return pools.map(p => {
+      const nm = p.name || p.id, mem = p.members || [];
+      const used = asg.filter(a => { const id = a.key === 'default' ? a.defId : a.poolId; return id === p.id; }).length;
+      const kc = keys.filter(k => k.active && (k.pool || '') === p.id).length;
+      const on = mem.some(x => { const m = mm[baseOf(x, provs)]; return m ? m.enabled : true; });
+      const pc = p.default ? P_ACC : (on ? P_OK : P_BAD);
+      const av = p.local ? ['rgba(16,185,129,.08)', 'var(--ok-ink)'] : ['rgba(99,102,241,.09)', 'var(--acc-ink2)'];
+      return {
+        id: p.id, mark: String(nm || 'P').charAt(0).toUpperCase(), avBg: av[0], avFg: av[1],
+        name: nm, sub: [STXT[p.strategy] || p.strategy || 'Приоритетный каскад', p.failover === false ? 'без фейловера' : ''].filter(Boolean).join(' · '),
+        chain: mem.slice(0, 2).map(x => String(x).split('/').pop()).join(' → ') || '—',
+        more: mem.length > 2 ? '+ ещё ' + (mem.length - 2) : '',
+        budget: Number(p.limit_rub_day || 0) > 0 ? money(p.limit_rub_day) + '/день' : 'Без денежного лимита',
+        usage: used + ' назнач. · ' + kc + ' ' + plural(kc, 'ключ', 'ключа', 'ключей'),
+        stLabel: p.default ? 'По умолчанию' : (on ? 'Доступен' : 'Нет маршрута'), pBg: pc[0], pFg: pc[1],
+        open: () => this.openPool(p.id)
+      };
+    });
+  }
+  _accRows() {
+    const st = this.state, pol = st.policy || {}, cat = st.catItems || [];
+    const org = pol.default || [], deps = pol.departments || {}, roles = pol.roles || {};
+    const dIds = [], rIds = [];
+    cat.forEach(c => { if (c.kind === 'dept' && dIds.indexOf(c.id) < 0) dIds.push(c.id); });
+    cat.forEach(c => { if (c.kind === 'role' && rIds.indexOf(c.id) < 0) rIds.push(c.id); });
+    Object.keys(deps).forEach(k => { if (dIds.indexOf(k) < 0) dIds.push(k); });
+    Object.keys(roles).forEach(k => { if (rIds.indexOf(k) < 0) rIds.push(k); });
+    const row = (kind, id, name, list, kindLabel) => ({
+      kind, id, name, kindLabel,
+      pTxt: list.length ? list.length + ' ' + plural(list.length, 'модель', 'модели', 'моделей') : 'без ограничений',
+      pBg: list.length ? P_ACC[0] : P_MUT[0], pFg: list.length ? P_ACC[1] : P_MUT[1],
+      txt: list.length ? list.join(' · ') : 'слой не ограничивает',
+      act: this._canAdmin() ? 'настроить' : 'открыть',
+      open: () => this.openAccess(kind, id)
+    });
+    const rows = [row('org', '', 'Организация', org, 'организация · слой по умолчанию')];
+    dIds.forEach(id => rows.push(row('dept', id, this._catName('dept', id), deps[id] || [], 'отдел')));
+    rIds.forEach(id => rows.push(row('role', id, this._catName('role', id), roles[id] || [], 'роль')));
+    return rows;
+  }
+  _keyRows() {
+    const st = this.state, pools = st.pools || [], q = String(st.keyQ || '').trim().toLowerCase();
+    const pn = (id) => { const p = pools.find(x => x.id === id); return p ? (p.name || p.id) : ''; };
+    return (st.keys || []).filter(k => !q || [k.name, k.owner_name, k.id, k.sub].join(' ').toLowerCase().indexOf(q) >= 0).map(k => {
+      const act = !!k.active && !k['истёк'];
+      const pc = !k.active || k['истёк'] ? P_BAD : P_OK;
+      return {
+        id: k.id, mark: String(k.name || 'K').charAt(0).toUpperCase(), name: k.name || k.id, sub: k.id,
+        owner: (k.owner_name || k.sub || '—') + (k.mine ? ' · мой' : ''),
+        till: k.till ? 'до ' + ru(k.till) : 'без срока',
+        pool: k.pool ? (pn(k.pool) || k.pool) : '—',
+        limit: Number(k.limit_rub_day || 0) > 0 ? money(k.limit_rub_day) + '/день' : 'без лимита',
+        stLabel: !k.active ? 'Отозван' : (k['истёк'] ? 'Истёк' : 'Активен'), pBg: pc[0], pFg: pc[1],
+        canEdit: !!(k.mine || this._canAdmin()), open: () => this.openKey(k.id)
+      };
+    });
+  }
+  _modelOpts() {
+    const st = this.state, out = [];
+    const add = (v) => { if (v && out.indexOf(v) < 0) out.push(v); };
+    (st.pools || []).forEach(p => (p.members || []).forEach(add));
+    ((st.status || {}).cascade || []).forEach(add);
+    (st.cands || []).forEach(add);
+    const pol = st.policy || {};
+    (pol.default || []).forEach(add);
+    Object.keys(pol.roles || {}).forEach(k => (pol.roles[k] || []).forEach(add));
+    Object.keys(pol.departments || {}).forEach(k => (pol.departments[k] || []).forEach(add));
+    (st.keys || []).forEach(k => (k.allowed_models || []).forEach(add));
+    return out;
+  }
+  _accView(kind, id) {
+    const pol = this.state.policy || {};
+    const org = pol.default || [];
+    const own = kind === 'org' ? [] : kind === 'dept' ? ((pol.departments || {})[id] || []) : ((pol.roles || {})[id] || []);
+    const layers = kind === 'org' ? [org] : [org, own];
+    const nz = layers.filter(l => l && l.length);
+    let eff = null;
+    if (nz.length) { eff = nz[0].slice(); for (let i = 1; i < nz.length; i++) eff = eff.filter(x => nz[i].indexOf(x) >= 0); }
+    const rows = [];
+    rows.push({ k: 'Слой организации', v: org.length ? org.length + ' мод. · ' + org.join(' · ') : 'не ограничивает — все модели контура', fg: 'var(--ink)', bd: 'var(--w8)' });
+    if (kind === 'dept') rows.push({ k: 'Слой отдела «' + this._catName('dept', id) + '»', v: own.length ? own.length + ' мод. · ' + own.join(' · ') : 'не ограничивает', fg: 'var(--ink)', bd: 'var(--w8)' });
+    if (kind === 'role') rows.push({ k: 'Слой роли «' + this._catName('role', id) + '»', v: own.length ? own.length + ' мод. · ' + own.join(' · ') : 'не ограничивает', fg: 'var(--ink)', bd: 'var(--w8)' });
+    const empty = nz.length > 0 && eff.length === 0;
+    rows.push({
+      k: 'Итог пересечения слоёв',
+      v: !nz.length ? 'без ограничений — доступны все модели контура' : empty ? 'пересечение пусто — вызовы получат отказ 403' : eff.length + ' мод. · ' + eff.join(' · '),
+      fg: empty ? 'var(--err-ink)' : 'var(--ink)', bd: empty ? 'rgba(239,68,68,.35)' : 'rgba(129,140,248,.35)'
+    });
+    return rows;
+  }
+
+  /* ── открытие панелей ──────────────────────────────────────────── */
+  openModel(id) { this.setState({ drawer: 'model', sel: { id }, test: null }); }
+  openSelf() {
+    const loc = (this.state.status || {}).local || {};
+    this.setState({ drawer: 'self', sel: { id: '__self__' }, f: { base: loc.base_url || '', model: loc.model || '' }, test: null });
+  }
+  _fmtModels(list) {
+    return (list || []).map(m => {
+      if (m.input_rub == null && m.output_rub == null) return String(m.id);
+      return m.id + '; ' + (m.input_rub == null ? '' : m.input_rub) + '; ' + (m.output_rub == null ? '' : m.output_rub);
+    }).join('\n');
+  }
+  _parseModels(text) {
+    const out = [];
+    const num = (v) => { if (v === undefined || v === '') return null; const n = Number(String(v).replace(',', '.')); return isFinite(n) ? n : null; };
+    String(text || '').split('\n').forEach(line => {
+      const parts = line.split(';').map(x => x.trim());
+      if (!parts[0]) return;
+      out.push({ id: parts[0], input_rub: num(parts[1]), output_rub: num(parts[2]) });
+    });
+    return out;
+  }
+  openProv(id) {
+    const p = id ? (this.state.prov || []).find(x => x.id === id) : null;
+    if (!p) {
+      this.setState({ drawer: 'prov', sel: { id: '' }, test: null, f: { name: '', base_url: '', api_key: '', enabled: true, modelsText: '', note: '', acctKey: '', acctNote: '' } });
+      return;
+    }
+    this.setState({ drawer: 'prov', sel: { id: p.id }, test: null, f: { name: p.name || '', base_url: p.base_url || '', api_key: '', enabled: !!p.enabled, modelsText: this._fmtModels(p['модели'] || []), note: p.note || '', acctKey: '', acctNote: '' } });
+  }
+  openPool(id) {
+    const p = id ? (this.state.pools || []).find(x => x.id === id) : null;
+    this.setState({
+      drawer: 'pool', sel: { id: p ? p.id : '' }, test: null,
+      f: p ? {
+        name: p.name || '', limit: String(p.limit_rub_day == null ? 0 : p.limit_rub_day), strategy: p.strategy || 'priority',
+        failover: p.failover !== false, local: !!p.local, def: !!p.default,
+        scope: (p.scope || []).slice(), members: (p.members || []).slice(), add: ''
+      } : { name: '', limit: '0', strategy: 'priority', failover: true, local: false, def: false, scope: [], members: [], add: '' }
+    });
+  }
+  openAssign(key) {
+    const st = this.state, rt = st.routing || {}, rr = st.runs || {};
+    const f = key === 'runs' ? { mode: rr.mode || 'pool', pool: rr.pool || '' }
+      : key === 'default' ? { pool: ((st.pools || []).find(p => p.default) || {}).id || '' }
+      : { pool: (key === 'fast' ? rt.fast : rt.complex) || '', on: !!rt.on };
+    this.setState({ drawer: 'assign', sel: { key }, f, test: null });
+  }
+  openAccess(kind, id) {
+    const pol = this.state.policy || {};
+    const cur = kind === 'org' ? (pol.default || []) : kind === 'dept' ? ((pol.departments || {})[id] || []) : ((pol.roles || {})[id] || []);
+    this.setState({ drawer: 'access', sel: { kind, id }, ptab: 'get', draft: cur.slice(), f: {}, test: null });
+  }
+  openKeyNew() {
+    const def = (this.state.pools || []).find(p => p.default) || {};
+    this.setState({ drawer: 'keynew', sel: null, kSecret: '', test: null, f: { name: '', limit: '1000', pool: def.id || '', models: [], term: 90, date: '' } });
+  }
+  openKey(id) {
+    const k = (this.state.keys || []).find(x => x.id === id);
+    if (!k) return;
+    this.setState({ drawer: 'key', sel: { id, pool0: k.pool || '', models0: (k.allowed_models || []).slice() }, kSecret: '', test: null, f: { pool: k.pool || '', models: (k.allowed_models || []).slice() } });
+  }
+
+  /* ── действия ──────────────────────────────────────────────────── */
+  testProv(pid, base) {
+    if (!base) { this._note('warn', 'эндпоинт не задан — нечего проверять'); return; }
+    send('POST', '/api/admin/providers/test', { base_url: base, api_key: '' }).then(({ ok, j }) => {
+      if (!ok) { this._fail(j); return; }
+      this.setState({ test: { id: pid, 'доступен': !!j['доступен'], 'код': j['код'], 'моделей': j['моделей'], 'причина': j['причина'] } });
+      this._note(j['доступен'] ? 'ok' : 'warn', j['доступен'] ? 'Соединение есть · ' + (j['моделей'] || 0) + ' ' + plural(j['моделей'] || 0, 'модель', 'модели', 'моделей') : 'Недоступен: ' + (j['причина'] || ('код ' + (j['код'] || '—'))));
+    });
+  }
+  testProvDrawer() { this.testProv(this.state.sel && this.state.sel.id ? this.state.sel.id : 'new', (this.state.f || {}).base_url || ''); }
+  saveProv() {
+    const st = this.state, f = st.f, id = st.sel && st.sel.id;
+    const name = String(f.name || '').trim(), base = String(f.base_url || '').trim();
+    if (!/^https?:\/\//.test(base)) { this._note('warn', 'Endpoint обязан начинаться с http(s)://'); return; }
+    const body = { name: name || base, base_url: base, enabled: !!f.enabled, 'модели': this._parseModels(f.modelsText), note: String(f.note || '').trim() };
+    if (id) body.id = id;
+    if (String(f.api_key || '').trim()) body.api_key = String(f.api_key).trim();
+    send('POST', '/api/admin/providers', body).then(({ ok, j }) => {
+      if (!ok) { this._fail(j); return; }
+      this.setState({ drawer: '', sel: null }); this._note('ok', 'Подключение сохранено'); this.loadAll();
+    });
+  }
+  delProv() {
+    const id = this.state.sel && this.state.sel.id; if (!id) return;
+    send('DELETE', '/api/admin/providers/' + encodeURIComponent(id)).then(({ ok, j }) => {
+      if (!ok) { this._fail(j); return; }
+      this.setState({ drawer: '', sel: null }); this._note('ok', 'Подключение удалено'); this.loadAll();
+    });
+  }
+  addAcct() {
+    const st = this.state, pid = st.sel && st.sel.id, f = st.f || {};
+    if (!pid) return;
+    const key = String(f.acctKey || '').trim();
+    if (!key || key.indexOf('***') >= 0) { this._note('warn', 'Учётке нужен новый ключ (не маска)'); return; }
+    send('POST', '/api/admin/providers/' + encodeURIComponent(pid) + '/accounts', { api_key: key, note: String(f.acctNote || '').trim(), enabled: true }).then(({ ok, j }) => {
+      if (!ok) { this._fail(j); return; }
+      const nf = Object.assign({}, this.state.f); nf.acctKey = ''; nf.acctNote = '';
+      this.setState({ f: nf }); this._note('ok', 'Учётка добавлена'); this.loadAll();
+    });
+  }
+  togAcct(pid, a) {
+    send('POST', '/api/admin/providers/' + encodeURIComponent(pid) + '/accounts/' + encodeURIComponent(a.id), { enabled: !a.enabled }).then(({ ok, j }) => {
+      if (!ok) { this._fail(j); return; }
+      this._note('ok', a.enabled ? 'Учётка выключена' : 'Учётка включена'); this.loadAll();
+    });
+  }
+  delAcct(pid, a) {
+    send('DELETE', '/api/admin/providers/' + encodeURIComponent(pid) + '/accounts/' + encodeURIComponent(a.id)).then(({ ok, j }) => {
+      if (!ok) { this._fail(j); return; }
+      this._note('ok', 'Учётка удалена'); this.loadAll();
+    });
+  }
+  saveSelf() {
+    const f = this.state.f, base = String(f.base || '').trim();
+    if (base && !/^https?:\/\//.test(base)) { this._note('warn', 'Эндпоинт обязан начинаться с http(s)://'); return; }
+    send('POST', '/api/admin/llm', { base_url: base, model: String(f.model || '').trim() }).then(({ ok, j }) => {
+      if (!ok) { this._fail(j); return; }
+      this._note('ok', base ? 'Эндпоинт бокса обновлён' : 'Эндпоинт сброшен на .env');
+      this.setState({ drawer: '', sel: null }); this.loadAll();
+    });
+  }
+  resetSelf() {
+    send('POST', '/api/admin/llm', { base_url: '' }).then(({ ok, j }) => {
+      if (!ok) { this._fail(j); return; }
+      this.setState({ drawer: '', sel: null }); this._note('ok', 'Эндпоинт сброшен на .env'); this.loadAll();
+    });
+  }
+  poolMove(i, d) {
+    const nf = Object.assign({}, this.state.f), a = (nf.members || []).slice(), j = i + d;
+    if (j < 0 || j >= a.length) return;
+    const t = a[i]; a[i] = a[j]; a[j] = t; nf.members = a; this.setState({ f: nf });
+  }
+  poolRemove(i) { const nf = Object.assign({}, this.state.f), a = (nf.members || []).slice(); a.splice(i, 1); nf.members = a; this.setState({ f: nf }); }
+  poolAdd() {
+    const nf = Object.assign({}, this.state.f), v = nf.add || '';
+    if (v && (nf.members || []).indexOf(v) < 0) { nf.members = (nf.members || []).concat([v]); nf.add = ''; this.setState({ f: nf }); }
+  }
+  savePool() {
+    const st = this.state, f = st.f || {}, id = st.sel && st.sel.id;
+    const name = String(f.name || '').trim();
+    if (!name) { this._note('warn', 'Укажите название профиля'); return; }
+    if (!(f.members || []).length) { this._note('warn', 'Добавьте минимум одну модель'); return; }
+    const lim = Number(String(f.limit == null ? '0' : f.limit).replace(',', '.'));
+    if (!isFinite(lim) || lim < 0) { this._note('warn', 'Лимит — неотрицательное число рублей в день'); return; }
+    if (f.local && (f.members || []).some(m => String(m).indexOf('local/') !== 0)) { this._note('warn', 'Локальный контур — только local/-модели'); return; }
+    const body = { name, members: f.members, strategy: f.strategy || 'priority', failover: !!f.failover, limit_rub_day: lim, scope: f.scope || [], local: !!f.local, default: !!f.def };
+    send(id ? 'PUT' : 'POST', id ? '/api/llm/pools/' + encodeURIComponent(id) : '/api/llm/pools', body).then(({ ok, j }) => {
+      if (!ok) { this._fail(j); return; }
+      this.setState({ drawer: '', sel: null }); this._note('ok', id ? 'Профиль сохранён' : 'Профиль создан'); this.loadAll();
+    });
+  }
+  delPool() {
+    const id = this.state.sel && this.state.sel.id; if (!id) return;
+    send('DELETE', '/api/llm/pools/' + encodeURIComponent(id)).then(({ ok, j }) => {
+      if (!ok) { this._fail(j); return; }
+      this.setState({ drawer: '', sel: null }); this._note('ok', 'Профиль снят'); this.loadAll();
+    });
+  }
+  _afterSave(msg) {
+    return ({ ok, j }) => {
+      if (!ok) { this._fail(j); return; }
+      this.setState({ drawer: '', sel: null }); this._note('ok', msg); this.loadAll();
+    };
+  }
+  saveAssign() {
+    const st = this.state, key = st.sel && st.sel.key, f = st.f || {}, pools = st.pools || [];
+    if (key === 'runs') {
+      if (f.mode === 'pool' && !f.pool) { this._note('warn', 'Выберите пул для прогонов'); return; }
+      send('PUT', '/api/llm/runs-route', { mode: f.mode || 'pool', pool: f.mode === 'pool' ? f.pool : '' }).then(this._afterSave('Маршрут прогонов сохранён'));
+      return;
+    }
+    if (key === 'default') {
+      const p = pools.find(x => x.id === f.pool);
+      if (!p) { this._note('warn', 'Выберите пул по умолчанию'); return; }
+      const body = { name: p.name, members: p.members || [], strategy: p.strategy || 'priority', failover: p.failover !== false, limit_rub_day: Number(p.limit_rub_day || 0), scope: p.scope || [], local: !!p.local, default: true };
+      send('PUT', '/api/llm/pools/' + encodeURIComponent(p.id), body).then(this._afterSave('Пул по умолчанию перенесён'));
+      return;
+    }
+    if (!f.pool) { this._note('warn', 'Выберите пул'); return; }
+    const rt = st.routing || {};
+    const body = { on: !!f.on, fast: key === 'fast' ? f.pool : (rt.fast || ''), complex: key === 'complex' ? f.pool : (rt.complex || '') };
+    send('PUT', '/api/llm/routing', body).then(this._afterSave('Автороутинг сохранён'));
+  }
+  rtToggle() {
+    const rt = this.state.routing || {};
+    send('PUT', '/api/llm/routing', { on: !rt.on, fast: rt.fast || '', complex: rt.complex || '' }).then(({ ok, j }) => {
+      if (!ok) { this._fail(j); return; }
+      this._note('ok', !rt.on ? 'Автороутинг включён' : 'Автороутинг выключен'); this.loadAll();
+    });
+  }
+  _savePolicy(next, msg) {
+    const pol = this.state.policy || {};
+    const body = Object.assign({ failClosed: !!pol.failClosed, default: pol.default || [], roles: pol.roles || {}, departments: pol.departments || {} }, next);
+    return send('PUT', '/api/llm/model-policy', body).then(({ ok, j }) => {
+      if (!ok) { this._fail(j); return false; }
+      this._note('ok', msg); this.loadAll(); return true;
+    });
+  }
+  saveAccess() {
+    const st = this.state, s = st.sel || {}, list = (st.draft || []).slice();
+    if (s.kind === 'org') { this._savePolicy({ default: list }, 'Политика организации сохранена').then(ok => { if (ok) this.setState({ ptab: 'get' }); }); return; }
+    if (s.kind === 'dept') {
+      const d = Object.assign({}, (st.policy || {}).departments || {});
+      if (list.length) d[s.id] = list; else delete d[s.id];
+      this._savePolicy({ departments: d }, 'Политика отдела сохранена').then(ok => { if (ok) this.setState({ ptab: 'get' }); });
+      return;
+    }
+    const r = Object.assign({}, (st.policy || {}).roles || {});
+    if (list.length) r[s.id] = list; else delete r[s.id];
+    this._savePolicy({ roles: r }, 'Политика роли сохранена').then(ok => { if (ok) this.setState({ ptab: 'get' }); });
+  }
+  failToggle() {
+    const pol = this.state.policy || {};
+    this._savePolicy({ failClosed: !pol.failClosed }, !pol.failClosed ? 'fail-closed включён' : 'fail-closed выключен');
+  }
+  createKey() {
+    const f = this.state.f || {};
+    const name = String(f.name || '').trim();
+    if (!name) { this._note('warn', 'Введите имя ключа'); return; }
+    const lim = Number(String(f.limit == null ? '0' : f.limit).replace(',', '.'));
+    if (!isFinite(lim) || lim < 0) { this._note('warn', 'Лимит — неотрицательное число рублей в день'); return; }
+    const body = { name, limit_rub_day: lim, pool: f.pool || '', allowed_models: (f.models || []).slice() };
+    body.term = String(f.date || '').trim() ? { date: String(f.date).trim() } : { days: Number(f.term || 90) };
+    send('POST', '/api/llm/keys', body).then(({ ok, j }) => {
+      if (!ok) { this._fail(j); return; }
+      this.setState({ kSecret: j.key || '' }); this._note('ok', 'Ключ создан — строка показана один раз'); this.loadAll();
+    });
+  }
+  saveKey() {
+    const st = this.state, s = st.sel || {}, f = st.f || {};
+    const calls = [];
+    if ((f.pool || '') !== (s.pool0 || '')) calls.push(send('POST', '/api/llm/keys/' + encodeURIComponent(s.id) + '/pool', { pool: f.pool || '' }));
+    if ((f.models || []).join(',') !== (s.models0 || []).join(',')) calls.push(send('POST', '/api/llm/keys/' + encodeURIComponent(s.id) + '/models', { allowed_models: f.models || [] }));
+    if (!calls.length) { this._note('ok', 'Изменений нет'); return; }
+    Promise.all(calls).then(rs => {
+      const bad = rs.find(r => !r.ok);
+      if (bad) { this._fail(bad.j); return; }
+      this.setState({ drawer: '', sel: null }); this._note('ok', 'Ключ сохранён'); this.loadAll();
+    });
+  }
+  revokeKey() {
+    const id = this.state.sel && this.state.sel.id; if (!id) return;
+    send('POST', '/api/llm/keys/' + encodeURIComponent(id) + '/revoke', {}).then(({ ok, j }) => {
+      if (!ok) { this._fail(j); return; }
+      this.setState({ drawer: '', sel: null }); this._note('ok', 'Ключ отозван'); this.loadAll();
+    });
+  }
+  noKeyToggle() {
+    const cur = !!this.state.noKey;
+    send('POST', '/api/llm/keys/policy', { allow_no_key: !cur }).then(({ ok, j }) => {
+      if (!ok) { this._fail(j); return; }
+      this._note('ok', !cur ? 'Запуск без ключа разрешён' : 'Запуск без ключа запрещён'); this.loadAll();
+    });
+  }
+  copyEndpoint() {
+    const u = (typeof window !== 'undefined' && window.location ? window.location.origin : '') + '/api/llm/v1';
+    try { const pr = navigator.clipboard && navigator.clipboard.writeText(u); if (pr && pr.catch) pr.catch(() => {}); } catch (e) {}
+    this._note('ok', 'Endpoint скопирован: ' + u);
+  }
+  copySecret() {
+    const s = this.state.kSecret || '';
+    try { const pr = navigator.clipboard && navigator.clipboard.writeText(s); if (pr && pr.catch) pr.catch(() => {}); } catch (e) {}
+    this._note('ok', 'Строка ключа скопирована');
+  }
+
+  renderVals() {
+    const st = this.state, pol = st.policy || {}, rt = st.routing || {}, rr = st.runs || {}, status = st.status || {};
+    const loc = status.local || {}, health = loc.health || {};
+    const canM = this._canManage(), canA = this._canAdmin();
+    const f = st.f || {};
+    const note = st.note, nk = note ? note.kind : '';
+    const NB = { ok: ['rgba(52,211,153,.4)', 'rgba(52,211,153,.12)', 'var(--ok-ink)'], warn: ['rgba(245,158,11,.35)', 'rgba(245,158,11,.12)', 'var(--warn-ink)'], bad: ['rgba(239,68,68,.35)', 'rgba(239,68,68,.12)', 'var(--err-ink)'] };
+    const nb = NB[nk] || NB.ok;
+    const models = this._modelsAll();
+    const mRows = this._mrow(), provRows = this._provRows(), poolRows = this._poolRows(), asgRows = this._asgRows(), accRows = this._accRows(), keyRows = this._keyRows();
+    const pools = st.pools || [], keys = st.keys || [];
+    const defPool = pools.find(p => p.default) || null;
+    const mOpts = this._modelOpts();
+    const provNames = [];
+    (st.prov || []).forEach(p => { const n = p.name || p.id; if (provNames.indexOf(n) < 0) provNames.push(n); });
+    const dr = st.drawer, sel = st.sel || {};
+    const dModel = dr === 'model', dSelf = dr === 'self', dProv = dr === 'prov', dPool = dr === 'pool', dAssign = dr === 'assign', dAccess = dr === 'access', dKey = dr === 'key', dKeyNew = dr === 'keynew', dRoute = dr === 'route';
+    const btn = (t, kind, fn) => ({
+      t, fn,
+      bg: kind === 'pri' ? PRI : kind === 'dang' ? 'rgba(239,68,68,.12)' : 'var(--w5)',
+      fg: kind === 'pri' ? '#fff' : kind === 'dang' ? 'var(--err-ink)' : 'var(--ink)',
+      bd: kind === 'pri' ? '#7477f4' : kind === 'dang' ? 'rgba(239,68,68,.35)' : 'var(--w14)'
+    });
+    const pn = (id) => { const p = pools.find(x => x.id === id); return p ? (p.name || p.id) : ''; };
+
+    /* панель: заголовок, вкладки, кнопки */
+    let dKick = '', dTitle = '', dSub = '', dTabs = [], dBtns = [];
+    const m = dModel ? models.find(x => x.id === sel.id) : null;
+    if (dModel) {
+      dKick = 'модель'; dTitle = sel.id || ''; dSub = m ? [m.provName || '—', CTXT[m.c] || ''].filter(Boolean).join(' · ') : '';
+      dBtns = [btn('Закрыть', 'sec', () => this.close())];
+    }
+    const mSt = m ? (m.self ? (m.enabled ? 'Подключена' : 'Не отвечает') : (m.env && !m.provId ? 'Каскад среды' : (m.enabled ? 'Подключена' : 'Отключена'))) : '';
+    const mStC = m ? (m.enabled ? P_OK : (m.env && !m.provId ? P_MUT : P_WARN)) : P_MUT;
+    const mPools = dModel ? pools.filter(p => (p.members || []).some(mm => baseOf(mm, st.prov || []) === sel.id)).map(p => ({ name: p.name || p.id, open: () => this.openPool(p.id) })) : [];
+    if (dSelf) {
+      dKick = 'свой бокс'; dTitle = 'Свой бокс · vLLM'; dSub = 'Локальный контур: эндпоинт и модель, без рестарта.';
+      dBtns = canM ? [btn('Сбросить', 'sec', () => this.resetSelf()), btn('Закрыть', 'sec', () => this.close()), btn('Применить', 'pri', () => this.saveSelf())] : [btn('Закрыть', 'sec', () => this.close())];
+    }
+    const sConf = !!(health.configured || loc.configured);
+    const sHealth = !sConf ? 'Бокс не настроен' : (health.ok ? 'Отвечает' : 'Не отвечает') + (health.ms != null ? ' · ' + health.ms + ' мс' : '') + (health.error ? ' · ' + health.error : '');
+    const sOverride = loc.override ? 'Эндпоинт переопределён из панели (переживает рестарт)' : 'Эндпоинт из .env / конфига';
+    const p = dProv && sel.id ? (st.prov || []).find(x => x.id === sel.id) : null;
+    const test = st.test || {};
+    const dTestHas = dProv && !!test.id && test.id === (sel.id || 'new');
+    const dTestTxt = test['доступен'] ? 'Проверка: доступен · ' + (test['моделей'] || 0) + ' ' + plural(test['моделей'] || 0, 'модель', 'модели', 'моделей') : 'Проверка: недоступен' + (test['причина'] ? ' · ' + test['причина'] : (test['код'] ? ' · код ' + test['код'] : ''));
+    const dTestFg = test['доступен'] ? 'var(--ok-ink)' : 'var(--err-ink)';
+    if (dProv) {
+      dKick = 'подключение'; dTitle = p ? (p.name || p.id) : 'Новое подключение';
+      dSub = p ? 'Отключение влияет на маршруты всех связанных пулов.' : 'Провайдер OpenAI-совместимого API: endpoint, ключ, модели.';
+      dBtns = p ? [btn('Удалить', 'dang', () => this.delProv()), btn('Проверить', 'sec', () => this.testProvDrawer()), btn('Закрыть', 'sec', () => this.close()), btn('Сохранить', 'pri', () => this.saveProv())]
+        : [btn('Проверить', 'sec', () => this.testProvDrawer()), btn('Отмена', 'sec', () => this.close()), btn('Сохранить', 'pri', () => this.saveProv())];
+    }
+    const provKeyPh = p ? 'не менять — оставьте пустым (сейчас ' + (p['ключ'] || '***') + ')' : 'api_key (можно оставить пустым)';
+    const provOnOpts = [segBtn('Включено', !!f.enabled, () => this._fb('enabled', true)), segBtn('Отключено', !f.enabled, () => this._fb('enabled', false))];
+    const acctRows = p ? (p['учётки'] || []).map(a => ({
+      id: a.id, name: a.id, mask: a['ключ'] || '***', note: a.note || '',
+      stLabel: a.enabled ? 'включена' : 'выключена',
+      togFn: () => this.togAcct(p.id, a), delFn: () => this.delAcct(p.id, a)
+    })) : [];
+    if (dPool) {
+      const pe = !!sel.id;
+      dKick = 'профиль маршрутизации';
+      dTitle = pe ? (String(f.name || '') || 'профиль') : 'Новый профиль';
+      dSub = 'Состав и порядок каскада. Первая строка — главный маршрут.';
+      dBtns = pe && !f.def ? [btn('Удалить', 'dang', () => this.delPool()), btn('Отмена', 'sec', () => this.close()), btn('Сохранить профиль', 'pri', () => this.savePool())]
+        : pe ? [btn('Отмена', 'sec', () => this.close()), btn('Сохранить профиль', 'pri', () => this.savePool())]
+        : [btn('Отмена', 'sec', () => this.close()), btn('Создать профиль', 'pri', () => this.savePool())];
+    }
+    const poolStratOpts = [{ v: 'priority', t: 'Приоритетный каскад' }, { v: 'round', t: 'Круговой баланс' }];
+    const poolFailOpts = [segBtn('фейловер', !!f.failover, () => this._fb('failover', true)), segBtn('без фейловера', f.failover === false, () => this._fb('failover', false))];
+    const poolLocalOpts = [segBtn('облако', !f.local, () => this._fb('local', false)), segBtn('только локально', !!f.local, () => this._fb('local', true))];
+    const poolDefOpts = [segBtn('обычный', !f.def, () => this._fb('def', false)), segBtn('по умолчанию', !!f.def, () => this._fb('def', true))];
+    const scopeOpts = (st.catItems || []).filter(c => c.kind === 'dept').map(c => { const ch = this._chip(c.name || c.id, (f.scope || []).indexOf(c.id) >= 0, () => this._tog('scope', c.id)); ch.name = ch.t; return ch; });
+    const pMembers = (f.members || []).map((mm, i) => ({
+      i: String(i + 1), id: mm, short: String(mm).split('/').pop(),
+      upFn: () => this.poolMove(i, -1), dnFn: () => this.poolMove(i, 1), rmFn: () => this.poolRemove(i),
+      upOp: i === 0 ? .35 : 1, dnOp: i === (f.members || []).length - 1 ? .35 : 1
+    }));
+    const addOpts = (st.cands || []).filter(c => (f.members || []).indexOf(c) < 0).map(c => ({ v: c, t: c }));
+    const ak = dAssign ? (sel.key || '') : '';
+    if (dAssign) {
+      dKick = 'назначение';
+      dTitle = ak === 'fast' ? 'Чат · лёгкий запрос' : ak === 'complex' ? 'Чат · сложный запрос' : ak === 'runs' ? 'Прогоны агентов' : 'API v1 · без явной модели';
+      dSub = 'Выберите пул для этой поверхности вызова.';
+      dBtns = [btn('Отмена', 'sec', () => this.close()), btn('Применить', 'pri', () => this.saveAssign())];
+    }
+    const poolOpts = [{ v: '', t: '— выберите пул —' }].concat(pools.map(p2 => ({ v: p2.id, t: p2.name || p2.id })));
+    const aShowOn = ak === 'fast' || ak === 'complex';
+    const aOnOpts = [segBtn('автороутинг вкл', !!f.on, () => this._fb('on', true)), segBtn('выкл', !f.on, () => this._fb('on', false))];
+    const aShowMode = ak === 'runs';
+    const aModeOpts = [segBtn('пул', f.mode === 'pool', () => this._fb('mode', 'pool')), segBtn('профили среды', f.mode !== 'pool', () => this._fb('mode', 'profiles'))];
+    const aShowPool = !(ak === 'runs' && f.mode !== 'pool');
+    const aHint = ak === 'runs' ? 'Прогоны агентов: через каскад пула или на профилях среды (так было до пулов).'
+      : ak === 'default' ? 'Пул для внешних вызовов API v1 без явной модели. Дефолтный пул ровно один — перенос со старого.'
+      : 'Автороутинг — общий выключатель: лёгкие и сложные запросы идут в свои пулы; выключен — в дефолтный.';
+    const as = dAccess ? sel : {};
+    const asName = as.kind === 'org' ? 'Организация' : as.kind === 'dept' ? this._catName('dept', as.id) : this._catName('role', as.id);
+    if (dAccess) {
+      dKick = as.kind === 'org' ? 'организация' : as.kind === 'dept' ? 'отдел' : 'роль';
+      dTitle = asName || '';
+      dSub = 'Политика моделей (R-04): слой сужает, пустой список не ограничивает.';
+      dTabs = [{ t: 'Что получает', fn: () => this.setState({ ptab: 'get' }), bar: st.ptab === 'get' ? '#818cf8' : 'transparent', fg: st.ptab === 'get' ? 'var(--ink)' : 'var(--w55)' }];
+      if (canA) dTabs.push({ t: 'Настроить', fn: () => this.setState({ ptab: 'edit' }), bar: st.ptab === 'edit' ? '#818cf8' : 'transparent', fg: st.ptab === 'edit' ? 'var(--ink)' : 'var(--w55)' });
+      dBtns = canA && st.ptab === 'edit' ? [btn('Отмена', 'sec', () => this.setState({ ptab: 'get' })), btn('Сохранить', 'pri', () => this.saveAccess())] : [btn('Закрыть', 'sec', () => this.close())];
+    }
+    const aView = dAccess ? this._accView(as.kind, as.id) : [];
+    const aOpts = mOpts.map(v => this._chip(v, (st.draft || []).indexOf(v) >= 0, () => this._draftTog(v)));
+    const k = dKey ? keys.find(x => x.id === sel.id) : null;
+    const kCan = !!(k && (k.mine || canA));
+    if (dKey) {
+      dKick = 'виртуальный ключ'; dTitle = k ? (k.name || k.id) : ''; dSub = k ? k.id : '';
+      dBtns = k && k.active && kCan ? [btn('Отозвать', 'dang', () => this.revokeKey()), btn('Закрыть', 'sec', () => this.close()), btn('Сохранить', 'pri', () => this.saveKey())] : [btn('Закрыть', 'sec', () => this.close())];
+    }
+    const keyPoolOpts = [{ v: '', t: '— не назначен · пул по умолчанию —' }].concat(pools.map(p2 => ({ v: p2.id, t: p2.name || p2.id })));
+    const kOpts = mOpts.map(v => this._chip(v, (f.models || []).indexOf(v) >= 0, () => this._tog('models', v)));
+    if (dKeyNew) {
+      dKick = 'новый ключ';
+      dTitle = st.kSecret ? 'Ключ создан' : 'Создать виртуальный ключ';
+      dSub = st.kSecret ? 'Скопируйте строку ключа — она больше не покажется.' : 'Ключ сужает права владельца: пул, лимит, список моделей и срок.';
+      dBtns = st.kSecret ? [btn('Готово', 'pri', () => this.close())] : [btn('Отмена', 'sec', () => this.close()), btn('Создать ключ', 'pri', () => this.createKey())];
+    }
+    const kTermOpts = TERM.map(d => segBtn(String(d), Number(f.term) === d && !f.date, () => { const nf = Object.assign({}, this.state.f); nf.term = d; nf.date = ''; this.setState({ f: nf }); }));
+    if (dRoute) {
+      dKick = 'проверка маршрута'; dTitle = 'Проверить маршрут'; dSub = 'Живое состояние LLM-маршрута контура.';
+      dBtns = [btn('Закрыть', 'sec', () => this.close())];
+    }
+    const routeView = [
+      { k: 'Активная модель', v: status.active || 'не задана', fg: status.active ? 'var(--ink)' : 'var(--warn-ink)' },
+      { k: 'Каскад среды', v: (status.cascade || []).join(' → ') || '—', fg: 'var(--ink)' },
+      { k: 'Запасные вызовы', v: (status.fallback && status.fallback.total ? status.fallback.total + ' сработало' : '0 — не потребовались'), fg: 'var(--w55)' },
+      { k: 'Свой бокс', v: !sConf ? 'не задан' : ((loc.base_url || '') + ' · ' + (loc.model || '—') + ' · ' + (health.ok ? 'отвечает' : 'не отвечает') + (health.ms != null ? ' (' + health.ms + ' мс)' : '') + (health.error ? ' · ' + health.error : '')), fg: health.ok ? 'var(--ink)' : 'var(--warn-ink)' },
+      { k: 'Пул по умолчанию', v: defPool ? (defPool.name || defPool.id) + ' · ' + ((defPool.members || []).join(' → ') || '—') : 'не назначен', fg: defPool ? 'var(--ink)' : 'var(--warn-ink)' },
+      { k: 'Автороутинг', v: (rt.on ? 'вкл' : 'выкл') + ' · лёгкий: ' + (pn(rt.fast) || 'по умолчанию') + ' · сложный: ' + (pn(rt.complex) || 'по умолчанию'), fg: 'var(--ink)' },
+      { k: 'Прогоны агентов', v: rr.mode === 'pool' ? ('пул ' + (pn(rr.pool) || '—')) : 'профили среды', fg: 'var(--ink)' },
+      { k: 'Запуск без ключа', v: st.noKey == null ? '—' : (st.noKey ? 'разрешён' : 'запрещён'), fg: 'var(--ink)' },
+      { k: 'Fail-closed', v: pol.failClosed ? 'включён — нет политики или пула = 403' : 'выключен', fg: pol.failClosed ? 'var(--warn-ink)' : 'var(--ink)' },
+      { k: 'Политика моделей', v: 'организация: ' + (pol.default || []).length + ' · роли: ' + Object.keys(pol.roles || {}).length + ' · отделы: ' + Object.keys(pol.departments || {}).length, fg: 'var(--ink)' }
+    ];
+
+    return {
+      screenOn: true,
+      stDot: status.active ? 'var(--ok-ink)' : 'var(--w55)', stFg: status.active ? 'var(--w55)' : 'var(--warn-ink)',
+      stTxt: status.active ? 'Активна: ' + String(status.active).split('/').pop() : 'маршрут не задан',
+      simFn: () => this.setState({ drawer: 'route', sel: null, test: null }),
+      copyEpFn: () => this.copyEndpoint(),
+      tabs: TABS.map(([id, t]) => ({ t, fn: () => this.setState({ tab: id }), bar: st.tab === id ? '#818cf8' : 'transparent', fg: st.tab === id ? 'var(--ink)' : 'var(--w62)' })),
+      noteHas: !!note && (dr ? note.at === dr : true), noteText: note ? note.text : '', noteBd: nb[0], noteBg: nb[1], noteFg: nb[2],
+      isCatalog: st.tab === 'catalog', isProfiles: st.tab === 'profiles', isAccess: st.tab === 'access', isKeys: st.tab === 'keys',
+      // каталог
+      catTabs: [['models', 'Модели · ' + models.length], ['providers', 'Подключения · ' + provRows.length]].map(([id, t]) => ({ t, fn: () => this.setState({ catView: id }), bg: st.catView === id ? 'var(--w12)' : 'transparent', fg: st.catView === id ? 'var(--ink)' : 'var(--w62)' })),
+      catModels: st.catView === 'models', catProvs: st.catView === 'providers', mFilterOn: st.catView === 'models',
+      modelQ: st.modelQ, modelQFn: (e) => this.setState({ modelQ: e.target.value }),
+      provF: st.provF, provFFn: (e) => this.setState({ provF: e.target.value }),
+      provOpts: [{ v: 'all', t: 'Все провайдеры' }].concat(provNames.map(n => ({ v: n, t: n }))),
+      gridM: GRID_M, mRows,
+      mCount: mRows.length + ' из ' + models.length + ' ' + (models.length % 10 === 1 && models.length % 100 !== 11 ? 'модели' : 'моделей'),
+      gridP: GRID_P, provRows,
+      provCountTxt: provRows.length + ' ' + plural(provRows.length, 'подключение', 'подключения', 'подключений'),
+      provErrHas: !!st.provErr, provErr: st.provErr || '', canM, provNewFn: () => this.openProv(''),
+      // профили
+      profView: st.profView, profProfiles: st.profView === 'profiles', profAssigns: st.profView === 'assign',
+      profTabs: [['profiles', 'Профили · ' + poolRows.length], ['assign', 'Назначения · ' + asgRows.length]].map(([id, t]) => ({ t, fn: () => this.setState({ profView: id }), bg: st.profView === id ? 'var(--w12)' : 'transparent', fg: st.profView === id ? 'var(--ink)' : 'var(--w62)' })),
+      canRoute: canA, rtToggleFn: () => this.rtToggle(), rtOnTxt: rt.on ? 'вкл' : 'выкл',
+      showPoolNew: canM && st.profView === 'profiles', poolNewFn: () => this.openPool(''),
+      gridPool: GRID_POOL, poolRows, gridAssign: GRID_ASSIGN, asgRows,
+      // доступы
+      canA, noAdmin: !canA, failFn: () => this.failToggle(), failTxt: pol.failClosed ? 'вкл' : 'выкл',
+      failBd: pol.failClosed ? 'rgba(245,158,11,.45)' : 'var(--w14)', failBg: pol.failClosed ? 'rgba(245,158,11,.14)' : 'var(--w5)', failFg: pol.failClosed ? 'var(--warn-ink)' : 'var(--w62)',
+      gridAcc: GRID_ACC, accRows,
+      // ключи
+      keyNewFn: () => this.openKeyNew(), noKeyFn: () => this.noKeyToggle(), noKeyTxt: st.noKey ? 'разрешён' : 'запрещён',
+      noKeyBd: st.noKey ? 'rgba(245,158,11,.45)' : 'var(--w14)', noKeyFg: st.noKey ? 'var(--warn-ink)' : 'var(--w62)',
+      keyQ: st.keyQ, keyQFn: (e) => this.setState({ keyQ: e.target.value }),
+      keyCountTxt: keys.filter(x => x.active && !x['истёк']).length + ' активных из ' + keys.length,
+      gridKey: GRID_KEY, keyRows,
+      // панель
+      dOpen: !!dr, closeFn: () => this.close(), dKick, dTitle, dSub, dTabHas: dTabs.length > 0, dTabs, dBtns,
+      dModel, mStatus: mSt, mPillBg: mStC[0], mPillFg: mStC[1],
+      mProv: m ? (m.provName || '—') : '', mContour: m ? (CTXT[m.c] || 'Облако') : '',
+      mIn: m ? (m.in_rub != null ? String(m.in_rub) : (m.c === 'sub' ? 'По подписке' : '—')) : '',
+      mOut: m ? (m.out_rub != null ? String(m.out_rub) : (m.c === 'sub' ? 'По подписке' : '—')) : '',
+      mPools, mPoolsEmpty: dModel && mPools.length === 0,
+      dSelf, setBase: this._sv('base'), setModel: this._sv('model'), sHealth, sOverride,
+      dProv, setProvName: this._sv('name'), setProvBase: this._sv('base_url'), setProvKey: this._sv('api_key'), setProvModels: this._sv('modelsText'), setProvNote: this._sv('note'),
+      provKeyPh, provOnOpts, dTestHas, dTestTxt, dTestFg, provAcctHas: dProv && !!p, acctN: String(acctRows.length), acctRows,
+      setAcctKey: this._sv('acctKey'), setAcctNote: this._sv('acctNote'), acctAddFn: () => this.addAcct(),
+      dPool, setPoolName: this._sv('name'), setPoolLimit: this._sv('limit'), setPoolStrategy: this._sv('strategy'),
+      poolStratOpts, poolFailOpts, poolLocalOpts, poolDefOpts, scopeOpts, pMembers, pEmpty: dPool && (f.members || []).length === 0,
+      addOpts, setPoolAdd: this._sv('add'), poolAddFn: () => this.poolAdd(),
+      dAssign, aHint, aShowOn, aOnOpts, aShowMode, aModeOpts, aShowPool, setAssignPool: this._sv('pool'), poolOpts,
+      dAccess, aGet: dAccess && st.ptab === 'get', aEdit: dAccess && st.ptab === 'edit' && canA, aView, aOpts, aN: (st.draft || []).length + ' мод.',
+      dKey, kOwner: k ? (k.owner_name || k.sub || '—') : '', kStatus: k ? (!k.active ? 'Отозван' : (k['истёк'] ? 'Истёк' : 'Активен')) : '',
+      kStatusFg: k ? ((k.active && !k['истёк']) ? 'var(--ok-ink)' : 'var(--err-ink)') : '',
+      kCreated: k ? ru(String(k.created_at || '').slice(0, 10)) : '', kTill: k ? (k.till ? 'до ' + ru(k.till) : 'без срока') : '',
+      kLast: k ? (k.last_used_at ? ru(String(k.last_used_at).slice(0, 10)) : 'не вызывался') : '',
+      kSpent: k ? money(k['потрачено_за_день'] || 0) : '',
+      kPoolOpts: keyPoolOpts, setKeyPool: this._sv('pool'), kOpts, kCan,
+      dKeyNew, kSecretHas: !!st.kSecret, kSecret: st.kSecret || '', kFormOn: dKeyNew && !st.kSecret,
+      setKeyName: this._sv('name'), setKeyLimit: this._sv('limit'), kTermOpts,
+      setKeyDate: (e) => { const nf = Object.assign({}, this.state.f); nf.date = e.target.value; this.setState({ f: nf }); },
+      copySecretFn: () => this.copySecret(),
+      dRoute, routeView,
+      f
+    };
+  }
+}
+</script>
+</x-dc>
+</body>
+</html>

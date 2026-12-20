@@ -7,11 +7,15 @@
 """
 from __future__ import annotations
 
+import json
+import secrets
+import time
 import urllib.parse
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
 
+from ..deps import user
 from .desktop_compat import (_внутрь, _json, _json_ответ, _отказ, _параметр_в_пути,
                              _решение_hitl, _список, _тело_как_json)
 
@@ -151,24 +155,91 @@ async def текст_задачей_отделу_веб(fid: str, тело: dict
                               тело=_тело_как_json({"agent_id": агент, "async": True,
                                                    "context": текст[:20000]}), параметры={"async": "1"})
     return _json_ответ(данные) if код < 400 else _отказ(код, данные)
+def _отказ_платформы(ответ: Response) -> Response:
+    """Ответ внутреннего хода с ошибкой — отказом в конверте сайдкара тем же статусом."""
+    try:
+        данные = json.loads(ответ.body)
+    except ValueError:
+        данные = None
+    return _отказ(ответ.status_code, данные)
+
+
+# Готовые PDF под одноразовой ссылкой. `api()` UI разбирает JSON — байты из POST-ответа ему не
+# достать; сайдкар клал файл в «Загрузки» и отдавал путь. Здесь PDF собирается сразу, тем же
+# Authorization, и ложится под случайный токен: ссылка живёт 10 минут, срабатывает один раз и
+# только для того, кто её получил. Память процесса — как карта ждущих заданий чата.
+_ССЫЛКИ_НА_PDF: dict[str, tuple[float, bytes, str, str]] = {}      # токен → (момент, байты, имя, владелец)
+_PDF_ССЫЛКА_ЖИВЁТ = 600.0
+_PDF_ССЫЛОК_МАКС = 256
+
+
+def _владелец(u: dict) -> str:
+    return str((u or {}).get("sub") or (u or {}).get("name") or "")
+
+
+def _ссылка_на_pdf(байты: bytes, имя: str, владелец: str) -> str:
+    сейчас = time.time()
+    for токен, запись in list(_ССЫЛКИ_НА_PDF.items()):
+        if сейчас - запись[0] > _PDF_ССЫЛКА_ЖИВЁТ:
+            _ССЫЛКИ_НА_PDF.pop(токен, None)
+    if len(_ССЫЛКИ_НА_PDF) >= _PDF_ССЫЛОК_МАКС:
+        _ССЫЛКИ_НА_PDF.clear()
+    токен = secrets.token_urlsafe(32)
+    _ССЫЛКИ_НА_PDF[токен] = (сейчас, байты, имя, владелец)
+    return "/api/modules/report-file/" + токен
+
+
 @router.post("/api/modules/agents/report/{run_id}")
 @router.post("/api/modules/runs/report/{run_id}")
-async def отчёт_pdf_веб(run_id: str, тело: dict, запрос: Request) -> Response:
-    """PDF-отчёт прогона по шаблону (`{template}` в теле) — байты платформы; ручка UI — POST,
-    платформы — GET с `format=pdf`. В браузере ответ сохраняется как скачивание."""
-    шаблон = str((тело or {}).get("template") or "")
+async def отчёт_pdf_веб(run_id: str, тело: dict, запрос: Request, u: dict = Depends(user)) -> Response:
+    """PDF-отчёт прогона по шаблону (`{template}` в теле) — собран и ждёт под одноразовой ссылкой
+    (`{ok, url, имя, bytes}`); ручка UI — POST, платформы — GET с `format=pdf`. Прежде байты летели
+    прямо в ответ POST, а `api()` UI разбирает JSON и получал `null` — «Не вышло» на каждом отчёте."""
+    шаблон = str((тело or {}).get("template") or запрос.query_params.get("template") or "")
     параметры: dict = {"format": "pdf"}
     if шаблон:
         параметры["template"] = шаблон
-    return await _внутрь("GET", f"/api/runs/{urllib.parse.quote(run_id)}/report", запрос,
-                         параметры=параметры)
+    ответ = await _внутрь("GET", f"/api/runs/{urllib.parse.quote(run_id)}/report", запрос, параметры=параметры)
+    if not (200 <= ответ.status_code < 300):
+        return _отказ_платформы(ответ)
+    имя = f"abop_{run_id}.pdf"
+    return _json_ответ({"ok": True, "url": _ссылка_на_pdf(ответ.body, имя, _владелец(u)),
+                        "имя": имя, "bytes": len(ответ.body)})
+
+
+@router.get("/api/modules/report-file/{token}")
+async def файл_отчёта_веб(token: str, u: dict = Depends(user)) -> Response:
+    """Отчёт по одноразовой ссылке — тем же входом, что её получил (UI зовёт с Bearer, как всегда):
+    токен без него не работает, ссылка сгорает после первого скачивания или через 10 минут."""
+    запись = _ССЫЛКИ_НА_PDF.pop(token, None)
+    if not запись or time.time() - запись[0] > _PDF_ССЫЛКА_ЖИВЁТ or запись[3] != _владелец(u):
+        raise HTTPException(404, "ссылка на отчёт устарела — соберите отчёт заново")
+    return Response(запись[1], media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="{запись[2]}"'})
+
+
 @router.get("/api/modules/runs/report-html/{run_id}")
 async def отчёт_html_веб(run_id: str, запрос: Request) -> Response:
-    """Тот же отчёт HTML-ом — показать в приложении без сборки PDF."""
+    """Тот же отчёт HTML-ом — показать без сборки PDF; конверт сайдкара `{html}` (он без `ok`)."""
     параметры = {к: v for к, v in запрос.query_params.items()}
     параметры["format"] = "html"
-    return await _внутрь("GET", f"/api/runs/{urllib.parse.quote(run_id)}/report", запрос,
-                         параметры=параметры)
+    ответ = await _внутрь("GET", f"/api/runs/{urllib.parse.quote(run_id)}/report", запрос, параметры=параметры)
+    if not (200 <= ответ.status_code < 300):
+        return _отказ_платформы(ответ)
+    return _json_ответ({"html": ответ.body.decode("utf-8", "replace")})
+
+
+@router.post("/api/modules/agents/author")
+async def собрать_агента_веб(тело: dict, запрос: Request) -> Response:
+    """Собрать агента-цепочку из навыков (семья → навыки → имя) — конверт сайдкара `{ok, agent}`;
+    право собирать и свой отдел проверяет платформа. Отказ — её словом и статусом."""
+    тело_платформы = {к: v for к, v in (тело or {}).items()
+                      if к in ("family", "skills", "name", "member", "output", "graph") and v}
+    код, данные = await _json("POST", "/api/agents/author", запрос, тело=_тело_как_json(тело_платформы), параметры={})
+    if код >= 400:
+        return _отказ(код, данные)
+    return _json_ответ({"ok": True, "agent": данные if isinstance(данные, dict) else {}})
+
 @router.get("/api/modules/runs/templates")
 async def шаблоны_отчётов_веб(запрос: Request) -> list:
     return await _список(запрос, "/api/report-templates", "templates", параметры={})

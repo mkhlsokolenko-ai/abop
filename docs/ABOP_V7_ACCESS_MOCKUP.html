@@ -223,6 +223,7 @@ html[data-theme=light] .v7-dialog{color-scheme:light}.v7-dialog input[type=check
 .px-model-select{display:flex;gap:10px;align-items:center;padding:9px 10px;border-bottom:1px solid var(--w10);font-size:12px}
 .px-model-select input{accent-color:#6366f1}
 .px-model-select span{flex:1;overflow-wrap:anywhere}
+.px-model-select .px-pill{flex:0 0 auto}
 .px-flow{display:flex;align-items:stretch;gap:8px;flex-wrap:wrap}
 .px-step{flex:1;min-width:115px;border:1px solid var(--w10);border-radius:10px;padding:11px;background:var(--w4)}
 .px-step b{display:block;color:var(--ink);font-size:12px;margin-bottom:5px}
@@ -237,6 +238,12 @@ html[data-theme=light] .v7-dialog{color-scheme:light}.v7-dialog input[type=check
 #pxModal .mbox{max-width:790px;width:min(790px,94vw);max-height:88vh;overflow:auto}
 #pxModal .mfoot{position:sticky;bottom:0;background:var(--s80);padding-top:12px}
 @media(max-width:850px){.px-kpis,.px-grid,.px-form{grid-template-columns:1fr}.px-shell .r4-row{grid-template-columns:minmax(100px,1fr) minmax(0,1.3fr) auto;gap:5px;padding:8px}.px-shell .r4-ctl{margin-left:0}.px-block{padding:12px}.px-shell .r4-wrap{padding:12px}}
+.px-chips{display:flex;gap:6px;flex-wrap:wrap}
+.px-chip{position:relative;cursor:pointer;border:1px solid var(--w14);background:var(--w4);color:var(--w62);border-radius:999px;padding:5px 11px;font-size:11.5px;font-weight:550;user-select:none}
+.px-chip input{position:absolute;opacity:0;pointer-events:none}
+.px-chip:has(input:checked){border-color:rgba(129,140,248,.55);background:rgba(99,102,241,.16);color:var(--acc-ink2)}
+.px-chip:hover{border-color:rgba(129,140,248,.45);color:var(--ink)}
+.px-code{padding:11px 13px;border:1px solid var(--w12);border-radius:9px;background:var(--w4);font-family:'JetBrains Mono',monospace;font-size:12px;word-break:break-all;color:var(--ink)}
 </style>
 
 <style>
@@ -317,6 +324,9 @@ html[data-theme=light] .v7-dialog{color-scheme:light}.v7-dialog input[type=check
 #pxModal .px-note{margin-top:5px}
 #pxModal .px-model-select{padding:11px;gap:8px}
 #pxModal .px-model-select .px-btn{padding:5px 8px}
+#pxModal .px-chip{padding:7px 12px;font-size:12px}
+#pxModal .px-code{font-size:11.5px}
+#pxModal [hidden]{display:none!important}
 #mR4Edit .r4-cand{grid-template-columns:16px minmax(110px,1.5fr) minmax(60px,.7fr) minmax(60px,.7fr) minmax(70px,.8fr);gap:7px;margin:0;padding:9px 5px}
 #mR4Edit .r4-cand>span:last-child{grid-column:2/-1}
 #mR4Publish .r4-diff{grid-template-columns:1fr 1fr 18px 1fr}
@@ -757,7 +767,7 @@ html[data-theme=light] .v7-dialog{color-scheme:light}.v7-dialog input[type=check
             <div style="display: flex; align-items: center; gap: 14px; padding: 12px 18px; border-radius: 14px; background: rgba(16,185,129,.08); border: 1px solid rgba(52,211,153,.3); flex-wrap: wrap;">
               <span style="width: 8px; height: 8px; flex: none; border-radius: 9999px; background: #34d399;"></span>
               <span style="font-size: 12.5px; font-weight: 600;">Каскад standard жив</span>
-              <span style="font-family: 'JetBrains Mono', monospace; font-size: 11.5px; color: var(--w50);">deepseek-v4-pro · резерв local/qwen3-30b-a3b · откатов 7 за 30 дн</span>
+              <span style="font-family: 'JetBrains Mono', monospace; font-size: 11.5px; color: var(--w50);">deepseek-v4-pro · резерв qwen3-30b-a3b · откатов 7 за 30 дн</span>
               <div style="flex: 1;"></div>
               <span style="font-family: 'JetBrains Mono', monospace; font-size: 11.5px; color: var(--w55);">A6000 · кредит ~16 ч</span>
               <button onclick="toast('Каскад проверен: DeepSeek отвечает 480 мс')" style="padding: 7px 12px; border: 1px solid var(--w14); border-radius: 9px; background: var(--w5); color: var(--ink); font-size: 11.5px; font-weight: 600;">Проверить</button>
@@ -1525,7 +1535,7 @@ html[data-theme=light] .v7-dialog{color-scheme:light}.v7-dialog input[type=check
                   <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: var(--w62);">профили · куда уходят прогоны и чат</span>
                   <div style="display: flex; align-items: center; gap: 12px; padding: 16px 18px; border-radius: 14px; background: var(--w5); border: 1px solid var(--w10); flex-wrap: wrap;">
                     <div style="flex: 1 1 240px; min-width: 0;"><div style="font-size: 13.5px; font-weight: 650;">Основной профиль</div><div style="font-size: 12px; color: var(--w55); margin-top: 2px;">прогоны агентов и чат — модель по умолчанию</div></div>
-                    <select style="padding: 8px 10px; border: 1px solid var(--w12); border-radius: 9px; background: var(--s80); color: var(--ink); font-size: 12px;"><option>deepseek-v4-pro</option><option>local/qwen3-30b-a3b</option><option>deepseek-v4-flash</option></select>
+                    <select style="padding: 8px 10px; border: 1px solid var(--w12); border-radius: 9px; background: var(--s80); color: var(--ink); font-size: 12px;"><option>deepseek-v4-pro</option><option>qwen3-30b-a3b</option><option>deepseek-v4-flash</option></select>
                     <select style="padding: 8px 10px; border: 1px solid var(--w12); border-radius: 9px; background: var(--s80); color: var(--ink); font-size: 12px;" title="Температура"><option>0.2</option><option>0.0</option><option>0.5</option><option>0.8</option></select>
                     <span style="padding: 4px 11px; border-radius: 9999px; background: rgba(16,185,129,.14); border: 1px solid rgba(16,185,129,.32); color: var(--ok-ink); font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 700;">по умолчанию</span>
                   </div>
@@ -1543,7 +1553,7 @@ html[data-theme=light] .v7-dialog{color-scheme:light}.v7-dialog input[type=check
                   </div>
                   <div style="display: flex; align-items: center; gap: 12px; padding: 16px 18px; border-radius: 14px; background: var(--w5); border: 1px solid var(--w10); flex-wrap: wrap;">
                     <div style="flex: 1 1 240px; min-width: 0;"><div style="font-size: 13.5px; font-weight: 650;">Периметровый профиль</div><div style="font-size: 12px; color: var(--w55); margin-top: 2px;">без выхода наружу — для чувствительных данных</div></div>
-                    <select style="padding: 8px 10px; border: 1px solid var(--w12); border-radius: 9px; background: var(--s80); color: var(--ink); font-size: 12px;"><option>local-qwen-32b</option><option>local/qwen3-30b-a3b</option></select>
+                    <select style="padding: 8px 10px; border: 1px solid var(--w12); border-radius: 9px; background: var(--s80); color: var(--ink); font-size: 12px;"><option>local-qwen-32b</option><option>qwen3-30b-a3b</option></select>
                     <select style="padding: 8px 10px; border: 1px solid var(--w12); border-radius: 9px; background: var(--s80); color: var(--ink); font-size: 12px;" title="Температура"><option>0.5</option><option>0.2</option></select>
                     <button onclick="toast('Периметровый профиль назначен профилем по умолчанию')" style="padding: 6px 12px; border: 1px solid var(--w14); border-radius: 9px; background: var(--w5); color: var(--ink); font-size: 11.5px; font-weight: 600;">сделать основным</button>
                   </div>
@@ -1570,7 +1580,7 @@ html[data-theme=light] .v7-dialog{color-scheme:light}.v7-dialog input[type=check
                       <span style="padding: 3px 9px; border-radius: 9999px; background: rgba(16,185,129,.16); color: var(--ok-ink); font-size: 11px; font-weight: 700;">включён</span>
                       <span style="margin-left: auto; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w45);">кредит ~16 ч</span>
                     </div>
-                    <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w60);">82.79.85.125:42242 · Qwen3-30B-A3B · без выхода наружу · модели: local/qwen3-30b-a3b</div>
+                    <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w60);">82.79.85.125:42242 · Qwen3-30B-A3B · без выхода наружу · модели: qwen3-30b-a3b</div>
                     <div style="display: flex; gap: 6px; flex-wrap: wrap;">
                       <button onclick="toast('Свой бокс: 200 OK · A6000 · загрузка 31 %')" style="padding: 6px 11px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--w72); font-size: 11.5px;">Тест</button>
                       <button onclick="toast('Провайдер выключен')" style="padding: 6px 11px; border: 1px solid rgba(239,68,68,.3); border-radius: 8px; background: transparent; color: var(--err-ink); font-size: 11.5px;">Выключить</button>
@@ -1578,19 +1588,19 @@ html[data-theme=light] .v7-dialog{color-scheme:light}.v7-dialog input[type=check
                   </div>
                   <div style="border: 1px dashed var(--w14); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px;">
                     <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-                      <span style="font-size: 13px; font-weight: 700; color: var(--w60);">RouteAI · резерв</span>
+                      <span style="font-size: 13px; font-weight: 700; color: var(--w60);">RouterAI · резерв</span>
                       <span style="padding: 3px 9px; border-radius: 9999px; background: var(--w8); color: var(--w66); font-size: 11px; font-weight: 700;">выключен</span>
                     </div>
                     <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w50);">платный резерв каскада · маршрут по токенам</div>
                     <div style="display: flex; gap: 6px; flex-wrap: wrap;">
-                      <button onclick="toast('RouteAI включён — платный резерв в каскаде')" style="padding: 6px 11px; border: 1px solid rgba(16,185,129,.3); border-radius: 8px; background: rgba(16,185,129,.13); color: var(--ok-ink); font-size: 11.5px; font-weight: 600;">Включить</button>
+                      <button onclick="toast('RouterAI включён — платный резерв в каскаде')" style="padding: 6px 11px; border: 1px solid rgba(16,185,129,.3); border-radius: 8px; background: rgba(16,185,129,.13); color: var(--ok-ink); font-size: 11.5px; font-weight: 600;">Включить</button>
                     </div>
                   </div>
                 </div>
 
                 <div style="padding: 14px 16px; border-radius: 14px; background: var(--w4); border: 1px solid var(--w10);">
                   <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase; color: var(--w62);">каскад standard</div>
-                  <div style="margin-top: 6px; font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--w72);">deepseek-v4-pro → local/qwen3-30b-a3b → RouteAI · откатов 7 за 30 дн · все на local</div>
+                  <div style="margin-top: 6px; font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--w72);">deepseek-v4-pro → qwen3-30b-a3b → RouterAI · откатов 7 за 30 дн · все на local</div>
                 </div>
                 <div style="padding: 14px 16px; border-radius: 14px; background: rgba(245,158,11,.08); border: 1px solid rgba(245,158,11,.28);">
                   <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 700; letter-spacing: .8px; text-transform: uppercase; color: var(--warn-ink);">без виртуального ключа</div>
@@ -1687,7 +1697,7 @@ html[data-theme=light] .v7-dialog{color-scheme:light}.v7-dialog input[type=check
               <div style="padding: 20px; border-radius: 16px; background: rgba(245,158,11,.09); border: 1px solid rgba(245,158,11,.28);">
                 <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: .8px; color: var(--warn-ink); text-transform: uppercase;">откатов модели</div>
                 <div style="margin-top: 12px; font-family: 'JetBrains Mono', monospace; font-size: 30px; font-weight: 700; color: var(--warn-ink);">7</div>
-                <div style="margin-top: 4px; font-size: 12px; color: var(--w50);">все на local/qwen3-30b-a3b · 0 ₽</div>
+                <div style="margin-top: 4px; font-size: 12px; color: var(--w50);">все на qwen3-30b-a3b · 0 ₽</div>
               </div>
             </div>
 
@@ -1726,7 +1736,7 @@ html[data-theme=light] .v7-dialog{color-scheme:light}.v7-dialog input[type=check
               </div>
               <div style="display: grid; grid-template-columns: 1.2fr .7fr 1fr .6fr .8fr .7fr; padding: 11px 16px; border-top: 1px solid var(--w6); align-items: center;">
                 <span style="font-size: 13px; font-weight: 600;">Дайджест задач</span><span style="font-size: 12px; color: var(--w60);">Менеджмент</span>
-                <span style="font-family: 'JetBrains Mono', monospace; font-size: 11.5px;">local/qwen3-30b-a3b</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px;">27</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px;">310 000</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--ok-ink); font-weight: 700;">0 ₽</span>
+                <span style="font-family: 'JetBrains Mono', monospace; font-size: 11.5px;">qwen3-30b-a3b</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px;">27</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px;">310 000</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--ok-ink); font-weight: 700;">0 ₽</span>
               </div>
               <div style="display: grid; grid-template-columns: 1.2fr .7fr 1fr .6fr .8fr .7fr; padding: 11px 16px; border-top: 1px solid var(--w6); align-items: center;">
                 <span style="font-size: 13px; font-weight: 600;">Контролёр лимитов</span><span style="font-size: 12px; color: var(--w60);">Финансы</span>
@@ -2912,7 +2922,7 @@ html[data-theme=light] .v7-dialog{color-scheme:light}.v7-dialog input[type=check
   <div class="mbody"><label class="mfld"><span>субъект</span><select><option>Агент «Аудитор 1С»</option><option>b.buhgalter</option></select></label>
 <label class="mfld"><span>отдел</span><select><option>Аудит</option><option>Менеджмент</option><option>Финансы</option></select></label>
 <label class="mfld"><span>задача</span><select><option>Прогоны</option><option>Чат</option><option>Код</option></select></label>
-<label class="mfld"><span>поверхность</span><select><option>Веб</option><option>Десктоп</option><option>Тонкий клиент</option><option>Агент</option></select></label><div class="mrow"><span style="flex: 1;">Пул для прогонов</span><span><span style="padding: 4px 10px; border-radius: 9999px; background: rgba(99,102,241,.12); color: var(--acc-ink2); font-family: 'JetBrains Mono', monospace; font-size: 10.5px; font-weight: 700;">периметр</span></span></div><div class="mrow"><span style="flex: 1;">R‑04 · разрешённая модель</span><span><span style="padding: 3px 9px; border: 1px solid rgba(129,140,248,.4); border-radius: 9999px; background: rgba(99,102,241,.14); color: var(--acc-ink2); font-family: 'JetBrains Mono', monospace; font-size: 10.5px; font-weight: 700;">local/qwen3-30b-a3b</span></span></div><div class="mrow"><span style="flex: 1;">MCP · отчёты</span><span><span style="padding: 3px 9px; border-radius: 9999px; background: rgba(16,185,129,.12); color: var(--ok-ink); font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 700;">✓ чтение</span></span></div></div>
+<label class="mfld"><span>поверхность</span><select><option>Веб</option><option>Десктоп</option><option>Тонкий клиент</option><option>Агент</option></select></label><div class="mrow"><span style="flex: 1;">Пул для прогонов</span><span><span style="padding: 4px 10px; border-radius: 9999px; background: rgba(99,102,241,.12); color: var(--acc-ink2); font-family: 'JetBrains Mono', monospace; font-size: 10.5px; font-weight: 700;">периметр</span></span></div><div class="mrow"><span style="flex: 1;">R‑04 · разрешённая модель</span><span><span style="padding: 3px 9px; border: 1px solid rgba(129,140,248,.4); border-radius: 9999px; background: rgba(99,102,241,.14); color: var(--acc-ink2); font-family: 'JetBrains Mono', monospace; font-size: 10.5px; font-weight: 700;">qwen3-30b-a3b</span></span></div><div class="mrow"><span style="flex: 1;">MCP · отчёты</span><span><span style="padding: 3px 9px; border-radius: 9999px; background: rgba(16,185,129,.12); color: var(--ok-ink); font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 700;">✓ чтение</span></span></div></div>
   <div class="mfoot"><span class="mnote">Показан пример результата, не проверка действующих прав.</span><button class="mghost" onclick="closeModal('mDrawCheck')">Закрыть</button><button type="button" class="mpri" disabled>Проверить</button></div>
 </div></div>
 
@@ -2925,18 +2935,18 @@ html[data-theme=light] .v7-dialog{color-scheme:light}.v7-dialog input[type=check
 <div class="ovl" id="mDrawPool" role="dialog" aria-modal="true" aria-label="Настройка пула · standard" onclick="ovlClose(event, 'mDrawPool')"><div class="mbox">
   <div class="mhead"><b>Настройка пула · standard</b><span class="msub">каскад, лимит и назначения</span><button class="mclose" onclick="closeModal('mDrawPool')" aria-label="Закрыть">✕</button></div>
   <div class="mbody"><label class="mfld"><span>стратегия</span><select><option>Каскад</option><option>Балансировка</option></select></label>
-<label class="mfld"><span>1 · основная модель</span><select><option>deepseek-v4-pro</option><option>local/qwen3-30b-a3b</option><option>deepseek-v4-flash</option></select></label>
-<label class="mfld"><span>2 · резерв</span><select><option>local/qwen3-30b-a3b</option><option>deepseek-v4-flash</option><option>—</option></select></label>
-<label class="mfld"><span>3 · резерв</span><select><option>—</option><option>deepseek-v4-pro</option><option>local/qwen3-30b-a3b</option><option>deepseek-v4-flash</option></select></label><label class="mfld"><span>бюджет, ₽/сутки</span><input type="number" value="2000"/></label></div>
+<label class="mfld"><span>1 · основная модель</span><select><option>deepseek-v4-pro</option><option>qwen3-30b-a3b</option><option>deepseek-v4-flash</option></select></label>
+<label class="mfld"><span>2 · резерв</span><select><option>qwen3-30b-a3b</option><option>deepseek-v4-flash</option><option>—</option></select></label>
+<label class="mfld"><span>3 · резерв</span><select><option>—</option><option>deepseek-v4-pro</option><option>qwen3-30b-a3b</option><option>deepseek-v4-flash</option></select></label><label class="mfld"><span>бюджет, ₽/сутки</span><input type="number" value="2000"/></label></div>
   <div class="mfoot"><span class="mnote">Макет: изменения не сохраняются.</span><button class="mghost" onclick="closeModal('mDrawPool')">Закрыть</button><button type="button" class="mpri" disabled>Сохранить</button></div>
 </div></div>
 
 <div class="ovl" id="mDrawLocalPool" role="dialog" aria-modal="true" aria-label="Настройка пула · периметр" onclick="ovlClose(event, 'mDrawLocalPool')"><div class="mbox">
   <div class="mhead"><b>Настройка пула · периметр</b><span class="msub">каскад, лимит и назначения</span><button class="mclose" onclick="closeModal('mDrawLocalPool')" aria-label="Закрыть">✕</button></div>
   <div class="mbody"><label class="mfld"><span>стратегия</span><select><option>Каскад</option><option>Балансировка</option></select></label>
-<label class="mfld"><span>1 · основная модель</span><select><option>local/qwen3-30b-a3b</option></select></label>
+<label class="mfld"><span>1 · основная модель</span><select><option>qwen3-30b-a3b</option></select></label>
 <label class="mfld"><span>2 · резерв</span><select><option>—</option></select></label>
-<label class="mfld"><span>3 · резерв</span><select><option>—</option><option>local/qwen3-30b-a3b</option></select></label><label class="mfld"><span>бюджет, ₽/сутки</span><input type="number" value="500"/></label></div>
+<label class="mfld"><span>3 · резерв</span><select><option>—</option><option>qwen3-30b-a3b</option></select></label><label class="mfld"><span>бюджет, ₽/сутки</span><input type="number" value="500"/></label></div>
   <div class="mfoot"><span class="mnote">Макет: изменения не сохраняются.</span><button class="mghost" onclick="closeModal('mDrawLocalPool')">Закрыть</button><button type="button" class="mpri" disabled>Сохранить</button></div>
 </div></div>
 
@@ -3142,7 +3152,7 @@ function openAudit(){if(!D){nav('admin','audit');refreshAudit()}else{popup('Жу
 function traceView(title='Логи и трассы',run='job-7f31'){popup(title,note('Локальная трасса из сценария v6. Ни Grafana, ни метрики реального сервера не вызываются.')+card(run, row('Чтение','OpenProject · 0,4 с',pill('завершено','ok'))+row('Расчёт','Критический путь · 2,1 с',pill('завершено','ok'))+row('Доставка','Черновик письма подрядчику',pill('ждёт человека','warn')))+card('Провенанс',note('job-7f31 · deepseek-v4-pro · 14 200 + 6 804 токенов · 18 ₽')+note('Состояние: '+S.gate)),B(D?'Прогоны':'Обзор','nav:'+(D?'runs':'over'))+B('Скачать трассу','tracecsv')+B('Закрыть','close'))}
 function refreshSecurity(){let n=id('v7-security');if(!n)return;let list=[['password','Пароль по умолчанию','access'],['sandbox','Песочница выключена','limits'],['connector','1С · секрет истёк','conn']].filter(([k])=>!S.security[k]);n.innerHTML=list.length?'<div class="v7-cap">Требуют действия · '+list.length+'</div>'+list.map(([k,t,s])=>B(t,'nav:settings:'+s,'b-irr','title="'+esc(t)+'"')).join(''):'<span class="v7-pill ok">Контур проверен · демо</span>'}
 function securityFix(k,x){let info={password:['Сменить пароль по умолчанию','В демонстрации пароль не запрашивается и не хранится. Подтвердите смену на стенде.'],sandbox:['Включить песочницу','Исполнение кода ограничено изолированным контуром. Изменение применяется к локальному сценарию.'],connector:['Восстановить доступ 1С','Заменяется ссылка на секрет; фактический пароль не нужен.']}[k];confirm(info[0],note(info[1]),()=>{S.security[k]=true;let r=x?.closest('.v7-card,div[style*="border-bottom"],.row');if(r){x.textContent='настроено';x.classList.add('v7-mark')}log(info[0]+' · подтверждено в демо','Менеджмент','успех','Безопасность');refreshSecurity()})}
-const spendRows=[['Управляющий графиком','Менеджмент','deepseek-v4-pro',31,604000,402],['Аудитор 1С','Аудит','deepseek-v4-pro',48,1120000,398],['Контролёр лимитов','Финансы','deepseek-v4-flash',22,366000,130],['Дайджест задач','Менеджмент','local/qwen3-30b-a3b',27,310000,0]];
+const spendRows=[['Управляющий графиком','Менеджмент','deepseek-v4-pro',31,604000,402],['Аудитор 1С','Аудит','deepseek-v4-pro',48,1120000,398],['Контролёр лимитов','Финансы','deepseek-v4-flash',22,366000,130],['Дайджест задач','Менеджмент','qwen3-30b-a3b',27,310000,0]];
 let billMode='Агент',billDept='Все отделы',billPeriod='30 дней',billPage=1,billSort='Расход';
 function spendAdd(){let el=q(D?'#s-spend .flow > div':'#scr-spend > div');if(!el)return;let content=box('v7-spend',card('Провенанс расходов', '<div class="v7-toolbar">'+pill('273 ₽ не атрибутировано','warn')+pill('Причина остановки не установлена','warn')+'</div>'+note('1 240 ₽ итого − 967 ₽ DeepSeek − 0 ₽ собственный бокс = 273 ₽. 22% запросов собственного бокса не равны доле расходов.')+note('7 откатов модели сами по себе не означают остановку агента.'),B('Логи и трассы','trace')+B('Лимиты','nav:settings:limits'))+card('Разрез по расходам · сводная', '<div class="v7-toolbar"><label>Разрез <select class="v7-input" id="v7-bill-mode"><option>Агент</option><option>Отдел</option><option>Модель</option></select></label><label>Отдел <select class="v7-input" id="v7-bill-dept"><option>Все отделы</option><option>Менеджмент</option><option>Аудит</option><option>Финансы</option></select></label><label>Сортировка <select class="v7-input" id="v7-bill-sort"><option>Расход</option><option>Прогоны</option><option>Токены</option></select></label>'+B('Экспорт CSV','billcsv','b-do primary')+'</div><div id="v7-bill-rows"></div>'+note('Частичный срез: 4 строки из демонстрации. Не равен полному биллингу.')));let first=el.children[1];if(first)first.insertAdjacentHTML('afterend',content);else insert(el,content);refreshBill()}
 function billData(){let map=new Map(),idx={Агент:0,Отдел:1,Модель:2}[billMode];if(billPeriod!=='30 дней')return [];spendRows.filter(r=>billDept==='Все отделы'||r[1]===billDept).forEach(r=>{let k=r[idx],a=map.get(k)||[k,0,0,0];a[1]+=r[3];a[2]+=r[4];a[3]+=r[5];map.set(k,a)});return [...map.values()].sort((a,b)=>b[{Расход:3,Прогоны:1,Токены:2}[billSort]]-a[{Расход:3,Прогоны:1,Токены:2}[billSort]])}
@@ -3449,22 +3459,25 @@ window.ABOP_V7={version:'7',surface:surface(),state:S,action,screen:()=>current(
 })();
 
 </script>
-<div class="ovl" id="pxModal" role="dialog" aria-modal="true" aria-label="Настройка LLM Proxy" onclick="ovlClose(event,'pxModal')"><div class="mbox wide"><div class="mhead"><b id="px-modal-title"></b><span class="msub" id="px-modal-sub"></span><button class="mclose" onclick="closeModal('pxModal')" aria-label="Закрыть">✕</button></div><div class="mbody" id="px-modal-body"></div><div class="mfoot"><span class="mnote" id="px-modal-note">Изменения только в сеансе макета.</span><button class="mghost" onclick="closeModal('pxModal')">Отмена</button><button class="mpri" id="px-modal-save" onclick="px.save()">Сохранить</button></div></div></div>
+<div class="ovl" id="pxModal" role="dialog" aria-modal="true" aria-label="Настройка LLM Proxy" onclick="ovlClose(event,'pxModal')"><div class="mbox wide"><div class="mhead"><b id="px-modal-title"></b><span class="msub" id="px-modal-sub"></span><button class="mclose" onclick="closeModal('pxModal')" aria-label="Закрыть">✕</button></div><div class="mbody" id="px-modal-body"></div><div class="mfoot"><span class="mnote" id="px-modal-note">Изменения только в сеансе макета.</span><button class="mghost" id="px-modal-cancel" onclick="closeModal('pxModal')">Отмена</button><button class="mpri" id="px-modal-save" onclick="px.save()">Сохранить</button></div></div></div>
 <script>
 var r4 = (function () {
   'use strict';
   var MONO = "'JetBrains Mono', monospace";
   var M = [
-    { id: 'local/qwen3-30b-a3b', c: 'local', prov: 'свой бокс', pin: 0, pout: 0 },
-    { id: 'deepseek-v4-flash', c: 'cloud', prov: 'RouteAI', pin: 13, pout: 25 },
-    { id: 'deepseek-v4-pro', c: 'cloud', prov: 'RouteAI', pin: 39, pout: 78 },
-    { id: 'qwen3-30b-a3b-instruct-2507', c: 'cloud', prov: 'RouteAI', pin: 18, pout: 72 },
-    { id: 'qwen3.8-27b', c: 'cloud', prov: 'RouteAI', pin: 32, pout: 230 },
-    { id: 'GLM-5.4', c: 'sub', prov: 'адаптер', pin: null, pout: null },
-    { id: 'chatgpt-sub/gpt-5.6-luna', c: 'sub', prov: 'адаптер', pin: null, pout: null }
+    { id: 'deepseek-v4-pro', c: 'cloud', prov: 'DeepSeek', pin: 39, pout: 78 },
+    { id: 'deepseek-v4-flash', c: 'cloud', prov: 'DeepSeek', pin: 13, pout: 25 },
+    { id: 'glm-4.5', c: 'cloud', prov: 'GLM (Z.AI)', pin: null, pout: null },
+    { id: 'glm-4.5-air', c: 'cloud', prov: 'GLM (Z.AI)', pin: null, pout: null },
+    { id: 'glm-4.6', c: 'cloud', prov: 'GLM (Z.AI)', pin: null, pout: null },
+    { id: 'glm-5.4', c: 'cloud', prov: 'GLM (Z.AI)', pin: null, pout: null },
+    { id: 'minimax/minimax-m4', c: 'cloud', prov: 'RouterAI', pin: null, pout: null },
+    { id: 'gpt-6.2-sol', c: 'sub', prov: 'ChatGPT подписка', pin: null, pout: null },
+    { id: 'gpt-5.6-luna', c: 'sub', prov: 'ChatGPT подписка', pin: null, pout: null },
+    { id: 'qwen3-30b-a3b', c: 'local', prov: 'Свой бокс · vLLM', pin: 0, pout: 0 }
   ];
-  var CL = { local: 'свой бокс', cloud: 'облако', sub: 'подписка' };
-  var POOLS = { standard: ['deepseek-v4-pro', 'local/qwen3-30b-a3b', 'deepseek-v4-flash', 'GLM-5.4'], 'периметр': ['local/qwen3-30b-a3b'] };
+  var CL = { local: 'локально', cloud: 'облако', sub: 'подписка' };
+  var POOLS = { standard: ['deepseek-v4-pro', 'glm-5.4', 'qwen3-30b-a3b', 'gpt-6.2-sol'], 'периметр': ['qwen3-30b-a3b'] };
   /* платформенный уровень (realm-роли Keycloak, server/deps.py _LEVELS) — как сейчас и «уровень» человека */
   var LEVELS = [['analyst', 'аналитик'], ['manager', 'менеджер'], ['support', 'поддержка'], ['admin', 'админ']];
   var LEVEL_HINT = { analyst: 'вход аналитика', manager: 'вход менеджера', support: 'вход саппорта', admin: 'вход админа' };
@@ -3511,7 +3524,7 @@ var r4 = (function () {
     AGENTS[d[0]] = ROSTER[d[0]].map(function (r) { return [r[0], r[1], r[0], false, r[2]]; });
   });
   AGENTS.audit.push(['digital-auditor', 'Цифровой аудитор', 'investigator-1c', true, '']);
-  var GROUPS = [['local/*', 'все модели своего бокса'], ['pool:standard', 'пул standard'], ['pool:периметр', 'пул периметр'], ['provider:RouteAI', 'все RouteAI']];
+  var GROUPS = [['local/*', 'все модели своего бокса'], ['pool:standard', 'пул standard'], ['pool:периметр', 'пул периметр'], ['provider:RouterAI', 'все RouterAI']];
   /* группы редактора: статические + все профили партнёрского слоя (px дописывает пулы после загрузки r4 — поэтому функция, а не константа) */
   function groups() {
     var g = GROUPS.slice();
@@ -3527,8 +3540,8 @@ var r4 = (function () {
   /* живой блок «как сейчас» (webapp/src/template.html:3726-3771): платформенный уровень × отдел */
   var LIVE = {
     fail: true, org: L('inh'),
-    roles: { analyst: L('allow', ['deepseek-v4-flash', 'local/qwen3-30b-a3b']), manager: L('allow', ['pool:standard']), support: L('inh'), admin: L('inh') },
-    depts: { audit: L('allow', ['local/*']), finance: L('inh'), management: L('allow', ['deepseek-v4-pro', 'chatgpt-sub/gpt-5.6-luna']) }
+    roles: { analyst: L('allow', ['deepseek-v4-flash', 'qwen3-30b-a3b']), manager: L('allow', ['pool:standard']), support: L('inh'), admin: L('inh') },
+    depts: { audit: L('allow', ['local/*']), finance: L('inh'), management: L('allow', ['deepseek-v4-pro', 'gpt-5.6-luna']) }
   };
   function ids(list) { return list.map(function (m) { return m.id; }); }
   function poolsOf(id) { return Object.keys(POOLS).filter(function (p) { return POOLS[p].indexOf(id) >= 0; }); }
@@ -3596,12 +3609,12 @@ var r4 = (function () {
   function reset() {
     pub = { rev: 7, at: '17.12 11:40', by: 'admin', fail: true, surf: { chat: true, stream: true, catalog: true, v1: true, runs: false },
       org: L('inh'),
-      depts: { audit: L('allow', ['local/*']), finance: L('inh'), management: L('allow', ['deepseek-v4-pro', 'chatgpt-sub/gpt-5.6-luna']) },
-      roles: { 'role:audit:investigator-1c': L('allow', ['local/qwen3-30b-a3b']), 'role:management:project-manager': L('allow', ['pool:standard']) },
+      depts: { audit: L('allow', ['local/*']), finance: L('inh'), management: L('allow', ['deepseek-v4-pro', 'gpt-5.6-luna']) },
+      roles: { 'role:audit:investigator-1c': L('allow', ['qwen3-30b-a3b']), 'role:management:project-manager': L('allow', ['pool:standard']) },
       people: { 'person:u-5': L('allow', ['local/*', 'deepseek-v4-pro']) },
       agents: {} };
     hist = [
-      { rev: 7, at: '17.12 11:40', by: 'admin', text: 'Отдел «Аудит» → local/* · Роль «Следователь 1С» → local/qwen3-30b-a3b', snap: snap(pub) },
+      { rev: 7, at: '17.12 11:40', by: 'admin', text: 'Отдел «Аудит» → local/* · Роль «Следователь 1С» → qwen3-30b-a3b', snap: snap(pub) },
       { rev: 6, at: '16.12 19:05', by: 'admin', text: 'Старт политики R-04: слои отделов и ролей, fail-closed включён', snap: null },
       { rev: 5, at: '16.12 18:40', by: 'admin', text: 'Контур: наследовать (политики нет — состояние до R-04)', snap: null }];
     draft = { layers: { 'dept:finance': L('allow', ['local/*', 'deepseek-v4-pro']), 'role:finance:auditor-1c': L('allow', ['local/*']) }, surf: {}, fail: null, log: [
@@ -3877,7 +3890,7 @@ var r4 = (function () {
         var n = expand(g[0]).filter(function (id) { return c.state === 'all' || c.models.indexOf(id) >= 0; }).length;
         return '<button type="button" class="r4-chip grp' + (ed.items.indexOf(g[0]) >= 0 ? ' on' : '') + '"' + (n ? ' ' + oc('r4.edItem', g[0]) : ' disabled style="opacity:.45;"') + ' title="' + g[1] + ' — живая ссылка: раскрывается в модели на момент вызова, состав меняется — политика следует">' + g[0] + ' · ' + n + '</button>';
       }).join('') + '<span class="r4-note">группа ≠ список: новые модели в ней следуют сами</span></div>';
-      b += '<div class="r4-f"><span class="r4-cap2">контур</span>' + seg('c', [['all', 'все'], ['local', 'свой бокс'], ['cloud', 'облако'], ['sub', 'подписка']]) + '<span class="r4-cap2">провайдер</span>' + seg('p', [['all', 'все'], ['RouteAI', 'RouteAI'], ['свой бокс', 'свой бокс'], ['адаптер', 'адаптер']]) + '<span class="r4-cap2">цена</span>' + seg('price', [['all', 'все'], ['free', '0 ₽'], ['lt20', 'до 20 ₽/Мток']]) + '</div>';
+      b += '<div class="r4-f"><span class="r4-cap2">контур</span>' + seg('c', [['all', 'все'], ['local', 'свой бокс'], ['cloud', 'облако'], ['sub', 'подписка']]) + '<span class="r4-cap2">провайдер</span>' + seg('p', [['all', 'все'], ['DeepSeek', 'DeepSeek'], ['GLM (Z.AI)', 'GLM'], ['RouterAI', 'RouterAI'], ['ChatGPT подписка', 'ChatGPT'], ['Свой бокс · vLLM', 'свой бокс']]) + '<span class="r4-cap2">цена</span>' + seg('price', [['all', 'все'], ['free', '0 ₽'], ['lt20', 'до 20 ₽/Мток']]) + '</div>';
       b += '<div class="r4-f"><input class="r4-in" id="r4e-q" style="flex: 1; min-width: 200px;" placeholder="поиск по имени модели…" value="' + esc(ed.f.q) + '" oninput="r4.edQ(this.value)"><span class="r4-note" id="r4e-count"></span></div>';
       b += '<div class="r4-box" id="r4e-list">' + candsHtml() + '</div>';
       var n = setOf(ed).length, g = ed.items.filter(isGroup).length;
@@ -3953,78 +3966,254 @@ var px=(()=>{
 'use strict';
 const $=id=>document.getElementById(id), E=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])), J=x=>E(JSON.stringify(x));
 const M=r4.catalog, pools=r4.pools, subjects=r4.subjects(), sk=s=>[s.kind,s.dept||'',s.id||''].join('|'), subject=k=>subjects.find(s=>sk(s)===k), scope=s=>s.kind==='org'?'Организация':s.kind==='dept'?r4.who(s):r4.who({kind:'dept',dept:s.dept})+' / '+({role:'роль',person:'человек',agent:'агент'}[s.kind])+' / '+r4.who(s);
-const provider=[{name:'RouteAI',kind:'Облако',addr:'OpenAI-совместимый API',on:true,auth:'sk-3••••5688',test:'Не проверен'},{name:'свой бокс',kind:'Локальный · vLLM',addr:'Внутренний endpoint',on:true,auth:'••••',test:'Не проверен'},{name:'адаптер',kind:'Подписка',addr:'Адаптер модели',on:true,auth:'Хранилище секретов',test:'Не проверен'}];
-// Seed additional illustrative profiles using existing catalog. No grants implied.
-pools.coding=['GLM-5.4','deepseek-v4-pro'];pools.research=['chatgpt-sub/gpt-5.6-luna','deepseek-v4-pro'];pools.analytics=['deepseek-v4-pro','local/qwen3-30b-a3b'];
-const meta={coding:{budget:3000,alg:'Приоритетный каскад'},research:{budget:3000,alg:'Приоритетный каскад'},analytics:{budget:2000,alg:'Минимальная цена'},standard:{budget:5000,alg:'Приоритетный каскад'},'периметр':{budget:0,alg:'Приоритетный каскад'}};
+const DEPTS=[['analytics','Аналитика'],['architecture','Архитектура'],['audit','Аудит'],['credit','Кредитование'],['critic','Критик'],['decisions','Решения'],['engineering','Инженер'],['finance','Финансы'],['management','Менеджмент'],['methodology','Методология'],['product','Продукт'],['research','Ресёрч']];
+const ALGS={priority:'Приоритетный каскад',round:'Круговой баланс'};
+const provider=[
+ {id:'deepseek',name:'DeepSeek',kind:'Облако',addr:'https://api.deepseek.com',vault:true,on:true,test:'',accts:[],note:''},
+ {id:'GLM',name:'GLM (Z.AI)',kind:'Облако',addr:'https://api.z.ai/api/paas/v4',vault:true,on:true,test:'',accts:[{id:'zai-kit',note:'Z.AI coding plan · проверен 17.12',on:true}],note:''},
+ {id:'routerai',name:'RouterAI',kind:'Облако',addr:'https://routerai.ru/api/v1',vault:true,on:true,test:'',accts:[],note:''},
+ {id:'chatgpt-sub',name:'ChatGPT подписка',kind:'Подписка · Codex OAuth',addr:'http://127.0.0.1:3456',vault:true,on:true,test:'',accts:[],note:'локальный адаптер подписки'},
+ {id:'local',name:'Свой бокс · vLLM',kind:'Локальный · vLLM',addr:'http://82.79.85.125:42242/v1',vault:false,on:true,health:'ConnectError',test:'',accts:[],note:'qwen3-30b-a3b на своём GPU',model:'qwen3-30b-a3b'}
+];
+// иллюстративные профили поверх живого каталога; прав не выдаёт
+pools['периметр']=pools['периметр']||['qwen3-30b-a3b'];pools.coding=['glm-5.4','deepseek-v4-pro'];pools.research=['gpt-5.6-luna','deepseek-v4-pro'];pools.analytics=['deepseek-v4-pro','qwen3-30b-a3b'];
+const meta={
+ standard:{budget:5000,alg:'priority',failover:true,local:false,def:true,dept:['management','audit','credit']},
+ coding:{budget:3000,alg:'priority',failover:true,local:false,def:false,dept:[]},
+ research:{budget:3000,alg:'priority',failover:false,local:false,def:false,dept:['product']},
+ analytics:{budget:2000,alg:'round',failover:true,local:false,def:false,dept:['analytics','finance']},
+ 'периметр':{budget:0,alg:'priority',failover:false,local:true,def:false,dept:[]}
+};
 let assignments=[{subject:'org||',task:'chat',pool:'standard'},{subject:'org||',task:'runs',pool:'standard'},{subject:'dept|audit|',task:'runs',pool:'периметр'},{subject:'agent|audit|investigator-1c',task:'runs',pool:'периметр'}];
-let keys=[{id:'vk-7f31…a2',name:'Агенты аудита',subject:'agent|audit|investigator-1c',pool:'периметр',budget:5000,on:true,models:[]},{id:'vk-d2c9…f1',name:'Методолог',subject:'role|finance|fp-and-a',pool:'standard',budget:1000,on:true,models:[]},{id:'vk-91cc…04',name:'Стажёр',subject:'person|audit|u-4',pool:'standard',budget:0,on:false,models:[]}];
-let catalogView='models', profileView='profiles', dialogSave=null, poolEdit=[], seq=1, modelFilter='', providerFilter='all', keyFilter='', sim={subject:'person|audit|u-1',task:'chat',key:'none',complex:'normal',explicit:'',policy:'pub'}, auto=true;
-const tasks={chat:'Чат',runs:'Прогоны',v1:'API v1',catalog:'Каталог'}, model=id=>M.find(m=>m.id===id), active=id=>provider.find(p=>p.name===model(id)?.prov)?.on===true, money=n=>n===0?'Без денежного лимита':Number(n).toLocaleString('ru-RU')+' ₽/день';
+let keys=[
+ {id:'vk-9750b882',name:'тест-дипсик',subject:'person|audit|u-1',pool:'standard',budget:500,on:true,models:[],created:'11.12.2026',till:'',last:'11.12 10:46',spent:0},
+ {id:'vk-c0a3f6c5',name:'coder-workspace',subject:'person|audit|u-4',pool:'',budget:0,on:true,models:[],created:'16.12.2026',till:'',last:'17.12 07:44',spent:0},
+ {id:'vk-68f2166c',name:'RouterAI',subject:'person|audit|u-1',pool:'standard',budget:500,on:false,models:[],created:'17.12.2026',till:'',last:'',spent:0}
+];
+let catalogView='models', profileView='profiles', dialogSave=null, poolEdit=[], seq=1, modelFilter='', providerFilter='all', keyFilter='', sim={subject:'person|audit|u-1',task:'chat',key:'none',complex:'normal',explicit:'',policy:'pub'}, auto=true, allowNoKey=true;
+const live={active:'deepseek-v4-pro',cascade:['deepseek/deepseek-v4-pro','deepseek/deepseek-v4-flash'],runs:'standard'};
+const tasks={chat:'Чат',runs:'Прогоны',v1:'API v1',catalog:'Каталог'}, model=id=>M.find(m=>m.id===id), provOf=id=>provider.find(p=>p.name===model(id)?.prov), okProv=p=>!!p&&p.on&&!p.health, active=id=>okProv(provOf(id)), money=n=>!n?'Без лимита':Number(n).toLocaleString('ru-RU')+' ₽/день';
+const plural=(n,a,b,c)=>{const m=n%10,h=n%100;return m===1&&h!==11?a:m>=2&&m<=4&&!(h>=12&&h<=14)?b:c};
+const itemStatus=id=>{const p=provOf(id);return !p||!p.on?['Отключена','warn']:p.health?['Не отвечает','warn']:['Подключена','ok']};
+const iso=d=>d.toISOString().slice(0,10), fmt=s=>{const [y,m,d]=s.split('-');return d+'.'+m+'.'+y}, addDays=n=>{const d=new Date();d.setDate(d.getDate()+n);return iso(d)};
 const pill=(v,c='')=>'<span class="px-pill '+c+'">'+E(v)+'</span>', sub=v=>'<span class="px-sub">'+E(v)+'</span>', mono=v=>'<span class="px-mono">'+E(v)+'</span>';
 const btn=(v,h,c='')=>'<button type="button" class="px-btn '+c+'" onclick="'+E(h)+'">'+E(v)+'</button>', link=(v,h)=>'<button type="button" class="px-link" onclick="'+E(h)+'">'+E(v)+'</button>';
 const heading=(t,d,a='')=>'<div class="px-heading"><div><h2>'+E(t)+'</h2>'+(d?'<p>'+E(d)+'</p>':'')+'</div><div class="px-toolbar">'+a+'</div></div>';
 const block=(h,b)=>'<div class="px-block">'+h+b+'</div>', table=(h,rows)=>'<div class="px-tablewrap"><table class="px-table"><thead><tr>'+h.map(x=>'<th>'+E(x)+'</th>').join('')+'</tr></thead><tbody>'+(rows.length?rows.map(r=>'<tr>'+r.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join(''):'<tr><td colspan="'+h.length+'">Нет записей по заданному фильтру</td></tr>')+'</tbody></table></div>';
-const kpis=rows=>'<div class="px-kpis">'+rows.map(([t,v])=>'<div class="px-kpi"><span>'+E(t)+'</span><b>'+E(v)+'</b></div>').join('')+'</div>';
 const opt=(arr,v)=>arr.map(([k,t])=>'<option value="'+E(k)+'"'+(k===v?' selected':'')+'>'+E(t)+'</option>').join('');
 const select=(id,arr,v)=>'<select id="'+id+'">'+opt(arr,v)+'</select>', input=(id,v,type='text')=>'<input id="'+id+'" type="'+type+'" value="'+E(v)+'" '+(type==='number'?'min="0" step="1"':'')+'>', field=(l,h,full=false)=>'<label class="px-field'+(full?' full':'')+'"><span>'+E(l)+'</span>'+h+'</label>', poolOpts=()=>Object.keys(pools).map(p=>[p,p]), subjOpts=()=>subjects.map(s=>[sk(s),scope(s)]), taskOpts=()=>Object.entries(tasks);
+const chip=(type,name,val,label,checked)=>'<label class="px-chip"><input type="'+type+'" name="'+E(name)+'" value="'+E(val)+'"'+(checked?' checked':'')+'>'+E(label)+'</label>';
 const form=html=>'<div class="px-form">'+html+'</div>';
-function dialog(t,d,body,save,label='Сохранить'){dialogSave=save;$('px-modal-title').textContent=t;$('px-modal-sub').textContent=d;$('px-modal-body').innerHTML=body+'<div id="px-form-error" class="px-error"></div>';$('px-modal-save').hidden=!save;$('px-modal-save').textContent=label;openModal('pxModal')}
-function save(){try{if(dialogSave){dialogSave();closeModal('pxModal');render();toast('Изменения применены в локальном макете')}}catch(e){$('px-form-error').textContent=e.message}}
+function dialog(t,d,body,save,label='Сохранить',opts={}){dialogSave=save;$('px-modal-title').textContent=t;$('px-modal-sub').textContent=d;$('px-modal-body').innerHTML=body+'<div id="px-form-error" class="px-error"></div>';$('px-modal-save').hidden=!save;$('px-modal-save').textContent=label;$('px-modal-cancel').hidden=!!opts.solo;openModal('pxModal')}
+function save(){try{if(!dialogSave)return;const r=dialogSave();if(r&&r.hold)return;closeModal('pxModal');render();if(r!=='quiet')toast(r&&r.toast?r.toast:'Изменения применены в локальном макете')}catch(e){$('px-form-error').textContent=e.message}}
 function val(id){return $(id).value.trim()} function num(id){const n=Number(val(id));if(!val(id)||!Number.isFinite(n)||n<0)throw Error('Введите неотрицательный лимит.');return n}
 const miniTabs=(items,selected,fn)=>'<div class="px-mini-tabs">'+items.map(([id,label])=>'<button class="'+(id===selected?'on':'')+'" onclick="'+E(fn+'('+JSON.stringify(id)+')')+'">'+E(label)+'</button>').join('')+'</div>';
-const entity=(title,desc,mark,kind='',action='')=>'<div class="px-entity"><span class="px-avatar '+kind+'">'+E(mark)+'</span><div>'+(action?link(title,action):'<b>'+E(title)+'</b>')+sub(desc)+'</div></div>';
+const entity=(title,desc,mark,kind='',action='')=>'<div class="px-entity"><span class="px-avatar '+kind+'">'+E(mark)+'</span><div>'+(action?link(title,action):'<b>'+E(title)+'</b>')+(desc?sub(desc):'')+'</div></div>';
 const more=(action,title='Настроить')=>'<button class="px-btn min" aria-label="'+E(title)+'" title="'+E(title)+'" onclick="'+E(action)+'">···</button>';
 function catalogTab(v){catalogView=v;renderProv()}
 function profileTab(v){profileView=v;renderPools()}
 function renderPools(){
- const rows=Object.entries(pools).map(([p,ids])=>[entity(p,meta[p].alg,p[0].toUpperCase(),p==='периметр'?'local':'','px.editPool('+JSON.stringify(p)+')'),'<div class="px-routechain">'+ids.slice(0,2).map((id,i)=>(i?'<span class="arrow">→</span>':'')+'<span class="step" title="'+E(id)+'">'+E(id.split('/').pop())+'</span>').join('')+(ids.length>2?sub('+ ещё '+(ids.length-2)):'')+'</div>',E(money(meta[p].budget)),E(assignments.filter(a=>a.pool===p).length+' назнач.')+sub(keys.filter(k=>k.on&&k.pool===p).length+' ключ.'),pill(ids.some(active)?'Доступен':'Нет маршрута',ids.some(active)?'ok':'bad'),more('px.editPool('+JSON.stringify(p)+')')]);
- const ar=assignments.map((a,i)=>[E(scope(subject(a.subject))),E(tasks[a.task]),link(a.pool,'px.editPool('+JSON.stringify(a.pool)+')'),pill(pools[a.pool].some(active)?'Доступен':'Недоступен',pools[a.pool].some(active)?'ok':'bad'),btn('Изменить','px.editAssign('+i+')')+' '+more('px.removeAssign('+i+')','Удалить назначение')]);
+ const rows=Object.entries(pools).map(([p,ids])=>{
+  const m=meta[p]||{budget:0,alg:'priority',failover:true,local:false,def:false,dept:[]};
+  const use=assignments.filter(a=>a.pool===p).length, useK=keys.filter(k=>k.on&&k.pool===p).length;
+  const flags=(m.failover?'фейловер':'без фейловера')+' · '+(m.local?'только локально':'облако и локальные')+(m.dept.length?' · отделы: '+m.dept.length:'');
+  const chain='<div class="px-routechain">'+ids.slice(0,2).map((id,i)=>(i?'<span class="arrow">→</span>':'')+'<span class="step" title="'+E(id)+'">'+E(id.split('/').pop())+'</span>').join('')+(ids.length>2?sub('+ ещё '+(ids.length-2)):'')+'</div>'+sub(flags);
+  return [entity(p,ALGS[m.alg]||'—',p[0].toUpperCase(),m.local?'local':'','px.editPool('+J(p)+')'),chain,E(money(m.budget)),E(use+' назнач.')+sub(useK+' ключ.'),m.def?pill('По умолчанию','ok'):(ids.some(active)?pill('Доступен','ok'):pill('Нет маршрута','warn')),more('px.editPool('+J(p)+')')];
+ });
+ const ar=assignments.map((a,i)=>[E(scope(subject(a.subject))),E(tasks[a.task]),link(a.pool,'px.jumpPool('+J(a.pool)+')'),pill(pools[a.pool].some(active)?'Доступен':'Недоступен',pools[a.pool].some(active)?'ok':'bad'),btn('Изменить','px.editAssign('+i+')')+' '+more('px.removeAssign('+i+')','Удалить назначение')]);
  $('px-llm').innerHTML=block(heading('Профили маршрутизации','Формируйте переиспользуемые каскады для рабочих сценариев.',btn(profileView==='profiles'?'＋ Создать профиль':'＋ Назначить',profileView==='profiles'?'px.editPool(null)':'px.editAssign(-1)','pri')),'<div class="px-toolbar">'+miniTabs([['profiles','Профили · '+Object.keys(pools).length],['assign','Назначения · '+assignments.length]],profileView,'px.profileTab')+'</div>'+(profileView==='profiles'?table(['Профиль','Каскад','Бюджет','Использование','Статус',''],rows):table(['Кому','Задача','Профиль','Статус',''],ar))+'<div class="px-note">Профиль определяет порядок выбора модели. Разрешения определяются отдельно — '+link('Доступы →',"go('llm-route')")+'</div>');
 }
-function poolItems(){const host=$('px-pool-items');host.innerHTML=poolEdit.length?poolEdit.map((id,i)=>'<div class="px-model-select"><b>'+String(i+1)+'</b><span>'+mono(id)+sub(model(id).prov)+'</span>'+pill(active(id)?'Подключена':'Отключена',active(id)?'ok':'warn')+btn('↑','px.moveModel('+i+',-1)')+btn('↓','px.moveModel('+i+',1)')+btn('Убрать','px.removeModel('+i+')')+'</div>').join(''):'<div class="px-note">Добавьте хотя бы одну модель.</div>';$('px-add-model-select').innerHTML=opt(M.filter(m=>!poolEdit.includes(m.id)).map(m=>[m.id,m.id]),'');$('px-add-model-button').disabled=poolEdit.length===M.length}
+function poolItems(){const host=$('px-pool-items');host.innerHTML=poolEdit.length?poolEdit.map((id,i)=>{const [st,sc]=itemStatus(id);return '<div class="px-model-select"><b>'+String(i+1)+'</b><span>'+mono(id)+sub(model(id)?.prov||'—')+'</span>'+pill(st,sc)+btn('↑','px.moveModel('+i+',-1)')+btn('↓','px.moveModel('+i+',1)')+btn('Убрать','px.removeModel('+i+')')+'</div>'}).join(''):'<div class="px-note" style="padding:8px 10px">Добавьте хотя бы одну модель.</div>';$('px-add-model-select').innerHTML=opt(M.filter(m=>!poolEdit.includes(m.id)).map(m=>[m.id,m.id+' · '+m.prov]),'');$('px-add-model-button').disabled=poolEdit.length===M.length}
 function addModel(){const id=val('px-add-model-select');if(id&&!poolEdit.includes(id))poolEdit.push(id);poolItems()}
 function moveModel(i,d){if(i+d<0||i+d>=poolEdit.length)return;[poolEdit[i],poolEdit[i+d]]=[poolEdit[i+d],poolEdit[i]];poolItems()}
 function removeModel(i){poolEdit.splice(i,1);poolItems()}
-function editPool(p){poolEdit=p?pools[p].slice():[];dialog(p?'Настроить профиль · '+p:'Создать профиль','Состав и порядок каскада. Первая строка — главный маршрут.',form(field('Название',p?'<input id="px-name" value="'+E(p)+'" disabled>':input('px-name',''))+field('Бюджет ₽/день',input('px-budget',p?meta[p].budget:0,'number'))+field('Стратегия',select('px-alg',[['Приоритетный каскад','Приоритетный каскад'],['Минимальная цена','Минимальная цена']],p?meta[p].alg:'Приоритетный каскад'),true))+'<div class="px-muted">Порядок каскада</div><div id="px-pool-items" class="px-tablewrap"></div><div class="px-toolbar"><select id="px-add-model-select" aria-label="Добавить модель"></select><button id="px-add-model-button" class="px-btn" onclick="px.addModel()">＋ Добавить модель</button></div><div class="px-note">Если политика R‑04 ссылается на пул как группу, изменения его состава изменят итоговое пересечение. 0 — без денежного лимита.</div>',()=>{let n=val('px-name'), b=num('px-budget'), items=poolEdit.slice();if(!n||(!p&&Object.hasOwn(pools,n))||!/^[-_a-zA-Zа-яА-ЯёЁ0-9 ]+$/.test(n)||['__proto__','constructor','prototype'].includes(n))throw Error('Укажите уникальное название (буквы, числа, дефис).');if(!items.length)throw Error('Добавьте минимум одну модель.');pools[n]=items;meta[n]={budget:b,alg:val('px-alg')};r4.updateOrder()},'Сохранить профиль');poolItems()}
+function editPool(p){
+ const m=p&&meta[p]?meta[p]:{budget:0,alg:'priority',failover:true,local:false,def:false,dept:[]};
+ poolEdit=p?pools[p].slice():[];
+ dialog(p?'Настроить профиль · '+p:'Создать профиль','Состав и порядок каскада, стратегия и правила расхода. Первая строка — главный маршрут.',
+  form(
+   field('Название',p?'<input id="px-name" value="'+E(p)+'" disabled>':input('px-name',''))+
+   field('Бюджет ₽/день',input('px-budget',m.budget,'number'))+
+   field('Стратегия',select('px-alg',Object.entries(ALGS),m.alg))+
+   field('Фейловер',select('px-failover',[['true','Следующая модель при отказе'],['false','Без фейловера']],String(m.failover)))+
+   field('Контур',select('px-local',[['false','Облако и локальные'],['true','Только локально']],String(m.local)))+
+   field('Дефолт',select('px-def',[['false','Обычный профиль'],['true','По умолчанию (DEFAULT_POOL)']],String(m.def)))+
+   '<div class="px-field full"><span>Выдача отделам</span><div class="px-chips" id="px-pool-depts">'+DEPTS.map(([id,t])=>chip('checkbox','px-dept',id,t,m.dept.includes(id))).join('')+'</div></div>'+
+   '<div class="px-field full"><span>Порядок каскада</span><div id="px-pool-items" class="px-tablewrap"></div></div>'+
+   '<div class="px-toolbar" style="grid-column:1/-1"><select id="px-add-model-select" aria-label="Добавить модель"></select><button id="px-add-model-button" class="px-btn" onclick="px.addModel()">＋ Добавить модель</button></div>'+
+   '<div class="px-note" style="grid-column:1/-1">Если политика R‑04 ссылается на пул как группу, изменения его состава изменят итоговое пересечение. 0 — без денежного лимита.</div>'
+  ),
+  ()=>{
+   let n=val('px-name'), b=num('px-budget'), items=poolEdit.slice();
+   if(!n||(!p&&Object.hasOwn(pools,n))||!/^[-_a-zA-Zа-яА-ЯёЁ0-9 ]+$/.test(n)||['__proto__','constructor','prototype'].includes(n))throw Error('Укажите уникальное название (буквы, числа, дефис).');
+   if(!items.length)throw Error('Добавьте минимум одну модель.');
+   const localOnly=val('px-local')==='true', def=val('px-def')==='true';
+   if(localOnly&&items.some(id=>model(id)?.c!=='local'))throw Error('«Только локально»: в каскаде допустимы только модели своего бокса.');
+   if(p&&meta[p].def&&!def&&!Object.keys(pools).some(x=>x!==p&&meta[x]&&meta[x].def))throw Error('Нужен хотя бы один профиль по умолчанию — сначала назначьте другой.');
+   const dept=[...document.querySelectorAll('#px-pool-depts input[name=px-dept]:checked')].map(x=>x.value);
+   pools[n]=items;meta[n]={budget:b,alg:val('px-alg'),failover:val('px-failover')==='true',local:localOnly,def,dept};
+   if(def)Object.keys(meta).forEach(x=>{if(x!==n)meta[x].def=false});
+   r4.updateOrder();
+  },'Сохранить профиль');
+ poolItems();
+}
 function editAssign(i){const a=assignments[i]||{subject:'org||',task:'chat',pool:'standard'};dialog(i<0?'Назначить профиль':'Изменить назначение','Выберите субъект и поверхность вызова.',form(field('Кому',select('px-subj',subjOpts(),a.subject),true)+field('Задача',select('px-task',taskOpts(),a.task))+field('Пул',select('px-pool',poolOpts(),a.pool))),()=>{let n={subject:val('px-subj'),task:val('px-task'),pool:val('px-pool')};if(assignments.some((x,j)=>i!==j&&x.subject===n.subject&&x.task===n.task))throw Error('Такое назначение уже существует.');if(i<0)assignments.push(n);else assignments[i]=n},'Применить назначение')}
 function removeAssign(i){dialog('Удалить назначение','При следующем выборе используется вышестоящее правило или отказ.','<div class="px-note warn">'+E(scope(subject(assignments[i].subject)))+' · '+E(tasks[assignments[i].task])+'</div>',()=>assignments.splice(i,1),'Удалить')}
 function renderProv(){
- const pr=provider.map((p,i)=>[entity(p.name,p.kind,p.name[0].toUpperCase(),p.kind.startsWith('Лок')?'local':'','px.editProvider('+i+')'),E(p.addr)+sub(p.auth),E(M.filter(m=>m.prov===p.name).length),pill(p.on?'Подключён':'Отключён',p.on?'ok':'warn')+sub(p.test),btn('Проверить','px.testProvider('+i+')')+' '+more('px.editProvider('+i+')')]);
- const mr=M.filter(m=>(providerFilter==='all'||m.prov===providerFilter)&&m.id.toLowerCase().includes(modelFilter.toLowerCase())).map(m=>[entity(m.id.split('/').pop(),m.id.includes('/')?m.id:m.prov,m.id.startsWith('deepseek')?'D':m.id.startsWith('GLM')?'G':m.id.includes('qwen')?'Q':'O',m.c,'px.modelDetail('+JSON.stringify(m.id)+')'),E(m.prov),E({local:'Локально',cloud:'Облако',sub:'Подписка'}[m.c]),E(m.pin===null?'—':m.pin+' / '+m.pout),E(Object.keys(pools).filter(p=>pools[p].includes(m.id)).length)+' '+sub(Object.keys(pools).filter(p=>pools[p].includes(m.id)).slice(0,2).join(', ')),pill(active(m.id)?'Подключена':'Отключена',active(m.id)?'ok':'warn'),more('px.modelDetail('+JSON.stringify(m.id)+')','Открыть модель')]);
- $('px-llm-prov').innerHTML=block(heading('Каталог моделей','',btn('Endpoint ↗','px.copyEndpoint()')),'<div class="px-toolbar">'+miniTabs([['models','Модели · '+M.length],['providers','Подключения · '+provider.length]],catalogView,'px.catalogTab')+'<span style="flex:1"></span>'+(catalogView==='models'?'<input class="px-search" aria-label="Поиск модели" placeholder="Поиск модели…" id="px-model-search" value="'+E(modelFilter)+'" oninput="px.filterModels(this.value)"><select aria-label="Провайдер" onchange="px.filterProvider(this.value)">'+opt([['all','Все провайдеры'],...provider.map(p=>[p.name,p.name])],providerFilter)+'</select>':'')+'</div>'+(catalogView==='models'?table(['Модель','Провайдер','Контур','Вход / выход · ₽/млн','Профили','Статус',''],mr):table(['Провайдер','Endpoint / секрет','Модели','Статус',''],pr))+'<div class="px-count">'+(catalogView==='models'?mr.length+' из '+M.length+' моделей':provider.length+' подключения')+' · демонстрационные данные</div>')
+ const pr=provider.map((p,i)=>{
+  const n=M.filter(m=>m.prov===p.name).length;
+  const st=p.health?pill('Не отвечает','warn'):p.on?pill('Подключён','ok'):pill('Отключён','warn');
+  const kindCls=p.kind.startsWith('Лок')?'local':p.kind.startsWith('Подписка')?'sub':'';
+  return [entity(p.name,p.kind,p.name[0].toUpperCase(),kindCls,'px.editProvider('+i+')'),mono(p.addr)+sub(p.vault?'секрет в хранилище · ***':'без секрета · локальный контур'),E(n)+(p.model?sub('модель: '+p.model):''),st+(p.test?sub(p.test):''),btn('Проверить','px.testProvider('+i+')')+' '+more('px.editProvider('+i+')')];
+ });
+ const mr=M.filter(m=>(providerFilter==='all'||m.prov===providerFilter)&&m.id.toLowerCase().includes(modelFilter.toLowerCase())).map(m=>{
+  const [st,sc]=itemStatus(m.id), ps=Object.keys(pools).filter(p=>pools[p].includes(m.id));
+  const dsc=m.c==='local'?'свой GPU':m.c==='sub'?'подписка':((m.pin===null||m.pin===undefined)?'цена не задана':'');
+  return [entity(m.id,dsc,m.id[0].toUpperCase(),m.c,'px.modelDetail('+J(m.id)+')'),E(m.prov),E({local:'Локально',cloud:'Облако',sub:'Подписка'}[m.c]),E(m.pin===null||m.pin===undefined?'—':m.pin+' / '+m.pout),E(ps.length)+' '+sub(ps.slice(0,2).join(', ')),pill(st,sc),more('px.modelDetail('+J(m.id)+')','Открыть модель')];
+ });
+ $('px-llm-prov').innerHTML=block(heading('Каталог моделей','',btn('Endpoint ↗','px.copyEndpoint()')),'<div class="px-toolbar">'+miniTabs([['models','Модели · '+M.length],['providers','Подключения · '+provider.length]],catalogView,'px.catalogTab')+'<span style="flex:1"></span>'+(catalogView==='models'?'<input class="px-search" aria-label="Поиск модели" placeholder="Поиск модели…" id="px-model-search" value="'+E(modelFilter)+'" oninput="px.filterModels(this.value)"><select aria-label="Провайдер" onchange="px.filterProvider(this.value)">'+opt([['all','Все провайдеры'],...provider.map(p=>[p.name,p.name])],providerFilter)+'</select>':'')+'</div>'+(catalogView==='models'?table(['Модель','Провайдер','Контур','Вход / выход · ₽/млн','Профили','Статус',''],mr):table(['Провайдер','Endpoint / секрет','Модели','Статус',''],pr))+'<div class="px-count">'+(catalogView==='models'?mr.length+' из '+M.length+' моделей':provider.length+' подключения')+' · снимок данных прода 20.12</div>');
 }
-function modelDetail(id){const m=model(id),ps=Object.keys(pools).filter(p=>pools[p].includes(id));dialog(m.id,'Модель · '+m.prov,'<div class="px-entity">'+pill(active(id)?'Подключена':'Отключена',active(id)?'ok':'warn')+'</div>'+form(field('Провайдер','<b>'+E(m.prov)+'</b>')+field('Контур','<b>'+E({local:'Локальный',cloud:'Облако',sub:'Подписка'}[m.c])+'</b>')+field('Вход · ₽/млн токенов','<b>'+E(m.pin??'По подписке')+'</b>')+field('Выход · ₽/млн токенов','<b>'+E(m.pout??'По подписке')+'</b>'))+'<div class="px-muted">Используется в профилях</div>'+ps.map(p=>'<div class="px-model-select"><span>'+E(p)+'</span>'+btn('Открыть','px.jumpPool('+JSON.stringify(p)+')')+'</div>').join('')+'<div class="px-note">Доступность модели для конкретного субъекта определяется политикой R‑04.</div>',null)}
+function modelDetail(id){const m=model(id),ps=Object.keys(pools).filter(p=>pools[p].includes(id)),p=provOf(id),st=itemStatus(id);dialog(m.id,'Модель · '+m.prov,'<div class="px-entity">'+pill(st[0],st[1])+(p&&p.health?sub(p.addr+' · '+p.health):'')+'</div>'+form(field('Провайдер','<b>'+E(m.prov)+'</b>')+field('Контур','<b>'+E({local:'Локальный',cloud:'Облако',sub:'Подписка'}[m.c])+'</b>')+field('Вход · ₽/млн токенов','<b>'+E(m.c==='sub'?'По подписке':(m.pin??'—'))+'</b>')+field('Выход · ₽/млн токенов','<b>'+E(m.c==='sub'?'По подписке':(m.pout??'—'))+'</b>'))+'<div class="px-muted">Используется в профилях</div>'+(ps.length?ps.map(x=>'<div class="px-model-select"><span>'+E(x)+'</span>'+btn('Открыть','px.jumpPool('+J(x)+')')+'</div>').join(''):'<div class="px-note">Модель не входит ни в один профиль.</div>')+'<div class="px-note">Доступность модели для конкретного субъекта определяется политикой R‑04.</div>',null)}
 function filterModels(v){modelFilter=v;renderProv();let e=$('px-model-search');e.focus();e.setSelectionRange(v.length,v.length)}
 function filterProvider(v){providerFilter=v;renderProv()}
-function testProvider(i){provider[i].test=provider[i].on?'Симуляция: OK':'Симуляция: выключен';renderProv();toast('Демонстрационный результат; вызов API не выполнялся')}
-function editProvider(i){let p=provider[i];dialog('Настроить · '+p.name,'Отключение влияет на маршруты всех связанных пулов.',form(field('Endpoint',input('px-addr',p.addr),true)+field('Подключение',select('px-on',[['true','Включено'],['false','Отключено']],String(p.on)))+field('Секрет', '<input value="'+E(p.auth)+'" disabled>'))+'<div class="px-note">Затронутые пулы: '+E(Object.keys(pools).filter(x=>pools[x].some(id=>model(id).prov===p.name)).join(', '))+'</div>',()=>{if(!val('px-addr'))throw Error('Endpoint обязателен.');p.addr=val('px-addr');p.on=val('px-on')==='true';p.test='Не проверен'})}
-function jumpPool(p){go('llm');profileView='profiles';renderPools();editPool(p)}
-function renderKeys(){let rows=keys.map((k,i)=>[entity(k.name,k.id,'K','',k.on?'px.editKey('+i+')':''),E(scope(subject(k.subject))),link(k.pool,'px.jumpPool('+JSON.stringify(k.pool)+')'),E(money(k.budget)),pill(k.on?'Активен':'Отозван',k.on?'ok':'bad'),k.on?more('px.editKey('+i+')')+' '+btn('Отозвать','px.revoke('+i+')','danger'):'—']).filter(r=>r.join(' ').toLowerCase().includes(keyFilter.toLowerCase()));
- $('px-llm-keys').innerHTML=block(heading('Виртуальные ключи','Ключи приложений и цифровых сотрудников.',btn('＋ Создать ключ','px.editKey(-1)','pri')),'<div class="px-toolbar"><input class="px-search" id="px-key-search" aria-label="Поиск ключа" placeholder="Поиск ключа или владельца…" oninput="px.filterKey(this.value)" value="'+E(keyFilter)+'"><span class="px-count">'+keys.filter(k=>k.on).length+' активных из '+keys.length+'</span></div>'+table(['Ключ','Владелец','Профиль','Лимит','Статус',''],rows)+'<div class="px-note">Ключ сужает права владельца. Секреты провайдера не передаются приложению.</div>')}
+function testProvider(i){const p=provider[i];if(!p.on)p.test='Не проверен · подключение выключено';else if(p.health)p.test='Недоступен · '+p.health+' · 148 мс';else{const n=M.filter(m=>m.prov===p.name).length;p.test='Проверен: доступен · '+n+' '+plural(n,'модель','модели','моделей')}renderProv();toast('Демонстрационный результат; вызов API не выполнялся')}
+function editProvider(i){
+ const p=provider[i];
+ const ms=M.filter(m=>m.prov===p.name).map(m=>m.id+((m.pin===null||m.pin===undefined)?'':'; '+m.pin+'; '+m.pout));
+ const accts=p.accts.length?p.accts.map((a,j)=>'<div class="px-model-select"><span>'+mono(a.id)+sub(a.note||'')+'</span>'+pill(a.on?'Включена':'Выключена',a.on?'ok':'warn')+btn(a.on?'Выключить':'Включить','px.togAcct('+i+','+j+')')+btn('Удалить','px.delAcct('+i+','+j+')','danger')+'</div>').join(''):'<div class="px-note" style="padding:8px 10px">Учётных записей нет — используется ключ провайдера.</div>';
+ dialog('Настроить · '+p.name,'Endpoint, секрет, модели и учётные записи. Отключение влияет на маршруты связанных профилей.',
+  form(
+   field('Название',input('px-pname',p.name))+
+   field('Подключение',select('px-on',[['true','Включено'],['false','Отключено']],String(p.on)))+
+   field('Endpoint',input('px-addr',p.addr),true)+
+   field('Секрет',p.vault?'<input value="секрет в хранилище · ***" disabled>':'<input id="px-secret" type="password" value="" placeholder="api_key (необязательно)">',true)+
+   '<div class="px-field full"><span>Модели — строки «id; вход ₽/млн; выход ₽/млн»</span><textarea id="px-models" rows="5" style="background:var(--w5);min-height:38px;border:1px solid var(--w14);color:var(--ink);border-radius:8px;padding:8px;font-family:\'JetBrains Mono\',monospace;font-size:11.5px">'+E(ms.join('\n'))+'</textarea></div>'+
+   field('Заметка',input('px-pnote',p.note||''),true)
+  )+'<div class="px-muted">Учётки · '+p.accts.length+'</div><div class="px-tablewrap">'+accts+'</div>'+
+  '<div class="px-toolbar" style="margin-top:8px"><input id="px-acct-key" type="password" placeholder="новый api_key учётки" style="flex:1;min-width:150px"><input id="px-acct-note" placeholder="заметка (необязательно)"><button type="button" class="px-btn" onclick="px.addAcct('+i+')">＋ Добавить</button></div>'+
+  '<div class="px-note">Секрет показывается только маской и не возвращается из API. Для смены секрета введите новый. Учётки перебираются по кругу между вызовами.</div>',
+  ()=>{
+   const name=val('px-pname');if(!name)throw Error('Укажите название провайдера.');
+   if(provider.some((x,j)=>j!==i&&x.name===name))throw Error('Провайдер с таким названием уже есть.');
+   const addr=val('px-addr');if(!addr)throw Error('Endpoint обязателен.');
+   const lines=val('px-models').split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+   const parsed=lines.map(l=>{const a=l.split(';').map(x=>x.trim()), id=a[0];if(!id)throw Error('Пустая строка модели.');const nn=v=>v===''||v===undefined?null:Number(String(v).replace(',','.'));const pi=nn(a[1]),po=nn(a[2]);if(pi!==null&&(!Number.isFinite(pi)||pi<0))throw Error('Цена модели «'+id+'» — число ≥ 0.');if(pi===null&&po!==null)throw Error('У модели «'+id+'» указан выход без входа.');return{id,pin:pi,pout:pi===null?null:po}});
+   if(new Set(parsed.map(x=>x.id)).size!==parsed.length)throw Error('Модели не должны повторяться.');
+   const oldName=p.name, newIds=new Set(parsed.map(x=>x.id));
+   for(const pl of Object.keys(pools)){
+    const after=pools[pl].filter(id=>newIds.has(id)||model(id)?.prov!==oldName);
+    if(pools[pl].length&&!after.length)throw Error('Модель из профиля «'+pl+'» исчезнет — сначала уберите её из каскада.');
+   }
+   for(let k=M.length-1;k>=0;k--)if(M[k].prov===oldName)M.splice(k,1);
+   const c=p.id==='local'?'local':p.id==='chatgpt-sub'?'sub':'cloud';
+   parsed.forEach(x=>M.push({id:x.id,c,prov:name,pin:x.pin,pout:x.pout}));
+   Object.keys(pools).forEach(pl=>{pools[pl]=pools[pl].filter(id=>model(id))});
+   p.name=name;p.addr=addr;p.on=val('px-on')==='true';p.note=val('px-pnote');p.test='Не проверен';
+   if(!p.vault&&val('px-secret'))p.vault=true;
+   r4.updateOrder();
+  },'Сохранить');
+}
+function addAcct(i){const k=$('px-acct-key'),n=$('px-acct-note'),p=provider[i];if(!k.value.trim()||k.value.includes('***')){$('px-form-error').textContent='Введите новый api_key учётки.';return}p.accts.push({id:'acc-'+(p.accts.length+1),note:n.value.trim()||'учётка '+(p.accts.length+1),on:true});editProvider(i);toast('Учётка добавлена в локальном макете')}
+function togAcct(i,j){const a=provider[i].accts[j];a.on=!a.on;editProvider(i);toast(a.on?'Учётка включена':'Учётка выключена')}
+function delAcct(i,j){provider[i].accts.splice(j,1);editProvider(i);toast('Учётка удалена')}
+function jumpPool(p){if(!pools[p])return go('llm');go('llm');profileView='profiles';renderPools();editPool(p)}
+function renderKeys(){
+ let rows=keys.map((k,i)=>[entity(k.name,k.id,'K','','px.editKey('+i+')'),E(scope(subject(k.subject)))+sub('создан '+k.created),k.pool?link(k.pool,'px.jumpPool('+J(k.pool)+')'):sub('без профиля'),E(money(k.budget)),E(k.till?'до '+k.till:'без срока')+sub(k.last?'вызов '+k.last:'не вызывался'),pill(k.on?'Активен':'Отозван',k.on?'ok':'bad'),k.on?more('px.editKey('+i+')')+' '+btn('Отозвать','px.revoke('+i+')','danger'):'—']).filter(r=>r.join(' ').toLowerCase().includes(keyFilter.toLowerCase()));
+ $('px-llm-keys').innerHTML=block(heading('Виртуальные ключи','Ключи приложений и цифровых сотрудников: профиль, лимит, список моделей и срок.',btn('＋ Создать ключ','px.editKey(-1)','pri')),'<div class="px-toolbar"><input class="px-search" id="px-key-search" aria-label="Поиск ключа" placeholder="Поиск ключа или владельца…" oninput="px.filterKey(this.value)" value="'+E(keyFilter)+'"><button type="button" class="px-btn" title="Политика инсталляции: запуск без виртуального ключа (POST /api/llm/keys/policy)" onclick="px.noKey()">Запуск без ключа: '+(allowNoKey?'разрешён':'запрещён')+'</button><span class="px-count">'+keys.filter(k=>k.on).length+' активных из '+keys.length+'</span></div>'+table(['Ключ','Владелец','Профиль','Лимит','Срок','Статус',''],rows)+'<div class="px-note">Ключ сужает права владельца. Секреты провайдера не передаются приложению. Срок обязателен: ключ гаснет в конце срока (гейт G9).</div>');
+}
 function filterKey(v){keyFilter=v;renderKeys();let e=$('px-key-search');e.focus();e.setSelectionRange(v.length,v.length)}
-function editKey(i){let k=keys[i]||{name:'',subject:'person|audit|u-1',pool:'standard',budget:1000,models:[]};dialog(i<0?'Создать виртуальный ключ':'Настроить виртуальный ключ','Только условные идентификаторы; секреты не генерируются.',form(field('Имя ключа',input('px-name',k.name))+field('Владелец',select('px-subj',subjOpts().filter(([x])=>!x.startsWith('org')&&!x.startsWith('dept')),k.subject))+field('Пул',select('px-pool',poolOpts(),k.pool))+field('Лимит ₽/день',input('px-budget',k.budget,'number'))+field('Дополнительный список моделей (ID через запятую, пусто — наследует)',input('px-models',k.models.join(', ')),true)),()=>{let n={id:i<0?'vk-demo…'+String(seq++).padStart(2,'0'):k.id,name:val('px-name'),subject:val('px-subj'),pool:val('px-pool'),budget:num('px-budget'),models:val('px-models').split(',').map(x=>x.trim()).filter(Boolean),on:true};if(!n.name)throw Error('Введите имя ключа.');if(n.models.some(id=>!pools[n.pool].includes(id)||!r4.eff('pub',subject(n.subject)).models.includes(id)))throw Error('Список ключа должен быть подмножеством пула и действующих прав владельца.');if(i<0)keys.push(n);else keys[i]=n},i<0?'Создать демо-ключ':'Сохранить')}
-function revoke(i){dialog('Отозвать ключ','Демо: дальнейшие проверки этого ключа завершаются отказом.','<div class="px-note warn">'+E(keys[i].id+' · '+keys[i].name)+'</div>',()=>keys[i].on=false,'Отозвать')}
+function noKey(){allowNoKey=!allowNoKey;renderKeys();toast(allowNoKey?'Запуск без ключа разрешён':'Запуск без ключа запрещён')}
+function hex(n){let s='';const c='0123456789abcdef';for(let i=0;i<n;i++)s+=c[Math.floor(Math.random()*16)];return s}
+function copySecret(t){const done=()=>toast('Строка ключа скопирована'),manual=()=>dialog('Строка ключа','Скопируйте вручную','<div class="px-code">'+E(t)+'</div>',()=>'quiet','Готово',{solo:true});if(navigator.clipboard)navigator.clipboard.writeText(t).then(done).catch(manual);else manual()}
+function editKey(i){
+ if(i<0){
+  dialog('Создать виртуальный ключ','Ключ сужает права владельца: профиль, лимит, список моделей и срок.',
+   form(
+    field('Имя ключа',input('px-name',''))+
+    field('Владелец',select('px-subj',subjOpts().filter(([x])=>!x.startsWith('org')&&!x.startsWith('dept')),'person|audit|u-1'))+
+    field('Пул',select('px-pool',[['','Без профиля (как у владельца)'],...poolOpts()],'standard'))+
+    field('Лимит ₽/день',input('px-budget',1000,'number'))+
+    '<div class="px-field full"><span>Срок действия</span><div class="px-chips">'+[7,30,90,180,365].map(d=>chip('radio','px-term',String(d),d+' дн',d===30)).join('')+'</div><input id="px-till" type="date" min="'+iso(new Date())+'" max="'+addDays(365)+'" aria-label="Своя дата окончания"></div>'+
+    field('Дополнительный список моделей (ID через запятую, пусто — наследует)',input('px-models',''),true)+
+    '<div class="px-note" style="grid-column:1/-1">Срок обязателен: ключ гаснет в конце срока (гейт G9). Лестница 7·30·90·180·365 или дата до года. Владелец ключа — выбранный субъект.</div>'
+   ),
+   ()=>{
+    const name=val('px-name');if(!name)throw Error('Введите имя ключа.');
+    const subj=val('px-subj'), pool=val('px-pool'), budget=num('px-budget');
+    let till='';const t=val('px-till'), r=document.querySelector('input[name=px-term]:checked');
+    if(t){till=fmt(t)}else if(r){till=fmt(addDays(+r.value))}else throw Error('Укажите срок: 7·30·90·180·365 дней или дату.');
+    const models=val('px-models').split(',').map(x=>x.trim()).filter(Boolean);
+    if(pool&&models.some(id=>!pools[pool].includes(id)||!r4.eff('pub',subject(subj)).models.includes(id)))throw Error('Список ключа должен быть подмножеством пула и действующих прав владельца.');
+    const kid='vk-'+hex(8), secret='abop_vk_'+hex(32);
+    keys.unshift({id:kid,name,subject:subj,pool,budget,on:true,models,created:fmt(iso(new Date())),till,last:'',spent:0});
+    dialog('Ключ создан','Строка ключа показывается один раз — сохраните её сейчас.',
+     '<div class="px-note warn">Строка ключа показывается один раз. После закрытия панели восстановить её нельзя — только отозвать ключ и создать новый.</div>'+
+     '<div class="px-muted">'+E(name)+' · '+mono(kid)+' · до '+E(till)+'</div>'+
+     '<div class="px-code">'+E(secret)+'</div>'+
+     '<div class="px-toolbar">'+btn('Скопировать','px.copySecret('+J(secret)+')','pri')+'</div>'+
+     '<div class="px-note">В журнал пишутся id ключа и владелец; в ответе API строка ключа приходит один раз (поле key).</div>',
+     ()=>'quiet','Готово',{solo:true});
+    return {hold:true};
+   },'Создать ключ');
+  return;
+ }
+ const k=keys[i];
+ dialog('Настроить виртуальный ключ','Ключ сужает права владельца: профиль, лимит и список моделей.',
+  '<div class="px-entity">'+pill(k.on?'Активен':'Отозван',k.on?'ok':'bad')+'</div>'+
+  form(
+   field('Владелец','<b>'+E(scope(subject(k.subject)))+'</b>')+
+   field('Создан','<b>'+E(k.created)+'</b>')+
+   field('Пул',select('px-pool',[['','Без профиля (как у владельца)'],...poolOpts()],k.pool))+
+   field('Лимит ₽/день',input('px-budget',k.budget,'number'))+
+   field('Срок','<input value="'+E(k.till?'до '+k.till:'без срока')+'" disabled>')+
+   field('Последний вызов','<b>'+E(k.last||'не вызывался')+'</b>')+
+   field('Потрачено за сутки','<b>'+E(String(k.spent||0).replace('.',',')+' ₽')+'</b>')+
+   field('Дополнительный список моделей (ID через запятую, пусто — наследует)',input('px-models',k.models.join(', ')),true)
+  )+'<div class="px-note">Срок и владелец не редактируются — для смены создайте новый ключ. Отзыв необратим: отозванный ключ отвечает 401.</div>',
+  k.on?()=>{const pool=val('px-pool'), models=val('px-models').split(',').map(x=>x.trim()).filter(Boolean), budget=num('px-budget');if(pool&&models.some(id=>!pools[pool].includes(id)||!r4.eff('pub',subject(k.subject)).models.includes(id)))throw Error('Список ключа должен быть подмножеством пула и действующих прав владельца.');k.pool=pool;k.budget=budget;k.models=models}:(()=>'quiet'),
+  k.on?'Сохранить':'Закрыть', k.on?{}:{solo:true});
+}
+function revoke(i){dialog('Отозвать ключ','Демо: дальнейшие проверки этого ключа завершаются отказом.','<div class="px-note warn">'+E(keys[i].id+' · '+keys[i].name)+'</div>',()=>{keys[i].on=false},'Отозвать')}
 function renderRoute(){ $('px-llm-route').innerHTML=heading('Доступы к моделям','Политика R‑04 · наследование и исключения','<span id="r4-top"></span>');if(window.r4&&r4.refresh)r4.refresh();}
-function openSim(){dialog('Проверка маршрута','Расчёт целевого поведения на данных макета.',form(field('Субъект',select('px-sim-subj',subjOpts(),sim.subject),true)+field('Задача',select('px-sim-task',taskOpts(),sim.task))+field('Виртуальный ключ',select('px-sim-key',[['none','Без ключа · внутренняя сессия'],...keys.map(k=>[k.id,k.name+(k.on?'':' (отозван)')])],sim.key))+field('Политика',select('px-sim-policy',[['pub','Действующая ревизия'],['draft','С учётом черновика']],sim.policy))+field('Сложность',select('px-sim-complex',[['normal','Обычный'],['light','Лёгкий'],['hard','Сложный']],sim.complex))+field('Явная модель',select('px-sim-explicit',[['','Автовыбор'],...M.map(m=>[m.id,m.id])],sim.explicit),true))+'<div class="px-toolbar">'+btn('Проверить маршрут','px.simulate()','pri')+'</div><div id="px-sim-result" aria-live="polite"></div><div class="px-note">Бюджеты здесь представлены настройками; реальный расход и состояние инфраструктуры не проверяются.</div>',null)}
+function openSim(){
+ const lp=provider.find(p=>p.id==='local'), lpOk=okProv(lp), pol=r4.pub(), defPool=Object.keys(pools).find(p=>meta[p]&&meta[p].def)||'standard';
+ const liveRows=[
+  ['Активная модель',live.active],
+  ['Каскад среды',live.cascade.join(' → ')],
+  ['Пул по умолчанию',defPool+' · '+(ALGS[meta[defPool]?.alg]||'—')],
+  ['Автороутинг',auto?'включён':'выключен'],
+  ['Прогоны агентов','профиль '+live.runs],
+  ['Свой бокс',lp.addr+(lpOk?' · отвечает':' · не отвечает ('+(lp.health||'нет связи')+', 148 мс)')],
+  ['Запуск без ключа',allowNoKey?'разрешён':'запрещён'],
+  ['Fail-closed',pol.fail?'включён':'выключен'],
+  ['Политика моделей','организация: '+((pol.org&&pol.org.models)||[]).length+' · роли: '+Object.keys(pol.roles||{}).length+' · отделы: '+Object.keys(pol.depts||{}).length]
+ ];
+ dialog('Проверка маршрута','Целевое поведение на данных макета и снимке состояния стенда.',
+  '<div class="px-muted">Живое состояние (снимок стенда 20.12)</div>'+
+  '<div class="px-tablewrap"><table class="px-table"><tbody>'+liveRows.map(([k,v])=>'<tr><td style="color:var(--w55);white-space:nowrap">'+E(k)+'</td><td style="text-align:left"><b>'+E(v)+'</b></td></tr>').join('')+'</tbody></table></div>'+
+  '<div class="px-muted" style="margin-top:8px">Расчёт для запроса</div>'+
+  form(field('Субъект',select('px-sim-subj',subjOpts(),sim.subject),true)+field('Задача',select('px-sim-task',taskOpts(),sim.task))+field('Виртуальный ключ',select('px-sim-key',[['none','Без ключа · внутренняя сессия'],...keys.map(k=>[k.id,k.name+(k.on?'':' (отозван)')])],sim.key))+field('Политика',select('px-sim-policy',[['pub','Действующая ревизия'],['draft','С учётом черновика']],sim.policy))+field('Сложность',select('px-sim-complex',[['normal','Обычный'],['light','Лёгкий'],['hard','Сложный']],sim.complex))+field('Явная модель',select('px-sim-explicit',[['','Автовыбор'],...M.map(m=>[m.id,m.id])],sim.explicit),true))+
+  '<div class="px-toolbar">'+btn('Проверить маршрут','px.simulate()','pri')+'</div><div id="px-sim-result" aria-live="polite"></div><div class="px-note">Модели с неотвечающим провайдером («Не отвечает») исключаются из каскада, как в живом прокси.</div>',null);
+}
 function toggleAuto(){auto=!auto;renderRoute()}
 function simulate(){for(let k of ['subject','task','key','policy','complex','explicit'])sim[k]=val('px-sim-'+(k==='subject'?'subj':k));const out=$('px-sim-result'), s=subject(sim.subject), key=keys.find(k=>k.id===sim.key), reject=t=>out.innerHTML='<div class="px-note warn">'+E(t)+'</div>';
- if(sim.task==='v1'&&!key)return reject('401 · API v1 требует виртуальный ключ.');
+ if(sim.task==='v1'&&!key&&!allowNoKey)return reject('401 · API v1 требует виртуальный ключ (запуск без ключа запрещён).');
  if(key&&!key.on)return reject('401 · ключ отозван.');
  if(key&&key.subject!==sim.subject)return reject('403 · идентичность владельца ключа не совпадает с субъектом.');
  let chain=r4.chain(s).map(sk).reverse(), a=chain.map(k=>assignments.find(x=>x.subject===k&&x.task===sim.task)).find(Boolean), p=key?.pool||a?.pool, e=r4.eff(sim.policy,s);
- if(sim.task==='catalog'){let list=e.models.filter(id=>!key?.models.length||key.models.includes(id));out.innerHTML='<div class="px-note">'+E('Каталог: '+list.length+' разрешённых моделей · без выбора каскада')+'</div>'+table(['Модель','Разрешение','Подключение'],M.map(m=>[mono(m.id),pill(list.includes(m.id)?'Разрешена':'Исключена',list.includes(m.id)?'ok':'warn'),pill(active(m.id)?'Подключена':'Отключена',active(m.id)?'ok':'warn')]));return;}
+ if(sim.task==='catalog'){let list=e.models.filter(id=>!key?.models.length||key.models.includes(id));out.innerHTML='<div class="px-note">'+E('Каталог: '+list.length+' разрешённых моделей · без выбора каскада')+'</div>'+table(['Модель','Разрешение','Подключение'],M.map(m=>[mono(m.id),pill(list.includes(m.id)?'Разрешена':'Исключена',list.includes(m.id)?'ok':'warn'),pill(itemStatus(m.id)[0],itemStatus(m.id)[1])]));return;}
  if(!p)return reject('403 · Нет назначения пула для этой задачи. Добавьте назначение на вкладке «Профили маршрутизации».');
- let ids=pools[p], allowed=ids.filter(id=>e.models.includes(id)&&(!key?.models.length||key.models.includes(id))&&active(id));if(sim.explicit){allowed=allowed.filter(id=>id===sim.explicit)}else if(auto&&(meta[p].alg==='Минимальная цена'||sim.complex==='light'))allowed.sort((a,b)=>(model(a).pin??Infinity)-(model(b).pin??Infinity));else if(!auto)allowed=allowed.slice(0,1);
- let rr=ids.map(id=>[mono(id),pill(allowed.includes(id)?'Кандидат':'Исключена',allowed.includes(id)?'ok':'warn'),E(!e.models.includes(id)?'Политика R‑04':key?.models.length&&!key.models.includes(id)?'Ограничение ключа':!active(id)?'Провайдер отключён':sim.explicit&&sim.explicit!==id?'Явно выбрана другая модель':allowed.includes(id)?'Допущена к каскаду':'Автовыбор выключен')]);
- out.innerHTML='<div class="px-note '+(!allowed.length?'warn':'')+'">'+E(allowed.length?'Разрешено · '+allowed[0]:'403 · Не осталось допустимых моделей')+' · пул '+E(p)+' · источник: '+E(key?'ключ':scope(subject(a.subject)))+' · '+E(sim.policy==='draft'?'черновик':'ревизия '+r4.pub().rev)+'</div>'+table(['Модель','Решение','Причина'],rr);
+ let ids=pools[p], allowed=ids.filter(id=>e.models.includes(id)&&(!key?.models.length||key.models.includes(id))&&active(id));
+ if(sim.explicit){allowed=allowed.filter(id=>id===sim.explicit)}else if(auto&&meta[p].alg==='round'&&allowed.length>1){allowed=allowed.slice(1).concat(allowed[0])}else if(!auto){allowed=allowed.slice(0,1)}
+ let rr=ids.map(id=>[mono(id),pill(allowed.includes(id)?'Кандидат':'Исключена',allowed.includes(id)?'ok':'warn'),E(!e.models.includes(id)?'Политика R‑04':key?.models.length&&!key.models.includes(id)?'Ограничение ключа':!active(id)?(provOf(id)?.health?'Провайдер не отвечает':'Провайдер отключён'):sim.explicit&&sim.explicit!==id?'Явно выбрана другая модель':allowed.includes(id)?'Допущена к каскаду':'Автовыбор выключен')]);
+ out.innerHTML='<div class="px-note '+(!allowed.length?'warn':'')+'">'+E(allowed.length?'Разрешено · '+allowed[0]+' · стратегия «'+ALGS[meta[p].alg]+'»':'403 · Не осталось допустимых моделей')+' · пул '+E(p)+' · источник: '+E(key?'ключ':scope(subject(a.subject)))+' · '+E(sim.policy==='draft'?'черновик':'ревизия '+r4.pub().rev)+'</div>'+table(['Модель','Решение','Причина'],rr);
 }
 /* маршрут по задаче для субъекта k (kind|dept|id): назначение по цепочке субъектов -> профиль -> модели ∩ политика; прогоны без политики (этап 5) политикой не сужаются */
 function routeFor(k,task,policy='pub'){const s=subject(k);if(!s)return null;const off=task==='runs'&&!r4.surfOn(policy,'runs'),e=r4.eff(policy,s);if(task==='catalog')return{task,special:'catalog',n:e.models.length};if(task==='v1')return{task,special:'v1'};const ks=r4.chain(s).map(sk).reverse(),a=ks.map(q=>assignments.find(x=>x.subject===q&&x.task===task)).find(Boolean),p=a?.pool;if(!p)return{task,pool:null,src:null,ids:[],allowed:[],first:null};const ids=pools[p],allowed=ids.filter(id=>(off||e.models.includes(id))&&active(id));return{task,pool:p,src:scope(subject(a.subject)),ids,allowed,first:allowed[0]||null}}
 function copyEndpoint(){const t='https://abop.local/api/llm/v1';if(navigator.clipboard)navigator.clipboard.writeText(t).then(()=>toast('Endpoint скопирован')).catch(()=>dialog('Endpoint','Скопируйте вручную',input('px-copy',t),null));else dialog('Endpoint','Скопируйте вручную',input('px-copy',t),null)}
 function render(){renderPools();renderProv();renderKeys();renderRoute()}
 render();
-return {save,catalogTab,profileTab,modelDetail,openSim,editPool,addModel,moveModel,removeModel,editAssign,removeAssign,filterModels,filterProvider,testProvider,editProvider,jumpPool,filterKey,editKey,revoke,toggleAuto,simulate,copyEndpoint,routeFor};
+return {save,catalogTab,profileTab,modelDetail,openSim,editPool,addModel,moveModel,removeModel,editAssign,removeAssign,filterModels,filterProvider,testProvider,editProvider,addAcct,togAcct,delAcct,jumpPool,filterKey,noKey,editKey,copySecret,revoke,toggleAuto,simulate,copyEndpoint,routeFor};
 })();
 
 </script>
@@ -4054,9 +4243,9 @@ function base() {
       { id: 't4', name: 'Diadoc — письма наружу', st: 'lock', ops: ['confirm'] },
       { id: 't5', name: 'MCP «Бухгалтерия» → Сверка ОДДС', st: 'wait', ops: ['read'], wait: 'заявка у админа · 2 дн' } ] },
     { id: 'models', tab: 'Модели', title: 'Модели', rows: [
-      { id: 'm1', name: 'Профиль отдела «standard»', st: 'inh', val: 'DeepSeek-v4-pro → GLM-5.4' },
+      { id: 'm1', name: 'Профиль отдела «standard»', st: 'inh', val: 'DeepSeek-v4-pro → glm-5.4' },
       { id: 'm2', name: 'Сузить до списка', hint: 'свой слой только сужает — добавить модель, которой нет у отдела, нельзя', st: 'off', narrow: true, off: [],
-        sub: ['DeepSeek-v4-pro', 'GLM-5.4', 'Qwen3-30B', 'GPT-5.4', 'Claude Fable 5.1'] } ] },
+        sub: ['DeepSeek-v4-pro', 'glm-5.4', 'Qwen3-30B', 'GPT-5.4', 'Claude Fable 5.1'] } ] },
     { id: 'key', tab: 'Ключ и лимит', title: 'Ключ и лимит', rows: [
       { id: 'k1', name: 'Вирт-ключ агента', hint: 'траты атрибутируются агенту, а не отделу', st: 'on', act: 'изменить', lim: 1, till: 'never' },
       { id: 'k2', name: 'Резерв отдела при исчерпании лимита', st: 'off' } ] },

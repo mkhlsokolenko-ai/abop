@@ -57,10 +57,11 @@ def _стенд(monkeypatch, отдел="audit", исполнение=None, ур
 
 def test_каталог_свои_и_общие_чужие_не_утекают(monkeypatch):
     cli = _стенд(monkeypatch, отдел="audit")
-    ids = [t["id"] for t in cli.get("/api/tools").json()["tools"]]
+    из = lambda cli: [t["id"] for t in cli.get("/api/tools").json()["tools"] if t["источник"] == "реестр"]
+    ids = из(cli)
     assert ids == ["ocr-скан"], "общий виден, чужой отдел не существует"
     cli = _стенд(monkeypatch, отдел="finance")
-    ids = [t["id"] for t in cli.get("/api/tools").json()["tools"]]
+    ids = из(cli)
     assert set(ids) == {"ocr-скан", "секретный"}
 
 
@@ -99,6 +100,20 @@ def test_чужой_тул_404_не_запрещён_а_не_существуе�
     cli = _стенд(monkeypatch, отдел="audit")
     r = cli.post("/api/tools/секретный/run", json={"вход": {}})
     assert r.status_code == 404
+
+
+def test_каталог_несёт_тир1_и_запуск_считает_без_песочницы(monkeypatch):
+    """Тир 1 (calc, dates, convert, validate, text) виден в «Инструментах» любой семьи и
+    исполняется в процессе — без реестра, docker и внутренних полей промпта."""
+    cli = _стенд(monkeypatch, отдел="audit")
+    карточки = cli.get("/api/tools").json()["tools"]
+    тир1 = [t for t in карточки if t["источник"] == "ядро"]
+    assert {t["id"] for t in тир1} == {"calc", "dates", "convert", "validate", "text"}
+    for т in тир1:
+        assert all(п in т for п in ("название", "описание", "контракт", "иконка", "args_schema", "чат", "артефакты"))
+        assert "sid" not in т and "промпт" not in т and т["чат"] is True
+    r = cli.post("/api/tools/calc/run", json={"вход": {"выражение": "2 + 2"}}).json()
+    assert r["ok"] is True and r["артефакты"] == [] and "4" in r["результат"]["текст"]
 
 
 def test_отказ_среды_данными_а_не_500(monkeypatch):

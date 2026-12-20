@@ -2801,17 +2801,24 @@ async function liveToolRun13(т) {
 async function liveToolSave13(art, имя = "") {
   const р = await api(M + "/abop-artifact/" + encodeURIComponent(art) + "/save").catch((e) => e);
   if (!(р instanceof Error) && р && р["ok"] !== false) return notify12("Артефакт в «Загрузках»: " + р["path"]);
+  const имяФ = await webDownload13(M + "/abop-artifact/" + encodeURIComponent(art), имя);
+  if (!имяФ) return warn("Не сохранилось: " + (р.message || (р && р["error"]) || "сеть"));
+  notify12("Скачано: " + имяФ);
+}
+// Файл платформы → «Загрузки» браузером: тот же Bearer, имя — из Content-Disposition.
+// Возвращает имя файла или null (ссылка сгорела / сеть).
+async function webDownload13(url, имя = "") {
   const h = {};
   if (WEB) { const { a } = tok13(); if (a) h.Authorization = "Bearer " + a; }
-  const r = await fetch(API + M + "/abop-artifact/" + encodeURIComponent(art), { headers: h }).catch(() => null);
-  if (!r || !r.ok) return warn("Не сохранилось: " + (р.message || (р && р["error"]) || "сеть"));
+  const r = await fetch(API + url, { headers: h }).catch(() => null);
+  if (!r || !r.ok) return null;
   const cd = (r.headers.get("content-disposition") || "").match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i);
-  const имяФ = имя || (cd && decodeURIComponent(cd[1])) || art;
+  const имяФ = имя || (cd && decodeURIComponent(cd[1])) || url.split("/").pop();
   const u = URL.createObjectURL(await r.blob());
   const a = document.createElement("a");
   a.href = u; a.download = имяФ; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(u), 5000);
-  notify12("Скачано: " + имяФ);
+  return имяФ;
 }
 
 // ── «Итоги дня»: живой композит вместо демо-групп «за сеанс» ─────────────────────────────────────
@@ -3908,6 +3915,10 @@ async function livePdf13(run_id) {
     method: "POST", body: JSON.stringify({}),
   }).catch(() => null);
   if (!r || !r.ok) return notify12("Не вышло: " + ((r && r.error) || "сеть"));
+  if (r.url) {                      // веб: PDF ждёт под одноразовой ссылкой (api() разбирает JSON) — качаем браузером
+    const имя = await webDownload13(r.url, r["имя"] || "");
+    return notify12(имя ? "Скачано: " + имя : "Не вышло: ссылка на отчёт сгорела — соберите отчёт заново");
+  }
   notify12("PDF сохранён в «Загрузки»: " + r.path);
   // файл лежит на той же машине, что и окно (сайдкар локальный) — открываем сразу
   // мостом Electron (жалоба 15.12: «ПДФ не открывается сразу после скачивания»)

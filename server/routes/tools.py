@@ -177,6 +177,14 @@ async def tool_run(id: str, body: dict, u: dict = Depends(user)) -> dict:
     должен увидеть текст, а не 500.
     """
     семья = str(u.get("department") or "")
+    from .. import common_tools, skill_tools
+    if id in skill_tools.COMMON:
+        # тир 1 — в процессе, без песочницы и сети: мгновенный расчётный ответ человеку
+        вход = dict(body.get("вход") if isinstance(body.get("вход"), dict) else {})
+        actor = str(u.get("name") or u.get("sub") or "чат")
+        текст = await asyncio.to_thread(common_tools.run, id, вход, sid="чат", actor=actor,
+                                         family=семья)
+        return {"ok": True, "результат": {"текст": текст}, "артефакты": [], "потеряны": []}
     тул = department_tools.найти(id, семья)
     if тул is None:
         raise HTTPException(404, "тул не найден: видны общие и тулы вашего отдела")
