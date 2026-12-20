@@ -742,9 +742,9 @@ def _правки_вывода() -> dict:
     return dict(о() or {}) if callable(о) else о
 
 
-def skill_safety(sid: str) -> dict:
+def skill_safety(sid: str, outputs: dict | None = None) -> dict:
     sf = {**_SAFE_DEFAULT, **SKILL_SAFETY.get(sid, {})}
-    _прв = _правки_вывода()
+    _прв = _правки_вывода() if outputs is None else outputs
     if sid in _прв:                              # UI-правка формата вывода перекрывает дефолт кода
         sf["output"] = _прв[sid]
     return sf
@@ -1011,10 +1011,10 @@ def _правки_источников() -> dict:
     return dict(о() or {}) if callable(о) else о
 
 
-def skill_datasources(sid: str) -> list:
+def skill_datasources(sid: str, overrides: dict | None = None) -> list:
     """Источники данных навыка (data-need, связка §4 конверт↔данные): PG-оверрайд → файл → дефолт кода.
-    Нет записи ⇒ навык без внешних источников."""
-    _прв = _правки_источников()
+    Нет записи ⇒ навык без внешних источников. `overrides` — уже прочитанная карта правок."""
+    _прв = _правки_источников() if overrides is None else overrides
     if sid in _прв:
         return _прв[sid]
     ov = _load_skill_ds_override()
@@ -1089,17 +1089,21 @@ def _entity_fields(entity: str) -> list:
     return fields or ["id"]
 
 
-def skill_datasources_resolved(sid: str) -> list:
+def skill_datasources_resolved(sid: str, cards: list | None = None,
+                               overrides: dict | None = None) -> list:
     """data-need навыка (ADR-032): к каждому источнику навыка добавляет ПОЛЯ сущности и
-    резолвит РЕЦЕПТ по ключу entity (skill.datasources[].entity == recipe.entity)."""
+    резолвит РЕЦЕПТ по ключу entity (skill.datasources[].entity == recipe.entity).
+
+    `cards`/`overrides` — уже прочитанные карточки рецептов и правки источников: каталог навыков
+    читает их один раз на запрос, а не по разу на навык (каждый читатель ходит в PG)."""
     by_entity: dict[str, list] = {}
     try:
-        for c in data_recipes_cards():
+        for c in (data_recipes_cards() if cards is None else cards):
             by_entity.setdefault(c.get("entity"), []).append(c)
     except OSError:
         pass
     out = []
-    for ds in skill_datasources(sid):
+    for ds in skill_datasources(sid, overrides=overrides):
         ent = ds.get("entity")
         recs = by_entity.get(ent, [])
         out.append({**ds,
@@ -5977,11 +5981,26 @@ def data_load_recipe(name: str) -> dict:
 
 
 def data_recipes_cards() -> list:
-    """Карточки рецептов для §5 (id/title/adapter/target/entity/status/ok)."""
+    """Карточки рецептов для §5 (id/title/adapter/target/entity/status/ok).
+
+    Стор читается ОДИН раз, а не по запросу на рецепт: инжектированный читатель ходит в PG
+    (`server/dataplane_records.рецепты`), и на 67 рецептах каталог навыков делал 68 синхронных
+    запросов на КАЖДЫЙ навык — 27 с блокировки цикла на `/api/skills` (20.12)."""
+    стор = _рецепты_стор()
+    if стор is not None:
+        names = sorted(стор.keys())
+    else:
+        names = sorted(f[:-5] for f in os.listdir(_recipes_dir()) if f.endswith(".json"))
     out = []
-    for name in data_recipes():
+    for name in names:
         try:
-            r = data_load_recipe(name)
+            if стор is not None:
+                r = стор.get(name)
+                if r is None:
+                    continue
+            else:
+                with open(os.path.join(_recipes_dir(), name + ".json"), encoding="utf-8") as f:
+                    r = json.load(f)
         except (OSError, ValueError):
             continue
         src = r.get("source", {})

@@ -10,6 +10,8 @@
 """
 from __future__ import annotations
 
+import asyncio
+
 from fastapi import APIRouter, Depends, HTTPException
 
 from cli import ape
@@ -51,16 +53,17 @@ def _skill_families() -> dict:
     return {k: sorted(set(v)) for k, v in in_fam.items()}
 
 
-def _skill_base_card(sid: str, fam: dict) -> dict:
+def _skill_base_card(sid: str, fam: dict, cards: list | None = None,
+                     overrides: dict | None = None, outputs: dict | None = None) -> dict:
     title, short, _instr = ape.SKILLS[sid]
     parsed = ape.parse_skill_md(sid)   # секции/шаги — чтобы drawer не был пустым
     return {"id": sid, "title": title, "short": short,
-            "safety": ape.skill_safety(sid), "scope": ape.skill_scope(sid),
+            "safety": ape.skill_safety(sid, outputs=outputs), "scope": ape.skill_scope(sid),
             "families": fam.get(sid, []),
             "sections": parsed["sections"], "flow": parsed["flow"],
             "when": parsed["when"], "method": parsed["method"],
             "dod": parsed["dod"], "anti": parsed["anti"],
-            "datasources": ape.skill_datasources_resolved(sid)}
+            "datasources": ape.skill_datasources_resolved(sid, cards=cards, overrides=overrides)}
 
 
 def _custom_card(sid: str, ov: dict) -> dict:
@@ -132,9 +135,16 @@ async def skills(u: dict = Depends(user), all: bool = False) -> dict:
     """Каталог навыков (.md) + PG-правки. По умолчанию ФИЛЬТРУЕТСЯ по ABAC (навыки своей семьи +
     общие); `?all=1` — полный каталог (инженерная платформа/сборка агентов). §4."""
     fam = _skill_families()
+    # Читатели рецептов/правок ходят в PG синхронно: читаем ОДИН раз на запрос и в потоке, иначе
+    # на каждый из ~70 навыков каталог делал ~68 запросов в цикле событий (27 с на /api/skills, 20.12).
+    rec_cards, ds_прв, out_прв = await asyncio.gather(
+        asyncio.to_thread(ape.data_recipes_cards),
+        asyncio.to_thread(dataplane_records.правки_источников),
+        asyncio.to_thread(dataplane_records.правки_вывода))
     overrides = await skill_store.all()
     usage = await agent_store.skill_usage()   # телеметрия «Uses»: навык в сборке у N агентов
-    cards = [_overlay_skill(_skill_base_card(sid, fam), overrides.get(sid)) for sid in ape.SKILLS]
+    cards = [_overlay_skill(_skill_base_card(sid, fam, rec_cards, ds_прв, out_прв),
+                            overrides.get(sid)) for sid in ape.SKILLS]
     # §5.15: пользовательские навыки (созданы в UI, хранятся в PG) — в списке рядом с каталогом
     cards += [_custom_card(sid, ov) for sid, ov in sorted(overrides.items())
               if sid not in ape.SKILLS and (ov.get("patch") or {}).get("custom")]
