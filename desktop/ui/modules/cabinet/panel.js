@@ -359,8 +359,7 @@ export async function mount(root, ctx) {
       ${привязки.length ? `<div style="display:flex;flex-direction:column;gap:6px">${привязки.map((b) => `
         <div style="display:flex;align-items:center;gap:9px;flex-wrap:wrap">
           <span style="font-size:12px;color:var(--ink-2)">чат ${esc(String(b["куда"] || "—"))}</span>
-          <span style="font-size:11.5px;color:var(--ink-3)">последний раз: ${esc(когда(b["последнее"]))}</span>
-          <span style="font-size:11.5px;color:var(--ink-3)">${b["срок"] ? "до " + esc(String(b["срок"])) + " включительно" : "без срока"}</span>
+          <span style="font-size:11.5px;color:var(--ink-3)">последний раз: ${esc(когда(b["последнее"]))} · ${b["срок"] ? "до " + esc(String(b["срок"])) + " включительно" : "без срока"}</span>
           <button class="btn sm danger tgOff" data-id="${esc(String(b.id))}" style="margin-left:auto">Отвязать</button>
         </div>`).join("")}</div>`
         : `<span style="font-size:12px;color:var(--ink-3)">Ни один чат не привязан.</span>`}
