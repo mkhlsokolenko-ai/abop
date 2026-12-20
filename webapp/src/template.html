@@ -3527,7 +3527,9 @@
                  прогонов. Живые ручки /api/llm/keys: список, выдача (manager+, СЕБЕ), отзыв,
                  политика «разрешать без ключа» (admin). Наружу — только вирт-ключ; строка
                  показывается один раз, сервер хранит хэш (канон channel_tokens). НОВОЕ:
-                 чип пула на карточке и выбор пула при выдаче — POST /api/llm/keys {pool}. ── -->
+                 чип пула на карточке и выбор пула при выдаче — POST /api/llm/keys {pool}.
+                 Шаг 7 прав (G9): срок обязателен и без дефолта — лестница/дата в модалке,
+                 POST … {term: {days}|{date}}; на карточке чип «до ДАТА»/«без срока»/«истёк». ── -->
             <sc-if value="{{ isLlmTabKeys }}" hint-placeholder-val="{{ false }}">
               <div style="display: flex; flex-direction: column; gap: 10px;">
               <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
@@ -3550,6 +3552,7 @@
                     </div>
                     <div style="font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: var(--w45);">{{ k.id }}</div>
                     <div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center;"><span style="padding: 3px 9px; border-radius: 9999px; background: rgba(52,211,153,.12); color: var(--ok-ink); font-family: 'JetBrains Mono', monospace; font-size: 10.5px; font-weight: 700;">{{ k.poolChip }}</span>
+                      <span title="срок ключа (G9 плана прав): последний день действия включительно; после него внешние вызовы и прогоны по ключу — 404, траты остаются в журнале" style="padding: 3px 9px; border-radius: 9999px; background: {{ k.tillBg }}; color: {{ k.tillFg }}; font-family: 'JetBrains Mono', monospace; font-size: 10.5px; font-weight: 700;">{{ k.tillChip }}</span>
                       <sc-if value="{{ k.modelsLine }}" hint-placeholder-val="{{ false }}"><span title="allowlist ключа (R-04): каскад сужается пересечением с ним; пусто — ключ не сужает политику" style="padding: 3px 9px; border-radius: 9999px; background: rgba(99,102,241,.12); color: var(--acc-ink2); font-family: 'JetBrains Mono', monospace; font-size: 10.5px; font-weight: 700;">модели: {{ k.modelsLine }}</span></sc-if>
                       <sc-if value="{{ k.modelsNone }}" hint-placeholder-val="{{ false }}"><span style="padding: 3px 9px; border-radius: 9999px; background: var(--w8); color: var(--w62); font-family: 'JetBrains Mono', monospace; font-size: 10.5px; font-weight: 700;">все модели — ключ не сужает</span></sc-if>
                       <sc-if value="{{ k.canEditModels }}" hint-placeholder-val="{{ false }}"><button onClick="{{ k.editModels }}" title="Живая ручка: POST /api/llm/keys/{id}/models — allowlist ключа, правит владелец или админ" style="padding: 4px 10px; border: 1px solid var(--w14); border-radius: 9999px; background: var(--w5); color: var(--ink); font-family: 'JetBrains Mono', monospace; font-size: 10.5px; font-weight: 600; cursor: pointer;">модели ▾</button></sc-if>
@@ -3575,13 +3578,23 @@
                     <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">имя — на что тратится<input value="{{ llmKeyName }}" onInput="{{ setLlmKeyName }}" placeholder="пилот 1С · Ромашка" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px;"></label>
                     <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">дневной лимит, ₽/день (пусто — без лимита)<input value="{{ llmKeyLimit }}" onInput="{{ setLlmKeyLimit }}" placeholder="например 50" inputmode="decimal" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px; font-family: 'JetBrains Mono', monospace;"></label>
                     <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">пул — маршрут внешних вызовов ключа<select value="{{ llmKeyPool }}" onChange="{{ setLlmKeyPool }}" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px;"><sc-for list="{{ llmKeyPoolOpts }}" as="o" hint-placeholder-count="2"><option value="{{ o.value }}">{{ o.label }}</option></sc-for></select></label>
+                    <!-- G9 плана прав: срок обязателен и без дефолта — лестница 7·30·90·180·365 или своя дата
+                         до года; «бессрочно» сервер ключам не даёт (rights/terms.parse never=False) -->
+                    <div style="display: flex; flex-direction: column; gap: 6px;">
+                      <span style="font-size: 12px; color: var(--w55);">срок действия — обязателен: лестница или своя дата, не дольше года</span>
+                      <div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center;">
+                        <sc-for list="{{ llmKeyNewTermChips }}" as="t" hint-placeholder-count="2"><button onClick="{{ t.pick }}" title="срок ключа: последний день действия = сегодня + N дней (включительно); по истечении — заведите новый" style="padding: 4px 10px; border: 1px solid {{ t.bd }}; border-radius: 9999px; background: {{ t.bg }}; color: {{ t.fg }}; font-family: 'JetBrains Mono', monospace; font-size: 10.5px; font-weight: 700; cursor: pointer;">{{ t.label }}</button></sc-for>
+                        <input type="date" value="{{ llmKeyNewTillDate }}" max="{{ llmKeyNewTillMax }}" onInput="{{ setLlmKeyNewTillDate }}" title="своя дата — последний день действия ключа, не дольше года" style="padding: 4px 9px; border: 1px solid {{ llmKeyNewDateBd }}; border-radius: 9999px; background: var(--s70); color: var(--ink); font-size: 11px; font-family: 'JetBrains Mono', monospace;">
+                      </div>
+                      <span style="font-size: 11px; color: {{ llmKeyNewTillFg }};">{{ llmKeyNewTillLine }}</span>
+                    </div>
                     <div style="display: flex; flex-direction: column; gap: 6px;">
                       <span style="font-size: 12px; color: var(--w55);">разрешённые модели — allowlist ключа (пусто = не сужает политику)</span>
                       <div style="display: flex; gap: 6px; flex-wrap: wrap;">
                         <sc-for list="{{ llmKeyNewModelChips }}" as="c" hint-placeholder-count="2"><button onClick="{{ c.toggle }}" title="R-04: каскад ключа сузится пересечением с этим списком" style="padding: 4px 10px; border: 1px solid {{ c.bd }}; border-radius: 9999px; background: {{ c.bg }}; color: {{ c.fg }}; font-family: 'JetBrains Mono', monospace; font-size: 10.5px; font-weight: 700; cursor: pointer;">{{ c.label }}</button></sc-for>
                       </div>
                     </div>
-                    <div style="font-size: 11.5px; color: var(--w50); line-height: 1.5;">Ключ выдаётся СЕБЕ: владелец очевиден, выдавать «на другого» — следующий шаг. Внешние вызовы с этим ключом идут каскадом пула; прогоны атрибутируются ключом и дальше на профилях. Лимит считается по журналу трат за окно суток; исчерпание → 402 до запуска, решение тратить дальше — за владельцем лимита.</div>
+                    <div style="font-size: 11.5px; color: var(--w50); line-height: 1.5;">Ключ выдаётся СЕБЕ: владелец очевиден, выдавать «на другого» — следующий шаг. Внешние вызовы с этим ключом идут каскадом пула; прогоны атрибутируются ключом и дальше на профилях. Лимит считается по журналу трат за окно суток; исчерпание → 402 до запуска, решение тратить дальше — за владельцем лимита. Срок (G9) — последний день действия: после него ключ перестаёт открывать вызовы и прогоны, продления нет — заведите новый.</div>
                     <div style="display: flex; gap: 10px; justify-content: flex-end;">
                       <button sc-camel-on-click="{{ closeLlmKeyNew }}" style="padding: 9px 16px; border: 1px solid var(--w14); border-radius: 10px; background: var(--w5); color: var(--ink); font-size: 12.5px; font-weight: 600;">Отмена</button>
                       <button sc-camel-on-click="{{ saveLlmKeyNew }}" style="padding: 9px 16px; border: none; border-radius: 10px; background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff; font-size: 12.5px; font-weight: 600;">Завести</button>
@@ -10256,14 +10269,19 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
           modelsNone: !(k.allowed_models || []).length,
           canEditModels: !!k.mine || ((s.me || {}).level === 'admin'),
           editModels: () => this.openLlmKeyModels(k.id),
-          dot: k.active ? 'var(--ok-ink)' : 'var(--w20)',
+          // G9: срок ключа — чип «до ДАТА» / «без срока» (так выданы ключи до гейта `keys`); истёк — янтарный
+          tillChip: k.till ? ((k['истёк'] ? 'истёк ' : 'до ') + String(k.till).slice(0, 10)) : 'без срока',
+          tillBg: k['истёк'] ? 'rgba(251,191,36,.14)' : (k.till ? 'rgba(99,102,241,.12)' : 'var(--w8)'),
+          tillFg: k['истёк'] ? 'var(--warn-ink)' : (k.till ? 'var(--acc-ink2)' : 'var(--w62)'),
+          dot: k.active ? (k['истёк'] ? 'var(--warn-ink)' : 'var(--ok-ink)') : 'var(--w20)',
           limitLine: (lim ? 'лимит ' + lim + ' ₽/день · сегодня ' + spent + ' ₽ (' + pct + '%)'
                           : 'без дневного лимита · сегодня ' + spent + ' ₽'),
           limitFg: (k.active && исчерпан) ? 'var(--err-ink)' : 'var(--w55)',
           limitPct: pct, limitBar: исчерпан ? '#ef4444' : 'linear-gradient(90deg,#6366f1,#8b5cf6)',
           ownerLine: (k.owner_name || k.sub || '—') + (k.department ? ' · ' + k.department : ''),
           statusLine: !k.active ? 'отозван'
-            : ((k.last_used_at || '') ? 'последний запуск: ' + String(k.last_used_at).slice(0, 10) : 'ещё не использовался'),
+            : (k['истёк'] ? 'срок истёк — заведите новый ключ'
+            : ((k.last_used_at || '') ? 'последний запуск: ' + String(k.last_used_at).slice(0, 10) : 'ещё не использовался')),
           revokeLabel: k.active ? 'Отозвать' : '—',
           revoke: () => k.active && this.revokeLlmKey(k.id, k.name || k.id)
         };
@@ -10295,6 +10313,26 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
       // §5.6: пул у ключа — выбор при выдаче (POST /api/llm/keys {pool}); список — живые пулы
       llmKeyPool: (s.llmKeyDraft || {}).pool || '',
       setLlmKeyPool: (e) => this.setState({ llmKeyDraft: Object.assign({}, s.llmKeyDraft, { pool: e.target.value }) }),
+      // G9 плана прав (шаг 7): срок ключа обязателен и без дефолта — лестница 7·30·90·180·365 или своя дата
+      // до года; «Завести» без срока не уходит (сервер в enforce ответил бы 422 term_required). «Бессрочно»
+      // здесь нет — llm_keys его не принимает (rights/terms.parse never=False). Дата под чертой — для ориентира,
+      // считает сервер (его сегодня): на карточке покажется его `till`.
+      llmKeyNewTermChips: [7, 30, 90, 180, 365].map((d) => {
+        var dft = s.llmKeyDraft || {}, on = Number(dft.termDays || 0) === d;
+        return { label: d + ' дней', bd: on ? 'rgba(129,140,248,.6)' : 'var(--w14)', bg: on ? 'rgba(99,102,241,.18)' : 'var(--w5)', fg: on ? 'var(--acc-ink2)' : 'var(--w70)',
+                 pick: () => this.setState({ llmKeyDraft: Object.assign({}, dft, { termDays: d, termDate: '' }) }) };
+      }),
+      llmKeyNewTillDate: (s.llmKeyDraft || {}).termDate || '',
+      setLlmKeyNewTillDate: (e) => this.setState({ llmKeyDraft: Object.assign({}, s.llmKeyDraft, { termDate: String(e.target.value || '').slice(0, 10), termDays: 0 }) }),
+      llmKeyNewDateBd: (s.llmKeyDraft || {}).termDate ? 'rgba(129,140,248,.6)' : 'var(--w14)',
+      llmKeyNewTillMax: (function () { var t = new Date(Date.now() + 365 * 864e5); return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); })(),
+      llmKeyNewTillLine: (function () {
+        var dft = s.llmKeyDraft || {};
+        if (!dft.termDate && !dft.termDays) return 'срок не выбран — выберите ступень или свою дату';
+        var t = dft.termDate ? new Date(String(dft.termDate) + 'T00:00:00') : new Date(Date.now() + Number(dft.termDays) * 864e5);
+        return 'ключ действует до ' + t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0') + ' включительно';
+      })(),
+      llmKeyNewTillFg: ((s.llmKeyDraft || {}).termDate || (s.llmKeyDraft || {}).termDays) ? 'var(--w55)' : 'var(--warn-ink)',
       // срез-2 §5.6: не-админу в списке только пули своего отдела (могу=false — сервер
       // и выдачу завернёт с 403, фильтр здесь не доступ, а честная витрина выбора)
       llmKeyPoolOpts: [{ value: '', label: '— без пула (профиль / дефолтный)' }].concat((s.llmPools || []).filter(function (p) { return p.могу !== false || ((s.me || {}).level || '') === 'admin'; }).map(function (p) { return { value: p.id, label: p.name }; })),
@@ -13126,6 +13164,15 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
     if (isFinite(lim) && lim > 0) body.limit_rub_day = lim;
     if (d.pool) body.pool = String(d.pool);
     if ((d.allowed_models || []).length) body.allowed_models = d.allowed_models;   // R-04
+    // G9 плана прав: срок обязателен — лестница (term.days) или своя дата (term.date), не дольше года;
+    // без срока сервер в enforce ответит 422 term_required — здесь запрос просто не уходит
+    var срок = d.termDate ? { date: String(d.termDate).slice(0, 10) } : (d.termDays ? { days: Number(d.termDays) } : null);
+    if (!срок) { this.showToast('Выберите срок ключа: 7–365 дней по лестнице или своя дата — бессрочных ключей нет'); return; }
+    if (срок.date) {
+      var дней = Math.round((new Date(срок.date + 'T00:00:00') - new Date(new Date().toDateString())) / 864e5);
+      if (!(дней >= 0 && дней <= 365)) { this.showToast('Дата срока — сегодня или позже, не дольше года'); return; }
+    }
+    body.term = срок;
     fetch('/api/llm/keys', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
       .then(function (x) {

@@ -15,7 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 
 from .. import audit_store, autonomy, budget_store, dept_screen, dept_tasks, ika, matrix_store, methodology, ncr_store, quality_audit, run_store, supervisor
-from ..deps import _sub, can_see_family, require_level, user
+from ..deps import _sub, can_see_family, require_level, сквозной, user
 
 router = APIRouter()
 
@@ -417,7 +417,7 @@ async def budget_set(fid: str, body: dict, u: dict = Depends(user)) -> dict:
 async def approvals_list(u: dict = Depends(user)) -> dict:
     """Открытые заявки: срок, предмет, подзадача. Первый экран «нужен человек» читает
     отсюда; истёкшие не возвращаются — их судьбу (отмена подзадачи) уже решил подметальщик."""
-    if not (u.get("level") in ("manager", "support", "admin") or "*" == u.get("department")):
+    if not (u.get("level") in ("manager", "support", "admin") or сквозной(u, point=True)):
         raise HTTPException(403, "заявки видит руководитель отдела и выше")
     from .. import approval_store
     return {"заявки": await approval_store.список(True)}
@@ -427,7 +427,7 @@ async def approvals_list(u: dict = Depends(user)) -> dict:
 async def approvals_answer(aid: str, body: dict, u: dict = Depends(user)) -> dict:
     """Ответить на заявку. Первый ответ побеждает: дубль (второй канал, повторный клик)
     получает честный отказ «уже решено», а не второй исход."""
-    if not (u.get("level") in ("manager", "support", "admin") or "*" == u.get("department")):
+    if not (u.get("level") in ("manager", "support", "admin") or сквозной(u, point=True)):
         raise HTTPException(403, "решение за руководителем отдела и выше")
     ответ = str((body or {}).get("ответ") or "")
     from .. import approval_store

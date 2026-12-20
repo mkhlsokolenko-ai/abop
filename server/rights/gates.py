@@ -19,6 +19,7 @@ from __future__ import annotations
 import asyncio
 import os
 import time
+from collections.abc import Callable
 from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
@@ -30,7 +31,8 @@ GATES = {"level": "G1 · уровень", "dept": "G2 · область по о�
          # шаг 4 «Агенты»: гейты вне запроса — эффект инициатора считают сами (`run_allowed`, `run_gate`)
          "run_start": "G4 · создание прогона", "run": "G5 · исполнение прогона",
          "schedule": "G7 · расписания", "mcp": "G8 · клиент MCP",
-         # шаг 6: allowlist моделей шлюза LLM (`llm_policy.разрешённые`); решение и чтение находки реестра —
+         # шаг 6: allowlist моделей шлюза LLM (`llm_policy.разрешённые`) и прогона (`run_models_filter`);
+         # решение и чтение находки реестра —
          # отдел записи (`deps.can_decide_family`); рабочие копии — отдел копии, список без «manager+ видит всё»
          "models": "G3 · модели (R-04)", "registry": "G11 · решения по реестру", "workspace": "G10 · воркспейс",
          # шаг 6: ключ LLM и токен канала выдаются только со сроком (лестница ≤365) — `term_gate`
@@ -294,6 +296,43 @@ def models_gate(legacy: list[str] | None, *, eff=None) -> list[str] | None:
             v = resolver.Verdict(now, "narrowed_out" if not now else "ok", v.why)
         _decide("models", eff, was, v, "allow", "models", res_id)
     return new if mode("models") == "enforce" else legacy
+
+
+async def run_models_filter(started_by_sub: str) -> Callable[[list[str]], list[str]] | None:
+    """G3 в воркере прогонов: фильтр каскада на один прогон (`run_exec.execute_agent_run` заводит, clients
+    применяет к готовой цепи каждого вызова — навыки, арбитр, семантический выбор). У прогона прежде
+    модельной политики не было — legacy «все модели»: тень пишет строку на модель вне allowlist и цепь не
+    трогает, enforce убирает её из цепи; строка и аудит `gate_deny` — по разу на модель за прогон, вымершая
+    цепь — отказ вызова в clients. Гейт off, инициатора нет или ограничений нет (admin, строка без списка) —
+    None: вызовы как прежде."""
+    if (await modes()).get("models", "off") == "off":
+        return None
+    eff = await subject_effect(started_by_sub)
+    if eff is None:
+        return None
+    new = models_allow(eff)
+    if new is None:
+        return None
+    дозволены = set(new)
+    виденные: set[str] = set()
+
+    def фильтр(цепь: list[str]) -> list[str]:
+        итог = []
+        for m in цепь:
+            if m in дозволены:
+                итог.append(m)
+                continue
+            if m not in виденные:
+                виденные.add(m)
+                v = resolver.check(eff, "allow", *MODELS_KEY, item=m)
+                if v.allow:                          # вердикт и код берёт резолвер (narrowed_out, denied, no_grant)
+                    v = resolver.Verdict(False, "narrowed_out", v.why)
+                _decide("models", eff, True, v, "allow", "models", m)
+            if mode("models") != "enforce":
+                итог.append(m)
+        return итог
+
+    return фильтр
 
 
 # ── G9 «ключи» (шаг 6): срок выдачи обязателен ───────────────────────────────────────────────────

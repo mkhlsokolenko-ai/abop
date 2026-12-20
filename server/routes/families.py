@@ -18,7 +18,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from cli import ape
 
 from .. import access, audit_store, families_store, ika, slava
-from ..deps import can_see_family, require_level, user
+from ..deps import can_see_family, require_level, сквозной, user
 
 router = APIRouter()
 
@@ -261,7 +261,7 @@ async def me_workspace(u: dict = Depends(user)) -> dict:
     Всё как у вертикали, но БЕЗ установки: место приходит доступом. Администратор
     (department=*) получает полный рейл — профиль места не назначается."""
     dept = str(u.get("department") or "").strip()
-    if dept == "*":
+    if сквозной(u):                              # G12: полный рейл — admin, «*» у не-админа — через гейт level
         return {"отдел": "*", "профиль": None, "почему": "полный рейл", "полный_рейл": True}
     if not dept:
         return {"отдел": "", "профиль": None,

@@ -17,7 +17,7 @@ from fastapi import APIRouter, Depends, HTTPException
 import datetime as _dt
 
 from .. import audit_store, identity_store, personal_kb, userdata_store
-from ..deps import _uid_of, require_level, user
+from ..deps import _uid_of, require_level, сквозной, user
 
 from .. import admin_store, agent_store, run_store
 from ..deps import can_see_family, user
@@ -52,7 +52,7 @@ async def identity_me(u: dict = Depends(user)) -> dict:
 @router.get("/api/identity/{uid}")
 async def identity_get(uid: str, u: dict = Depends(user)) -> dict:
     """Сквозной профиль пользователя по UID. Свой профиль — всем; чужой — только admin/support (*)."""
-    if uid != _uid_of(u) and u.get("department") != "*":
+    if uid != _uid_of(u) and not сквозной(u, point=True):
         raise HTTPException(403, "нет доступа к чужой идентичности")
     return await identity_store.bundle(uid)
 

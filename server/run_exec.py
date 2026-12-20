@@ -2460,7 +2460,12 @@ async def execute_agent_run(agent: dict, contract: dict, started_by: str, *, sta
     _fam = str(agent.get("family") or "").strip()
     # с_семьёй — синхронный contextmanager: contextvar не требует await, «async with»
     # здесь падал бы AttributeError (__aenter__)
-    with _rs.с_семьёй("" if _fam in ("", "*") else _fam):
+    # Шаг 6 прав (G3): модели инициатора — каждый вызов LLM прогона сужается его allowlist, как чат и
+    # шлюз LLM: `clients.chat` применяет фильтр к готовой цепи (навыки через chat_fn, арбитр,
+    # семантический выбор). Прежде у прогона политики не было; гейт off — фильтра нет, всё как раньше.
+    from .rights import gates as _rgates
+    _g3 = await _rgates.run_models_filter(started_by_sub)
+    with _rs.с_семьёй("" if _fam in ("", "*") else _fam), clients.каскад_под_фильтром(_g3):
         return await _execute_agent_run_span(
             agent, contract, started_by, started_by_sub=started_by_sub, trigger=trigger,
             use_cache=use_cache, user_context=user_context, deliver_filter=deliver_filter,

@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends
 
 from .. import agent_store, audit_store, run_queue, run_store, trigger_store, triggers
 
-from ..deps import _sub, _uid_of, can_see_family, require_level, user
+from ..deps import _sub, _uid_of, can_see_family, require_level, сквозной, user
 
 from ..run_exec import execute_agent_run
 
@@ -61,7 +61,7 @@ async def triggers_mine(u: dict = Depends(user)) -> dict:
     cron, вкл/выкл, куда доставка (чат/система), последний фаер + краткий итог последнего прогона.
     Для раздела «Мои расписания» и уведомлений о завершении."""
     me = _uid_of(u)
-    admin = u.get("department") == "*"
+    admin = сквозной(u)                          # G12: «*» у не-админа — через гейт level
     out = []
     for t in await triggers.list_triggers():
         if (t.get("source") or "") != "chat.recurring":

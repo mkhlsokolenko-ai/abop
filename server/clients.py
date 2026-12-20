@@ -10,10 +10,42 @@ from __future__ import annotations
 
 import asyncio
 import os
+from contextlib import contextmanager
+from contextvars import ContextVar
 
 import httpx
 
 from .config import settings
+
+
+# ─────── Фильтр каскада прогона (шаг 6 прав, G3): модели инициатора ───────
+# `run_exec.execute_agent_run` заводит на прогон фильтр по правам инициатора, chat()/chat_stream()
+# применяют его к готовой цепи — та же точка, что allow (R-04), только эффект считается вне запроса.
+# Контекст копируется в дочерние задачи и потоки пула: вызовы навыков, арбитра и семантического выбора
+# идут под одним фильтром. None (гейт off) — вызовы как прежде.
+_ФИЛЬТР_КАСКАДА: ContextVar = ContextVar("llm_cascade_filter", default=None)
+
+
+@contextmanager
+def каскад_под_фильтром(фильтр):
+    """Вызовы LLM внутри блока идут по цепи, которую вернул `фильтр` (цепь → цепь). None — блок ничего не меняет."""
+    token = _ФИЛЬТР_КАСКАДА.set(фильтр)
+    try:
+        yield
+    finally:
+        _ФИЛЬТР_КАСКАДА.reset(token)
+
+
+def _под_фильтром(цепь: list[str]) -> list[str]:
+    """Сужение правами инициатора прогона; пустая цепь — ошибка политики с перечнем того, что отняли."""
+    ф = _ФИЛЬТР_КАСКАДА.get()
+    if ф is None:
+        return цепь
+    итог = list(ф(цепь) or [])
+    if not итог:
+        raise LLMPolicyError("права инициатора прогона: ни одна модель вызова ему не выдана ("
+                             + ", ".join(str(m) for m in цепь[:6]) + ")")
+    return итог
 
 
 # ─────── Admission control: глобальный лимит одновременных LLM-вызовов к боксу ───────
@@ -286,6 +318,7 @@ async def chat(
             raise LLMPolicyError(
                 f"модельная политика: в каскаде профиля «{profile}» нет разрешённых моделей "
                 f"({', '.join(allow[:6])})")
+    цепь = _под_фильтром(цепь)
     # FR-12 (ADR-097): пул = каскад без остывающих участников (cooldown по типу ошибки
     # FR-7). Участник посреди ответа не переключается — по умолчанию; это точнее гарантии.
     from . import model_pools as _mp
@@ -478,6 +511,11 @@ async def chat_stream(
             yield {"error": "модельная политика: в каскаде чата нет разрешённых моделей "
                             f"({', '.join(allow[:6])})"}
             return
+    try:
+        cascade = _под_фильтром(cascade)
+    except LLMPolicyError as _pol:
+        yield {"error": str(_pol)}
+        return
     for m in cascade:
         # P2-7: пул учёток и в стриме — переключение ТОЛЬКО до первого токена: посреди
         # ответа учётку не меняют (ADR-097), дельты уже у клиента.

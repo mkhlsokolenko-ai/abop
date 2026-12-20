@@ -31,7 +31,7 @@ from .. import planner, run_queue, run_store, runner, schema_store, skill_contra
 from .. import run_metrics_emit
 from .. import skill_store, skill_templates, triggers
 from .. import agent_store, mcp_registry
-from ..deps import _sub, can_see_family, require_level, user
+from ..deps import _sub, can_see_family, require_level, сквозной, user
 from ..run_exec import execute_agent_run
 from ..vectors import cosine as _cosine
 
@@ -1103,7 +1103,7 @@ async def agent_get(agent_id: str, u: dict = Depends(user)) -> dict:
     # can_edit: пользователь вправе править агента? user-агента правит его владелец/manager+;
     # methodologist-агента — только admin/support (методолог через ABOP).
     lvl = (u or {}).get("level")
-    a["can_edit"] = True if a["edit_scope"] == "user" else (u.get("department") == "*" or lvl == "admin")
+    a["can_edit"] = True if a["edit_scope"] == "user" else (сквозной(u) or lvl == "admin")   # G12: «*» — через гейт level
     return a
 
 
