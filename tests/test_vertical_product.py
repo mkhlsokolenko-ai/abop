@@ -81,11 +81,12 @@ def _все_сценарии() -> list[tuple[dict, dict, dict]]:
     return out
 
 
-def test_пакет_привозит_оценщика_и_исследователя():
+def test_пакет_привозит_оценщика_исследователя_и_экономиста():
     сценарии = {с["id"]: с for с, _, _ in _все_сценарии()}
-    assert set(сценарии) == {"основной", "researcher"}
+    assert set(сценарии) == {"основной", "researcher", "economist"}
     assert сценарии["основной"]["роль"] == "initiative-assessor"
     assert сценарии["researcher"]["роль"] == "product-discovery"
+    assert сценарии["economist"]["роль"] == "product-economist"
 
 
 def test_агент_собирается_а_точки_с_человеком_совпадают_с_контрактом():
@@ -100,7 +101,7 @@ def test_агент_собирается_а_точки_с_человеком_с�
 
 
 def test_каждый_сценарий_под_свой_контракт_и_роль_ростера():
-    """Отдел = пакет: второй агент (Исследователь) едет своим контрактом и графом, а не «ещё одной
+    """Отдел = пакет: второй и третий агенты (Исследователь, Экономист) едут своими контрактами и графами, а не «ещё одной
     цепочкой под чужой потолок»: audit_id тела = audit_id контракта, навыки канвы = навыкам
     контракта = ростеру роли, точки с человеком на канве = точкам контракта, автономия ≤ A1."""
     ростер = _навыки_семьи("product")
@@ -119,10 +120,34 @@ def test_каждый_сценарий_под_свой_контракт_и_ро�
         assert на_канве == навыки, где
         # Роль сценария — та, чью цепочку привозит агент.
         assert на_канве == set(ape.AGENT_FAMILIES["product"]["members"][с["роль"]][1]), где
-        # Пишет только в то, на что просит доступ; у Исследователя это досье возможности.
+        # Пишет только в то, на что просит доступ: Исследователь — досье возможности, Экономист — сценарии.
         запись = {str(m["id"]).split("·")[-1].strip() for m in контракт["capability_request"]["modules"]
                   if m["access"] == "write"}
-        assert запись == ({"pm_opportunity"} if с["роль"] == "product-discovery" else {"pm_assessment"}), где
+        пишет = {"product-discovery": {"pm_opportunity"}, "product-economist": {"pm_scenario"}}
+        assert запись == пишет.get(с["роль"], {"pm_assessment"}), где
+
+
+def test_стоимость_llm_переходит_от_оценщика_стоимости_к_экономисту():
+    """`cost-estimator` → `unit-economics-checker`: входы второго из выходов первого — ключи его схемы
+    (шаг 3 строки расчёта — cogs_для_калькулятора), раннер подаёт их блоком «вход от навыка»; узлы
+    идут в этом порядке, и обе точки с человеком на канве — те, что названы в контракте Экономиста."""
+    from server import runner
+    стоимость, экономика = _шаблон("cost-estimator"), _шаблон("unit-economics-checker")
+    выходы = {p["path"] if "path" in p else p for p in стоимость["produces"]} | set(стоимость["json_schema"]["properties"])
+    входы = [i for i in экономика["inputs"]["optional"] + экономика["inputs"]["required"] if i.get("from") == "skill"]
+    assert {i["skill"] for i in входы} == {"cost-estimator"}
+    assert all(i["path"] in выходы for i in входы), [i["path"] for i in входы]
+    assert any(i["path"] == "cogs_для_калькулятора" for i in входы)
+    cogs = {"cogs_monthly": 186_000, "requests_per_day": 20_000, "валюта": "RUB", "расчёт": "…", "источник": "ref_api_price:x"}
+    блок = runner._upstream_block("unit-economics-checker", экономика["inputs"],
+                                  {"cost-estimator": {"cogs_для_калькулятора": cogs, "итог": "не должно попасть"}})
+    assert 'ВХОД ОТ НАВЫКА «cost-estimator» · cogs_для_калькулятора' in блок and "186000" in блок
+    assert "не должно попасть" not in блок                              # только объявленные входы
+    агент = json.loads((ПАКЕТ / "scenarios" / "economist.json").read_text(encoding="utf-8"))
+    узлы = [n["id"] for n in агент["graph"]["nodes"] if n.get("kind") == "skill"]
+    рёбра = [(e["from"], e["to"]) for e in агент["graph"]["edges"]]
+    assert узлы == ["cost-estimator", "unit-economics-checker"] and ("cost-estimator", "unit-economics-checker") in рёбра
+    assert [n["hitl"] for n in агент["graph"]["nodes"] if n.get("kind") == "skill"] == [True, True]
 
 
 def test_сверка_ловит_сценарий_под_чужим_контрактом_и_без_файла(tmp_path):
@@ -300,17 +325,20 @@ def test_установка_ставит_контракты_рецепты_и_ч
         assert {с["id"] for с in по_виду["рецепт"]} == {"product_intake", "ref_infra_benchmarks"}
         assert д["audit_id"] == "product-assess-2026" and д["агент"]
         assert д["установлена"] is True
-        # Оба сценария отдела — каждый контракт принят, под ним черновик агента; повторная установка
+        # Все сценарии отдела — каждый контракт принят, под ним черновик агента; повторная установка
         # контракт не перезаписывает, а черновик обновляет (UPSERT draft, ADR-024).
         агенты = {а["сценарий"]: а for а in д["агенты"]}
-        assert set(агенты) == {"основной", "researcher"}
+        assert set(агенты) == {"основной", "researcher", "economist"}
         assert агенты["researcher"]["audit_id"] == "product-discovery-2026"
         assert агенты["researcher"]["роль"] == "product-discovery" and агенты["researcher"]["id"]
-        assert {с["id"] for с in по_виду["контракт"]} == {"product-assess-2026", "product-discovery-2026"}
+        assert агенты["economist"]["audit_id"] == "product-econ-2026"
+        assert агенты["economist"]["роль"] == "product-economist" and агенты["economist"]["id"]
+        assert {с["id"] for с in по_виду["контракт"]} == {"product-assess-2026", "product-discovery-2026", "product-econ-2026"}
         карточка = TestClient(web_api.app).get("/api/verticals/product").json()
         по_id = {с["id"]: с for с in карточка["сценарии"]}
-        assert set(по_id) == {"основной", "researcher"}
+        assert set(по_id) == {"основной", "researcher", "economist"}
         assert по_id["researcher"]["принят"] and по_id["researcher"]["роль"] == "product-discovery"
+        assert по_id["economist"]["принят"] and по_id["economist"]["роль"] == "product-economist"
         r2 = TestClient(web_api.app).post("/api/verticals/product/install")
         assert r2.status_code == 200, r2.text
         контракты2 = [с for с in r2.json()["отчёт"] if с["что"] == "контракт"]

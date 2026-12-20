@@ -14,10 +14,16 @@
 Исследователь (product-discovery, 20.12) — тем же путём: разделы четырёх навыков складываются
 в одно досье возможности `pm_opportunity` (`opp-<заявка>`), версия за версией; калькулятора у рынка
 нет, поэтому вместо конверта — адрес источника у каждой находки, что проверяет сам навык.
+
+Экономист (product-economist, 20.12) — три записи `pm_scenario` (`scn-<заявка>-<вид>`) из одного
+конверта `unit_economics`: по сценарию калькулятора на запись, общие метрики базы — в каждой;
+TCO сюда не входит — его считает `infra_plan` Планировщика.
 """
 from __future__ import annotations
 
 import asyncio
+import base64
+import json
 import time
 from functools import partial
 from datetime import datetime, timezone
@@ -26,6 +32,7 @@ from . import dataplane_records as dr
 
 ТУЛ_ОЦЕНКИ = "mcp:mira-calc:initiative_score"
 ТУЛ_РАНГОВ = "mcp:mira-calc:prioritize"
+ТУЛ_ЭКОНОМИКИ = "mcp:mira-calc:unit_economics"
 КОДЫ = ("business_value", "data_available", "complexity", "process_impact", "cost", "roi_potential",
         "strategic", "risk", "team_readiness")
 _НЕТ = "не удалось определить"             # «данных нет» по схеме навыка: id из него не собираем
@@ -61,15 +68,26 @@ def _конверт(r: dict, тул: str) -> tuple[dict, dict]:
     return {}, {}
 
 
+_ЦЕПОЧКА = ("pm_opportunity", "pm_assessment", "pm_infra_plan", "pm_scenario")   # соединяются по intake_id
+_ПРЕФИКСЫ = ("asm-", "opp-")   # id записи отдела = префикс + id заявки (оценка, досье возможности)
+
+
 def _заявка(st: dict, вызовы) -> str:
-    """id заявки: факт из вызова чтения важнее слова модели; прочитано несколько — верим модели."""
+    """id заявки: факт из вызова чтения важнее слова модели; прочитано несколько — верим модели.
+    Заявку читают прямо (pm_intake по id) или через артефакт цепочки (pm_* по фильтру intake_id,
+    по id записи `asm-<заявка>` / `opp-<заявка>`)."""
     прочитано: list[str] = []
     for c in вызовы or []:
         a = c.get("args") if isinstance(c, dict) and isinstance(c.get("args"), dict) else {}
-        if not isinstance(c, dict) or c.get("tool") not in ("data_query", "data_get") or a.get("entity") != "pm_intake":
+        if not isinstance(c, dict) or c.get("tool") not in ("data_query", "data_get"):
             continue
+        e = str(a.get("entity") or "")
         ф = a.get("filter") if isinstance(a.get("filter"), dict) else {}
-        i = str(a.get("id") or ф.get("id") or "").strip()
+        х = str(a.get("id") or ф.get("id") or "").strip()
+        i = х if e == "pm_intake" else ""
+        if e in _ЦЕПОЧКА:
+            i = str(ф.get("intake_id") or "").strip() or next(
+                (х[len(p):] for p in _ПРЕФИКСЫ if х.startswith(p)), "")
         if i and i not in прочитано:
             прочитано.append(i)
     названный = str(st.get("intake_id") or "").strip()
@@ -90,8 +108,11 @@ def _провенанс(навык: str, тул: str, ctx: dict, now: float) -> 
 
 
 def _артефакт(env: dict) -> str:
+    """id артефакта расчёта: журнал шага несёт карточки (`artifacts.сохранить`), тесты — строки."""
     а = env.get("артефакты")
-    return str(а[0]) if isinstance(а, list) and а else ""
+    if not isinstance(а, list) or not а or not isinstance(а[0], (dict, str)):
+        return ""
+    return str(а[0].get("id") or "") if isinstance(а[0], dict) else str(а[0])
 
 
 def _оценка(r: dict, ctx: dict) -> tuple[list[dict], str]:
@@ -272,9 +293,121 @@ def _раздел(навык: str, r: dict, ctx: dict) -> tuple[list[dict], str]
     return [rec], f"досье: {', '.join(поля)}"
 
 
+# ── Экономист: три сценария экономики (pm_scenario) ────────────────────────────────────────────
+# Калькулятор сам строит три сценария чувствительности (рост × маржа × отток) и отдаёт их одним
+# конвертом: запись — по одной на сценарий; общие метрики базы и записка навыка — в каждой, чтобы
+# читатель любого сценария видел вердикт, размах и условие остановки.
+_ВИДЫ = (("пессимист", "пессимист"), ("база", "базовый"), ("оптимист", "оптимист"))
+_МОДИФИКАТОРЫ = ("revenue_growth", "gross_margin", "churn_rate")
+_TCO = "не считалось"        # TCO считает infra_plan (Планировщик инфраструктуры) — в юнит-экономике его нет
+
+
+def _вид(имя, номер: int) -> str:
+    """Имя сценария калькулятора («Пессимист.», «Базовый», «Оптимист.») → вид записи; незнакомое — по порядку."""
+    низ = str(имя or "").strip().lower().rstrip(".")
+    return next((вид for вид, основа in _ВИДЫ if низ.startswith(основа)), f"сценарий{номер + 1}")
+
+
+def _вердикт_экономики(res: dict) -> str:
+    """Правило записки над конвертом — то же, что в тексте навыка; так код проверяет ответ модели.
+    NPV базы < 0 → «не окупается»; иначе NPV пессимиста < 0 → «на грани»; иначе «окупается».
+    Виды не распознаны — базой считается средний по NPV, пессимистом — худший."""
+    npv = [(_вид(s.get("name"), i), s.get("npv")) for i, s in enumerate(res.get("scenarios") or []) if isinstance(s, dict)]
+    числа = sorted(v for _, v in npv if isinstance(v, (int, float)))
+    if not числа:
+        return "недостаточно данных"
+    база = next((v for вид, v in npv if вид == "база" and isinstance(v, (int, float))), числа[len(числа) // 2])
+    if база < 0:
+        return "не окупается"
+    return "на грани" if числа[0] < 0 else "окупается"
+
+
+def _деталь(env: dict) -> dict:
+    """Полный расчёт из артефакта (тул вызван с `detail: true`): P&L и допущения каждого сценария.
+    Артефакта нет (навык не попросил) или не читается — {}: записи собираются из конверта."""
+    ид = _артефакт(env)
+    if not ид:
+        return {}
+    try:
+        from . import artifacts
+        b64 = (artifacts.получить(ид) or {}).get("b64")
+        дет = json.loads(base64.b64decode(b64)) if b64 else None
+    except Exception:  # noqa: BLE001 — обогащение записи, не условие: без него запись всё равно честная
+        return {}
+    return дет if isinstance(дет, dict) else {}
+
+
+def _экономика(r: dict, ctx: dict) -> tuple[list[dict], str]:
+    """Три сценария экономики: числа — из конверта unit_economics (по одному из result.scenarios),
+    объяснения — из ответа навыка. Одна заявка — три записи; пересчёт — новые версии тех же записей."""
+    env, args = _конверт(r, ТУЛ_ЭКОНОМИКИ)
+    res = env.get("result") if isinstance(env.get("result"), dict) else {}
+    сценарии = [s for s in (res.get("scenarios") or []) if isinstance(s, dict)]
+    if not any(isinstance(s.get("npv"), (int, float)) for s in сценарии):
+        return [], "без расчёта"
+    st = r.get("structured") if isinstance(r.get("structured"), dict) else {}
+    заявка = _заявка(st, r.get("tool_calls"))
+    if not заявка:
+        return [], "нет intake_id"
+    деталь = _деталь(env)
+    полные = {str(d.get("name") or ""): d for d in (деталь.get("scenarios") or []) if isinstance(d, dict)}
+    оценка = dr.get("pm_assessment", f"asm-{заявка}") or {}
+    now = time.time()
+    вердикт = _вердикт_экономики(res)
+    ref = env.get("ref") if isinstance(env.get("ref"), dict) else {}
+    курсы = ref.get("ref_fx_rate") if isinstance(ref.get("ref_fx_rate"), dict) else {}
+    размах = {}
+    for k in ("npv", "irr"):
+        числа = [s[k] for s in сценарии if isinstance(s.get(k), (int, float))]
+        if числа:
+            размах[k] = [min(числа), max(числа)]
+
+    def строки(k: str) -> list:
+        return [x for x in (st.get(k) or []) if isinstance(x, (str, dict))]
+
+    recs = []
+    for i, s in enumerate(сценарии):
+        вид = _вид(s.get("name"), i)
+        полный = полные.get(str(s.get("name") or "")) or {}
+        recs.append({
+            "id": f"scn-{заявка}-{вид}", "intake_id": заявка,
+            "инициатива": str(оценка.get("инициатива") or (args.get("row") or {}).get("initiative_name") or ""),
+            "имя": str(s.get("name") or ""), "вид": вид,
+            "модель": str(res.get("model") or ""), "валюта": str(res.get("currency") or ""),
+            "npv": s.get("npv"), "npv_uncapped": s.get("npv_uncapped"), "irr": s.get("irr"),
+            # чем сценарий отличается от базы — только в полном расчёте (рост, маржа, отток)
+            "допущения_сценария": {k: полный.get(k) for k in _МОДИФИКАТОРЫ} if полный else {},
+            "p&l": полный.get("pl") if полный else (res.get("pl") if вид == "база" else []),
+            "база": {"payback_years": res.get("payback_years"), "dpp_years": res.get("dpp_years"),
+                     "breakeven_month": res.get("breakeven_month"),
+                     "unit": res.get("unit") if isinstance(res.get("unit"), dict) else {},
+                     "bench_share": res.get("bench_share"), "interpretation": res.get("interpretation")},
+            "sensitivity": размах,           # размах по трём сценариям — считает код
+            "assumptions_used": [x for x in (env.get("assumptions_used") or []) if isinstance(x, str)],
+            "warnings": [x for x in (env.get("warnings") or []) if isinstance(x, str)],
+            "tco": _TCO,
+            "вердикт": вердикт,
+            "красные_флаги": строки("красные_флаги"), "скрытые_косты": строки("скрытые_косты"),
+            "ломающее_допущение": st.get("ломающее_допущение") if isinstance(st.get("ломающее_допущение"), dict) else {},
+            "условие_остановки": str(st.get("условие_остановки") or ""),
+            "источники": строки("источники"), "итог": str(st.get("итог") or ""),
+            "artifact_id": _артефакт(env),
+            "model_version": str(env.get("model_version") or ""),
+            "ref_synced_at": str(курсы.get("synced_at") or _НЕТ),
+            "ttl_sec": 0,
+            "provenance": _провенанс("unit-economics-checker", ТУЛ_ЭКОНОМИКИ, ctx, now)})
+        if st.get("вердикт") and st["вердикт"] != вердикт:
+            recs[-1]["вердикт_модели"] = st["вердикт"]     # разошёлся с правилом — рядом, решает конверт
+    заметка = "сценарии: " + ", ".join(x["вид"] for x in recs)
+    if деталь:
+        заметка += " (полный расчёт)"
+    return recs, заметка
+
+
 РЕЕСТР = {                      # навык → (сущность, собрать записи из результата навыка)
     "idea-scorer": ("pm_assessment", _оценка),
     "idea-selector": ("pm_assessment", _ранги),
+    "unit-economics-checker": ("pm_scenario", _экономика),
     **{навык: (ДОСЬЕ, partial(_раздел, навык)) for навык in _РАЗДЕЛЫ},
 }
 

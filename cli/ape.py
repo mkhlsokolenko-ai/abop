@@ -430,7 +430,8 @@ SKILLS = {
     "spec-reviewer": ("Spec Reviewer", "полнота спеки",
                       "Проверяй полноту acceptance-критериев, ищи дыры и неоднозначности."),
     "cost-estimator": ("Cost Estimator", "стоимость по токенам",
-                       "Оценивай стоимость user-flow в токенах и деньгах, показывай расчёт."),
+                       "Считай стоимость LLM-вызовов инициативы: тарифы и курс из справочников Data Plane, "
+                       "расчёт «токены × тариф» по шагам flow, per-user/месяц, COGS для калькулятора юнит-экономики."),
     "test-writer": ("Test Writer (TDD)", "тесты до кода",
                     "Сначала тесты (включая краевые случаи), потом реализация под них."),
     "code-fix": ("Правка кода в рабочей копии", "точечная правка в ветке подзадачи",
@@ -444,7 +445,8 @@ SKILLS = {
     "eval-generator": ("Eval Generator", "eval-датасет и грейдеры",
                        "Строй eval: кейсы, грейдеры (code/LLM-judge/human), метрики, пороги."),
     "unit-economics-checker": ("Unit Economics", "проверка экономики",
-                               "Проверяй unit-экономику на пользователя, ищи дыры до масштабирования."),
+                               "Считай юнит-экономику инициативы калькулятором mira-calc в трёх сценариях: "
+                               "NPV/IRR, окупаемость, ARPU/CAC/LTV; называй ломающее допущение и условие остановки."),
     "grill-me": ("Grill Me", "жёсткий допрос",
                  "Допрашивай по дереву решений, дожимай до цифр и критериев, подсвечивай слабые места."),
     "conventional-commits": ("Conventional Commits", "дисциплина коммитов",
@@ -892,7 +894,15 @@ SKILL_DATASOURCES = {
     "budget-forecast": [{"entity": "transaction", "kind": "postgres", "note": "исторический факт как драйверы прогноза"}],
     "three-statement-model": [{"entity": "transaction", "kind": "postgres", "note": "проводки для P&L/баланса/ДДС"}],
     "dcf-valuation": [{"entity": "transaction", "kind": "postgres", "note": "исторический FCF"}],
-    "unit-economics-checker": [{"entity": "transaction", "kind": "postgres", "note": "выручка/затраты на юнит"},
+    # Экономист отдела продукта: досье/оценка/план по intake_id, справочники цен и валют (kind json — записи Data Plane);
+    # реальные проводки и клиенты — по желанию, когда они есть у заказчика
+    "unit-economics-checker": [{"entity": "pm_opportunity", "kind": "json", "note": "досье возможности: TAM/SAM/SOM с методом, ICP"},
+                                {"entity": "pm_assessment", "kind": "json", "note": "оценка инициативы: инициатива, вердикт"},
+                                {"entity": "pm_infra_plan", "kind": "json", "note": "план инфраструктуры: вложения, monthly_opex"},
+                                {"entity": "pm_scenario", "kind": "json", "note": "прошлые сценарии экономики — не пересчитывать"},
+                                {"entity": "ref_api_price", "kind": "json", "note": "цены API за 1M токенов"},
+                                {"entity": "ref_fx_rate", "kind": "json", "note": "валютный курс с датой синхронизации"},
+                                {"entity": "transaction", "kind": "postgres", "note": "выручка/затраты на юнит"},
                                 {"entity": "customer", "kind": "postgres", "note": "когорты/сегменты"}],
     "dashboard-builder": [{"entity": "transaction", "kind": "postgres", "note": "метрики"},
                            {"entity": "issue", "kind": "http", "note": "операционные показатели трекера"}],
@@ -920,7 +930,9 @@ SKILL_DATASOURCES = {
     "meeting-action-items": [{"entity": "meeting", "kind": "json", "note": "заметки встречи"}],
     "email-draft": [{"entity": "email", "kind": "http", "note": "контекст переписки (отправка под HITL)"}],
     "process-map": [{"entity": "document", "kind": "json", "note": "описание процесса AS-IS"}],
-    # cost-estimator НЕ имеет Data Plane-источника: тарифы RouteAI — Tool Plane (pricing), не сущность (ADR-032).
+    # cost-estimator работает по контексту задачи (как idea-scorer): тарифы и курс читает из справочников
+    # ref_api_price / ref_fx_rate (обновляет market_intel и open_data), но без записей считает по описанию flow —
+    # поэтому без SKILL_DATASOURCES, иначе раннер пропустит навык по «нет данных в store».
     "eval-generator": [{"entity": "document", "kind": "vector", "note": "кейсы из корпуса для eval"}],
     # ── 1С-Аудитор: детекция на канонических doc1c/ref1c (коннектор audit1c);
     #    объяснимость норм (Чем грозит) — RAG-тенант sLAVA/Qdrant, ТОЛЬКО на этапе explain. ──
@@ -5817,19 +5829,24 @@ CANONICAL_SCHEMAS = {
                             "(у каждого вывода цитата или адрес источника)/конкуренты/размер_рынка "
                             "с методом оценки"},
     "pm_assessment": {"required": ["id", "intake_id"],  "join": ["intake_id"],
-                    "hint": "оценка инициативы (Оценщик): оценки девяти критериев 1–3 (критерий, код, "
-                            "балл), сумма 9–27, вердикт, конверт initiative_score (priority, "
-                            "квадрант, ice/rice, флаги, model_version), readiness {измерения, "
-                            "уровень}, ранг в портфеле (ICE), условия («что должно "
-                            "быть правдой»), artifact_id, ref_synced_at"},
+                    "hint": "оценка инициативы (Оценщик): инициатива/кратко/источник/автор/"
+                            "оценки (критерий, код, балл, обоснование, основание)/критерии/сумма 9–27/"
+                            "вердикт/обоснование_вердикта/конверт initiative_score (priority, квадрант, "
+                            "ice, rice, флаги, model_version)/слабые_критерии/условия («что должно "
+                            "быть правдой»)/недостающие_данные/допущения/итог/ранг в портфеле (ICE)/"
+                            "artifact_id"},
     "pm_infra_plan": {"required": ["id", "intake_id"], "join": ["intake_id"],
                     "hint": "план инфраструктуры ИИ (Планировщик): deployment_type (cloud|on-prem), "
                             "модель, gpu_type, gpu_count, vram_gb, sla, cost_per_request, monthly_opex, "
                             "tco, память модели, artifact_id, model_version, ref_synced_at"},
     "pm_scenario": {"required": ["id", "intake_id"],   "join": ["intake_id"],
-                    "hint": "сценарий экономики (Экономист; не менее трёх на заявку): имя, вид "
-                            "(пессимист|база|оптимист), assumptions_used, p&l по годам, npv, irr, "
-                            "payback, dpp, cac, ltv, breakeven, tco, sensitivity, artifact_id, "
+                    "hint": "сценарий экономики инициативы (Экономист; три на заявку — пессимист, база, "
+                            "оптимист, id scn-<заявка>-<вид>): имя, вид, npv, npv_uncapped, irr, "
+                            "допущения_сценария (рост, маржа, отток), p&l по годам, база (payback_years, "
+                            "dpp_years, breakeven_month, unit: arpu/cac/ltv, bench_share, interpretation), "
+                            "sensitivity (размах npv/irr), assumptions_used, warnings, вердикт, "
+                            "ломающее_допущение, условие_остановки, скрытые_косты, красные_флаги, "
+                            "tco (здесь «не считалось» — его считает infra_plan), artifact_id, "
                             "model_version, ref_synced_at"},
     "pm_risk":     {"required": ["id", "intake_id"],   "join": ["intake_id"],
                     "hint": "риск инициативы (семья «Критика»): риск, триггер, признак, мера"},
