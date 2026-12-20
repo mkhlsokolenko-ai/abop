@@ -360,6 +360,7 @@ export async function mount(root, ctx) {
         <div style="display:flex;align-items:center;gap:9px;flex-wrap:wrap">
           <span style="font-size:12px;color:var(--ink-2)">чат ${esc(String(b["куда"] || "—"))}</span>
           <span style="font-size:11.5px;color:var(--ink-3)">последний раз: ${esc(когда(b["последнее"]))}</span>
+          <span style="font-size:11.5px;color:var(--ink-3)">${b["срок"] ? "до " + esc(String(b["срок"])) + " включительно" : "без срока"}</span>
           <button class="btn sm danger tgOff" data-id="${esc(String(b.id))}" style="margin-left:auto">Отвязать</button>
         </div>`).join("")}</div>`
         : `<span style="font-size:12px;color:var(--ink-3)">Ни один чат не привязан.</span>`}
@@ -374,7 +375,7 @@ export async function mount(root, ctx) {
         const r = await api(C + "/telegram/code", { method: "POST" });
         if (!r || r.ok === false || !r["код"]) throw new Error((r && r.error) || "сервер не выдал код");
         узел.querySelector("#tgOut").textContent = r["код"];
-        toast(`Код ${r["код"]} — отправьте его боту одним сообщением. Живёт ${r["живёт_минут"]} мин и один раз.`, "ok", { ttl: 12000 });
+        toast(`Код ${r["код"]} — отправьте его боту: тот спросит, на сколько привязать чат (7–365 дней или своя дата; бессрочных привязок нет). Живёт ${r["живёт_минут"]} мин и один раз.`, "ok", { ttl: 15000 });
       } catch (e) { toast("Код не выдан: " + humanError(e), "danger"); }
       кнопка.disabled = false;
     };

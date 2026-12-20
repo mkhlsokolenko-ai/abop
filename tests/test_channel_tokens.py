@@ -445,3 +445,50 @@ def test_необратимое_требует_менеджера_даже_св�
     with pytest.raises(HTTPException) as e:
         _решить(у3, channel="", level="analyst")
     assert e.value.status_code == 403
+
+
+# ── срок привязки (G9 плана прав): бот и сервер по настоящему проводу ───────────────────────────
+
+def test_бот_и_сервер_сходятся_на_сроке_по_настоящему_проводу(tmp_path, monkeypatch):
+    """Не заготовка ответов, а настоящий обмен через приложение: код из ручки → вопрос бота о сроке
+    → «30» → токен со сроком. Первая версия бота звала обмен без `term`; заготовка в тесте бота это
+    подтверждала бы, а в `enforce` гейта `keys` привязка сломалась бы на проде."""
+    from datetime import date, timedelta
+
+    import telegram_bot as бот
+
+    sys.path.insert(0, str(КОРЕНЬ / "ops"))
+    c = TestClient(__import__("server.web_api", fromlist=["app"]).app)
+    код = c.post("/api/channels/telegram/code").json()["код"]
+
+    def _провод(метод, путь, тело=None, токен="", заголовки=None, таймаут=60):
+        h = dict(заголовки or {})
+        if токен:
+            h["Authorization"] = "Bearer " + токен
+        r = c.request(метод, путь, json=тело, headers=h)
+        if r.status_code >= 400:
+            raise бот.ОшибкаABOP(r.status_code, str(r.json().get("detail", r.text))[:400])
+        return r.json()
+
+    monkeypatch.setattr(бот, "_abop", _провод)
+    monkeypatch.setattr(бот, "ДОМ", tmp_path)
+    monkeypatch.setattr(бот, "ПРИВЯЗКИ", tmp_path / "bindings.json")
+    monkeypatch.setattr(бот, "БОТ_СЕКРЕТ", "secret-for-test")
+    бот._ЖДУТ_СРОКА.clear()
+
+    вопрос = бот.ответ_на("99001", код.lower())
+    assert "на сколько" in вопрос.lower(), вопрос
+    assert бот.читать_привязки() == {}, "без срока человека бот привязался сам"
+
+    ответ = бот.ответ_на("99001", "30")
+    до = (date.today() + timedelta(days=30)).isoformat()
+    assert f"до {до}" in ответ, ответ
+    з = бот.читать_привязки()["99001"]
+    assert з["till"] == до and ct.личность_по_токену(з["токен"]) is not None
+
+    # Срок истёк — привязка мертва на сервере; бот говорит «истёк», а не «не смог».
+    з["till"] = "2020-01-01"
+    бот.писать_привязки({"99001": з})
+    ответ = бот.ответ_на("99001", "посмотри, кто не заплатил по счетам")
+    assert "истёк" in ответ.lower() and "новый код" in ответ.lower(), ответ
+    assert бот.читать_привязки() == {}
