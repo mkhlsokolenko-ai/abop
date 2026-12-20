@@ -377,7 +377,15 @@ for _r in (_routes_identity, _routes_registry, _routes_reglament, _routes_famili
 # слой /api/modules/* для UI, который грузится браузером с /desktop-ui. Контракт тот же, что у
 # сайдкара: внутренний форвард на живые ручки платформы, маппинг — таблицей в самом модуле.
 from .routes import desktop_compat as _routes_desktop_compat  # noqa: E402
+# фасады — ручки с перекладкой контракта (по домену сайдкара, до 40 ручек на файл). Подключаются ДО
+# ядра: его ловушка /api/modules/{mod}/{rest:path} обязана остаться последней среди /api/modules/*.
+from .routes import desktop_agents as _routes_desktop_agents  # noqa: E402
+from .routes import desktop_cabinet as _routes_desktop_cabinet  # noqa: E402
+from .routes import desktop_chat as _routes_desktop_chat  # noqa: E402
+from .routes import desktop_decisions as _routes_desktop_decisions  # noqa: E402
 
+for _фасад in (_routes_desktop_agents, _routes_desktop_cabinet, _routes_desktop_chat, _routes_desktop_decisions):
+    app.include_router(_фасад.router)
 app.include_router(_routes_desktop_compat.router)
 
 # Проверка доступа нужна и прогонам (решить, можно ли агенту в систему), и подтверждениям.

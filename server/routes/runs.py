@@ -1061,7 +1061,7 @@ async def runs_search(q: str = "", agent_id: str = "", verdict: str = "", days: 
     args.append(max(1, min(200, int(limit or 50))))
     sql = ("SELECT id, agent_id, verdict_ok, created_at, payload::text FROM runs WHERE "
            + " AND ".join(where) + " ORDER BY created_at DESC LIMIT %s")
-    from .db import _conn
+    from ..db import _conn
     async with _conn() as conn:
         cur = await conn.execute(sql, tuple(args))
         rows = await cur.fetchall()
