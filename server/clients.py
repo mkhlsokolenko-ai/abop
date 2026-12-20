@@ -418,7 +418,16 @@ async def chat(
                     # и возвращают пустой content (не ошибка). Трактуем как провал -> следующая модель.
                     if not text.strip():
                         _sp.set(**{"abop.empty_content": True})
-                        last_err = RuntimeError(f"{m}: пустой content (reasoning исчерпал max_tokens)")
+                        last_err = RuntimeError(f"{m}: пустой content (reasoning исчерпал max_tokens={max_tokens})")
+                        # уход молчал: в журнале не было ни события, ни счётчика — шаг инструментов оказывался
+                        # на flash без следа (прогон 20.12 10:45). cooldown не ставим: бюджет лечится бюджетом.
+                        try:
+                            from . import observability as _obs0
+                            _obs0.log_event("warning", "llm.cascade_fallback", model=m, base_url=base_url,
+                                            error=f"empty content: reasoning исчерпал max_tokens={max_tokens}")
+                            _obs0.inc("abop_llm_fallback_total", model=m)
+                        except Exception:  # noqa: BLE001 — событие не должно мешать каскаду
+                            pass
                         break
                     # Замены: ответ восстанавливается по карте (человек видит свои значения),
                     # счёт уезжает в run_metrics — экран «Как обработаны данные».
