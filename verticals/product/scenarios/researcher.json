@@ -1,0 +1,71 @@
+{
+  "name": "Исследователь продукта (отдел продукта)",
+  "contract_audit_id": "product-discovery-2026",
+  "graph": {
+    "nodes": [
+      {
+        "id": "researcher",
+        "kind": "skill",
+        "skill": "researcher",
+        "autonomy": "A1",
+        "hitl": true,
+        "title": "Desk-исследование: заявка и прошлые возможности из Data Plane, затем сеть (web_search, web_reader, market_intel, open_data) → находки с адресами; вопросы заказчику — в чат"
+      },
+      {
+        "id": "market-research",
+        "kind": "skill",
+        "skill": "market-research",
+        "autonomy": "A1",
+        "hitl": false,
+        "title": "Рынок по найденным источникам: TAM/SAM/SOM снизу-вверх (каждый множитель — строка со источником), конкурентная матрица, силы Портера, тренды"
+      },
+      {
+        "id": "jtbd-formulator",
+        "kind": "skill",
+        "skill": "jtbd-formulator",
+        "autonomy": "A1",
+        "hitl": false,
+        "title": "ICP и 1–3 JTBD «когда … я хочу … чтобы …» из доказанных болей: работа, а не решение"
+      },
+      {
+        "id": "icp-interviewer",
+        "kind": "skill",
+        "skill": "icp-interviewer",
+        "autonomy": "A1",
+        "hitl": true,
+        "title": "Гайд интервью и репетиция с образом ICP: вердикт по гипотезе ценности, красные флаги, что менять; проверочные вопросы заказчику — в чат"
+      },
+      {
+        "id": "out",
+        "kind": "out",
+        "title": "Досье возможности → файл",
+        "out": {
+          "channel": "pdf",
+          "to": "product",
+          "format": "pdf",
+          "run": false,
+          "hitl": true
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "researcher",
+        "to": "market-research"
+      },
+      {
+        "from": "market-research",
+        "to": "jtbd-formulator"
+      },
+      {
+        "from": "jtbd-formulator",
+        "to": "icp-interviewer"
+      },
+      {
+        "from": "icp-interviewer",
+        "to": "out"
+      }
+    ]
+  },
+  "зачем": "Цепочка Исследователя из архитектуры отдела (docs/PRODUCT_FAMILY_ARCHITECTURE.md §5, роль product-discovery): доказанная возможность — сегмент, JTBD, боли, текущие решения и адрес источника у каждого вывода. `researcher` идёт первым: Data Plane (заявка, прошлые возможности), затем сеть — найденное ложится в ref_* с адресом и датой; `market-research` считает рынок bottom-up по этим источникам и честно пишет «недостаточно данных», когда источника нет; `jtbd-formulator` превращает доказанные боли в работу клиента без названия продукта; `icp-interviewer` репетирует интервью с образом ICP и выносит вердикт по гипотезе ценности. Досье (запись `pm_opportunity`, версии по волнам) собирает код прогона из ответов навыков — навыки в Data Plane не пишут. Две точки с человеком на канве соответствуют контракту: заказчик уточняет вопрос и границы исследования в чате и отвечает на проверочные вопросы до выводов; файл уходит только под подтверждением владельца. Числа модель не выдумывает: без источника — гипотеза или пробел."
+}

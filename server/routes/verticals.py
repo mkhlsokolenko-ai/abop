@@ -78,6 +78,18 @@ def _рецепты(путь: pathlib.Path) -> dict[str, dict]:
     return out
 
 
+def _сценарии(манифест: dict) -> list[dict]:
+    """Сценарии пакета — готовые агенты отдела, каждый под свой контракт. Первый — основной
+    (поля «контракт» и «агент» манифеста, его принимает ручка установки первым), затем
+    `содержит.сценарии` [{id, роль, агент, контракт}]. Пакет без списка — один сценарий, как раньше."""
+    содержит = манифест.get("содержит") or {}
+    основной = {"id": "основной", "роль": str((манифест.get("оболочка") or {}).get("роль_семьи") or ""),
+                "агент": содержит.get("агент") or "", "контракт": содержит.get("контракт") or ""}
+    прочие = [{**с, "id": str(с.get("id") or ""), "роль": str(с.get("роль") or "")}
+              for с in (содержит.get("сценарии") or []) if isinstance(с, dict)]
+    return [основной, *прочие]
+
+
 def _сверить(путь: pathlib.Path, манифест: dict) -> list[str]:
     """Манифест против содержимого папки. Расхождение в любую сторону — ошибка.
 
@@ -100,6 +112,37 @@ def _сверить(путь: pathlib.Path, манифест: dict) -> list[str]
             ошибки.append(f"манифест не объявляет {поле}")
         elif not (путь / имя).is_file():
             ошибки.append(f"манифест обещает {поле} «{имя}», файла нет")
+
+    # Сценарии сверх основного: у каждого свой контракт и свой агент, собранный под СВОЙ контракт
+    # (audit_id в теле агента = audit_id контракта) — иначе черновик встанет под чужой потолок
+    # автономии и точки с человеком.
+    виденные: set[str] = set()
+    for с in _сценарии(манифест)[1:]:
+        sid = с["id"]
+        if not (sid and с["агент"] and с["контракт"]):
+            ошибки.append("сценарий в «содержит.сценарии» без id, агента или контракта")
+            continue
+        if sid in виденные:
+            ошибки.append(f"сценарий «{sid}» объявлен дважды")
+        виденные.add(sid)
+        for поле in ("агент", "контракт"):
+            if not (путь / с[поле]).is_file():
+                ошибки.append(f"сценарий «{sid}» обещает {поле} «{с[поле]}», файла нет")
+        тело, контракт = путь / с["агент"], путь / с["контракт"]
+        if not (тело.is_file() and контракт.is_file()):
+            continue
+        try:
+            audit = str(((json.loads(контракт.read_text(encoding="utf-8")).get("capability_request")
+                          or {}).get("audit_id") or "")).strip()
+            привязка = str(json.loads(тело.read_text(encoding="utf-8")).get("contract_audit_id") or "").strip()
+        except Exception as ex:  # noqa: BLE001
+            ошибки.append(f"сценарий «{sid}»: агент или контракт не читается — {ex}")
+            continue
+        if not audit:
+            ошибки.append(f"сценарий «{sid}»: в контракте нет capability_request.audit_id")
+        elif привязка != audit:
+            чей = привязка or "—"
+            ошибки.append(f"сценарий «{sid}»: агент собран под контракт «{чей}», а пакет везёт «{audit}»")
 
     # Данные вертикали — это её суть, а не приложение: цели метрик, фразы признаков, нормативы
     # стадий. Рецепт читает их по пути внутри пакета, и обещанный, но отсутствующий файл даёт
@@ -221,6 +264,18 @@ def _карточка(путь: pathlib.Path, правки: set[str], рецеп
         except Exception:  # noqa: BLE001 — битый контракт уже назван в ошибках сверки
             cr = {}
     audit_id = str(cr.get("audit_id") or "")
+    сценарии = []
+    for с in _сценарии(манифест):
+        cr_с = {}
+        файл = путь / с["контракт"]
+        if файл.is_file():
+            try:
+                cr_с = (json.loads(файл.read_text(encoding="utf-8")).get("capability_request") or {})
+            except Exception:  # noqa: BLE001 — битый контракт назван в ошибках сверки
+                cr_с = {}
+        aid = str(cr_с.get("audit_id") or "")
+        сценарии.append({"id": с["id"], "роль": с["роль"], "audit_id": aid, "принят": aid in контракты,
+                         "агент": с["агент"]})
     return {
         "id": путь.name,
         "название": манифест.get("название") or путь.name,
@@ -242,6 +297,7 @@ def _карточка(путь: pathlib.Path, правки: set[str], рецеп
                      "есть_в_системе": i in рецепты_в_системе} for i, р in рецепты.items()],
         "контракт": {"audit_id": audit_id, "семья": cr.get("family"),
                      "принят": audit_id in контракты},
+        "сценарии": сценарии,
         "ошибки": ошибки,
         "годен": not ошибки and not any(нет.values()),
         "чего_нет": нет,
@@ -382,7 +438,8 @@ async def vertical_get(vid: str, u: dict = Depends(user)) -> dict:
 @router.post("/api/verticals/{vid}/install")
 async def vertical_install(vid: str, body: dict | None = None,
                            u: dict = Depends(user)) -> dict:
-    """Поставить вертикаль: контракт, агент, рецепты, наборы правил. Идемпотентно.
+    """Поставить вертикаль: контракт, агент, рецепты, наборы правил и остальные сценарии отдела
+    (`содержит.сценарии`: контракт → агент каждый). Идемпотентно.
 
     Отчёт перечисляет каждое действие словом «поставлен / обновлён / пропущен» с причиной. Молча
     установка не делает ничего: заказчик должен видеть, что именно изменилось в его системе.
@@ -507,16 +564,57 @@ async def vertical_install(vid: str, body: dict | None = None,
     отчёт.append({"что": "агент", "id": сохранён["id"], "итог": "поставлен",
                   "почему": f"черновик {сохранён.get('version')}, семья «{fam}» — "
                             "посадить на участок карты нужно отдельно"})
+    агенты = [{"сценарий": "основной", "роль": _agents._resolve_role(fam, intake),
+               "id": сохранён["id"], "audit_id": audit_id}]
+
+    # ── 5. остальные сценарии отдела: контракт → агент, каждый под свой audit_id ──────────────
+    # Отдел = пакет (слово владельца 19.12): Исследователь, Оценщик и прочие приезжают одной
+    # установкой, а не семью пакетами с общими рецептами. Контракт сценария принят ранее — не
+    # перезаписываем (как основной); граф проверяем против ЕГО потолка автономии и точек HITL.
+    for с in _сценарии(манифест)[1:]:
+        sid = с["id"]
+        к = json.loads((путь / с["контракт"]).read_text(encoding="utf-8"))
+        aid = str(((к.get("capability_request") or {}).get("audit_id") or "")).strip()
+        if not aid:
+            raise HTTPException(422, f"сценарий «{sid}»: в контракте нет capability_request.audit_id")
+        if await contract_store.get(aid):
+            отчёт.append({"что": "контракт", "id": aid, "сценарий": sid, "итог": "пропущен",
+                          "почему": "уже принят ранее"})
+        else:
+            рез = ingress.validate(к)
+            if not рез.accepted:
+                raise HTTPException(422, {"сценарий": sid, "errors": рез.errors})
+            await contract_store.save(к, рез.intake, ingested_by=кто)
+            отчёт.append({"что": "контракт", "id": aid, "сценарий": sid, "итог": "поставлен"})
+        intake_с = (await contract_store.get(aid) or {}).get("intake") or {}
+        if not can_see_family(u, intake_с.get("family")):
+            raise HTTPException(403, f"нет доступа к семье «{intake_с.get('family')}»")
+        тело_с = json.loads((путь / с["агент"]).read_text(encoding="utf-8"))
+        graph_с = тело_с.get("graph") or {}
+        проверка_с = assembly.check_graph(graph_с, intake_с, ape.skill_safety,
+                                          reads_data=await _agents._skills_reading_data())
+        if проверка_с["errors"]:
+            raise HTTPException(422, {"сценарий": sid, "errors": проверка_с["errors"]})
+        роль = _agents._resolve_role(intake_с.get("family") or "", intake_с)
+        черновик = await agent_store.save_draft(
+            name=тело_с.get("name") or f"{vid}/{sid}", audit_id=aid, graph=graph_с,
+            autonomy_max=проверка_с["autonomy_max"], created_by=кто,
+            family=intake_с.get("family") or "", role=роль)
+        отчёт.append({"что": "агент", "id": черновик["id"], "сценарий": sid, "итог": "поставлен",
+                      "почему": f"черновик {черновик.get('version')}, семья «{intake_с.get('family')}» — "
+                                "посадить на участок карты нужно отдельно"})
+        агенты.append({"сценарий": sid, "роль": роль, "id": черновик["id"], "audit_id": aid})
 
     await cachebus.notify("dataplane")
     await cachebus.notify("rules")
     await audit_store.record(кто, "vertical.install", vid,
                              {"версия": манифест.get("версия"),
                               "правил": len(манифест.get("содержит", {}).get("правила") or []),
-                              "рецептов": len(манифест.get("содержит", {}).get("рецепты") or [])})
+                              "рецептов": len(манифест.get("содержит", {}).get("рецепты") or []),
+                              "агентов": len(агенты)})
     правки, рецепты, контракты = await _состояние_системы()
     карточка = await _asyncio.to_thread(_карточка, путь, правки, рецепты, контракты)
-    return {**карточка, "отчёт": отчёт, "агент": сохранён["id"], "audit_id": audit_id}
+    return {**карточка, "отчёт": отчёт, "агент": сохранён["id"], "audit_id": audit_id, "агенты": агенты}
 
 
 @router.post("/api/verticals/{vid}/zero-scan")

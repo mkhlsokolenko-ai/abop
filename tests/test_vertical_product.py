@@ -72,6 +72,22 @@ def test_контракт_проходит_входной_контроль_се�
     assert cr["family"] in ape.AGENT_FAMILIES
 
 
+def _все_сценарии() -> list[tuple[dict, dict, dict]]:
+    """Все сценарии пакета (основной + «содержит.сценарии»): описание, контракт, тело агента."""
+    out = []
+    for с in v._сценарии(_манифест()):
+        out.append((с, json.loads((ПАКЕТ / с["контракт"]).read_text(encoding="utf-8")),
+                    json.loads((ПАКЕТ / с["агент"]).read_text(encoding="utf-8"))))
+    return out
+
+
+def test_пакет_привозит_оценщика_и_исследователя():
+    сценарии = {с["id"]: с for с, _, _ in _все_сценарии()}
+    assert set(сценарии) == {"основной", "researcher"}
+    assert сценарии["основной"]["роль"] == "initiative-assessor"
+    assert сценарии["researcher"]["роль"] == "product-discovery"
+
+
 def test_агент_собирается_а_точки_с_человеком_совпадают_с_контрактом():
     res = ingress.validate(_контракт())
     проверка = assembly.check_graph(_агент()["graph"], res.intake, ape.skill_safety, reads_data=set())
@@ -83,16 +99,49 @@ def test_агент_собирается_а_точки_с_человеком_с�
     assert проверка["autonomy_max"] == "A1"
 
 
-def test_навыки_контракта_и_агента_из_ростера_семьи():
+def test_каждый_сценарий_под_свой_контракт_и_роль_ростера():
+    """Отдел = пакет: второй агент (Исследователь) едет своим контрактом и графом, а не «ещё одной
+    цепочкой под чужой потолок»: audit_id тела = audit_id контракта, навыки канвы = навыкам
+    контракта = ростеру роли, точки с человеком на канве = точкам контракта, автономия ≤ A1."""
     ростер = _навыки_семьи("product")
-    for sid in _контракт()["capability_request"]["skills"]:
-        assert sid["id"] in ростер, sid
-        assert sid["id"] in ape.SKILLS, sid
-    на_канве = {n["skill"] for n in _агент()["graph"]["nodes"] if n.get("kind") == "skill"}
-    assert на_канве == {s["id"] for s in _контракт()["capability_request"]["skills"]}
-    # Роль оболочки — та, чью цепочку привозит агент.
-    роль = _манифест()["оболочка"]["роль_семьи"]
-    assert на_канве == set(ape.AGENT_FAMILIES["product"]["members"][роль][1])
+    for с, контракт, агент in _все_сценарии():
+        где = с["id"]
+        res = ingress.validate(контракт)
+        assert res.accepted, (где, res.errors)
+        assert агент["contract_audit_id"] == контракт["capability_request"]["audit_id"], где
+        проверка = assembly.check_graph(агент["graph"], res.intake, ape.skill_safety, reads_data=set())
+        assert проверка["errors"] == [] and проверка["warnings"] == [], (где, проверка)
+        assert проверка["hitl_count"] == len(контракт["deployment_contract"]["hitl_points"]), где
+        assert проверка["autonomy_max"] == "A1", где
+        навыки = {s["id"] for s in контракт["capability_request"]["skills"]}
+        assert навыки <= ростер and all(s in ape.SKILLS for s in навыки), (где, навыки)
+        на_канве = {n["skill"] for n in агент["graph"]["nodes"] if n.get("kind") == "skill"}
+        assert на_канве == навыки, где
+        # Роль сценария — та, чью цепочку привозит агент.
+        assert на_канве == set(ape.AGENT_FAMILIES["product"]["members"][с["роль"]][1]), где
+        # Пишет только в то, на что просит доступ; у Исследователя это досье возможности.
+        запись = {str(m["id"]).split("·")[-1].strip() for m in контракт["capability_request"]["modules"]
+                  if m["access"] == "write"}
+        assert запись == ({"pm_opportunity"} if с["роль"] == "product-discovery" else {"pm_assessment"}), где
+
+
+def test_сверка_ловит_сценарий_под_чужим_контрактом_и_без_файла(tmp_path):
+    """Расхождение узнаётся на прогоне у заказчика: агент под чужим audit_id ставится под чужой
+    потолок, обещанный файл — пустая установка."""
+    import shutil
+    копия = tmp_path / "product"
+    shutil.copytree(ПАКЕТ, копия)
+    манифест = _манифест()
+    тело = json.loads((копия / "scenarios" / "researcher.json").read_text(encoding="utf-8"))
+    тело["contract_audit_id"] = "product-assess-2026"
+    (копия / "scenarios" / "researcher.json").write_text(json.dumps(тело, ensure_ascii=False), encoding="utf-8")
+    ошибки = v._сверить(копия, манифест)
+    assert any("агент собран под контракт «product-assess-2026»" in o for o in ошибки), ошибки
+    манифест["содержит"]["сценарии"].append({"id": "researcher", "роль": "x", "агент": "scenarios/nope.json",
+                                             "контракт": "scenarios/researcher.contract.json"})
+    ошибки = v._сверить(копия, манифест)
+    assert any("объявлен дважды" in o for o in ошибки), ошибки
+    assert any("обещает агент «scenarios/nope.json», файла нет" in o for o in ошибки), ошибки
 
 
 def test_у_семьи_семь_исполнителей_и_супервайзер():
@@ -232,8 +281,9 @@ def test_рецепт_заявок_читает_том_данных_а_не_об
     assert set(м["требует"]["адаптеры"]) == {"intake", "json"}
 
 
-def test_установка_ставит_контракт_рецепты_и_черновик_оценщика():
-    """Сквозной путь: ручка установки принимает контракт, кладёт рецепты и агента, и говорит об этом."""
+def test_установка_ставит_контракты_рецепты_и_черновики_агентов():
+    """Сквозной путь: ручка установки принимает контракты, кладёт рецепты и агентов отдела, и
+    говорит об этом — по каждому сценарию."""
     from fastapi.testclient import TestClient
     from server import rules_store, web_api
     правила_было = dict(rules_store._MEM)
@@ -250,6 +300,22 @@ def test_установка_ставит_контракт_рецепты_и_че
         assert {с["id"] for с in по_виду["рецепт"]} == {"product_intake", "ref_infra_benchmarks"}
         assert д["audit_id"] == "product-assess-2026" and д["агент"]
         assert д["установлена"] is True
+        # Оба сценария отдела — каждый контракт принят, под ним черновик агента; повторная установка
+        # контракт не перезаписывает, а черновик обновляет (UPSERT draft, ADR-024).
+        агенты = {а["сценарий"]: а for а in д["агенты"]}
+        assert set(агенты) == {"основной", "researcher"}
+        assert агенты["researcher"]["audit_id"] == "product-discovery-2026"
+        assert агенты["researcher"]["роль"] == "product-discovery" and агенты["researcher"]["id"]
+        assert {с["id"] for с in по_виду["контракт"]} == {"product-assess-2026", "product-discovery-2026"}
+        карточка = TestClient(web_api.app).get("/api/verticals/product").json()
+        по_id = {с["id"]: с for с in карточка["сценарии"]}
+        assert set(по_id) == {"основной", "researcher"}
+        assert по_id["researcher"]["принят"] and по_id["researcher"]["роль"] == "product-discovery"
+        r2 = TestClient(web_api.app).post("/api/verticals/product/install")
+        assert r2.status_code == 200, r2.text
+        контракты2 = [с for с in r2.json()["отчёт"] if с["что"] == "контракт"]
+        assert all(с["итог"] == "пропущен" for с in контракты2), контракты2
+        assert [а["id"] for а in r2.json()["агенты"]] == [а["id"] for а in д["агенты"]]
     finally:
         rules_store._MEM.clear()
         rules_store._MEM.update(правила_было)
