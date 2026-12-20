@@ -303,3 +303,65 @@
 ## Next steps
 - По слову «коммит»: закоммитить свои файлы — `server/chat_tools.py`, `server/routes/tools.py`, `tests/test_tools_route.py`, `tests/test_chat_tools.py`, `docs/ABOP_API.md` (только свои 4 строки, там же чужие правки abop-44), мокап `docs/ABOP_V7_ACCESS_MOCKUP.html`. Чужие изменённые файлы не трогать.
 - Дальше по плану владельца: MCP Gateway (мокап/раздел), «Права» шаг 7 (по одному экрану).
+
+## 2026-12-20 21:15 · session-20261220-2115.md
+
+### Решения
+- Бюджет — отдельной кнопкой сразу (`PUT /api/departments/{fid}/budget`), вне черновика строк и «Сохранить изменения»: это не строка прав, ручка своя. Правит admin, не в архиве; чтение — любой, кто видит карточку (`can_see_family`).
+- «Сделать активной» на платформе = представление по умолчанию установки (`admin_store`, manager+, как сегодня); выбранному пакету — метка + «снять» (activate с «-», паритет с «широким режимом» тонкого клиента). Личный переключатель отделов — пункт 3, отдельно.
+- `verticals/{vid}/zero-scan|activate` переведены в `НА_ВЕБ_ПЛАТФОРМЕ` (план из задачи D: «кандидаты после появления кнопок»). Рельсовая `POST /api/vertical/activate` тонкого клиента идёт мимо карты — работает; витрина тонкого клиента («Установить», «Нулевой прогон» → 501 с адресом) правится в пункте 3, т.к. `desktop/ui` — после предупреждения abop-16 (отправлено 21:1x).
+
+### Исправления
+- Забытый `</button>` у «сбросить» и лишний пробел в regex `\s` в `Rights.dc.html` — поправлены до сборки. Тест `test_интерфейс_показывает_отчёт_установки` смотрит заголовок отчёта в шаблоне (`vtTitle`), а не в разметке.
+
+### Саммери
+# Сессия abop-44 · 20.12.2026 21:15 МСК (продолжение с 19:45)
+
+## Goal
+Слова владельца 20:26–20:33: (1) экран бюджета отдела на веб-платформе, (2) кнопки «Нулевой прогон» и «Сделать активной» в «Настройки → Вертикали», (3) модель переключения отделов в тонком клиенте, (4) ждущие прогоны чата и ссылки PDF — в PG. Коммит/выкат — только по слову владельца.
+
+## Done
+- (4) `server/desktop_state_store.py` (новый: `web_compat_waiter`, `web_compat_pdf`; память при `pg_dsn=""`), `init()` в startup `server/web_api.py`; фасады `server/routes/desktop_chat.py`, `desktop_agents.py` на стор; `tests/test_desktop_state_store.py` (новый, память + настоящий PG), `tests/test_desktop_web_facades.py`; доки `docs/ABOP_API.md` (:967–996).
+- (1) `webapp/src/components/Rights.dc.html`: `loadCard` читает `/api/departments/{id}/budget` (:439–457), блок «бюджет · сутки» в «Что получает» (:141–146) и в «Настроить» (:191–204), методы `setBudVal/saveBud/resetBud/_budPut` (:499–520), `rub()` (:339), props `pBud*/eBud*` (:878–886); сторож `tests/test_rights_web_screen.py::test_отделы_бюджет_суток`.
+- (2) `webapp/src/components/AdminScreens.dc.html` (:166 описание, :178–180 кнопки + метка «представление по умолчанию» + «снять», :197–201 отчёт `vtTitle`/`vtZeroLine`); `webapp/src/template.html`: `loadVerticals` + `zeroScanVertical` + `activateVertical` (:4481–4546), `vtRows` (:10247–10259), `vtReport`/`vtIsZero`/`vtTitle` (:10273–10286), начальное состояние (:4400 `vtKind, vtZeroLine, verticalsActive`); `server/routes/desktop_compat.py`: `zero-scan`/`activate` → `НА_ВЕБ_ПЛАТФОРМЕ` (:646–657), `_КАРТА` (:158–160). Сторожа: `tests/test_verticals.py::test_кнопки_нулевого_прогона_и_активной_на_платформе`, `tests/test_desktop_compat_completeness.py::test_ловушка_отказывает_по_идеологии` (+2 настройки).
+- Сборка `python webapp/build.py build|check|lint` — зелёные (`webapp/index.html` пересобран). Тесты: 126 + 132 passed (web/compat/verticals/rights), PG `abop44_test` — 18 passed (п.4). Живая проверка `C:\Temp\abopops\pw_budget_zero_20261220.py` — 17/17 на стенде `dev_rights_server2.py :8091` (снимки `bz_*.png`).
+- Доки: `docs/ABOP_API.md:982` (адрес бюджета и кнопок), `docs/ТОНКИЙ_КЛИЕНТ_ДЕЙСТВИЯ_И_НАСТРОЙКИ.md` (дополнение 21:15: 5 настроек / 139 действий, `verticals (2)`). Память: `thin-client-web-mode-testing.md`, `rights-local-pg-tests.md`, индекс MEMORY.md.
+
+## In progress
+- Незакоммиченный набор (17 файлов, чужого WIP нет): `docs/ABOP_API.md`, `docs/ТОНКИЙ_КЛИЕНТ_…md`, `server/desktop_state_store.py` (новый), `server/routes/{desktop_agents,desktop_chat,desktop_compat}.py`, `server/web_api.py`, `tests/test_desktop_state_store.py` (новый), `tests/test_desktop_{compat_completeness,web_facades}.py`, `tests/test_rights_web_screen.py`, `tests/test_verticals.py`, `webapp/index.html`, `webapp/src/components/{AdminScreens,Rights}.dc.html`, `webapp/src/template.html`.
+
+## Next steps
+- Ждать слова владельца на коммит набора (одним коммитом: п.4 + п.1 + п.2); выкат — конвертом от тара `_deploy_a421212.tar` (md5 `34996f8643780143872ed7f225d0c5ec`, прод = `a421212` с 20:50:57, откат `prev-a24e0dc` + `_rollback_a24e0dc.tar`), после слова и вне живых прогонов abop-16.
+- Пункт 3 (модель переключения отделов): подтвердить понимание у владельца одним абзацем; реализация — `GET /api/me/workspace` → список мест (`department` из JWT ∪ отделы личных строк прав с `dept`; админ — все) + личный выбор (prefs, `POST /api/me/workspace`), рейл тонкого клиента — кнопка отдела всегда, не активна при <2, переключение пересобирает оболочку на месте (`app.js:364–477`, `renderNav/renderQuick/loadModule`); витрина `modules/verticals/panel.js`: убрать «Сделать активной» (настройка платформы), «Установить/Нулевой прогон» → подсказка с адресом; перед правкой `desktop/ui` — предупреждение abop-16.
+
+## 2026-12-20 22:12 · session-20261220-2212.md
+
+### Решения
+- 2026-12-20 19:02 — слово владельца «делай все по 1-4 пункту»: порядок «правки 1–3 → ворота → выкат → переустановка пакета → повторы → потолок 6 после 1–2»; отклонено — потолок 6 до прогонов (сравнить «до/после»).
+- 2026-12-20 20:50 — выкат одним конвертом `a421212` поверх `a24e0dc`, вместе с `ac07c58` abop-6b (их слово «коммить и выкатывай»); отклонено — два последовательных выката.
+- 2026-12-20 21:13 — потолок менять обработчиком ручки `run_limits_set` (тот же код, что `POST /api/admin/run-limits`, аудит), не правкой .env; повтор «Экономиста» после подъёма — проверка п. 4.
+
+### Исправления
+- `server/db.py:33` `close_pool` снимает пул с глобали до закрытия; `tests/test_bot_links.py:447` круг PG-теста в одном цикле — тест открывал `db._pool` в чужом `asyncio.run` и не закрывал, следующие PG-тесты падали «Event loop is closed» (ворота №1/№2 красные; №3 — 4165 passed). В `a421212`.
+- `server/skill_tools.py:89` — подсказка в описании `data_query`: «конкретную запись справочника ищи с filter, а не ростом limit» (cost-estimator взял `ref_fx_rate` без фильтра limit 10 и не увидел USD). **Без коммита**, 179 passed.
+
+### Саммери
+# Сессия abop-16 — 2026-12-20 19:00–22:12: слово «делай все по 1-4 пункту» исполнено (пакет product 1.2.1, курсы по расписанию, потолок tool_steps 6)
+
+## Goal
+- Исполнить слово владельца 19:02 «делай все по 1-4 пункту» по продуктовому отделу: (1) `data_query`/`data_schema` не слепнут к большим записям; (2) «Исследователь» — сеть первыми шагами, заявка одним `data_get`, досье не перечитывать; (3) наполнитель `ref_fx_rate` + расписание; (4) потолок «шагов инструментов до ответа» 3 → 6. Порядок: правки → ворота → выкат → переустановка пакета → повторы «Исследователя»/«Экономиста» → потолок 6.
+
+## Done
+- П. 1–3 закоммичены `a421212` (27 файлов): `cli/ape.py:5916` `data_schema` (фактические поля), `cli/ape.py:6605` `data_query` (ключи + усечённые значения вместо 0 строк), адаптер `fx_rates`; сценарий `verticals/product/scenarios/researcher.json`, `skills/{researcher,market-research,jtbd-formulator,icp-interviewer}/*`; расписание рецептов `server/triggers.py:399–432`, `server/dataplane_store.py:77,89`, ручка `/api/data/recipes/{name}/schedule`; пакет `verticals/product` 1.2.1.
+- Выкат `a421212` 20:50:57 МСК одним конвертом с `ac07c58` (abop-6b/abop-44), md5 `_deploy_a421212.tar` 34996f86…, откат `prev-a24e0dc` + `_rollback_a24e0dc.tar` ([[prod-drift-check]]); пакет 1.2.1 переустановлен 20:52; первый тик расписания `ref_fx_rates` 20:52:32 (`ref_fx_rate` +54, USD 83,4458 на 19.12).
+- П. 4: `runLimits.tool_steps`=6 на проде с 21:13 (`runlimits6_prod_20261220.py --go` — обработчик `run_limits_set` от имени владельца, аудит id 2937).
+- Повторы pm-002: «Исследователь» `ab386e` (7 м 17 с, 14.95 ₽): researcher `web_search → data_get → web_search`, 4 волны, досье с источниками (TAM-опора 277 млрд ₽), HITL `hitl-218c6ebc0530`; «Экономист» при потолке 3 `810a9c` — `pm_scenario` ×0 (оба навыка упёрлись в 3 шага), при потолке 6 `5e9a9e` — `mira-calc:unit_economics` вызван, `pm_scenario` ×3 (база −1,5 млрд ₽, все «не окупается»), HITL `hitl-e932848fd598`.
+- Журнал DEPLOY.md: `131c181` (выкат), `32b4daa` (повторы + п. 4); HEAD `32b4daa`, origin/main `36948ad`. Память обновлена (`product-department-scenario.md`, `prod-drift-check.md`, `MEMORY.md`). Соседям дан сигнал «прогоны закончены».
+
+## In progress
+- На проде ничего не идёт (очередь пуста). В рабочей копии моё незакоммиченное: `server/skill_tools.py`; остальное — WIP abop-44 (не трогать).
+- Открытые вопросы владельцу: 220 записей `ref_fx_rate` старого формата (`open_data cbr_rates`, `server/source_tools.py:547`) мешают выборкам — убрать/унифицировать; локальный бокс qwen3 (82.79.85.125:42242) недоступен — каскаду моделей некуда падать (финальный текст навыка писал gpt-6.2-sol: «mira-calc недоступен» вопреки записям); числа `pm_scenario` формальные — шаги 4–6 калькулятора нулевые (нет `pm_infra_plan`), оптимист хуже базы, сверить семантику `cogs_monthly`/`price`.
+
+## Next steps
+- По слову владельца: решения по трём вопросам выше; коммит + выкат подсказки `data_query` следующим конвертом (от `_deploy_a421212.tar`, old StartedAt `2026-12-20T17:50:57.47659913Z`); пуш (HEAD `32b4daa`, origin/main `36948ad`); 10 HITL-pdf (прежние 8 + `hitl-218c6ebc0530`, `hitl-e932848fd598`).
+- Следующий сценарий отдела — Планировщик ИИ-инфраструктуры (`pm_infra_plan`, бриф `C:\Temp\abopops\infra_planner_brief.md`) — он же закрывает нулевые шаги калькулятора экономиста.
