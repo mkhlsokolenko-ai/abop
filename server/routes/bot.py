@@ -192,7 +192,11 @@ async def начать(invite: str, body: dict, request: Request,
 @router.post("/api/bot/invites/{invite}/verify")
 async def подтвердить(invite: str, body: dict, request: Request,
                       x_bot_secret: str = Header(default="")) -> dict:
-    """Шаг 2: пароль из письма → привязка и узкий токен `abopbt_`."""
+    """Шаг 2: пароль из письма + срок привязки → привязка и узкий токен `abopbt_`.
+
+    `term` — `{days: 30|90|180|365}` или `{date: 'ГГГГ-ММ-ДД'}` (не дольше года); неприемлемый срок —
+    422 до сверки пароля, чтобы попытка не сгорала.
+    """
     _секрет_ок(x_bot_secret, request, "bot.invite.verify")
     ид = bot_links.ид_приглашения(invite)
     if not _частота_в_норме(ид):
@@ -201,7 +205,12 @@ async def подтвердить(invite: str, body: dict, request: Request,
     пароль = str((body or {}).get("password") or "")
     if not пароль.strip():
         raise HTTPException(422, "нужен пароль из письма")
-    итог = await bot_links.подтвердить_привязку(invite, тг, пароль)
+    term = (body or {}).get("term")
+    try:
+        bot_links.срок_в_днях(term)
+    except ValueError as ex:
+        raise HTTPException(422, str(ex))
+    итог = await bot_links.подтвердить_привязку(invite, тг, пароль, term=term)
     if not итог.get("ok"):
         obs.log_event("warning", "bot.bind_failed", invite=ид, tg_id=тг,
                       code=str(итог.get("code") or ""))
@@ -236,7 +245,7 @@ async def бот_я(u: dict = Depends(user)) -> dict:
                  "email": u.get("email") or "", "level": u.get("level") or "analyst",
                  "department": u.get("department") or "", "tenant": тен},
         "bot": {"id": u["bot_id"], "tg_id": u.get("bot_tg_id") or "",
-                "scopes": list(u.get("bot_scopes") or [])},
+                "scopes": list(u.get("bot_scopes") or []), "term": настр["term"]},
         "prefs": настр["prefs"], "onboarding": настр["onboarding"],
     }
 
@@ -258,6 +267,26 @@ async def бот_я_патч(тело: dict, u: dict = Depends(user)) -> dict:
     await audit_store.record(str(u.get("name") or u.get("sub") or "?"), "bot.settings", u["bot_id"],
                              {"fields": sorted(чистое.keys())})
     return {"ok": True, **итог}
+
+
+@router.post("/api/bot/me/term")
+async def бот_срок(тело: dict, u: dict = Depends(user)) -> dict:
+    """Продлить срок привязки — только пока она действует. Срок называет человек: лестница прав."""
+    _нужен_бот(u)
+    тен = u.get("tenant_active") or u.get("tenant") or tenancy.ПО_УМОЛЧАНИЮ
+    try:
+        итог = await bot_links.продлить_срок(u["bot_id"], тен, (тело or {}).get("term"))
+    except ValueError as ex:
+        raise HTTPException(422, str(ex))
+    if итог is None:
+        raise HTTPException(401, "привязка не найдена или отозвана — привяжите бота заново")
+    if not итог.get("ok"):
+        raise HTTPException(409, str(итог.get("message") or "срок привязки истёк"))
+    await audit_store.record(str(u.get("name") or u.get("sub") or "?"), "bot.term", u["bot_id"],
+                             {"till": итог["term"]["till"], "days": итог["days"]})
+    obs.log_event("info", "bot.term", who=u.get("name") or u.get("sub"), days=итог["days"],
+                  till=итог["term"]["till"])
+    return итог
 
 
 @router.post("/api/bot/unbind")

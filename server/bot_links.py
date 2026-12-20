@@ -33,6 +33,7 @@ import os
 import re
 import secrets
 import time
+from datetime import date, datetime, timedelta, timezone
 
 from . import tenancy
 from .config import settings
@@ -44,7 +45,12 @@ from .config import settings
 ПАРОЛЬ_ЖИВЁТ = 15 * 60         # с
 ПАРОЛЬ_ПОПЫТОК = 3
 ПАУЗА_ПИСЬМА = 60              # с; повторная отправка пароля не чаще раза в минуту
-ТОКЕН_ЖИВЁТ = 90 * 24 * 3600   # с; продлевается обращением
+# Срок привязки называет сам человек (G9 плана прав, решение владельца 20.12): лестница 30/90/180/365
+# дней или своя дата, не дольше года. Срок фиксированный — обращением не продлевается; продление —
+# отдельным действием человека (`продлить_срок`), и только пока привязка жива. По умолчанию 90 дней
+# получают только привязки без явного срока (бот старой версии).
+СРОК_ПО_УМОЛЧАНИЮ = 90         # дней
+СУТКИ = 24 * 3600
 УРОВНИ_БОТА = ("analyst", "manager", "support", "admin")
 
 # Канонический порядок областей: одинаковый в токене и в списках.
@@ -480,8 +486,38 @@ def _забыть_кэш(ид: str = "", *критерии: tuple) -> None:
                 break
 
 
-async def подтвердить_привязку(токен: str, tg_id, пароль: str) -> dict:
-    """Пароль из письма → привязка `telegram_id ↔ sub` и узкий токен `abopbt_`."""
+def срок_в_днях(term) -> int:
+    """Срок привязки по лестнице прав (`rights.terms`): `{days: N}`, `{date: 'ГГГГ-ММ-ДД'}` или N.
+
+    1–365 дней; «бессрочно» не принимается. Без срока — `СРОК_ПО_УМОЛЧАНИЮ`. Ошибка срока — `ValueError`:
+    её проверяют ДО сверки пароля, иначе неприемлемый срок сжигал бы попытку.
+    """
+    if term is None or term == "" or (isinstance(term, dict) and not term):
+        return СРОК_ПО_УМОЛЧАНИЮ
+    from .rights.terms import TermError, parse
+    try:
+        до, бессрочно = parse({"term": term}, never=False)
+    except TermError as ex:
+        raise ValueError(ex.why) from None
+    if бессрочно or not до:
+        return СРОК_ПО_УМОЛЧАНИЮ
+    return max(1, (date.fromisoformat(до) - date.today()).days)
+
+
+def срок_привязки(запись: dict) -> dict:
+    """Срок привязки в ответе: epoch, дата по Москве и сколько дней осталось."""
+    эксп = float(запись.get("expires_at") or 0)
+    мск = timezone(timedelta(hours=3))
+    return {"expires_at": эксп, "till": datetime.fromtimestamp(эксп, мск).date().isoformat(),
+            "days_left": max(0, math.ceil((эксп - time.time()) / СУТКИ))}
+
+
+async def подтвердить_привязку(токен: str, tg_id, пароль: str, *, term=None) -> dict:
+    """Пароль из письма → привязка `telegram_id ↔ sub` и узкий токен `abopbt_`.
+
+    `term` — срок привязки, его называет человек; без срока — 90 дней.
+    """
+    дней = срок_в_днях(term)
     тк = str(токен or "").strip()
     тг = str(tg_id or "").strip()
     if not тк or not тг:
@@ -547,7 +583,7 @@ async def подтвердить_привязку(токен: str, tg_id, пар
         "scopes": ",".join(области),
         "prefs": json.dumps(ПРЕФС_ПО_УМОЛЧАНИЮ, ensure_ascii=False),
         "onboarding": json.dumps(ОНБОРДИНГ_ПО_УМОЛЧАНИЮ, ensure_ascii=False),
-        "created_at": сейчас, "expires_at": сейчас + ТОКЕН_ЖИВЁТ, "last_used_at": None,
+        "created_at": сейчас, "expires_at": сейчас + дней * СУТКИ, "last_used_at": None,
         "revoked": False, "tenant": тен,
     }
     if _есть_pg():
@@ -593,7 +629,35 @@ async def подтвердить_привязку(токен: str, tg_id, пар
                  "display": з.get("display") or "", "email": з.get("email") or "",
                  "level": уровень, "department": з.get("department") or "", "tenant": тен},
         "prefs": dict(ПРЕФС_ПО_УМОЛЧАНИЮ), "onboarding": json.loads(json.dumps(ОНБОРДИНГ_ПО_УМОЛЧАНИЮ)),
+        "term": срок_привязки(запись),
     }
+
+
+async def продлить_срок(ид: str, тен: str, term=None) -> dict | None:
+    """Продлить срок действующей привязки: новый срок считается от сегодня, не дольше 365 дней.
+
+    `None` — привязки нет; `{"ok": False, "code": "expired"}` — срок уже вышел, нужно новое
+    приглашение. Продлевать можно только пока привязка жива: иначе истёкший токен оживлял бы сам себя.
+    """
+    дней = срок_в_днях(term)
+    з = await _запись_по_id(ид, тен)
+    if з is None:
+        return None
+    сейчас = time.time()
+    if float(з.get("expires_at") or 0) < сейчас:
+        return {"ok": False, "code": "expired",
+                "message": "Срок привязки истёк — запросите новое приглашение у администратора."}
+    запись = {**з, "expires_at": сейчас + дней * СУТКИ}
+    if _есть_pg():
+        from .db import _conn
+        async with _conn() as conn:
+            await conn.execute(
+                "UPDATE bot_bindings SET expires_at=%s WHERE id=%s AND tenant=%s AND revoked=FALSE",
+                (запись["expires_at"], ид, тен))
+        _забыть_кэш(ид)            # в кэше токенов осталась старая дата — перечитаем из базы
+    elif ид in _МЕМ_ПРИВЯЗКИ:
+        _МЕМ_ПРИВЯЗКИ[ид]["expires_at"] = запись["expires_at"]   # та же запись, что в кэше токенов
+    return {"ok": True, "days": дней, "term": срок_привязки(запись)}
 
 
 # ── проверка токена (синхронно, как у channel_tokens) ───────────────────────────────────────────
@@ -658,6 +722,7 @@ def _правила():
     # me: профиль, доступ, смена пароля в веб — из бота только чтение профиля/доступа и отвязка
     добавить("GET", r"/api/bot/me", "me")
     добавить("PATCH", r"/api/bot/me", "me")
+    добавить("POST", r"/api/bot/me/term", "me")
     добавить("POST", r"/api/bot/unbind", "me")
     добавить("GET", r"/api/me", "me")
     добавить("GET", r"/api/me/access", "me")
@@ -761,7 +826,8 @@ async def настройки(ид: str, тен: str) -> dict | None:
     if з is None:
         return None
     return {"prefs": _словарь_из_json(з.get("prefs"), ПРЕФС_ПО_УМОЛЧАНИЮ),
-            "onboarding": _словарь_из_json(з.get("onboarding"), ОНБОРДИНГ_ПО_УМОЛЧАНИЮ)}
+            "onboarding": _словарь_из_json(з.get("onboarding"), ОНБОРДИНГ_ПО_УМОЛЧАНИЮ),
+            "term": срок_привязки(з)}
 
 
 def _слить_prefs(старые: dict, патч: dict) -> dict:
@@ -837,7 +903,8 @@ async def обновить_настройки(ид: str, тен: str, тело: 
 
 
 async def отметить_обращение(ид: str, тен: str = "") -> None:
-    """Когда привязкой пользовались последний раз; срок токена продлевается обращением.
+    """Когда привязкой пользовались последний раз. Срок привязки фиксированный — обращение его
+    НЕ продлевает (продление — `продлить_срок`, по слову человека).
     Не чаще раза в минуту на привязку и никогда не роняет запрос."""
     сейчас = time.time()
     if сейчас - _ПОСЛЕДНЕЕ_ОБРАЩЕНИЕ.get(ид, 0.0) < 60:
@@ -849,16 +916,15 @@ async def отметить_обращение(ид: str, тен: str = "") -> No
             from .db import _conn
             async with _conn() as conn:
                 await conn.execute(
-                    "UPDATE bot_bindings SET last_used_at=%s, expires_at=%s "
+                    "UPDATE bot_bindings SET last_used_at=%s "
                     "WHERE id=%s AND tenant=%s AND revoked=FALSE",
-                    (сейчас, сейчас + ТОКЕН_ЖИВЁТ, ид, тен))
+                    (сейчас, ид, тен))
         except Exception:            # noqa: BLE001 — отметка не повод ронять запрос
             return
     else:
         з = _МЕМ_ПРИВЯЗКИ.get(ид)
         if з and not з.get("revoked") and з.get("tenant") == тен:
             з["last_used_at"] = сейчас
-            з["expires_at"] = сейчас + ТОКЕН_ЖИВЁТ
 
 
 # ── отзыв, отвязка, список ──────────────────────────────────────────────────────────────────────

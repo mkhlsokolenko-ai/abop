@@ -1241,6 +1241,10 @@
 ],
 [
 "POST",
+"/api/bot/me/term"
+],
+[
+"POST",
 "/api/bus/dlq/ack"
 ],
 [

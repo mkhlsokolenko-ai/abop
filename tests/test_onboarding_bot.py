@@ -50,12 +50,14 @@ class ФейкПлатформа:
             "prefs": {"mode": "all", "decisions": True, "runs": True, "rights": True,
                       "reports": True, "digest": True, "quiet_from": "", "quiet_to": ""},
             "onboarding": {"done": True, "steps": {"password": True, "totp": True, "notify": True}},
+            "term": {"expires_at": 0, "till": "2027-03-20", "days_left": 90},
         }
         self.bot_user = dict(ПОЛЬЗОВАТЕЛЬ)
         self.bot_scopes = list(SCOPES_МЕНЕДЖЕР)
         self.bot_prefs = {"mode": "all", "decisions": True, "runs": True, "rights": True,
                           "reports": True, "digest": True, "quiet_from": "", "quiet_to": ""}
         self.bot_onboarding = {"done": True, "steps": {}}
+        self.bot_term = {"expires_at": 0, "till": "2027-03-20", "days_left": 90}
         self.access = {"twofa": {"on": False, "enforced": False},
                        "account_url": "http://abop.local/account"}
         self.inbox = {"заявки": [], "находки": [], "поля": [], "всего": 0,
@@ -112,11 +114,15 @@ class ФейкПлатформа:
                 return _глуб(self.verify_ответ)
         if path == "/api/families":
             return {"families": ["audit", "finance"]}
-        if path == "/api/bot/me":
+        if path in ("/api/bot/me", "/api/bot/me/term"):
             if method == "GET":
                 return {"user": _глуб(self.bot_user), "prefs": _глуб(self.bot_prefs),
                         "onboarding": _глуб(self.bot_onboarding),
-                        "bot": {"scopes": list(self.bot_scopes)}}
+                        "bot": {"scopes": list(self.bot_scopes), "term": _глуб(self.bot_term)}}
+            if method == "POST":
+                дней = int(((body or {}).get("term") or {}).get("days") or 0)
+                self.bot_term = {"expires_at": 0, "till": "2027-06-18", "days_left": дней}
+                return {"ok": True, "days": дней, "term": _глуб(self.bot_term)}
             if method == "PATCH":
                 if isinstance((body or {}).get("prefs"), dict):
                     self.bot_prefs = _глуб(body["prefs"])
@@ -1356,6 +1362,7 @@ def test_профиль_и_отвязка(среда):
     b.обработать_callback(нажатие("profile"))
     т = текст_последнего(среда.tg)
     assert "Профиль" in т and "Иван Петров" in т and "ivan@firma.ru" in т
+    assert "действует до 20.03.2027 (осталось 90 дн.)" in т
     b.обработать_callback(нажатие("unbind"))
     assert "Отвязать Telegram?" in текст_последнего(среда.tg)
     b.обработать_callback(нажатие("ub:y"))
@@ -1523,3 +1530,40 @@ def test_напоминание_при_сбое_отправки_повторя�
     среда.tg.очистить()
     assert b.напомнить_о_онбординге(сейчас) == 1
     assert len([м for м, _ in среда.tg.вызовы if м == "sendMessage"]) == 1
+
+
+def test_срок_привязки_лестница_продление_и_истёкший_срок(среда):
+    """Срок называет человек (G9): лестница после привязки, продление пока жива, истёк — новое приглашение."""
+    п = среда.платформа
+    среда.привязать()
+    среда.tg.очистить()
+    b.обработать_callback(нажатие("term"))
+    т = текст_последнего(среда.tg)
+    assert "Срок привязки" in т and "до 20.03.2027 (осталось 90 дн.)" in т
+    assert [д for _, д in кнопки_из(разметка_последнего(среда.tg)) if д.startswith("term:")] == [
+        "term:30", "term:90", "term:180", "term:365"]
+    b.обработать_callback(нажатие("term:180"))
+    пост = вызовы_платформы(п, "POST", "/api/bot/me/term")[-1]
+    assert пост["body"] == {"term": {"days": 180}} and пост["token"] == ТОКЕН
+    assert "Срок привязки: 180 дней" in текст_последнего(среда.tg)
+    assert "до 18.06.2027 (осталось 180 дн.)" in текст_последнего(среда.tg)
+
+    # срок уже вышел: 409 — привязка мертва и себя не оживит, человеком — новое приглашение
+    п.ошибка_вызова = lambda m, p, t, s: (
+        RuntimeError("платформа 409: срок привязки истёк") if p == "/api/bot/me/term" else None)
+    b.обработать_callback(нажатие("term:90"))
+    assert b.привязка("1") is None
+    assert "Срок привязки истёк" in текст_последнего(среда.tg)
+
+    # /срок — та же карточка; после свежей привязки бот сам спрашивает срок
+    п.ошибка_вызова = None
+    среда.привязать()
+    среда.tg.очистить()
+    b.обработать(сообщение("/срок"))
+    assert "Срок привязки" in текст_последнего(среда.tg)
+    среда.tg.очистить()
+    b.обработать(сообщение(f"/start {п._invite}" if getattr(п, "_invite", None) else "/start inv-abc"))
+    b.обработать(сообщение(ПАРОЛЬ))
+    вопросы = [kw["text"] for м, kw in среда.tg.вызовы
+               if м == "sendMessage" and "На какой срок привязать" in str(kw.get("text"))]
+    assert len(вопросы) == 1
