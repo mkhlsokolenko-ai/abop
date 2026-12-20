@@ -1433,6 +1433,10 @@
 ],
 [
 "POST",
+"/api/mcp/clients/{cid}/revoke"
+],
+[
+"POST",
 "/api/mcp/clients/{cid}/token"
 ],
 [

@@ -7,9 +7,10 @@
   отдел; manager+ видит все — это экран настройки), создавать — manager+ для СВОЕГО
   отдела (общий/чужой — admin), настройки витрины — admin.
 * OAuth-клиенты (§5.13) — Keycloak-клиенты realm abop через kc_admin: headless-клиент
-  берёт client_credentials-токен и зовёт шлюз тем же Bearer-путём, что человек. Клиент
-  создаётся с сервис-аккаунтом и РОЛЯМИ СОЗДАТЕЛЯ — «с правами владельца токена»
-  (мокап). Секрет и токен показываются один раз: повторного показа не существует.
+  берёт client_credentials-токен и зовёт шлюз тем же Bearer-путём, что человек. Клиент —
+  сервис-аккаунт (шаг 4 прав, G8): отдел-владелец, уровень лестницы не выше создателя и
+  никогда admin, срок ≤ 365 дней; прежде клиент получал роли создателя целиком — вместе
+  с admin и областью «*». Секрет и токен показываются один раз: повторного показа нет.
 
 Секрет в ответе создания — единственный показ; токен можно перевыпускать (это вход,
 не пароль). Имена параметров пути — латиницей (канон routes/channels.py).
@@ -18,12 +19,12 @@ from __future__ import annotations
 
 import re
 import secrets
-from datetime import datetime
+from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from .. import admin_store, audit_store, kc_admin, mcp_server
-from ..deps import require_level, user, уровень_не_ниже
+from ..deps import _LEVELS, require_level, user, уровень_не_ниже
 
 router = APIRouter()
 
@@ -277,72 +278,195 @@ async def _клиенты_kc() -> list[dict]:
 
 @router.get("/api/mcp/clients")
 async def clients(u: dict = Depends(user)) -> dict:
-    """OAuth-клиенты шлюза: clientId и состояние. manager+ (витрина аутентификации)."""
+    """OAuth-клиенты шлюза: clientId, состояние, отдел, уровень и срок аккаунта. manager+
+    (витрина аутентификации). Отдел и срок — атрибуты сервис-аккаунта в realm (G8)."""
     require_level(u, "manager")
-    ряды = [{"client_id": c.get("clientId"), "enabled": bool(c.get("enabled", True)),
-             "description": str(c.get("description") or "")[:200]}
-            for c in await _клиенты_kc()]
+    from ..rights import subjects
+    try:
+        записи = {s.get("client_id"): s for s in await subjects.services()}
+    except Exception:  # noqa: BLE001 — витрина открывается и без отдела/срока
+        записи = {}
+    ряды = []
+    for c in await _клиенты_kc():
+        rec = записи.get(str(c.get("clientId") or "")) or {}
+        ряды.append({"client_id": c.get("clientId"), "enabled": bool(c.get("enabled", True)),
+                     "description": str(c.get("description") or "")[:200],
+                     "department": rec.get("dept_id") or "", "level": rec.get("level") or "",
+                     "till": rec.get("until") or ""})
     return {"clients": ряды, "realm": kc_admin.realm()}
+
+
+КЛИЕНТ_ПРЕФИКС = "mcp-"
+СРОК_КЛИЕНТА_МАКС = 365     # дней: дольше сервис-аккаунт не живёт (слово владельца 18.12, шаг 4 прав G8)
+_МАППЕР_ОТДЕЛА = {"name": "department", "protocol": "openid-connect",
+                  "protocolMapper": "oidc-usermodel-attribute-mapper",
+                  # тот же маппер, что у клиента abop-web: атрибут пользователя department → claim токена
+                  "config": {"user.attribute": "department", "claim.name": "department",
+                             "jsonType.label": "String", "multivalued": "true",
+                             "id.token.claim": "true", "access.token.claim": "true",
+                             "userinfo.token.claim": "true"}}
+
+
+def _срок_клиента(body: dict) -> str:
+    """Срок аккаунта → ISO-дата. Обязателен (лестница 30·90·180·365), не длиннее года.
+    Принимает {days} | {date} | число дней | 'YYYY-MM-DD'."""
+    т = (body or {}).get("till") if (body or {}).get("till") is not None else (body or {}).get("days")
+    if isinstance(т, bool) or т in (None, "", {}):
+        raise HTTPException(422, "укажите срок: {days: 30|90|180|365} или {date: 'YYYY-MM-DD'}")
+    if isinstance(т, dict):
+        т = т.get("days") if т.get("days") else т.get("date")
+    if isinstance(т, (int, float)):
+        дней = int(т)
+        if дней < 1 or дней > СРОК_КЛИЕНТА_МАКС:
+            raise HTTPException(422, f"срок аккаунта: 1–{СРОК_КЛИЕНТА_МАКС} дней")
+        return (date.today() + timedelta(days=дней)).isoformat()
+    try:
+        до = date.fromisoformat(str(т).strip()[:10])
+    except ValueError:
+        raise HTTPException(422, "срок не понят: {days: N} или {date: 'YYYY-MM-DD'}")
+    if not (1 <= (до - date.today()).days <= СРОК_КЛИЕНТА_МАКС):
+        raise HTTPException(422, f"срок аккаунта: от 1 до {СРОК_КЛИЕНТА_МАКС} дней")
+    return до.isoformat()
 
 
 @router.post("/api/mcp/clients")
 async def client_create(body: dict, u: dict = Depends(user)) -> dict:
-    """Завести headless-клиента: сервис-аккаунт + РОЛИ СОЗДАТЕЛЯ («с правами владельца
-    токена»). Секрет показывается ЗДЕСЬ единственный раз — дальше только токены."""
+    """Завести headless-клиента шлюза — сервис-аккаунт (шаг 4 прав, G8): отдел-владелец, уровень
+    лестницы не выше создателя и никогда admin, срок ≤ 365 дней. Прежде клиент получал РОЛИ
+    СОЗДАТЕЛЯ целиком (вместе с admin и областью «*») — так больше не делается. Секрет
+    показывается ЗДЕСЬ единственный раз — дальше только токены."""
+    from ..rights import subjects
     require_level(u, "admin")
     имя = str((body or {}).get("name") or "").strip()
     if not re.match(r"^[\w\-\.]{2,64}$", имя):
         raise HTTPException(422, "имя клиента: латиница/цифры/тире/точка, 2–64 символа")
-    cid = "mcp-" + имя.lower()
+    cid = КЛИЕНТ_ПРЕФИКС + имя.lower()
     if any(c.get("clientId") == cid for c in await _клиенты_kc()):
         raise HTTPException(409, "клиент с таким именем уже есть")
+    # Отдел-владелец обязателен: по умолчанию — отдел создателя; у admin область «*», он называет
+    # отдел явно. Отдел — только из реестра, никогда из «*».
+    отдел = str((body or {}).get("department") or "").strip() or str(u.get("department") or "")
+    if отдел in ("", "*"):
+        raise HTTPException(422, "укажите department: у клиента обязан быть отдел-владелец (id отдела из реестра)")
+    if await subjects.department(отдел) is None:
+        raise HTTPException(422, f"отдела «{отдел}» нет в реестре")
+    уровень = str((body or {}).get("level") or "analyst").strip().lower()
+    if уровень not in _LEVELS[:-1]:
+        raise HTTPException(422, "level: analyst | manager | support — клиент не бывает admin")
+    if _LEVELS.index(уровень) > _LEVELS.index(str(u.get("level") or "analyst")):
+        raise HTTPException(422, f"уровень клиента не выше создателя (у вас {u.get('level')})")
+    срок = _срок_клиента(body)
     секрет = "sk-" + secrets.token_urlsafe(24)
     payload = {"clientId": cid, "enabled": True, "protocol": "openid-connect",
                "publicClient": False, "standardFlowEnabled": False,
                "serviceAccountsEnabled": True, "secret": секрет,
-               "description": "ABOP MCP headless (создан из UI, §5.13)"}
+               "description": f"ABOP MCP headless · отдел {отдел} · уровень {уровень} · до {срок}"}
     r = await kc_admin.call("POST", f"/admin/realms/{kc_admin.realm()}/clients", json=payload)
     if r.status not in (200, 201):
         raise HTTPException(502, f"Keycloak: клиент не создан (HTTP {r.status})")
-    # Роли создателя — сервис-аккаунту: токен клиента получает уровень создателя.
-    роли = [str(x) for x in (u.get("roles") or [])]
-    if роли:
-        rc = await kc_admin.call("GET", f"/admin/realms/{kc_admin.realm()}/roles")
-        существующие = {x.get("name") for x in (rc.body or [])} if rc.status == 200 else set()
-        назначить = [{"name": имя_роли} for имя_роли in роли if имя_роли in существующие]
-        if назначить:
-            uid = await _сервис_юзер(cid)
-            if uid:
-                await kc_admin.call(
-                    "POST",
-                    f"/admin/realms/{kc_admin.realm()}/users/{uid}/role-mappings/realm",
-                    json=назначить)
+    try:
+        await настроить_клиента(cid, отдел=отдел, уровень=уровень, срок=срок,
+                                кто=_кто(u), кто_sub=str(u.get("sub") or ""))
+    except Exception:  # noqa: BLE001 — недонастроенный клиент = аккаунт без отдела и срока: убираем целиком
+        kid = await _id_клиента(cid)
+        if kid:
+            await kc_admin.call("DELETE", f"/admin/realms/{kc_admin.realm()}/clients/{kid}")
+        raise HTTPException(502, "Keycloak: клиент не настроен (отдел, срок, роль) — удалён, повторите")
     await audit_store.record(_кто(u), "mcp.client.create", cid,
-                             {"roles": роли}, severity="warn")
-    return {"client_id": cid, "secret": секрет,
+                             {"department": отдел, "level": уровень, "till": срок,
+                              "created_by_sub": str(u.get("sub") or "")}, severity="warn")
+    return {"client_id": cid, "secret": секрет, "department": отдел, "level": уровень, "till": срок,
             "note": "секрет показан единственный раз; перевыпуск — пересоздать клиента"}
 
 
-async def _сервис_юзер(cid: str) -> str | None:
-    """UUID сервис-аккаунта клиента (для раздачи ролей)."""
-    r = await kc_admin.call("GET", f"/admin/realms/{kc_admin.realm()}/clients",
-                            params={"clientId": cid})
+async def _id_клиента(cid: str) -> str | None:
+    r = await kc_admin.call("GET", f"/admin/realms/{kc_admin.realm()}/clients", params={"clientId": cid})
     if r.status != 200 or not (r.body or []):
         return None
-    rr = await kc_admin.call(
-        "GET", f"/admin/realms/{kc_admin.realm()}/clients/{r.body[0]['id']}/service-account-user")
-    if rr.status != 200:
-        return None
-    return (rr.body or {}).get("id")
+    return str((r.body[0] or {}).get("id") or "") or None
+
+
+async def настроить_клиента(cid: str, *, отдел: str, уровень: str, срок: str, кто: str, кто_sub: str) -> None:
+    """Сервис-аккаунт клиента под G8: маппер отдела в токен (как у abop-web), атрибуты пользователя —
+    отдел-владелец, кто завёл, срок — и одна ступень лестницы ролью. Бросает RuntimeError, если
+    Keycloak не сделал хоть один шаг: вызывающий убирает клиента целиком."""
+    realm = kc_admin.realm()
+    kid = await _id_клиента(cid)
+    if not kid:
+        raise RuntimeError("клиент не читается после создания")
+    r = await kc_admin.call("POST", f"/admin/realms/{realm}/clients/{kid}/protocol-mappers/models",
+                            json=_МАППЕР_ОТДЕЛА)
+    if r.status not in (200, 201):
+        raise RuntimeError(f"маппер отдела не создан (HTTP {r.status})")
+    rr = await kc_admin.call("GET", f"/admin/realms/{realm}/clients/{kid}/service-account-user")
+    uid = str((rr.body or {}).get("id") or "") if rr.status == 200 else ""
+    if not uid:
+        raise RuntimeError("сервис-аккаунт не читается")
+    gu = await kc_admin.call("GET", f"/admin/realms/{realm}/users/{uid}")
+    if gu.status != 200 or not isinstance(gu.body, dict):
+        raise RuntimeError(f"пользователь сервис-аккаунта не читается (HTTP {gu.status})")
+    атрибуты = dict(gu.body.get("attributes") or {})
+    атрибуты.update({"department": [отдел], "created_by": [кто], "created_by_sub": [кто_sub], "until": [срок]})
+    pu = await kc_admin.call("PUT", f"/admin/realms/{realm}/users/{uid}", json={**gu.body, "attributes": атрибуты})
+    if pu.status not in (200, 204):
+        raise RuntimeError(f"атрибуты сервис-аккаунта не записаны (HTTP {pu.status})")
+    rc = await kc_admin.call("GET", f"/admin/realms/{realm}/roles")
+    if rc.status != 200 or уровень not in {x.get("name") for x in (rc.body or []) if isinstance(x, dict)}:
+        raise RuntimeError(f"роли «{уровень}» нет в realm")
+    pr = await kc_admin.call("POST", f"/admin/realms/{realm}/users/{uid}/role-mappings/realm",
+                             json=[{"name": уровень}])
+    if pr.status not in (200, 204):
+        raise RuntimeError(f"роль «{уровень}» не назначена (HTTP {pr.status})")
+    from ..rights import subjects
+    subjects.invalidate()
+
+
+@router.post("/api/mcp/clients/{cid}/revoke")
+async def client_revoke(cid: str, body: dict | None = None, u: dict = Depends(user)) -> dict:
+    """Отозвать клиента (G8): сервис-аккаунт отключается в realm, и шлюз перестаёт пускить его
+    токены с ближайшего опроса (кэш realm сброшен сразу). Причина обязательна; назад не включаем —
+    заводится новый клиент. Строки прав клиента остаются в журнале."""
+    require_level(u, "admin")
+    if not kc_admin.configured():
+        raise _не_настроен()
+    причина = str((body or {}).get("reason") or "").strip()
+    if not причина:
+        raise HTTPException(422, "укажите причину отзыва")
+    from ..rights import subjects
+    rec = next((s for s in await subjects.services() if s.get("client_id") == cid), None)
+    if rec is None:
+        raise HTTPException(404, "нет такого клиента")
+    realm = kc_admin.realm()
+    gu = await kc_admin.call("GET", f"/admin/realms/{realm}/users/{rec['id']}")
+    if gu.status != 200 or not isinstance(gu.body, dict):
+        raise HTTPException(502, "Keycloak: сервис-аккаунт не читается")
+    атрибуты = dict(gu.body.get("attributes") or {})
+    атрибуты.update({"revoked_by": [_кто(u)], "revoked_by_sub": [str(u.get("sub") or "")],
+                     "revoked_at": [datetime.now(timezone.utc).isoformat(timespec="seconds")]})
+    pu = await kc_admin.call("PUT", f"/admin/realms/{realm}/users/{rec['id']}",
+                             json={**gu.body, "enabled": False, "attributes": атрибуты})
+    if pu.status not in (200, 204):
+        raise HTTPException(502, f"Keycloak: аккаунт не отключён (HTTP {pu.status})")
+    subjects.invalidate()
+    await audit_store.record(_кто(u), "mcp.client.revoke", cid,
+                             {"reason": причина, "department": rec.get("dept_id")}, severity="warn")
+    return {"ok": True, "client_id": cid, "enabled": False}
 
 
 @router.post("/api/mcp/clients/{cid}/token")
 async def client_token(cid: str, u: dict = Depends(user)) -> dict:
     """Выдать токен платформы: client_credentials по секрету клиента. Это вход, не
-    пароль — перевыпускается сколько угодно. Роли в токене — роли создателя клиента."""
+    пароль — перевыпускается сколько угодно. Уровень в токене — уровень клиента (не выше
+    создателя), область — его отдел. Отключённому и просроченному аккаунту токен не выдаём."""
     require_level(u, "admin")
     if not kc_admin.configured():
         raise _не_настроен()
+    from ..rights import subjects
+    rec = next((s for s in await subjects.services() if s.get("client_id") == cid), None)
+    if rec is not None and (not rec.get("enabled", True)
+                            or (str(rec.get("until") or "") and str(rec["until"]) < date.today().isoformat())):
+        raise HTTPException(410, "срок сервисного аккаунта истёк" if rec.get("enabled", True)
+                            else "сервисный аккаунт отключён — заведите клиента заново")
     # Секрет достаём из Keycloak на месте и НЕ отдаём наружу: показываем только токен.
     r = await kc_admin.call("GET", f"/admin/realms/{kc_admin.realm()}/clients",
                             params={"clientId": cid})

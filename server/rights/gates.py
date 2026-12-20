@@ -21,7 +21,7 @@ import os
 import time
 from contextvars import ContextVar
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from ..tenancy import текущий
 from . import resolver, store
@@ -317,8 +317,66 @@ async def run_gate(name: str, started_by_sub: str, legacy: bool, action: str, ki
     return _decide(name, eff, legacy, v, action, kind, res_id)
 
 
+async def service_effect(rec: dict | None):
+    """Эффект headless-клиента MCP (G8) по его записи в realm (`subjects.services`): отдел и уровень —
+    атрибуты сервис-аккаунта, строки — как у всех, а звеном — создатель: у клиента не бывает того,
+    чего нет у создателя, и уровень не выше его. Клиент не бывает суперпользователем: роль admin
+    (клиенты до 19.12 получали роли создателя целиком) читается как support. Нет записи, выключен,
+    срок прошёл, нет отдела или создателя — None: в enforce это отказ (клиент без владельца ничего
+    не может), в тени — строка расхождения."""
+    if not rec or not rec.get("enabled", True):
+        return None
+    until = str(rec.get("until") or "")
+    if until and until < date.today().isoformat():      # та же дата, которой считался срок при заведении
+        return None
+    dept = str(rec.get("dept_id") or "")
+    if not dept or dept == "*":
+        return None
+    owner = await subject_effect(str(rec.get("created_by_sub") or "")) if rec.get("created_by_sub") else None
+    if owner is None:
+        return None
+    lv = rec.get("level") if rec.get("level") in resolver.LEVELS else "analyst"
+    lv = resolver.LEVELS[min(resolver.LEVELS.index(lv), len(resolver.LEVELS) - 2)]
+    eff = await store.effective(kind=resolver.SERVICE, subject_id=str(rec.get("id") or ""),
+                                dept_ids=[dept], roles=[lv], base_level=lv, owner=owner)
+    if not owner.admin and resolver.LEVELS.index(eff.level) > resolver.LEVELS.index(owner.level):
+        eff.level = owner.level          # строки клиента не поднимают его выше создателя
+    return eff
+
+
+async def caller_effect(u: dict):
+    """Эффект того, кто зовёт MCP-шлюз вне HTTP-зависимостей (G8; `mcp_server` разбирает токен сам,
+    `deps.user` не проходит): клиент — по записи в realm (`service_effect`), человек — тот же расчёт,
+    что `prepare`. Считается на каждый вызов, не на сессию: отзыв виден открытой сессией сразу."""
+    from . import subjects
+    if (u or {}).get("service"):
+        return await service_effect(await subjects.service(str(u.get("sub") or "")))
+    dept = (u or {}).get("department")
+    try:
+        return await store.effective(kind="user", subject_id=str(u.get("sub") or u.get("name") or "dev"),
+                                     dept_ids=[dept] if dept and dept != "*" else [],
+                                     roles=u.get("roles") or [], base_level=u.get("level"))
+    except Exception:  # noqa: BLE001 — без эффекта enforce отвечает отказом, тень живёт legacy
+        return None
+
+
+def effect_gate(name: str, eff, action: str, kind: str, res_id, legacy: bool, *, item=None,
+                audit: bool = True) -> Decision:
+    """Гейт по готовому эффекту вне запроса (`caller_effect`): та же лестница режимов, что у `gate`.
+    Эффекта нет (субъект без владельца, стор не готов) — в enforce отказ `no_grant` с причиной.
+    `audit=False` — перечисление (витрина шлюза): отказ строкой не пишется, только вердикт."""
+    if mode(name) == "off":
+        return Decision(legacy, None)
+    if eff is None:
+        eff = _no_one()
+        v = resolver.Verdict(False, "no_grant", [{"source": "none", "why": "у вызывающего нет эффекта прав"}])
+    else:
+        v = resolver.check(eff, action, kind, res_id, item=item)
+    return _decide(name, eff, legacy, v, action, kind, res_id, audit=audit)
+
+
 def _decide(name: str, eff, legacy: bool, v: resolver.Verdict, action: str, kind: str, res_id,
-            *, point: bool = False) -> Decision:
+            *, point: bool = False, audit: bool = True) -> Decision:
     """Вердикт по режиму. `point` — точка принуждения (`require_level`): в enforce отказ пишется
     в аудит всегда; предикаты и фильтры — только если новый вердикт изменил ответ. В тени наружу
     уходит ровно прежний ответ — без кода гейта в тексте отказа."""
@@ -327,7 +385,7 @@ def _decide(name: str, eff, legacy: bool, v: resolver.Verdict, action: str, kind
         if v.allow != legacy:
             _shadow(name, eff, legacy, v, action, kind, res_id)
         return Decision(legacy, None)
-    if not v.allow and (point or legacy):
+    if audit and not v.allow and (point or legacy):
         _spawn(store.audit(eff.tenant, actor_sub=eff.subject_id, action="gate_deny", subject_kind=eff.kind,
                            subject_id=eff.subject_id, resource_kind=kind, resource_id=str(res_id),
                            before={"legacy": legacy}, after={"allow": False, "code": v.code},

@@ -35,6 +35,8 @@ from server.routes import mcp_gateways as routes  # noqa: E402
 
 @pytest.fixture(autouse=True)
 def _чисто(monkeypatch):
+    from server.rights import subjects
+    subjects._КЭШ.update(ts=0.0, users=[], services=[])     # realm предыдущего теста не подтекает
     admin_store._MEM.clear()
     mcp_server._ПОДПРИЛ.clear()
     mcp_server._СТЕКИ.clear()
@@ -47,6 +49,7 @@ def _чисто(monkeypatch):
     admin_store._MEM.clear()
     mcp_server._ПОДПРИЛ.clear()
     mcp_server._СТЕКИ.clear()
+    subjects._КЭШ.update(ts=0.0, users=[], services=[])
 
 
 def _создать(имя="шлюз чтения", отдел="audit", тир="S", u=МГР, **kw) -> dict:
@@ -183,48 +186,184 @@ def test_подъём_на_старте_из_стора(monkeypatch):
 # ── OAuth-клиенты: kc_admin подменён фейком, сеть не трогается ────────────────────────────
 
 class ФейкКК:
-    """Контракт kc_admin.call: (method, path, ...) → Resp(status, body, headers)."""
+    """Контракт kc_admin.call: (method, path, ...) → Resp(status, body, headers). Realm в памяти:
+    клиенты с сервис-аккаунтом (пользователь `service-account-<clientId>`, атрибуты), люди, роли
+    лестницы. `сломать` — шаг настройки, который должен не удаться (откат клиента)."""
+    ЛЕСТНИЦА = ("analyst", "manager", "support", "admin")
+
     def __init__(self):
         self.зовомо: list[tuple] = []
         self.клиенты: list[dict] = []
+        self.юзеры: list[dict] = [{"id": "u-адм", "username": "admin", "enabled": True, "attributes": {}}]
+        self.роли_юзера: dict[str, list] = {}
+        self.сломать = ""
+
+    def сервис(self, cid: str) -> dict | None:
+        return next((u for u in self.юзеры if u.get("username") == "service-account-" + cid), None)
 
     async def call(self, method, path, *, json=None, params=None, _retry=True):
         from server import kc_admin
-        self.зовомо.append((method, path))
+        self.зовомо.append((method, path, json))
         if path.endswith("/clients") and method == "GET":
-            return kc_admin.Resp(200, self.клиенты)
+            return kc_admin.Resp(200, [c for c in self.клиенты
+                                       if not (params or {}).get("clientId") or c["clientId"] == params["clientId"]])
         if path.endswith("/clients") and method == "POST":
-            self.клиенты.append({"clientId": json["clientId"], "enabled": True,
-                                 "id": "uuid-" + json["clientId"]})
+            self.клиенты.append({"clientId": json["clientId"], "enabled": True, "id": "uuid-" + json["clientId"]})
+            if json.get("serviceAccountsEnabled"):
+                self.юзеры.append({"id": "uuid-сервис-" + json["clientId"],
+                                   "username": "service-account-" + json["clientId"], "enabled": True, "attributes": {}})
             return kc_admin.Resp(201, None)
+        if method == "DELETE" and "/clients/" in path:
+            self.клиенты = [c for c in self.клиенты if not path.endswith("/clients/" + c["id"])]
+            return kc_admin.Resp(204, None)
+        if "/protocol-mappers/models" in path:
+            return kc_admin.Resp(500, None) if self.сломать == "маппер" else kc_admin.Resp(201, None)
         if "/service-account-user" in path:
-            return kc_admin.Resp(200, {"id": "uuid-сервис"})
+            kid = path.split("/clients/")[1].split("/")[0]
+            u = self.сервис(next((c["clientId"] for c in self.клиенты if c["id"] == kid), "-"))
+            return kc_admin.Resp(200, {"id": u["id"]} if u else {})
         if path.endswith("/client-secret"):
             return kc_admin.Resp(200, {"value": "секрет-хранимый"})
         if path.endswith("/roles"):
-            return kc_admin.Resp(200, [{"name": "admin"}, {"name": "manager"}])
+            return kc_admin.Resp(200, [{"name": x} for x in self.ЛЕСТНИЦА if not (self.сломать == "роли" and x != "manager")])
         if path.endswith("/role-mappings/realm"):
+            uid = path.split("/users/")[1].split("/")[0]
+            if method == "GET":
+                return kc_admin.Resp(200, [{"name": r} for r in self.роли_юзера.get(uid, [])])
+            self.роли_юзера.setdefault(uid, []).extend(x["name"] for x in json)
             return kc_admin.Resp(204, None)
+        if path.endswith("/users") and method == "GET":
+            return kc_admin.Resp(200, [dict(u) for u in self.юзеры])
+        if "/users/" in path:
+            u = next((x for x in self.юзеры if x["id"] == path.split("/users/")[1].split("/")[0]), None)
+            if u is None:
+                return kc_admin.Resp(404, None)
+            if method == "GET":
+                return kc_admin.Resp(200, dict(u))
+            if method == "PUT":
+                u.update(json)
+                return kc_admin.Resp(204, None)
         return kc_admin.Resp(404, None)
 
 
-def test_клиенты_создаются_с_ролями_создателя(monkeypatch):
+def _kc(monkeypatch, отделы=("audit", "finance")) -> ФейкКК:
+    """Keycloak подменён фейком с тем же контрактом; реестр отделов — два отдела."""
+    from server.rights import subjects
     os.environ["KC_ADMIN_PASS"] = "test"
     monkeypatch.setattr("server.kc_admin.configured", lambda: True)
     monkeypatch.setattr("server.kc_admin.realm", lambda: "abop")
     monkeypatch.setattr("server.kc_admin.base", lambda: "http://kc")
     фейк = ФейкКК()
-    monkeypatch.setattr(routes.kc_admin, "call", фейк.call, raising=False)
-    out = asyncio.run(routes.client_create({"name": "ci-bot"}, АДМ))
-    assert out["client_id"] == "mcp-ci-bot" and out["secret"].startswith("sk-")
-    # роли создателя (admin) уехали сервис-аккаунту — «с правами владельца токена»
-    роли = [з for з in фейк.зовомо if з[1].endswith("/role-mappings/realm")]
-    assert роли, "роли не назначены сервис-аккаунту"
-    # дубль имени — 409
+    monkeypatch.setattr("server.kc_admin.call", фейк.call)
+
+    async def _отдел(fid):
+        return {"id": fid, "title": fid} if fid in отделы else None
+
+    monkeypatch.setattr(subjects, "department", _отдел)
+    return фейк
+
+
+_АДМ = {**АДМ, "sub": "u-адм"}
+_ЗАКАЗ = {"name": "ci-bot", "department": "audit", "level": "analyst", "days": 30}
+
+
+def test_клиент_сервисный_аккаунт_отдел_уровень_срок(monkeypatch):
+    """G8: клиент — сервис-аккаунт с отделом-владельцем, одной ступенью лестницы не выше создателя
+    (никогда admin) и сроком до года; роли создателя больше не копируются — прежде клиент уезжал
+    из ручки с admin и областью «*»."""
+    from datetime import date, timedelta
+
     from fastapi import HTTPException
-    with pytest.raises(HTTPException) as ex:
-        asyncio.run(routes.client_create({"name": "ci-bot"}, АДМ))
+
+    from server.rights import subjects
+    фейк = _kc(monkeypatch)
+    with pytest.raises(HTTPException) as ex:     # у admin область «*»: отдел он называет явно
+        asyncio.run(routes.client_create({"name": "ci-bot", "days": 30, "level": "analyst"}, _АДМ))
+    assert ex.value.status_code == 422
+    for тело in ({"name": "ci-bot", "department": "audit", "days": 30, "level": "admin"},    # не admin
+                 {"name": "ci-bot", "department": "audit", "level": "analyst"},               # срок обязателен
+                 {"name": "ci-bot", "department": "audit", "level": "analyst", "days": 366},   # ≤ года
+                 {"name": "ci-bot", "department": "*", "level": "analyst", "days": 30},
+                 {"name": "ci-bot", "department": "no-such", "level": "analyst", "days": 30}):
+        with pytest.raises(HTTPException) as ex:
+            asyncio.run(routes.client_create(тело, _АДМ))
+        assert ex.value.status_code == 422, тело
+    with pytest.raises(HTTPException) as ex:     # заводит только admin
+        asyncio.run(routes.client_create(_ЗАКАЗ, {**МГР, "sub": "u-мгр"}))
+    assert ex.value.status_code == 403
+    assert not фейк.клиенты, "при отказе до Keycloak в realm ничего не пишется"
+
+    out = asyncio.run(routes.client_create(_ЗАКАЗ, _АДМ))
+    до = (date.today() + timedelta(days=30)).isoformat()
+    assert out["client_id"] == "mcp-ci-bot" and out["secret"].startswith("sk-")
+    assert (out["department"], out["level"], out["till"]) == ("audit", "analyst", до)
+    акк = фейк.сервис("mcp-ci-bot")
+    атр = акк["attributes"]
+    assert (атр["department"], атр["until"], атр["created_by_sub"]) == (["audit"], [до], ["u-адм"])
+    assert фейк.роли_юзера[акк["id"]] == ["analyst"], "роль создателя (admin) сервис-аккаунту не копируется"
+    assert any("/protocol-mappers/models" in з[1] for з in фейк.зовомо), "маппер отдела не создан"
+    # витрина клиентов: отдел, уровень и срок читаются из realm сразу (кэш сброшен)
+    ряды = asyncio.run(routes.clients(МГР))["clients"]
+    assert [(р["client_id"], р["department"], р["level"], р["till"]) for р in ряды] == [("mcp-ci-bot", "audit", "analyst", до)]
+    # субъект вида service — отдельный список; в людях сервис-аккаунтов нет
+    svc = asyncio.run(subjects.services())
+    assert [s["client_id"] for s in svc] == ["mcp-ci-bot"] and svc[0]["level"] == "analyst" and svc[0]["id"] == акк["id"]
+    assert [u["username"] for u in asyncio.run(subjects.users())] == ["admin"]
+    with pytest.raises(HTTPException) as ex:     # дубль имени — 409
+        asyncio.run(routes.client_create(_ЗАКАЗ, _АДМ))
     assert ex.value.status_code == 409
+
+
+def test_клиент_откатывается_целиком_если_keycloak_не_настроил(monkeypatch):
+    from fastapi import HTTPException
+
+    фейк = _kc(monkeypatch)
+    фейк.сломать = "маппер"
+    with pytest.raises(HTTPException) as ex:
+        asyncio.run(routes.client_create(_ЗАКАЗ, _АДМ))
+    assert ex.value.status_code == 502 and "удалён" in ex.value.detail
+    assert not фейк.клиенты, "недонастроенный клиент остался в realm"
+    assert [з[0] for з in фейк.зовомо].count("DELETE") == 1
+    # роли «analyst» нет в realm — тот же откат
+    фейк = _kc(monkeypatch)
+    фейк.сломать = "роли"
+    with pytest.raises(HTTPException) as ex:
+        asyncio.run(routes.client_create(_ЗАКАЗ, _АДМ))
+    assert ex.value.status_code == 502 and not фейк.клиенты
+
+
+def test_отзыв_клиента_отключает_аккаунт_и_действует_сразу(monkeypatch):
+    """G8: отзыв = сервис-аккаунт отключается в realm; открытая сессия клиента доживает до
+    ближайшего вызова — запись читается на каждый вызов, кэш realm сброшен сразу."""
+    from datetime import date, timedelta
+
+    from fastapi import HTTPException
+
+    from server.rights import subjects
+    фейк = _kc(monkeypatch)
+    asyncio.run(routes.client_create(_ЗАКАЗ, _АДМ))
+    u = {"service": "ci-bot", "sub": фейк.сервис("mcp-ci-bot")["id"], "name": "service-account-mcp-ci-bot"}
+    uc = dict(u)
+    assert asyncio.run(mcp_server._клиент_допущен(uc)) == "" and uc["department"] == "audit"   # отдел из realm
+    with pytest.raises(HTTPException) as ex:     # причина обязательна
+        asyncio.run(routes.client_revoke("mcp-ci-bot", {"reason": "  "}, _АДМ))
+    assert ex.value.status_code == 422
+    with pytest.raises(HTTPException) as ex:     # только admin
+        asyncio.run(routes.client_revoke("mcp-ci-bot", {"reason": "тест"}, МГР))
+    assert ex.value.status_code == 403
+    assert asyncio.run(routes.client_revoke("mcp-ci-bot", {"reason": "секрет утёк"}, _АДМ))["enabled"] is False
+    assert "отключён" in asyncio.run(mcp_server._клиент_допущен(dict(u)))
+    with pytest.raises(HTTPException) as ex:     # токен отозванному не выдаём
+        asyncio.run(routes.client_token("mcp-ci-bot", _АДМ))
+    assert ex.value.status_code == 410
+    # срок: аккаунт вчерашнего дня не допущен, даже включённый
+    акк = фейк.сервис("mcp-ci-bot")
+    акк["enabled"] = True
+    акк["attributes"]["until"] = [(date.today() - timedelta(days=1)).isoformat()]
+    subjects.invalidate()        # правка руками в Keycloak видна шлюзу в пределах TTL кэша realm (30 с)
+    assert "срок" in asyncio.run(mcp_server._клиент_допущен(dict(u)))
+    # нет записи в realm — клиент отозван
+    assert "не найден" in asyncio.run(mcp_server._клиент_допущен({"service": "x", "sub": "нет-такого"}))
 
 
 def test_токен_платформы_через_client_credentials(monkeypatch):

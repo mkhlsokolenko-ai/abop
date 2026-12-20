@@ -10,10 +10,14 @@ from __future__ import annotations
 import time
 
 from .. import agent_store, families_store, kc_admin
-from ..deps import _LEVELS, _role_level
+from ..deps import _LEVELS, _role_level, СЕРВИС_ПРЕФИКС
 
 TTL = 30.0
-_КЭШ: dict = {"ts": 0.0, "users": []}
+_КЭШ: dict = {"ts": 0.0, "users": [], "services": []}
+
+# Пользователь сервис-аккаунта клиента Keycloak (username = service-account-<clientId>) — не человек
+# (шаг 4 прав, G8): отдельный вид субъекта `service` с атрибутами на пользователе в realm —
+# отдел-владелец (тот же `department`, что у людей), кто завёл и срок.
 
 # Роли вне лестницы, которые вправе появляться строками грантов (доп. роли). Лестница — deps._LEVELS.
 EXTRA_ROLES: tuple = ("auditor", "viewer")
@@ -38,13 +42,46 @@ async def users() -> list[dict]:
     пропадать из-за дышащего IdP)."""
     if not kc_admin.configured():
         return []
+    await _загрузить()
+    return [dict(x) for x in _КЭШ["users"]]
+
+
+async def services() -> list[dict]:
+    """Сервис-аккаунты realm — headless-клиенты: [{id, client_id, username, name, enabled, roles, level,
+    dept_id, department, created_by, created_by_sub, until}]. Заведённые до шага 4 (роли создателя
+    без отдела и срока) читаются тем же списком — с пустыми `dept_id`/`until`, это видно в витрине."""
+    if not kc_admin.configured():
+        return []
+    await _загрузить()
+    return [dict(x) for x in _КЭШ["services"]]
+
+
+async def service(uid: str) -> dict | None:
+    return next((x for x in await services() if x["id"] == uid), None)
+
+
+def invalidate() -> None:
+    """Сброс кэша realm — после записи в Keycloak (клиент заведён, аккаунт отключён), чтобы шлюз и
+    витрина не ждали 30 секунд."""
+    _КЭШ["ts"] = 0.0
+
+
+def _атрибут(usr: dict, имя: str) -> str:
+    return str(((usr.get("attributes") or {}).get(имя) or [""])[0] or "").strip()
+
+
+async def _загрузить() -> None:
+    """Один опрос realm — люди и сервис-аккаунты вместе (тот же список /users)."""
+    if not kc_admin.configured():
+        return
     if _КЭШ["users"] and time.monotonic() - _КЭШ["ts"] < TTL:
-        return [dict(x) for x in _КЭШ["users"]]
+        return
     realm = kc_admin.realm()
     r = await kc_admin.call("GET", f"/admin/realms/{realm}/users", params={"max": 200})
     if r.status != 200 or not isinstance(r.body, list):
-        return [dict(x) for x in _КЭШ["users"]]
-    out = []
+        return
+    люди: list[dict] = []
+    сервисы: list[dict] = []
     for usr in r.body:
         uid = usr.get("id")
         roles: list = []
@@ -52,17 +89,24 @@ async def users() -> list[dict]:
             rr = await kc_admin.call("GET", f"/admin/realms/{realm}/users/{uid}/role-mappings/realm")
             roles = [x.get("name") for x in (rr.body if rr.status == 200 and isinstance(rr.body, list) else [])
                      if isinstance(x, dict) and x.get("name")]
-        except Exception:  # noqa: BLE001 — роли не прочитались: человек остаётся с базовым уровнем
+        except Exception:  # noqa: BLE001 — роли не прочитались: субъект остаётся с базовым уровнем
             pass
-        dept = ((usr.get("attributes") or {}).get("department") or [""])[0] or ""
-        out.append({"id": uid, "username": usr.get("username"), "email": usr.get("email"),
-                    "name": (usr.get("firstName", "") + " " + usr.get("lastName", "")).strip()
-                    or usr.get("username"),
-                    "enabled": usr.get("enabled", True), "roles": roles, "level": _role_level(roles),
-                    "dept_id": dept, "department": dept or "—"})
-    out.sort(key=lambda x: (_LEVELS.index(x["level"]) * -1, x["username"] or ""))
-    _КЭШ.update(ts=time.monotonic(), users=out)
-    return [dict(x) for x in out]
+        dept = _атрибут(usr, "department")
+        username = str(usr.get("username") or "")
+        if username.startswith(СЕРВИС_ПРЕФИКС):
+            сервисы.append({"id": uid, "username": username, "client_id": username[len(СЕРВИС_ПРЕФИКС):],
+                            "name": username[len(СЕРВИС_ПРЕФИКС):], "enabled": usr.get("enabled", True),
+                            "roles": roles, "level": _role_level(roles), "dept_id": dept, "department": dept or "—",
+                            "created_by": _атрибут(usr, "created_by"), "created_by_sub": _атрибут(usr, "created_by_sub"),
+                            "until": _атрибут(usr, "until")})
+            continue
+        люди.append({"id": uid, "username": username, "email": usr.get("email"),
+                     "name": (usr.get("firstName", "") + " " + usr.get("lastName", "")).strip() or username,
+                     "enabled": usr.get("enabled", True), "roles": roles, "level": _role_level(roles),
+                     "dept_id": dept, "department": dept or "—"})
+    люди.sort(key=lambda x: (_LEVELS.index(x["level"]) * -1, x["username"] or ""))
+    сервисы.sort(key=lambda x: x["client_id"])
+    _КЭШ.update(ts=time.monotonic(), users=люди, services=сервисы)
 
 
 async def user(uid: str) -> dict | None:

@@ -106,6 +106,9 @@ def claims_без_подписи(токен: str) -> dict:
     return jwt.decode(токен, options={"verify_signature": False})
 
 
+СЕРВИС_ПРЕФИКС = "service-account-"   # так Keycloak зовёт пользователя сервис-аккаунта клиента
+
+
 def _identity(claims: dict, dev: bool = False) -> dict:
     roles = (claims.get("realm_access") or {}).get("roles") or []
     level = _role_level(roles)
@@ -115,7 +118,8 @@ def _identity(claims: dict, dev: bool = False) -> dict:
     # admin/support видят всё (ABAC-область = *), даже если department не задан
     if level in ("admin", "support"):
         dept = "*"
-    return {"sub": claims.get("sub", "dev"), "name": claims.get("preferred_username") or claims.get("name") or "dev",
+    имя = str(claims.get("preferred_username") or claims.get("name") or "dev")
+    return {"sub": claims.get("sub", "dev"), "name": имя,
             # почта и имя человека — из токена (realm abop кладёт email/given_name в access-токен):
             # приветствие и «Личный кабинет» читают их через /api/auth/me; name остаётся логином —
             # на нём лежат именные сторы (runs.actor, agent_versions.created_by)
@@ -123,10 +127,24 @@ def _identity(claims: dict, dev: bool = False) -> dict:
             "display": str(claims.get("name") or " ".join(
                 filter(None, (claims.get("given_name"), claims.get("family_name"))))),
             "roles": roles, "level": level, "department": dept or "*", "dev": dev,
+            # Токен сервис-аккаунта (client_credentials): это не человек, а субъект вида `service`
+            # (шаг 4 прав, G8). Поле — clientId клиента, у людей пусто.
+            "service": имя[len(СЕРВИС_ПРЕФИКС):] if имя.startswith(СЕРВИС_ПРЕФИКС) else "",
             # Арендатор — из токена, а не выбор пользователя: работодатель у человека один.
             # Фильтруют по нему СТОРЫ (server/tenancy.py), поэтому ручка не может прочитать чужое,
             # даже если её автор о тенантах не думал.
             "tenant": tenancy.из_заявки(claims)}
+
+
+def _клиент_только_шлюз(request: Request, ident: dict) -> dict:
+    """Токен клиента шлюза (`mcp-*`, шаг 4 прав G8) — только для `/mcp/{id}`: REST и общий `/mcp`
+    ему закрыты. Клиент заведён ради шлюза отдела; всё остальное с его токеном — чужая поверхность."""
+    if not str(ident.get("service") or "").startswith("mcp-"):
+        return ident
+    путь = str(getattr(getattr(request, "url", None), "path", "") or "").split("/")
+    if len(путь) < 3 or путь[1] != "mcp" or not путь[2]:
+        raise HTTPException(403, "токен клиента MCP — только для шлюза отдела /mcp/{id}")
+    return ident
 
 
 def _применить_арендатора(request: Request, ident: dict) -> dict:
@@ -193,7 +211,7 @@ def личность(request: Request) -> dict:
         import jwt
         cached = _jwt_cache_get(token) if _jwks_url() else None   # verify один раз на токен
         if cached is not None:
-            return _применить_арендатора(request, cached)
+            return _применить_арендатора(request, _клиент_только_шлюз(request, cached))
         extra = _extra_issuers()
         try:
             if _jwks_url() or extra:  # строгая верификация подписи по JWKS (свой realm + доп. issuer)
@@ -226,7 +244,7 @@ def личность(request: Request) -> dict:
         ident = _identity(claims, dev=False)
         if _jwks_url() or extra:                          # кэшируем только верифицированный успех
             _jwt_cache_put(token, ident, claims.get("exp"))
-        return _применить_арендатора(request, ident)
+        return _применить_арендатора(request, _клиент_только_шлюз(request, ident))
     if _jwks_url() or _extra_issuers():
         raise HTTPException(401, "нужен Bearer-JWT")
     # red-team #3: без Keycloak аноним = admin — только при явном ABOP_DEV_AUTH=1 (локальная разработка/CI);

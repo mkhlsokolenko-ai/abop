@@ -75,7 +75,7 @@ async def _editable(u: dict, kind: str, rec: dict) -> str:
 async def _readable(u: dict, kind: str, rec: dict) -> bool:
     if уровень_не_ниже(u, "support") or (kind == "user" and rec.get("id") == _actor(u)):
         return True
-    return kind == "agent" and _owns(u, rec)
+    return kind in ("agent", "service") and _owns(u, rec)
 
 
 async def _body(request: Request) -> dict:
@@ -130,6 +130,8 @@ async def _resolve(kind: str, sid: str) -> dict | None:
         return await subjects.agent(sid)
     if kind == "dept":
         return await subjects.department(sid)
+    if kind == "service":
+        return await subjects.service(sid)
     return None
 
 
@@ -143,11 +145,23 @@ async def _live_department(kind: str, sid: str, rkind: str, resid: str) -> None:
 
 
 async def _effect(kind: str, rec: dict, people: list[dict] | None = None):
-    """Эффект субъекта: человек — роли и отдел из Keycloak; агент — семья отдела + владелец звеном."""
+    """Эффект субъекта: человек — роли и отдел из Keycloak; агент — семья отдела + владелец звеном;
+    сервис-аккаунт (G8) — отдел-владелец, одна роль лестницы, звено — создатель."""
     if kind == "user":
         dept = rec.get("dept_id") or ""
         return await store.effective(kind="user", subject_id=rec["id"], dept_ids=[dept] if dept else [],
                                      roles=rec.get("roles") or [], base_level=rec.get("level"))
+    if kind == "service":
+        dept = rec.get("dept_id") or ""
+        lv = rec.get("level") if rec.get("level") in _LEVELS else _LEVELS[0]
+        owner, od = None, ""
+        creator = await subjects.user(str(rec.get("created_by_sub"))) if rec.get("created_by_sub") else None
+        if creator is not None:
+            od = creator.get("dept_id") or ""
+            owner = await store.effective(kind="user", subject_id=creator["id"], dept_ids=[od] if od else [],
+                                          roles=creator.get("roles") or [], base_level=creator.get("level"))
+        return await store.effective(kind="service", subject_id=rec["id"], dept_ids=[dept] if dept else [],
+                                     roles=[lv], base_level=lv, owner=owner)
     if kind == "agent":
         dept = rec.get("family") or ""
         owner_rec = subjects.owner_of(rec.get("created_by") or "", people if people is not None else await subjects.users(),
@@ -162,6 +176,17 @@ async def _effect(kind: str, rec: dict, people: list[dict] | None = None):
         return await store.effective(kind="agent", subject_id=rec["id"], dept_ids=[dept] if dept else [],
                                      roles=roles, owner=owner)
     return None
+
+
+def _base(kind: str, rec: dict, people: list[dict]) -> tuple[list, list]:
+    """Базовые роли и отделы строки субъекта: человек — из Keycloak; сервис-аккаунт — его роль
+    лестницы и отдел-владелец; агент — роли владельца и семья отдела."""
+    if kind == "user":
+        return list(rec.get("roles") or []), [rec["dept_id"]] if rec.get("dept_id") else []
+    if kind == "service":
+        return ([rec["level"]] if rec.get("level") in _LEVELS else []), [rec["dept_id"]] if rec.get("dept_id") else []
+    owner = subjects.owner_of(rec.get("created_by") or "", people, rec.get("created_by_sub") or "")
+    return list(owner.get("roles") or []) if owner else [], [rec["family"]] if rec.get("family") else []
 
 
 def _n(n: int, one: str, few: str, many: str) -> str:
@@ -369,12 +394,7 @@ async def _card(kind: str, rec: dict, *, mode: str) -> dict:
     own_by: dict = {}
     for g in grants:
         own_by.setdefault((g["resource_kind"], g["resource_id"]), []).append(g)
-    if kind == "user":
-        base_roles, base_depts = list(rec.get("roles") or []), [rec["dept_id"]] if rec.get("dept_id") else []
-    else:
-        owner = subjects.owner_of(rec.get("created_by") or "", people, rec.get("created_by_sub") or "")
-        base_roles = list(owner.get("roles") or []) if owner else []
-        base_depts = [rec["family"]] if rec.get("family") else []
+    base_roles, base_depts = _base(kind, rec, people)
     depts = await subjects.departments_map()
     limited = mode == "limited"
     secs = [{"id": i, "tab": t, "title": h, "rows": []} for i, t, h in SECS]
@@ -394,8 +414,8 @@ async def _card(kind: str, rec: dict, *, mode: str) -> dict:
     for s in secs:
         s["rows"].sort(key=lambda r: (r["st"] != "on", r["st"] != "inh", r["name"].lower()))
     lvl = eff.level if eff is not None else None
-    inh_rows = [{"id": "inh:level", "name": f"Уровень {lvl}", "sub": "роль из Keycloak" if kind == "user" else "роли владельца",
-                 "st": "inh", "lock": True},
+    sub_lv = {"user": "роль из Keycloak", "service": "роль сервис-аккаунта"}.get(kind, "роли владельца")
+    inh_rows = [{"id": "inh:level", "name": f"Уровень {lvl}", "sub": sub_lv, "st": "inh", "lock": True},
                 {"id": "inh:dept", "name": "Отдел: " + (" · ".join(depts.get(d, d) for d in eff.depts) if eff.depts else "нет"),
                  "sub": "потолок отдела", "st": "inh", "lock": True}]
     by_sec["inh"]["rows"] = inh_rows
@@ -408,7 +428,7 @@ async def _card(kind: str, rec: dict, *, mode: str) -> dict:
             "roles": sorted(set(base_roles) | set(eff.roles if eff is not None else [])),
             "email": rec.get("email"), "username": rec.get("username"), "enabled": rec.get("enabled", True),
             "family": rec.get("family"), "status": rec.get("status"), "version": rec.get("version"),
-            "autonomy": rec.get("autonomy_max"), "owner": rec.get("created_by")}
+            "autonomy": rec.get("autonomy_max"), "owner": rec.get("created_by"), "until": rec.get("until")}
     reqs = await store.list_requests(subject_kind=kind, subject_id=rec["id"], state="open")
     return {"kind": kind, "head": head, "lead": lead, "secs": secs, "live": _live(cat), "requests": reqs,
             "revision": eff.revision if eff is not None else await store.revision(),
@@ -446,7 +466,7 @@ async def rights_catalog(kind: str = "", q: str = "", u: dict = Depends(user)) -
 async def rights_subjects(kind: str = "user", q: str = "", u: dict = Depends(user)) -> dict:
     _read(u)
     if kind not in ("user", "agent", "dept", "service"):
-        raise _err(422, "bad_request", f"kind {kind!r}: user | agent | dept")
+        raise _err(422, "bad_request", f"kind {kind!r}: user | agent | dept | service")
     depts = await subjects.departments_map()
     if kind == "user":
         by: dict = {}
@@ -467,6 +487,17 @@ async def rights_subjects(kind: str = "user", q: str = "", u: dict = Depends(use
                   "version": a.get("version"), "autonomy": a.get("autonomy_max"), "role": a.get("role"),
                   "engine": a.get("engine"), "personal": len(by.get(a["id"], []))}
                  for a in await subjects.agents()]
+    elif kind == "service":
+        # сервис-аккаунты = клиенты MCP (G8): срок — атрибут `until` в realm, личные строки — те же гранты
+        by = {}
+        for g in await store.list_grants(subject_kind="service", state="active"):
+            by.setdefault(g["subject_id"], []).append(g)
+        items = [{"id": s["id"], "name": s["client_id"], "client_id": s["client_id"], "username": s["username"],
+                  "level": s["level"], "roles": s["roles"], "dept_id": s["dept_id"],
+                  "dept": depts.get(s["dept_id"], s["department"]) if s["dept_id"] else s["department"],
+                  "enabled": s["enabled"], "till": s["until"] or None, "owner": s["created_by"] or None,
+                  "personal": len(by.get(s["id"], []))}
+                 for s in await subjects.services()]
     else:
         lv: dict = {}
         rows = await store.list_grants(subject_kind="dept", state="active")
@@ -487,7 +518,7 @@ async def rights_subjects(kind: str = "user", q: str = "", u: dict = Depends(use
     if q:
         items = [x for x in items if q in (x.get("name") or "").lower() or q in x.get("id", "").lower()
                  or q in (x.get("email") or "").lower() or q in (x.get("username") or "").lower()]
-    return {"kind": kind, "items": items, "configured": kc_admin.configured() if kind == "user" else True,
+    return {"kind": kind, "items": items, "configured": kc_admin.configured() if kind in ("user", "service") else True,
             "revision": await store.revision()}
 
 
@@ -714,12 +745,7 @@ async def rights_put_subject(kind: str, sid: str, request: Request, if_match: st
         for g in grants:
             own_by.setdefault((g["resource_kind"], g["resource_id"]), []).append(g)
         cat = await _catalog()
-        if kind == "user":
-            base_roles, base_depts = list(rec.get("roles") or []), [rec["dept_id"]] if rec.get("dept_id") else []
-        else:
-            owner = subjects.owner_of(rec.get("created_by") or "", people, rec.get("created_by_sub") or "")
-            base_roles = list(owner.get("roles") or []) if owner else []
-            base_depts = [rec["family"]] if rec.get("family") else []
+        base_roles, base_depts = _base(kind, rec, people)
         kw = dict(own_by=own_by, eff=eff, cat=cat, base_roles=base_roles, base_depts=base_depts, by=by,
                   basis=str(body.get("basis") or "").strip(), limited=mode == "limited")
         await _apply_rows(kind, sid, rows, dry=True, **kw)

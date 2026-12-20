@@ -29,6 +29,7 @@ CODES = ("ok", "no_grant", "denied", "narrowed_out", "ceiling", "no_dept", "not_
 _RANK = {"allow": 1, "read": 1, "write": 2, "confirm": 3}
 
 ORG, DEPT, ROLE, AGENT = "org", "dept", "role", "agent"
+SERVICE = "service"   # headless-клиент MCP: сервис-аккаунт, звено цепочки — создатель (шаг 4 прав, G8)
 DEPT_SCOPED = ("dept", "system", "tool")  # виды, живущие в отделе: без отдела проверка даёт no_dept
 
 
@@ -253,8 +254,10 @@ def effective(grants, *, kind: str, subject_id: str, dept_ids=(), roles=(), base
     """Эффект субъекта по действующим строкам: {level, roles, depts, res, revision}.
 
     `kind` — user | agent | service; `dept_ids`/`roles` — из токена (у агента — отдел и роли
-    владельца из версии агента); `base_level` — уровень токена (нет — по `roles`); `owner` —
-    эффект владельца агента (звено цепочки: у агента не бывает того, чего нет у владельца).
+    владельца из версии агента; у сервисного аккаунта — атрибуты пользователя в realm);
+    `base_level` — уровень токена (нет — по `roles`); `owner` — эффект владельца агента или
+    создателя сервисного аккаунта (звено цепочки: у агента и у клиента не бывает того, чего нет
+    у владельца).
     """
     today = today or date.today()
     own = [d for d in dict.fromkeys(str(d) for d in (dept_ids or ())) if d and d != "*"]
@@ -361,14 +364,16 @@ def effective(grants, *, kind: str, subject_id: str, dept_ids=(), roles=(), base
                 _ceiling(m, r, DEPT, skipped)
         _union(ceil_map, m)
 
-    # 4. Надбавки в пределах потолка: роль@отдел, затем субъект. У агента между потолком и
-    #    своими строками стоит владелец: у агента не бывает того, чего нет у владельца.
+    # 4. Надбавки в пределах потолка: роль@отдел, затем субъект. У агента и у сервисного аккаунта
+    #    между потолком и своими строками стоит владелец (создатель): не бывает того, чего нет у него.
+    #    Владелец-admin не сужает: у него есть всё, хотя его карта `res` держит только строки org
+    #    (область «*» — без отдела).
     cur = {k: e.copy() for k, e in ceil_map.items()}
     for r in role_layer:
         if r.get("resource_kind") not in (ROLE, DEPT):
             _grant(cur, ceil_map, r, ROLE, skipped)
     own_ceiling = ceil_map
-    if kind == AGENT and owner is not None:
+    if kind in (AGENT, SERVICE) and owner is not None and not owner.admin:
         for k in list(cur):
             o = owner.res.get(k)
             if o is None or o.get("action") == "deny":

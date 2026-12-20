@@ -35,7 +35,7 @@ from __future__ import annotations
 import contextlib as _contextlib
 import json
 import os
-from datetime import datetime
+from datetime import date, datetime
 
 # Инструменты чтения берём из набора, который УЖЕ есть у внутренних агентов. Список здесь — это
 # выбор «что отдаём наружу», а не второе определение инструментов: тела и описания общие.
@@ -188,6 +188,62 @@ def _ворота_шлюза(шлюз: dict, u: dict) -> str:
     return ""
 
 
+_ПОЧЕМУ_ОТКАЗ = {"no_grant": "не выдан", "denied": "запрещён", "narrowed_out": "вне сужения",
+                 "ceiling": "выше потолка", "no_dept": "у вызывающего нет отдела",
+                 "not_ready": "стор прав не готов"}
+
+
+async def _клиент_допущен(u: dict) -> str:
+    """Headless-клиент (`mcp-*`, G8) — по записи в realm на КАЖДЫЙ вызов: открытая сессия не
+    переживает ни отключения, ни конца срока, ни смены отдела. Отдел берём из realm, а не из
+    токена. Пустая строка = допущен, иначе текст отказа. У людей и прочих токенов — сразу пусто."""
+    if not u.get("service"):
+        return ""
+    from .rights import subjects
+    rec = await subjects.service(str(u.get("sub") or ""))
+    if rec is None:
+        return "сервисный аккаунт клиента не найден в realm — клиент отозван"
+    if not rec.get("enabled", True):
+        return "сервисный аккаунт клиента отключён"
+    if str(rec.get("until") or "") and str(rec["until"]) < date.today().isoformat():
+        return f"срок сервисного аккаунта истёк ({rec['until']})"
+    if not rec.get("dept_id") or rec.get("dept_id") == "*":
+        return "у сервисного аккаунта нет отдела-владельца"
+    u["department"] = rec["dept_id"]
+    return ""
+
+
+class _ГейтТулов:
+    """Гейт G8 по готовому эффекту вызывающего: один вердикт (`read` на `tool:<сервер>`, с сужением
+    до тула) — для витрины и для вызова. Отказ вызова пишется строкой аудита, перечисление — нет:
+    десять скрытых тулов ≠ десять строк."""
+
+    def __init__(self, gates, eff):
+        self._g, self._eff = gates, eff
+
+    def проверить(self, сервер: str, тул=None, *, audit: bool = False):
+        return self._g.effect_gate("mcp", self._eff, "read", "tool", сервер, True, item=тул, audit=audit)
+
+
+async def _гейт_тулов(u: dict):
+    """Гейт G8 (`mcp`) по эффекту вызывающего, посчитанному на этот вызов (`gates.caller_effect`).
+    None — гейт выключен: живёт прежняя проверка (отдел + привязки + scope реестра), ничего не
+    считается и не пишется."""
+    from .rights import gates
+    if (await gates.modes()).get("mcp", "off") == "off":
+        return None
+    return _ГейтТулов(gates, await gates.caller_effect(u))
+
+
+async def _вызывающий(шлюз: dict) -> tuple[dict, str, object]:
+    """Кто зовёт шлюз, пускаем ли его и гейт прав: (пользователь, отказ, гейт тулов | None)."""
+    u = _кто()
+    отказ = await _клиент_допущен(u)
+    if not отказ:
+        отказ = _ворота_шлюза(шлюз, u)
+    return u, отказ, (None if отказ else await _гейт_тулов(u))
+
+
 def собрать_шлюз(шлюз: dict):
     """FastMCP одного шлюза (§5.12). Тонкий прокси над утверждёнными серверами реестра:
     mcp_servers показывает серверы отдела с ценой контекста, mcp_tool зовёт через
@@ -195,7 +251,9 @@ def собрать_шлюз(шлюз: dict):
     Тир S — «только посмотреть»: вызов запрещается здесь, честным текстом, без
     молчаливого понижения. Привязки `tools` (11.12): пусто — весь отдел (дефолт),
     задано — витрина точна до тула, непривязанный тул не существует для шлюза.
-    Режим `tools_mode: selected` (Д3): ноль выбранных — осознанный ноль, не расширение."""
+    Режим `tools_mode: selected` (Д3): ноль выбранных — осознанный ноль, не расширение.
+    Гейт G8 плана прав (шаг 4): сервер без строки прав и тул вне сужения для вызывающего
+    не существуют — и в витрине, и на вызове; эффект считается на каждый вызов."""
     from fastmcp import FastMCP
 
     from . import mcp_registry
@@ -210,8 +268,7 @@ def собрать_шлюз(шлюз: dict):
               description="утверждённые MCP-серверы вашего шлюза: имя, ту́лы и цена контекста — "
                           "вызов тулa через mcp_tool")
     async def mcp_servers(args: dict | None = None) -> str:
-        u = _кто()
-        отказ = _ворота_шлюза(шлюз, u)
+        u, отказ, гейт = await _вызывающий(шлюз)
         if отказ:
             return _ответ({"error": отказ})
         отдел = str(шлюз.get("department") or "")
@@ -221,8 +278,15 @@ def собрать_шлюз(шлюз: dict):
             if привязки is not None:
                 # нарезанный шлюз: тулы, не привязанные к нему, для агента не существуют
                 тулы = [т for т in тулы if (str(с["id"]), т) in привязки]
+            if гейт is not None:
+                # права доступа (G8): сервер без строки для вызывающего скрыт, тулы вне сужения отрезаны
+                if not гейт.проверить(str(с["id"])).allow:
+                    continue
+                тулы = [т for т in тулы if гейт.проверить(str(с["id"]), т).allow]
                 if not тулы:
                     continue
+            if привязки is not None and not тулы:
+                continue
             карточки.append({"id": с["id"], "title": с.get("title") or с["id"],
                              "tools": тулы,
                              "ctx": с.get("ctx") or mcp_registry.цена_сервера(с)})
@@ -234,8 +298,7 @@ def собрать_шлюз(шлюз: dict):
               description='вызвать тул утверждённого сервера шлюза — args: {"сервер":"erp-tools",'
                           '"тул":"search","вход":{...}}. Тир S запрещает вызовы: это шлюз чтения')
     async def mcp_tool(args: dict | None = None) -> str:
-        u = _кто()
-        отказ = _ворота_шлюза(шлюз, u)
+        u, отказ, гейт = await _вызывающий(шлюз)
         if отказ:
             return _ответ({"error": отказ})
         if тир == "S":
@@ -253,6 +316,14 @@ def собрать_шлюз(шлюз: dict):
             видно = ", ".join(sorted(f"{с}:{т}" for с, т in привязки)) or "—"
             return _ответ({"error": f"тул «{сервер}:{тул}» не привязан к шлюзу «{имя}» — "
                                     f"агентам этого шлюза видно только: {видно[:400]}"})
+        if гейт is not None:
+            d = гейт.проверить(сервер, тул, audit=True)
+            if not d.allow:
+                код = d.verdict.code if d.verdict is not None else "no_grant"
+                _запись_журнала(gid, actor, сервер, тул, False, "права доступа: " + _ПОЧЕМУ_ОТКАЗ.get(код, код))
+                _лог("mcp.gateway.call_denied", gateway=gid, server=сервер, tool=тул, actor=actor, code=код)
+                return _ответ({"error": f"тул «{сервер}:{тул}» недоступен вам по правам доступа: "
+                                        f"{_ПОЧЕМУ_ОТКАЗ.get(код, код)}", "code": код})
         from . import mcp_client
         _лог("mcp.gateway.call", gateway=шлюз.get("id"), server=сервер, tool=тул,
              actor=u.get("name") or u.get("sub"))
