@@ -138,6 +138,12 @@
             <span style="font-size: 12.5px; line-height: 1.55; color: var(--w72);">{{ pPeople }}</span>
           </div>
         </sc-if>
+        <sc-if value="{{ pBudHas }}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; flex-direction: column; gap: 6px;">
+            <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: .8px; text-transform: uppercase; color: var(--w38);">бюджет · сутки</span>
+            <span style="font-size: 12.5px; line-height: 1.55; color: {{ pBudFg }};">{{ pBud }}</span>
+          </div>
+        </sc-if>
       </sc-if>
       <sc-if value="{{ pEdit }}" hint-placeholder-val="{{ false }}">
         <span style="font-size: 12px; line-height: 1.5; color: var(--w55);">{{ eHint }}</span>
@@ -180,6 +186,20 @@
             <sc-for list="{{ eLevels }}" as="o" hint-placeholder-count="4"><button onClick="{{ o.fn }}" aria-pressed="{{ o.on }}" style="padding: 4px 12px; border: none; border-radius: 7px; background: {{ o.bg }}; color: {{ o.fg }}; font-size: 11.5px; font-weight: 600;">{{ o.t }}</button></sc-for>
           </span>
           <span style="font-size: 11.5px; color: var(--w55);">люди и агенты отдела — не выше этого уровня</span>
+        </div>
+        </sc-if>
+        <sc-if value="{{ eBud }}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 12px; border-radius: 12px; background: var(--w4); border: 1px solid var(--w8);">
+          <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: .8px; text-transform: uppercase; color: var(--w45);">бюджет · сутки</span>
+          <span style="font-size: 12px; color: var(--w70);">расход за 24 ч</span>
+          <span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 600; color: {{ eBudSpendFg }};">{{ eBudSpend }} ₽</span>
+          <span style="font-size: 12px; color: var(--w70);">· прогонов {{ eBudRuns }}</span>
+          <span style="font-size: 12px; color: var(--w70);">лимит</span>
+          <input type="number" min="0" step="0.01" value="{{ eBudVal }}" onInput="{{ eBudSet }}" placeholder="не задан" aria-label="Суточный лимит расходов отдела, ₽" style="width: 130px; padding: 5px 9px; border: 1px solid var(--w14); border-radius: 8px; background: var(--s70); color: var(--ink); font-size: 12px; font-family: 'JetBrains Mono', monospace;" />
+          <span style="font-size: 12px; color: var(--w70);">₽</span>
+          <button onClick="{{ eBudFn }}" style="padding: 5px 11px; border: 1px solid rgba(129,140,248,.4); border-radius: 9px; background: rgba(99,102,241,.16); color: var(--acc-ink2); font-size: 11.5px; font-weight: 600;">задать</button>
+          <sc-if value="{{ eBudReset }}" hint-placeholder-val="{{ false }}"><button onClick="{{ eBudResetFn }}" title="Снять лимит: пульт снова пишет «лимит не задан»" style="padding: 5px 10px; border: none; background: transparent; color: var(--w62); font-size: 11.5px; text-decoration: underline;">сбросить</button></sc-if>
+          <span style="flex-basis: 100%; font-size: 11.5px; color: var(--w55);">число не блокирует прогоны — пульт красит «лимит превышен»; каждая правка лимита — в журнале ИБ</span>
         </div>
         </sc-if>
         <sc-if value="{{ eLiveHas }}" hint-placeholder-val="{{ false }}"><div title="Спрошено у реестров при открытии шторки: что есть и что подключено сейчас" style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 12px; border-radius: 10px; background: var(--w4); border: 1px solid var(--w8); font-size: 12px; color: var(--w70);"><span style="flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ok-ink);"></span><span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: .8px; text-transform: uppercase; color: var(--w45);">сейчас подключено</span>{{ eLive }}</div></sc-if>
@@ -336,6 +356,7 @@ function ru(s) { return s && s.length >= 10 ? s.slice(8, 10) + '.' + s.slice(5, 
 function get(u, o) { return fetch(u, o).then(r => r.json().catch(() => ({})).then(j => ({ ok: r.ok, j }))); }
 function whyOf(j) { const d = j && j.detail; if (Array.isArray(d && d.why)) return d.why.join(' · '); return typeof d === 'string' ? d : (d && d.code) || 'ошибка запроса'; }
 function post(u, b) { return get(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b || {}) }); }
+function rub(n) { return Number(n || 0).toLocaleString('ru-RU', { maximumFractionDigits: 2 }); }
 function tillText(r) { if (r.till === 'never' || r.never) return 'бессрочно'; if (!r.till) return 'срок не выбран'; return 'до ' + ru(r.till); }
 function sig(r) { return [r.st, r.op || '', (r.seg || []).join(','), r.lim == null ? '' : r.lim, (r.off || []).join(','), r.till === 'never' || r.never ? 'never' : (r.till || '')].join('|'); }
 function whyTxt(list) {
@@ -438,8 +459,10 @@ class Component extends DCLogic {
     const seq = ++this._seqc;
     const url = s.kind === 'dept' ? '/api/rights/departments/' + encodeURIComponent(s.id)
       : '/api/rights/subjects/' + s.kind + '/' + encodeURIComponent(s.id);
-    // отделу нужен список людей реалма: руководителя выбирают из него (реестр отдела, шаг 2 плана прав)
-    Promise.all(s.kind === 'dept' ? [get(url), get('/api/rights/subjects?kind=user')] : [get(url)]).then(([r, us]) => {
+    // отделу нужен список людей реалма: руководителя выбирают из него (реестр отдела, шаг 2 плана прав);
+    // бюджет суток (суточный лимит ₽ и расходы за 24 ч) — отдельная ручка отдела, не строка прав
+    Promise.all(s.kind === 'dept' ? [get(url), get('/api/rights/subjects?kind=user'),
+      get('/api/departments/' + encodeURIComponent(s.id) + '/budget')] : [get(url)]).then(([r, us, bud]) => {
       if (seq !== this._seqc) return;
       const ok = r.ok, j = r.j;
       if (!ok) { this.setState({ card: null, cardErr: whyOf(j) }); return; }
@@ -453,6 +476,7 @@ class Component extends DCLogic {
         users: ((us && us.ok && us.j.items) || []).map(p => ({ id: p.id, t: (p.name || p.username || p.id)
           + (p.enabled === false ? ' (выключен)' : '') + ' · ' + (LEVEL[p.level] || p.level || '—') })),
         people: j.people || [], agents: j.agents || [], requests: [], revision: j.revision, live: j.live || {},
+        budget: (bud && bud.ok && bud.j) || null,
         can: { edit: this._canGrant() ? 'full' : 'none', request: false } } : j;
       this.setState({ card, cardErr: '' });
     });
@@ -495,6 +519,27 @@ class Component extends DCLogic {
   setRegHead(e) { this.setState({ regHead: e.target.value }); }
   setRegStatus(v) { const c = this.state.card; this.setState({ regStatus: v === (c && c.reg ? c.reg.status : '') ? '' : v }); }
   setRegKey(e) { this.setState({ regKey: e.target.value }); }
+  /* ── бюджет суток отдела (слово владельца 20.12 «1 — понял дела»): суточный лимит ₽ и расходы за 24 ч.
+     Отдельная ручка отдела — применяется сразу своей кнопкой, в черновик строк и в «Сохранить изменения» не входит ── */
+  setBudVal(e) { this.setState({ budVal: e.target.value }); }
+  saveBud() {
+    const st = this.state, raw = String(st.budVal !== undefined ? st.budVal : '').replace(/\s/g, '').replace(',', '.');
+    if (!st.card || !st.sel || !raw) { this._note('warn', 'Введите суточный лимит в рублях или нажмите «сбросить»'); return; }
+    const руб = Number(raw);
+    if (!(руб >= 0)) { this._note('warn', 'Лимит — неотрицательное число рублей'); return; }
+    this._budPut(руб, 'Суточный лимит отдела задан: ' + rub(руб) + ' ₽');
+  }
+  resetBud() { this._budPut(null, 'Суточный лимит отдела снят'); }
+  _budPut(лимит, текст) {
+    const c = this.state.card, s = this.state.sel; if (!c || !s) return;
+    get('/api/departments/' + encodeURIComponent(s.id) + '/budget', { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ лимит_руб: лимит }) }).then(({ ok, j }) => {
+      if (!ok) { this._note('bad', whyOf(j)); return; }
+      // расходы за 24 ч от лимита не зависят — карточка бюджета обновляется на месте, без перечитки
+      this.setState({ card: Object.assign({}, c, { budget: Object.assign({}, c.budget || {}, { лимит_руб: j.лимит_руб }) }), budVal: undefined });
+      this._note('ok', текст);
+    });
+  }
   _dirty() { return Object.keys(this.state.draft).filter(id => this._isDirty(id)).length + (this._lvlDirty() ? 1 : 0) + this._regDirty(); }
   _need(s) {
     const d = this.state.draft[s.id];
@@ -537,7 +582,7 @@ class Component extends DCLogic {
     else { const i = off.indexOf(t); if (on) off.push(t); else off.splice(i, 1); }
     this._touch(id, { seg, off });
   }
-  cancelEdit() { this.setState({ draft: {}, dlevel: null, basis: '', regHead: undefined, regStatus: '', regKey: undefined }); }
+  cancelEdit() { this.setState({ draft: {}, dlevel: null, basis: '', regHead: undefined, regStatus: '', regKey: undefined, budVal: undefined }); }
   setDlevel(lv) { this.setState({ dlevel: lv === (this.state.card.ceiling || '') ? null : lv }); }
   setBasis(e) { this.setState({ basis: e.target.value }); }
   save() {
@@ -856,6 +901,8 @@ class Component extends DCLogic {
     pTabs.push({ t: 'Заявки' + (st.reqs ? ' · ' + st.reqs.length : ''), fn: () => this.openReqs(), bar: st.panel === 'reqs' ? '#818cf8' : 'transparent', fg: st.panel === 'reqs' ? 'var(--ink)' : 'var(--w55)' });
     const people = c && c.dept ? (c.people || []).map(p => p.name + ' (' + (LEVEL[p.level] || p.level || '—') + ')').join(', ') : '';
     const agents = c && c.dept ? (c.agents || []).map(a => a.name).join(', ') : '';
+    // бюджет суток отдела: расходы за 24 ч и суточный лимит ₽; превышение — цветом (число прогоны не блокирует)
+    const bud = c && c.dept ? c.budget : null, лимит = bud ? bud.лимит_руб : null, сверх = лимит != null && bud.за_сутки_руб > лимит;
     // реестр отдела: сохранённые значения — в card.reg, черновик — в state (undefined/'' = не тронут)
     const reg = (dept && c.reg) || null, archived = !!(reg && reg.status === 'archived');
     const rh = st.regHead !== undefined ? st.regHead : (reg ? reg.head_sub : ''), rs = st.regStatus || (reg ? reg.status : 'active');
@@ -880,6 +927,14 @@ class Component extends DCLogic {
       pLead: c ? c.lead : '', pInh: inhSec ? inhSec.rows.map(r => r.name + ' (' + r.sub + ')').join(' · ') : '',
       getBlocks: this._gview(), pPeopleHas: !!(c && c.dept && (people || agents)),
       pPeople: [people ? 'Люди: ' + people : '', agents ? 'Агенты: ' + agents : ''].filter(Boolean).join(' · '),
+      pBudHas: !!bud, pBudFg: сверх ? 'var(--err-ink)' : 'var(--w72)',
+      pBud: 'Бюджет: за 24 ч ' + rub(bud && bud.за_сутки_руб) + ' ₽ · прогонов ' + (bud ? bud.прогонов_за_сутки : 0)
+        + (bud && bud.наружу_за_сутки ? ' · наружу ' + bud.наружу_за_сутки : '')
+        + ' · лимит ' + (лимит != null ? rub(лимит) + ' ₽ за сутки' + (сверх ? ' — превышен' : '') : 'не задан'),
+      eBud: dept && !archived && !!bud, eBudSpend: rub(bud && bud.за_сутки_руб), eBudSpendFg: сверх ? 'var(--err-ink)' : 'var(--ink)',
+      eBudRuns: bud ? bud.прогонов_за_сутки : 0,
+      eBudVal: st.budVal !== undefined ? st.budVal : (лимит != null ? String(лимит) : ''), eBudSet: (e) => this.setBudVal(e),
+      eBudFn: () => this.saveBud(), eBudReset: лимит != null, eBudResetFn: () => this.resetBud(),
       eHint: archived ? 'Отдел в архиве: потолок не меняется, новые строки и заявки через отдел не заводятся. Чтобы править потолок — верните отдел в действующие.'
         : dept ? 'Потолок отдела — что отдел передаёт своим людям и агентам: уровень лестницы и строки поверх уровня организации (отдел без строк наследует её целиком). Без срока; действует сразу, каждая правка — в журнале ИБ.'
         : self ? 'Свои права: что даёт роль и что выдано лично. Чего не хватает — заявка админу со сроком и основанием; решение — на его стороне.'

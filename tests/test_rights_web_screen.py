@@ -67,3 +67,16 @@ def test_отделы_реестр_шаг2():
     assert "<select value=\"{{ eHeadVal }}\"" in r and 'value="{{ eKeyVal }}"' in r and "eStatus" in r, "нет полей реестра"
     assert "method: 'PATCH'" in r and "_regPatch()" in r and "eCeil: dept && !archived" in r, "реестр не сохраняется или архив не гасит потолок"
     assert "this._regDirty()" in r and "regHead: undefined" in r, "черновик реестра не входит в несохранённые изменения"
+
+
+def test_отделы_бюджет_суток():
+    # слово владельца 20.12 «1 — понял дела»: экран бюджета отдела — «Права доступа» → «Отделы» → карточка:
+    # суточный лимит ₽ + расходы за 24 ч; читает любую карточку отдела, лимит правит admin (PUT отдельной кнопкой)
+    r = _read("src/components/Rights.dc.html")
+    assert "'/api/departments/' + encodeURIComponent(s.id) + '/budget'" in r, "карточка отдела не читает бюджет суток"
+    assert "budget: (bud && bud.ok && bud.j) || null" in r and "pBudHas: !!bud" in r, "бюджет не доезжает до «Что получает»"
+    assert "бюджет · сутки" in r and "лимит" in r and "за 24 ч" in r, "нет строки бюджета в карточке"
+    assert "eBud: dept && !archived && !!bud" in r, "лимит правит только admin и не в архиве"
+    assert "method: 'PUT'" in r and "лимит_руб: лимит" in r, "лимит не пишется ручкой бюджета"
+    assert "resetBud() { this._budPut(null" in r and "eBudResetFn" in r, "нет сброса лимита"
+    assert "budVal: undefined" in r, "черновик лимита не сбрасывается вместе с «Отмена»"

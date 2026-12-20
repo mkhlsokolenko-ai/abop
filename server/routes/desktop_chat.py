@@ -7,25 +7,22 @@
 """
 from __future__ import annotations
 
-import time
 import urllib.parse
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response
 
+from .. import desktop_state_store as _состояние
 from .desktop_cabinet import _РОЛИ_ПО_УМОЛЧАНИЮ, РОЛИ_АГЕНТОВ
 from .desktop_compat import (НАВЫКИ, _вырезать_команду, _деталь, _json, _json_ответ, _промпт,
                              _система, _тело_как_json, _отказ_200)
 
 router = APIRouter()
 
-# Ожидающие прогоны чата: job_id → {thread_id, agent_id, создан}. В приложении эту таблицу вёл
+# Ожидающие прогоны чата: job_id → {thread_id, agent_id, created_at}. В приложении эту таблицу вёл
 # сайдкар в своём SQLite (pending_runs) — по ней догон дописывает карточку, чей опрос оборвался.
-# Веб держит её в памяти процесса: перезапуск сервера забывает ждущих (догон тогда молчит, готовый
-# прогон остаётся в «Прогонах»). Перенос в стор платформы — отдельный шаг.
-_ЖДУЩИЕ: dict[str, dict] = {}
-_ЖДУЩИХ_МАКС = 4096
-_ЖДУЩИЙ_СРОК = 7 * 24 * 3600.0
+# Веб держит её в desktop_state_store (PG; без базы — память процесса): перезапуск сервера ждущих
+# не теряет.
 
 
 async def _тред(запрос: Request, tid: int) -> dict | None:
@@ -109,17 +106,6 @@ async def _карточку_в_тред(запрос: Request, tid: int, аге�
     return True
 
 
-def _запомнить_ждущего(job_id: str, thread_id: int, агент: str) -> None:
-    сейчас = time.time()
-    for к, ж in list(_ЖДУЩИЕ.items()):          # состаревшиеся не копятся: задание уже не вернуть
-        if сейчас - ж["создан"] > _ЖДУЩИЙ_СРОК:
-            _ЖДУЩИЕ.pop(к, None)
-    if len(_ЖДУЩИЕ) > _ЖДУЩИХ_МАКС:
-        for к in sorted(_ЖДУЩИЕ, key=lambda x: _ЖДУЩИЕ[x]["создан"])[: _ЖДУЩИХ_МАКС // 2]:
-            _ЖДУЩИЕ.pop(к, None)
-    _ЖДУЩИЕ[job_id] = {"thread_id": thread_id, "agent_id": агент, "создан": сейчас}
-
-
 @router.post("/api/modules/chat/threads/{thread_id}/note")
 async def заметка_веб(thread_id: int, тело: dict, запрос: Request) -> Response:
     """Служебное сообщение ассистента (карточка цепочки/решения/уведомление) — в историю треда.
@@ -194,7 +180,7 @@ async def прогон_из_чата_веб(thread_id: int, тело: dict, за
         await _карточку_в_тред(запрос, thread_id, агент, сводка)
         return _json_ответ({"ok": True, "done": True, "run": сводка})
     if данные.get("job_id"):
-        _запомнить_ждущего(str(данные["job_id"]), thread_id, агент)
+        await _состояние.ждущего_запомнить(str(данные["job_id"]), thread_id, агент)
     return _json_ответ({"ok": True, "done": False, "job_id": данные.get("job_id"), "status": данные.get("status"),
                         "position": данные.get("position"), "deduped": bool(данные.get("deduped"))})
 
@@ -209,13 +195,14 @@ async def статус_задания_веб(thread_id: int, job_id: str, зап
         return _отказ_200(код, задание)
     статус = str(задание.get("status") or "")
     if статус == "done" and задание.get("run"):
-        агент = agent_id or str((_ЖДУЩИЕ.get(job_id) or {}).get("agent_id") or задание.get("agent_id") or "")
+        агент = agent_id or str(((await _состояние.ждущего_взять(job_id)) or {}).get("agent_id")
+                               or задание.get("agent_id") or "")
         сводка = _сводка_прогона(агент, задание["run"])
         await _карточку_в_тред(запрос, thread_id, агент, сводка)
-        _ЖДУЩИЕ.pop(job_id, None)
+        await _состояние.ждущего_снять(job_id)
         return _json_ответ({"ok": True, "done": True, "run": сводка})
     if статус in ("failed", "cancelled"):
-        _ЖДУЩИЕ.pop(job_id, None)
+        await _состояние.ждущего_снять(job_id)
         return _json_ответ({"ok": False, "done": True, "status": статус,
                             "error": задание.get("error") or ("прогон отменён" if статус == "cancelled" else "прогон не выполнен"),
                             "объяснение": задание.get("объяснение") or ""})
@@ -228,21 +215,20 @@ async def догон_веб(thread_id: int, запрос: Request) -> Response:
     """Догнать прогоны, чей опрос оборвался: дописать готовые карточки, сообщить о ещё идущих.
     Вызывается при открытии чата — без этого результат пропадал вместе с закрытой вкладкой."""
     добавлено, идущие = 0, []
-    for job_id, жду in list(_ЖДУЩИЕ.items()):
-        if жду["thread_id"] != thread_id:
-            continue
+    for жду in await _состояние.ждущие_треда(thread_id):
+        job_id = жду["job_id"]
         код, задание = await _задание(запрос, job_id)
         if код >= 400:
             if код in (403, 404):      # задания больше нет (или оно чужое) — из очереди догона долой
-                _ЖДУЩИЕ.pop(job_id, None)
+                await _состояние.ждущего_снять(job_id)
             continue                   # сервер недоступен — задание останется в очереди догона
         статус = str(задание.get("status") or "")
         if статус == "done" and задание.get("run"):
             if await _карточку_в_тред(запрос, thread_id, жду["agent_id"], _сводка_прогона(жду["agent_id"], задание["run"])):
                 добавлено += 1
-            _ЖДУЩИЕ.pop(job_id, None)
+            await _состояние.ждущего_снять(job_id)
         elif статус in ("failed", "cancelled"):
-            _ЖДУЩИЕ.pop(job_id, None)
+            await _состояние.ждущего_снять(job_id)
         else:
             идущие.append({"job_id": job_id, "agent_id": жду["agent_id"], "status": статус})
     return _json_ответ({"ok": True, "added": добавлено, "running": идущие})

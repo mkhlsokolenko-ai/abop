@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import json
 import os
-import time
 
 import pytest
 from fastapi import Response
@@ -19,6 +18,7 @@ from fastapi.testclient import TestClient
 os.environ["ABOP_DEV_AUTH"] = "1"
 os.environ["ABOP_RUN_WORKERS"] = "0"
 
+from server import desktop_state_store as состояние  # noqa: E402
 from server.routes import desktop_agents, desktop_cabinet, desktop_chat, desktop_compat  # noqa: E402
 from server.web_api import app  # noqa: E402
 
@@ -53,11 +53,26 @@ class Платформа:
 @pytest.fixture()
 def c() -> TestClient:
     with TestClient(app) as клиент:
-        desktop_chat._ЖДУЩИЕ.clear()
-        desktop_agents._ССЫЛКИ_НА_PDF.clear()
+        _сброс(клиент)
         yield клиент
-        desktop_chat._ЖДУЩИЕ.clear()
-        desktop_agents._ССЫЛКИ_НА_PDF.clear()
+        _сброс(клиент)
+
+
+def _сброс(клиент: TestClient) -> None:
+    """Ждущие прогоны и ссылки PDF — где у живого сервера: без базы память, при ABOP_TEST_PG_DSN — PG
+    (ход в цикл приложения: пул привязан к нему)."""
+    состояние._MEM_WAITERS.clear()
+    состояние._MEM_PDF.clear()
+    if состояние._has_pg():
+        async def очистить() -> None:
+            from server import db
+            async with db._conn() as conn:
+                await conn.execute("TRUNCATE web_compat_waiter, web_compat_pdf RESTART IDENTITY")
+        клиент.portal.call(очистить)
+
+
+def _ждущие(c: TestClient, tid: int) -> list[str]:
+    return [ж["job_id"] for ж in c.portal.call(состояние.ждущие_треда, tid)]
 
 
 def _тред(c: TestClient, **поля) -> int:
@@ -145,7 +160,8 @@ def test_прогон_из_чата_через_очередь(c, monkeypatch):
     assert путь == "/api/runs" and параметры == {"async": "1"}
     assert json.loads(тело) == {"agent_id": "product-assess-2026", "async": True, "context": "посчитай",
                                 "no_cache": True, "scope": {"период": "2026-11"}}   # пустой слот = отсутствующий
-    assert desktop_chat._ЖДУЩИЕ["j-1"]["thread_id"] == tid
+    ждущий = c.portal.call(состояние.ждущего_взять, "j-1")
+    assert (ждущий["thread_id"], ждущий["agent_id"]) == (tid, "product-assess-2026")
     идёт = c.get(f"/api/modules/chat/threads/{tid}/run-job/j-1?agent_id=product-assess-2026")
     assert идёт.json() == {"ok": True, "done": False, "status": "running", "position": 2, "progress": 0.5,
                            "объяснение": "гоним"}
@@ -158,7 +174,7 @@ def test_прогон_из_чата_через_очередь(c, monkeypatch):
     карточка = _сообщения(c, tid)[-1]
     assert карточка["role"] == "assistant" and карточка["content"] == "[агент product-assess-2026] находок: 1"
     assert карточка["meta"]["run_agent"]["run_id"] == "r-77"
-    assert "j-1" not in desktop_chat._ЖДУЩИЕ
+    assert c.portal.call(состояние.ждущего_взять, "j-1") is None
 
 
 def test_прогон_из_чата_без_очереди_и_отказы(c, monkeypatch):
@@ -174,16 +190,16 @@ def test_прогон_из_чата_без_очереди_и_отказы(c, mon
     assert плат.тела("/api/runs")[0] == {"agent_id": "a1", "async": True, "context": "сразу", "deliver": True}
     карточка = _сообщения(c, tid)[-1]
     assert карточка["content"] == "[агент a1] находок: 1" and карточка["meta"]["run_agent"]["run_id"] == "r-77"
-    assert not desktop_chat._ЖДУЩИЕ
+    assert _ждущие(c, tid) == []
     плат.ответы[("POST", "/api/runs")] = (422, {"detail": "запуск без виртуального ключа запрещён"})
     отказ = c.post(f"/api/modules/chat/threads/{tid}/run-agent", json={"agent_id": "a1"})
     assert отказ.status_code == 200
     assert отказ.json() == {"ok": False, "error": "запуск без виртуального ключа запрещён", "status": 422}
-    desktop_chat._запомнить_ждущего("j-fail", tid, "a1")
+    c.portal.call(состояние.ждущего_запомнить, "j-fail", tid, "a1")
     плат.ответы[("GET", "/api/runs/jobs/")] = (200, {"status": "failed", "error": "упал", "объяснение": "модель недоступна"})
     провал = c.get(f"/api/modules/chat/threads/{tid}/run-job/j-fail")
     assert провал.json() == {"ok": False, "done": True, "status": "failed", "error": "упал", "объяснение": "модель недоступна"}
-    assert "j-fail" not in desktop_chat._ЖДУЩИЕ and len(_сообщения(c, tid)) == 2     # user + карточка, без второй
+    assert c.portal.call(состояние.ждущего_взять, "j-fail") is None and len(_сообщения(c, tid)) == 2   # user + карточка
     плат.ответы[("POST", "/api/runs/jobs/")] = (200, {"status": "cancelled"})
     assert c.post(f"/api/modules/chat/threads/{tid}/run-job/j-9/cancel").json() == {"ok": True, "status": "cancelled"}
     плат.ответы[("POST", "/api/runs/jobs/")] = (403, {"detail": "чужое задание"})
@@ -196,7 +212,7 @@ def test_догон_готовые_карточки_и_идущие(c, monkeypat
     плат = Платформа(monkeypatch, desktop_chat)
     tid, другой = _тред(c), _тред(c, title="другой")
     for job, тред, агент in (("j-done", tid, "a1"), ("j-run", tid, "a2"), ("j-gone", tid, "a3"), ("j-чужой", другой, "a4")):
-        desktop_chat._запомнить_ждущего(job, тред, агент)
+        c.portal.call(состояние.ждущего_запомнить, job, тред, агент)
     плат.ответы |= {
         ("GET", "/api/runs/jobs/j-done"): (200, {"status": "done", "run": ПРОГОН}),
         ("GET", "/api/runs/jobs/j-run"): (200, {"status": "running", "position": 1}),
@@ -206,7 +222,7 @@ def test_догон_готовые_карточки_и_идущие(c, monkeypat
     assert догон.json() == {"ok": True, "added": 1, "running": [{"job_id": "j-run", "agent_id": "a2", "status": "running"}]}
     карточка = _сообщения(c, tid)[-1]
     assert карточка["content"] == "[агент a1] находок: 1" and карточка["meta"]["run_agent"]["agent_id"] == "a1"
-    assert sorted(desktop_chat._ЖДУЩИЕ) == ["j-run", "j-чужой"]
+    assert _ждущие(c, tid) == ["j-run"] and _ждущие(c, другой) == ["j-чужой"]
 
 
 # ── чат: отправка и цепочка ролей ──────────────────────────────────────────────────────────────
@@ -286,13 +302,13 @@ def test_pdf_отчёт_под_одноразовой_ссылкой(c, monkeypa
     assert c.get(т["url"]).status_code == 404                                  # одноразовая
     alias = c.post("/api/modules/agents/report/r-1?template=digest", json={})
     assert alias.json()["ok"] is True and alias.json()["bytes"] > 0
-    чужой = desktop_agents._ссылка_на_pdf(b"%PDF", "чужой.pdf", "кто-то другой")
-    устаревшая = desktop_agents._ссылка_на_pdf(b"%PDF", "старый.pdf", "dev")
-    токен = устаревшая.rsplit("/", 1)[1]
-    moment, байты, имя, владелец = desktop_agents._ССЫЛКИ_НА_PDF[токен]
-    desktop_agents._ССЫЛКИ_НА_PDF[токен] = (moment - 601, байты, имя, владелец)
-    assert c.get(чужой).status_code == 404 and c.get(устаревшая).status_code == 404
+    чужой = desktop_agents._PDF_ПУТЬ + c.portal.call(состояние.pdf_положить, "кто-то другой", "чужой.pdf", b"%PDF")
+    assert c.get(чужой).status_code == 404                                  # не получившему — нет, и ссылка не сжглась
     assert "соберите отчёт заново" in c.get(чужой).json()["detail"]
+    assert c.portal.call(состояние.pdf_забрать, чужой.rsplit("/", 1)[1], "кто-то другой") == (b"%PDF", "чужой.pdf")
+    monkeypatch.setattr(состояние, "PDF_TTL", -1.0)                         # ссылка старше срока
+    устаревшая = desktop_agents._PDF_ПУТЬ + c.portal.call(состояние.pdf_положить, "dev", "старый.pdf", b"%PDF")
+    assert c.get(устаревшая).status_code == 404
 
 
 def test_отчёты_отказ_платформы_тем_же_статусом(c, monkeypatch):

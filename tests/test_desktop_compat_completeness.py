@@ -190,17 +190,22 @@ def test_ловушка_отказывает_по_идеологии():
             "бюджет": c.put("/api/modules/agents/departments/f1/budget", json={"лимит": 1}),
             "отзыв": c.delete("/api/modules/control/permissions/b1"),
             "установка": c.post("/api/modules/verticals/v1/install"),
+            "нулевой": c.post("/api/modules/verticals/v1/zero-scan"),
+            "активная": c.post("/api/modules/verticals/v1/activate"),
             "граф": c.get("/api/modules/graphlens/job/j1"),
             "сохранить": c.post("/api/modules/chat/abop-artifact/a1/save"),
             "неизвестная": c.get("/api/modules/chat/zzz-нет-такой-ручки"),
         }
-    for имя in ("бюджет", "отзыв", "установка"):
+    for имя in ("бюджет", "отзыв", "установка", "нулевой", "активная"):
         ответ = ответы[имя]
         текст = ответ.json()["detail"]
         assert ответ.status_code == 501 and "веб-платформе" in текст and "приложении" not in текст, (имя, текст)
     assert "бюджет только читается" in ответы["бюджет"].json()["detail"]
     assert "Права доступа" in ответы["отзыв"].json()["detail"]
     assert "Настройки" in ответы["установка"].json()["detail"]
+    # кнопки появились на платформе 20.12 (слово владельца «2 — принял») — прямые вызовы из тонкого клиента ведут туда
+    assert "Нулевой прогон" in ответы["нулевой"].json()["detail"]
+    assert "Сделать активной" in ответы["активная"].json()["detail"]
     for имя in ("граф", "сохранить"):
         ответ = ответы[имя]
         assert ответ.status_code == 501 and "приложении" in ответ.json()["detail"], (имя, ответ.text)

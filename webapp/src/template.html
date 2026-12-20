@@ -4397,7 +4397,7 @@ class Component extends DCLogic {
   dragging = null;
   dragKind = null;
   state = {
-    screen: this.props.startScreen ?? 'overview', me: null, userMenu: false, tenantView: (function(){ try{ return localStorage.getItem('abop.tenant')||''; }catch(e){ return ''; } })(), loginEmail: '', loginPass: '', loginJwt: '', toasts: [], hitlQueue: [], hitlPreview: null, hitlClients: [], hitlClient: '', ruleDeps: null, pendingDelete: null, planWavesReal: null, dataView: null, adminTab: 'users', adminUsers: [], adminStaff: [], adminLoading: false, adminErr: '', mcpServers: [], mcpDraft: { id: '', title: '', url: '', scope: '' }, mcpTab: 'registry', mcpGateways: [], mcpGwSettings: null, mcpGwNewName: '', mcpGwNewDept: '', mcpGwNewTier: '', gwBindGid: '', gwBindName: '', gwBindSel: {}, gwBindAll: true, gwJournalName: '', gwJournalRows: [], mcpClients: [], mcpClientsErr: '', mcpClientNewName: '', mcpClientNewDept: '', mcpClientNewLevel: 'analyst', mcpClientNewDays: '30', mcpClientRevoke: null, mcpClientSecret: null, mcpToken: null, parallel: null, parallelDraft: '', schedTz: null, schedTzDraft: '', paletteCollapsed: {}, scenPickerOpen: true, runsList: [], runsLoading: false, opsWide: false, settingsTab: 'Модели', dataTab: 'recipes', accessInfo: null, pwCur: '', pwNext: '', verticalsList: [], verticalsLoading: false, vtBusy: false, vtErr: '', vtReport: [], vtReportFor: '', rulesList: [], rulesLoading: false, rulePredicates: [], ruleSel: null, ruleDraft: null, ruleCard: null, ruleDry: null, ruleDirty: false, ruleBusy: false, ruleErr: '', ruleFocus: null, ruleQuery: '', ruleGroup: null, agentsList: [], limboList: [], showLimbo: false, agentDetail: null, agentDrawerName: '', familiesList: [], recipeHeaders: {}, recipeEntity: 'transaction', recipeRoot: '', srcColumns: [], skillSrcDraft: [], lineage: null,
+    screen: this.props.startScreen ?? 'overview', me: null, userMenu: false, tenantView: (function(){ try{ return localStorage.getItem('abop.tenant')||''; }catch(e){ return ''; } })(), loginEmail: '', loginPass: '', loginJwt: '', toasts: [], hitlQueue: [], hitlPreview: null, hitlClients: [], hitlClient: '', ruleDeps: null, pendingDelete: null, planWavesReal: null, dataView: null, adminTab: 'users', adminUsers: [], adminStaff: [], adminLoading: false, adminErr: '', mcpServers: [], mcpDraft: { id: '', title: '', url: '', scope: '' }, mcpTab: 'registry', mcpGateways: [], mcpGwSettings: null, mcpGwNewName: '', mcpGwNewDept: '', mcpGwNewTier: '', gwBindGid: '', gwBindName: '', gwBindSel: {}, gwBindAll: true, gwJournalName: '', gwJournalRows: [], mcpClients: [], mcpClientsErr: '', mcpClientNewName: '', mcpClientNewDept: '', mcpClientNewLevel: 'analyst', mcpClientNewDays: '30', mcpClientRevoke: null, mcpClientSecret: null, mcpToken: null, parallel: null, parallelDraft: '', schedTz: null, schedTzDraft: '', paletteCollapsed: {}, scenPickerOpen: true, runsList: [], runsLoading: false, opsWide: false, settingsTab: 'Модели', dataTab: 'recipes', accessInfo: null, pwCur: '', pwNext: '', verticalsList: [], verticalsLoading: false, vtBusy: false, vtErr: '', vtReport: [], vtReportFor: '', vtKind: '', vtZeroLine: '', verticalsActive: '', rulesList: [], rulesLoading: false, rulePredicates: [], ruleSel: null, ruleDraft: null, ruleCard: null, ruleDry: null, ruleDirty: false, ruleBusy: false, ruleErr: '', ruleFocus: null, ruleQuery: '', ruleGroup: null, agentsList: [], limboList: [], showLimbo: false, agentDetail: null, agentDrawerName: '', familiesList: [], recipeHeaders: {}, recipeEntity: 'transaction', recipeRoot: '', srcColumns: [], skillSrcDraft: [], lineage: null,
     playing: true, pct: 0, hitlResolved: false, stopped: false,
     modal: null, skillId: null, popNodeId: null, impUrl: '', impMd: '', impPolish: true, impBusy: false, grantsList: [], grantSub: '', grantLevel: 'manager', grantUntil: '', grantErr: '', grantBusy: false,
     modeFilter: 'Все', familyFilter: 'Все', cmdkQuery: '',
@@ -4484,12 +4484,63 @@ class Component extends DCLogic {
     fetch('/api/verticals').then(function (r) { return r.json(); }).then(function (d) {
       self.setState({ verticalsList: d.вертикали || [], verticalsLoading: false });
     }).catch(function () { self.setState({ verticalsList: [], verticalsLoading: false }); });
+    // Какой пакет выбран представлением по умолчанию (для тех, у кого нет места отдела) —
+    // кнопка «Сделать активной» на карточке показывает состояние, а не молчит.
+    fetch('/api/verticals/active').then(function (r) { return r.json(); }).then(function (d) {
+      self.setState({ verticalsActive: d.активная ? (d.выбрана || '') : '' });
+    }).catch(function () { self.setState({ verticalsActive: '' }); });
+  }
+
+  // Нулевой прогон (слово владельца 20.12 «2 — принял»): прочитать все источники пакета и зафиксировать
+  // точку отсчёта «до нас» — процедура установки, поэтому кнопка живёт здесь, рядом с «Поставить».
+  zeroScanVertical(id) {
+    if (!this._canMutate()) { this.showToast('Только чтение — недостаточно прав'); return; }
+    var self = this;
+    self.setState({ vtBusy: true, vtErr: '', vtReport: [], vtKind: 'zero', vtZeroLine: '', vtReportFor: id });
+    fetch('/api/verticals/' + encodeURIComponent(id) + '/zero-scan', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}'
+    }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (res) {
+        if (!res.ok) {
+          var d = (res.j && res.j.detail) || 'нулевой прогон не прошёл';
+          self.setState({ vtBusy: false, vtErr: typeof d === 'string' ? d : JSON.stringify(d) });
+          return;
+        }
+        var б = res.j.базовая_линия || {};
+        self.setState({ vtBusy: false, vtReport: res.j.отчёт || [],
+          vtZeroLine: 'Точка отсчёта зафиксирована ' + (б.когда || '') + ': записей по источникам — '
+            + JSON.stringify(б.сущности || {}) + ', находок на входе — ' + ((б.находки_на_входе || []).length)
+            + '. С ней сравнивают через месяц: находки на входе — те, что были ДО нас.' });
+        self.showToast('Нулевой прогон «' + (res.j.вертикаль || id) + '»: точка отсчёта зафиксирована');
+      }).catch(function () { self.setState({ vtBusy: false, vtErr: 'ABOP недоступен' }); });
+  }
+
+  // «Сделать активной» (там же): представление пакета — по умолчанию для всей установки, его видит тот,
+  // у кого нет места отдела (ADR-099). Пустой id снимает выбор — полная оболочка.
+  activateVertical(id) {
+    if (!this._canMutate()) { this.showToast('Только чтение — недостаточно прав'); return; }
+    var self = this;
+    self.setState({ vtBusy: true, vtErr: '' });
+    fetch('/api/verticals/' + encodeURIComponent(id || '-') + '/activate', {   // «-» = снять выбор
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}'
+    }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (res) {
+        if (!res.ok) {
+          var d = (res.j && res.j.detail) || 'переключение не прошло';
+          self.setState({ vtBusy: false, vtErr: typeof d === 'string' ? d : JSON.stringify(d) });
+          return;
+        }
+        var активная = res.j.активная || null;
+        self.setState({ vtBusy: false, verticalsActive: активная ? (res.j.выбрана || id) : '' });
+        self.showToast(активная ? ('Вертикаль «' + (активная.название || id) + '» — представление по умолчанию')
+                                : 'Выбор снят: полная оболочка');
+      }).catch(function () { self.setState({ vtBusy: false, vtErr: 'ABOP недоступен' }); });
   }
 
   installVertical(id, overwrite) {
     if (!this._canMutate()) { this.showToast('Только чтение — недостаточно прав'); return; }
     var self = this;
-    self.setState({ vtBusy: true, vtErr: '', vtReport: [], vtReportFor: id });
+    self.setState({ vtBusy: true, vtErr: '', vtReport: [], vtKind: 'install', vtZeroLine: '', vtReportFor: id });
     fetch('/api/verticals/' + encodeURIComponent(id) + '/install', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ перезаписать_правки: !!overwrite })
@@ -10210,18 +10261,32 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
         canInstall: !!в.годен,
         install: () => this.installVertical(в.id, false),
         reinstall: () => this.installVertical(в.id, true),
+        // Нулевой прогон — процедура установки (точка отсчёта «до нас»): только для установленного пакета.
+        canZeroScan: !!в.установлена, zeroScan: () => this.zeroScanVertical(в.id),
+        // «Сделать активной» — представление по умолчанию для тех, у кого нет места отдела (ADR-099):
+        // для установленного пакета, кроме уже выбранного; выбранный помечен и его можно снять («-»).
+        isActive: !!в.установлена && в.id === (s.verticalsActive || ''),
+        canActivate: !!в.установлена && в.id !== (s.verticalsActive || ''),
+        activate: () => this.activateVertical(в.id),
+        deactivate: () => this.activateVertical(''),
         // Переустановка с перезаписью предлагается ТОЛЬКО когда правка есть: иначе кнопка
         // «снести правки» стоит там, где сносить нечего, и однажды снесёт нужное.
         hasEdits: (в.наборы || []).some(н => н.правка_в_системе)
       })),
       vtEmpty: !(s.verticalsList || []).length && !s.verticalsLoading,
       vtBusy: !!s.vtBusy,
+      // строки отчёта установки: {итог, что, id, почему}; нулевого прогона: {итог, рецепт, сущность, записано, почему}
       vtReport: (s.vtReport || []).map(стр => ({
-        line: стр.итог + '  ' + стр.что + '  ' + стр.id + (стр.почему ? ' — ' + стр.почему : ''),
-        fg: стр.итог === 'поставлен' ? 'var(--ok-ink)'
-          : (стр.итог === 'обновлён' ? 'var(--acc-ink2)' : 'var(--w50)')
+        line: (стр.итог || '') + '  ' + (стр.что || 'рецепт') + '  ' + (стр.id || ((стр.рецепт || '')
+          + (стр.сущность ? ' → ' + стр.сущность : ''))) + (стр.почему ? ' — ' + стр.почему : '')
+          + (стр.записано !== undefined ? ' — записано ' + стр.записано : ''),
+        fg: (стр.итог === 'поставлен' || стр.итог === 'прочитан') ? 'var(--ok-ink)'
+          : (стр.итог === 'обновлён' ? 'var(--acc-ink2)' : (стр.итог === 'не прочитан' ? 'var(--err-ink)' : 'var(--w50)'))
       })),
       vtReportFor: s.vtReportFor || '',
+      vtIsZero: s.vtKind === 'zero', vtIsInstall: s.vtKind !== 'zero',
+      vtTitle: (s.vtKind === 'zero' ? 'что прочитал нулевой прогон · ' : 'что сделала установка · ') + (s.vtReportFor || ''),
+      vtZeroLine: s.vtZeroLine || '',
       vtHasReport: !!(s.vtReport || []).length,
       vtErr: s.vtErr || '',
       vtHasErr: !!s.vtErr,

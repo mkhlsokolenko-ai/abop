@@ -8,13 +8,12 @@
 from __future__ import annotations
 
 import json
-import secrets
-import time
 import urllib.parse
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
 
+from .. import desktop_state_store as _состояние
 from ..deps import user
 from .desktop_compat import (_внутрь, _json, _json_ответ, _отказ, _параметр_в_пути,
                              _решение_hitl, _список, _тело_как_json)
@@ -167,26 +166,12 @@ def _отказ_платформы(ответ: Response) -> Response:
 # Готовые PDF под одноразовой ссылкой. `api()` UI разбирает JSON — байты из POST-ответа ему не
 # достать; сайдкар клал файл в «Загрузки» и отдавал путь. Здесь PDF собирается сразу, тем же
 # Authorization, и ложится под случайный токен: ссылка живёт 10 минут, срабатывает один раз и
-# только для того, кто её получил. Память процесса — как карта ждущих заданий чата.
-_ССЫЛКИ_НА_PDF: dict[str, tuple[float, bytes, str, str]] = {}      # токен → (момент, байты, имя, владелец)
-_PDF_ССЫЛКА_ЖИВЁТ = 600.0
-_PDF_ССЫЛОК_МАКС = 256
+# только для того, кто её получил. Хранит desktop_state_store (PG; без базы — память процесса).
+_PDF_ПУТЬ = "/api/modules/report-file/"
 
 
 def _владелец(u: dict) -> str:
     return str((u or {}).get("sub") or (u or {}).get("name") or "")
-
-
-def _ссылка_на_pdf(байты: bytes, имя: str, владелец: str) -> str:
-    сейчас = time.time()
-    for токен, запись in list(_ССЫЛКИ_НА_PDF.items()):
-        if сейчас - запись[0] > _PDF_ССЫЛКА_ЖИВЁТ:
-            _ССЫЛКИ_НА_PDF.pop(токен, None)
-    if len(_ССЫЛКИ_НА_PDF) >= _PDF_ССЫЛОК_МАКС:
-        _ССЫЛКИ_НА_PDF.clear()
-    токен = secrets.token_urlsafe(32)
-    _ССЫЛКИ_НА_PDF[токен] = (сейчас, байты, имя, владелец)
-    return "/api/modules/report-file/" + токен
 
 
 @router.post("/api/modules/agents/report/{run_id}")
@@ -203,19 +188,19 @@ async def отчёт_pdf_веб(run_id: str, тело: dict, запрос: Reque
     if not (200 <= ответ.status_code < 300):
         return _отказ_платформы(ответ)
     имя = f"abop_{run_id}.pdf"
-    return _json_ответ({"ok": True, "url": _ссылка_на_pdf(ответ.body, имя, _владелец(u)),
-                        "имя": имя, "bytes": len(ответ.body)})
+    токен = await _состояние.pdf_положить(_владелец(u), имя, ответ.body)
+    return _json_ответ({"ok": True, "url": _PDF_ПУТЬ + токен, "имя": имя, "bytes": len(ответ.body)})
 
 
 @router.get("/api/modules/report-file/{token}")
 async def файл_отчёта_веб(token: str, u: dict = Depends(user)) -> Response:
     """Отчёт по одноразовой ссылке — тем же входом, что её получил (UI зовёт с Bearer, как всегда):
     токен без него не работает, ссылка сгорает после первого скачивания или через 10 минут."""
-    запись = _ССЫЛКИ_НА_PDF.pop(token, None)
-    if not запись or time.time() - запись[0] > _PDF_ССЫЛКА_ЖИВЁТ or запись[3] != _владелец(u):
+    взято = await _состояние.pdf_забрать(token, _владелец(u))
+    if not взято:
         raise HTTPException(404, "ссылка на отчёт устарела — соберите отчёт заново")
-    return Response(запись[1], media_type="application/pdf",
-                    headers={"Content-Disposition": f'attachment; filename="{запись[2]}"'})
+    return Response(взято[0], media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="{взято[1]}"'})
 
 
 @router.get("/api/modules/runs/report-html/{run_id}")
