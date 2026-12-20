@@ -610,6 +610,12 @@ function patchCounts() {
       бейдж.textContent = String(liveCount);
     } else if (бейдж) бейдж.remove();
   }
+  // тот же счётчик, что у трея приложения: favicon, заголовок вкладки, значок ОС
+  if (liveTab13.n !== (liveCount || 0)) { liveTab13.n = liveCount || 0; заголовок13(); favicon13(); }
+  try {
+    const ос = window.ape && window.ape.os;
+    if (ос && typeof ос.badge === "function") void ос.badge(liveCount || 0);
+  } catch { /* не electron */ }
 }
 // лендинг «Быстрый старт»: карточки рисуются мокапом с демо-заголовками/подписями —
 // подменяем тексты в тех же узлах на имя и описание живого агента
@@ -898,7 +904,10 @@ cabinet13 = () => {
     + box10("Мои расписания", liveSchedules.map((s, x) =>
       entry("schedInfo:" + x, String(s.agent || "агент"), schedDesc(s), "clock", "", s.enabled !== false ? "on" : ""))
       .join("") || empty("У вас нет расписаний. Создайте правило в «Автоматизациях»."),
-      ln("go:auto", "Все автоматизации"), "", "clock"));
+      ln("go:auto", "Все автоматизации"), "", "clock")
+    + box10("Уведомления", entry("sound13", "Звук уведомлений",
+      "Короткий сигнал при новых решениях и завершённых прогонах",
+      "alert", "", звукВкл13() ? "on" : ""), "", "alert"));
 };
 
 // ── карточка прогона: живая запись в мокаповском модале ────────────────────────────────────────
@@ -1157,7 +1166,8 @@ let liveChFlags13 = ls13("abop113.chflags", {});          // thread_id → {star
 let liveProj13 = ls13("abop113.projects", null) || { list: [], t: {}, r: {} };
 //   list — названия проектов (кормят мокаповский projectNames), t — thread_id → проект, r — run_id → проект
 const PREF_KEYS13 = ["abop113.stars", "abop113.tpl", "abop113.chflags", "abop113.projects",
-  "abop113.astars", "abop113.arecent", "abop113.filter", "abop113.urls", "abop113.chattools"];
+  "abop113.astars", "abop113.arecent", "abop113.filter", "abop113.urls", "abop113.chattools",
+  "abop113.sound"];
 function prefApply13() {
   // in-memory структуры читают localStorage ДО initLive — серверные значения применяем
   // сюда (после того как loadPrefs13 влил их в localStorage); filter/urls читает сам
@@ -2906,7 +2916,105 @@ async function liveUiReload13() {
   location.reload();
 }
 
-// ── панель «Сейчас»: очередь приходит сама (раз в минуту), новые — тостом ───────────────────────
+// ── извещения: единая логика «когда извещать» — десктоп и тонкий клиент ─────────────────────────
+// Повод один (новые решения в очереди, завершённый прогон), а канал — по месту: в приложении
+// уведомление ОС и трей через window.ape.os, в браузере — аналоги без разрешений и HTTPS:
+// звук (Web Audio), число на favicon и в заголовке вкладки, мигание до возврата на вкладку.
+// Тост flash13 — общий для обоих. Не чаще раза в минуту: очередь может пополняться пачкой.
+const ЗВУК_КЛЮЧ13 = "abop113.sound";
+const liveTab13 = { n: 0, mint13: false, blink: false, on: false, timer: null };
+const liveSound13 = { ctx: null };
+let liveNotifyAt13 = 0;
+function звукВкл13() { return ls13(ЗВУК_КЛЮЧ13, true) !== false; }
+function звукПодготовить13() {
+  if (!звукВкл13()) return null;
+  try {
+    const К = window.AudioContext || window.webkitAudioContext;
+    if (!К) return null;
+    if (!liveSound13.ctx) liveSound13.ctx = new К();
+    if (liveSound13.ctx.state === "suspended") void liveSound13.ctx.resume();
+    return liveSound13.ctx;
+  } catch { return null; }
+}
+// Короткий двухтональный сигнал (осциллятор, без файла). Молчит, пока браузер не разрешил
+// звук жестом человека: контекст создаётся/будится на первом клике или клавише.
+function звукСигнал13() {
+  const к = звукПодготовить13();
+  if (!к || к.state !== "running") return;
+  try {
+    const т0 = к.currentTime + 0.01;
+    for (const [частота, сдвиг] of [[880, 0], [1175, 0.12]]) {
+      const о = к.createOscillator(), у = к.createGain();
+      о.type = "sine"; о.frequency.value = частота;
+      у.gain.setValueAtTime(0.0001, т0 + сдвиг);
+      у.gain.exponentialRampToValueAtTime(0.16, т0 + сдвиг + 0.02);
+      у.gain.exponentialRampToValueAtTime(0.0001, т0 + сдвиг + 0.11);
+      о.connect(у); у.connect(к.destination);
+      о.start(т0 + сдвиг); о.stop(т0 + сдвиг + 0.13);
+    }
+  } catch { /* звук — необязательное украшение */ }
+}
+const звукЖест13 = () => { звукПодготовить13(); };
+document.addEventListener("pointerdown", звукЖест13, { once: true, capture: true });
+document.addEventListener("keydown", звукЖест13, { once: true, capture: true });
+// favicon: число ожидающих решений — фиолетовый кружок (как трей Electron), готовый прогон —
+// мятная точка; без событий — нейтральный значок «A»
+function favicon13() {
+  let link = document.querySelector('link[rel="icon"]');
+  if (!link) { link = document.createElement("link"); link.rel = "icon"; document.head.appendChild(link); }
+  const n = liveTab13.n, mint = liveTab13.mint13 && n === 0;
+  const фон = n > 0 ? "#7c5cff" : mint ? "#34d399" : "";
+  const svg = фон
+    ? '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="16" fill="' + фон + '"/>'
+      + (n > 0
+        ? '<text x="16" y="22" font-family="Arial,Helvetica,sans-serif" font-size="' + (n > 99 ? 11 : 15) + '" font-weight="700" fill="#ffffff" text-anchor="middle">' + (n > 99 ? "99+" : n) + "</text>"
+        : '<circle cx="16" cy="16" r="5" fill="#ffffff"/>') + "</svg>"
+    : '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect x="2" y="2" width="28" height="28" rx="7" fill="#15171c"/><text x="16" y="22" font-family="Arial,Helvetica,sans-serif" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">A</text></svg>';
+  link.href = "data:image/svg+xml," + encodeURIComponent(svg);
+}
+function заголовок13() {
+  const n = liveTab13.n;
+  if (liveTab13.blink && (n > 0 || liveTab13.mint13)) {
+    liveTab13.on = !liveTab13.on;
+    document.title = (liveTab13.on ? "● " : "") + (n > 0 ? "(" + n + ") ABOP" : "ABOP");
+  } else document.title = n > 0 ? "(" + n + ") ABOP" : "ABOP Desktop";
+}
+function мигать13() {
+  if (liveTab13.timer || (!liveTab13.n && !liveTab13.mint13)) return;
+  liveTab13.blink = true; liveTab13.on = false;
+  заголовок13();
+  liveTab13.timer = setInterval(заголовок13, 900);
+}
+function стопМигать13() {
+  if (liveTab13.timer) { clearInterval(liveTab13.timer); liveTab13.timer = null; }
+  liveTab13.blink = false; liveTab13.on = false;
+  liveTab13.mint13 = false;
+  заголовок13(); favicon13();
+}
+window.addEventListener("focus", стопМигать13);
+document.addEventListener("visibilitychange", () => { if (!document.hidden && document.hasFocus()) стопМигать13(); });
+function известить13(вид, заголовок, тело, куда, тон) {
+  flash13(куда, заголовок, тело, тон);
+  const сейчас = Date.now();
+  if (сейчас - liveNotifyAt13 < 60000) return;       // антидубль 60 с
+  liveNotifyAt13 = сейчас;
+  if (вид === "решение") { liveTab13.n = liveCount || 0; заголовок13(); }
+  else liveTab13.mint13 = true;
+  favicon13();
+  if (document.hidden || !document.hasFocus()) мигать13();
+  звукСигнал13();
+  const ос = window.ape && window.ape.os;
+  try { if (ос && typeof ос.notify === "function") void ос.notify({ title: заголовок, body: тело, куда: куда }); } catch { /* не electron */ }
+  try {
+    // браузер: только если человек уже разрешил уведомления (HTTPS) — без спроса не просим
+    if (!ос && typeof Notification !== "undefined" && Notification.permission === "granted" && !document.hasFocus()) {
+      const n = new Notification(заголовок, { body: тело, tag: "abop-" + вид });
+      n.onclick = () => { window.focus(); try { act(куда); } catch { /* раздел не найден */ } n.close(); };
+    }
+  } catch { /* HTTP или нет Notification — молчим */ }
+}
+
+// ── панель «Сейчас»: очередь и прогоны приходят сами (раз в минуту) ─────────────────────────────
 let livePollSeen13 = null;             // id очереди, уже показанных человеку
 async function livePoll13() {
   if (!ME || !ME.authed || liveQueue == null) return;
@@ -2914,8 +3022,22 @@ async function livePoll13() {
   await loadQueue();
   const новые = (liveQueue || []).filter((з) => !было.has(String(з.id)));
   livePollSeen13 = new Set((liveQueue || []).map((з) => String(з.id)));
-  if (новые.length) flash13("go:decisions", "Нужны решения · +" + новые.length,
-    (новые[0]["title"] || новые[0]["channel"] || "очередь пополнилась") + (новые.length > 1 ? " и ещё " + (новые.length - 1) : ""), "gold13");
+  if (новые.length) известить13("решение", "Нужны решения · +" + новые.length,
+    (новые[0]["title"] || новые[0]["channel"] || "очередь пополнилась") + (новые.length > 1 ? " и ещё " + (новые.length - 1) : ""),
+    "go:decisions", "gold13");
+  await livePollRuns13();
+}
+// прогон завершился, пока вкладка была открыта: был в «Выполняется» — ушёл из очереди
+async function livePollRuns13() {
+  if (!liveRuns) return;
+  const бежали = new Map((liveRunsRunning || []).map((j) => [String(j["job_id"]), String(j["agent_name"] || j["agent_id"] || "агент")]));
+  await loadRuns();
+  if (!бежали.size) return;
+  const теперь = new Set((liveRunsRunning || []).map((j) => String(j["job_id"])));
+  const готово = [...бежали].filter(([id]) => !теперь.has(id)).map(([, имя]) => имя);
+  if (готово.length) известить13("прогон",
+    готово.length === 1 ? "Прогон завершён · " + готово[0] : "Прогонов завершено: " + готово.length,
+    готово.slice(0, 3).join(", ") + " · журнал «Прогоны»", "go:runs", "green13");
 }
 
 // ── живые действия (перехват роутера мокапа) ────────────────────────────────────────────────────
@@ -2953,6 +3075,13 @@ function liveAct(key) {
   if (a === "thread") { const i = +n; const t = threads[i]; if (t && liveIds.has(t)) { void openThread(i); return true; } }
   if (key === "send") { void liveSend(); return true; }
   if (key === "budget" && liveRuns) { liveBudget(); return true; }
+  if (key === "sound13") {
+    prefSave13(ЗВУК_КЛЮЧ13, !звукВкл13());
+    if (звукВкл13()) { звукПодготовить13(); setTimeout(звукСигнал13, 120); }   // включили — пример сигнала
+    notify12(звукВкл13() ? "Звук уведомлений включён" : "Звук уведомлений выключен");
+    if (view === "cabinet") render("cabinet");
+    return true;
+  }
   if (key.startsWith("bdays13:")) { liveSpendDays13 = Math.max(1, Math.min(30, +key.split(":")[1] || 7)); liveBudget(); return true; }
   if (key === "bmetric13:tok" || key === "bmetric13:rub") { liveSpendMetric13 = key.slice(10); liveBudget(); return true; }
   if (key === "csv13" && liveRuns) {
@@ -4005,10 +4134,11 @@ async function initLive() {
   const evidenceOpen = modal.open && (modal.querySelector('[data-a="export09"]')
     || layers111.some(({ node }) => node.querySelector('[data-a="export09"]')));
   if (!evidenceOpen) liveRender13();
-  // очередь решений приходит сама (раз в минуту, свёрнутая вкладка пропускает такт):
-  // новые пункты всплывают тостом, а не ждут перезапуска
+  // очередь решений и прогоны приходят сами (раз в минуту) — и в фоне тоже: свёрнутая вкладка
+  // ровно тот случай, когда нужны уведомления (звук, favicon, заголовок, уведомление ОС)
   livePollSeen13 = new Set((liveQueue || []).map((з) => String(з.id)));
-  setInterval(() => { if (!document.hidden) void livePoll13(); }, 60000);
+  favicon13();
+  setInterval(() => { void livePoll13(); }, 60000);
   // обновления: готовое/вышедшее подсвечивает кнопку в шапке и без клика
   try {
     window.ape && window.ape.updater && window.ape.updater.onStatus((ст) => {
@@ -4016,6 +4146,12 @@ async function initLive() {
       patchHeader13();
     });
   } catch (e) { /* моста нет — кнопки тоже нет */ }
+  // клик по уведомлению ОС в приложении: окно уже поднято — переходим в раздел
+  try {
+    window.ape && window.ape.os && window.ape.os.onOpen && window.ape.os.onOpen((куда) => {
+      if (куда) act(куда);
+    });
+  } catch (e) { /* моста нет — некому открывать */ }
 }
 
 // «Новый чат» мокапа кладёт черновик в threads — живой новый чат создаётся при отправке:
@@ -4026,5 +4162,5 @@ initLive();
 // путь А: проверка бандла UI — первая через ~20 с, далее раз в 10 минут и при возврате на окно
 setTimeout(liveUiCheck13, 20000);
 setInterval(liveUiCheck13, 600000);
-document.addEventListener("visibilitychange", () => { if (!document.hidden) void liveUiCheck13(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { void liveUiCheck13(); void livePoll13(); } });
 
