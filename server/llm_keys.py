@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS llm_keys (
     active        BOOL NOT NULL DEFAULT true,
     created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
     last_used_at  TIMESTAMPTZ,
-    till          DATE                       # G9 плана прав: последний день действия ключа (срок выдачи)
+    till          DATE
 );
 """
 
