@@ -388,17 +388,19 @@ def test_инструменты_отдела_живые():
     assert '"/abop-artifact/"' in WIRE, "артефакт не забирается через сайдкар"
 
 
-def test_инструмент_к_вопросу_в_чате():
-    """Слово владельца 19.12: инструмент появляется в веб-платформе и сразу в десктопе/тонком
-    клиенте — без пересборки. Контракт держит платформа: чипы «+ инструмент» показывает только
-    релей с GET /capabilities, каталог чипов — /abop-tools?чат=1, выбор уходит в теле send-stream,
-    события tool_start/tool_done рисуются журналом выше ответа (история — из meta.tools),
-    форма запуска — из args_schema каталога, веб качает артефакт браузером."""
+def test_инструменты_разговора_в_чате():
+    """Слово владельца 20.12: «+ инструмент» — дубль кнопки «Инструменты», убран. Инструмент
+    подключается к разговору в окне «Инструменты отдела» (весь каталог с запуском в песочнице,
+    переключатель «В чат» у чат-тулов) или кнопкой у выбора исполнителя в открытом разговоре;
+    выбор живёт весь разговор и уходит в теле каждого send-stream; чипы выбранного — у поля
+    ввода с крестиком; журнал tool_start/tool_done — как раньше, форма запуска — из args_schema."""
     assert 'api(M + "/capabilities")' in WIRE and '"/abop-tools?чат=1"' in WIRE, "нет рукояток возможностей/каталога чипов"
     assert 'd["tool_start"]' in WIRE and 'd["tool_done"]' in WIRE and "тулЖурнал13" in WIRE, "журнал инструмента не рисуется"
-    assert "toolPick13" in WIRE and "toolOn13" in WIRE and "chipTool13" in WIRE, "нет чипов «+ инструмент»"
-    assert 'insertAdjacentElement("afterend", div)' in WIRE and "ctxRow13" in WIRE, "кнопка «+ инструмент» не под полем ввода"
-    assert "{ tools: msgTools13.map((т) => т.id) }" in WIRE and "tools: тулы" not in WIRE, "выбор не уходит в send-stream"
+    assert "+ инструмент" not in WIRE, "кнопка «+ инструмент» не убрана"
+    assert "toolAttach13" in WIRE and "toolsChat13" in WIRE and "chipTool13" in WIRE, "нет подключения к разговору/чипов"
+    assert "liveThrTools13" in WIRE and 'prefSave13("abop113.chattools", liveThrTools13)' in WIRE, "выбор не живёт весь разговор"
+    assert "тулы13.length ? { tools: тулы13 }" in WIRE and "msgTools13" not in WIRE, "выбор не уходит в send-stream"
+    assert 'insertAdjacentElement("afterend", div)' in WIRE and "ctxRow13" in WIRE, "чипы не под полем ввода"
     assert 'т["args_schema"]' in WIRE and "toolFields13" in WIRE and "toolInputs13" in WIRE, "форма запуска не из каталога"
     assert "ТУЛ_" not in WIRE, "форма/иконка тулов — на сервере, в клиенте копий нет"
     assert "createObjectURL" in WIRE and '"/abop-artifact/"' in WIRE, "веб не качает артефакт браузером"

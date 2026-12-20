@@ -532,3 +532,7 @@ body.gate13 #gate13{display:flex}
 #gate13 b{font-size:18px}
 #gate13 span{font-size:13px;line-height:1.5;color:var(--text-2)}
 #gate13 button{margin-top:10px;padding:9px 18px;border-radius:10px;font-size:14px}
+/* инструменты разговора (слово владельца 20.12): строка каталога + переключатель «В чат» справа */
+.toolRow13{display:flex;align-items:center;gap:6px}
+.toolRow13>.entry{flex:1;min-width:0;width:auto}
+.toolRow13>.chip13,.toolRow13>.outline{flex:none;white-space:nowrap;align-self:center}

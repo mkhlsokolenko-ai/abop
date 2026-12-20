@@ -561,7 +561,7 @@ let liveCount = 0;
 // Живые числа поверх мокаповского рендера: render перерисовывает шапку/рейл демо-значениями
 // (count — локальная переменная shell(), снаружи её не подменить) — поэтому обёртка.
 const superRender = render;
-render = (v) => { superRender(v); patchCounts(); patchProfile(); patchLanding13(); patchContextRow13(); patchSkillsChips13(); patchDept13(); patchHeader13(); patchBg13(); };
+render = (v) => { superRender(v); patchCounts(); patchProfile(); patchLanding13(); patchContextRow13(); patchSkillsChips13(); patchDept13(); patchHeader13(); patchBg13(); patchToolButton13(); };
 // Шапку пересобирает не только render(): мокап зовёт chrome() напрямую (тема, модель,
 // «Входящие», тики бегущего прогона) — и живые кнопки (#head: обновление, чип UI) исчезали
 // до следующего полного рендера: «рейл мигает, кнопка проверки обновления то есть, то нет»
@@ -1157,7 +1157,7 @@ let liveChFlags13 = ls13("abop113.chflags", {});          // thread_id → {star
 let liveProj13 = ls13("abop113.projects", null) || { list: [], t: {}, r: {} };
 //   list — названия проектов (кормят мокаповский projectNames), t — thread_id → проект, r — run_id → проект
 const PREF_KEYS13 = ["abop113.stars", "abop113.tpl", "abop113.chflags", "abop113.projects",
-  "abop113.astars", "abop113.arecent", "abop113.filter", "abop113.urls"];
+  "abop113.astars", "abop113.arecent", "abop113.filter", "abop113.urls", "abop113.chattools"];
 function prefApply13() {
   // in-memory структуры читают localStorage ДО initLive — серверные значения применяем
   // сюда (после того как loadPrefs13 влил их в localStorage); filter/urls читает сам
@@ -1167,6 +1167,7 @@ function prefApply13() {
   liveTpl13 = ls13("abop113.tpl", []);
   liveChFlags13 = ls13("abop113.chflags", {});
   liveProj13 = ls13("abop113.projects", null) || { list: [], t: {}, r: {} };
+  liveThrTools13 = ls13("abop113.chattools", {}) || {};
   liveAStars13.clear();
   for (const x of ls13("abop113.astars", [])) liveAStars13.add(String(x));
   liveARecent13 = ls13("abop113.arecent", []);
@@ -1997,13 +1998,29 @@ function patchSkillsChips13() {
   zone.prepend(div);
 }
 
-// ── инструменты к вопросу (слово владельца 19.12): «+ инструмент» в композере ──────────────────
-// Чипы действуют на ОДНО сообщение и в нить не пишутся: навык — методика разговора, инструмент —
-// способ ответа на конкретный вопрос. Показывает их только релей, который умеет передать выбор
-// платформе (GET /capabilities); старый сайдкар ручки не знает — чипов нет, и человек не ждёт чуда.
+// ── инструменты разговора (слово владельца 20.12: кнопку «+инструмент» убрать — дубль «Инструментов») ──
+// Выбор живёт весь разговор, как навыки чата: подключается в «Инструментах» (рейл лендинга) или
+// кнопкой у выбора исполнителя в открытом разговоре, а чипы у поля ввода показывают выбранное.
+// Показывает их только релей, который умеет передать выбор платформе (GET /capabilities); старый
+// сайдкар ручки не знает — чипов нет, и человек не ждёт чуда.
 let liveCaps13 = { tools: false };      // что умеет релей чата (сайдкар или веб-релей)
-let msgTools13 = [];                    // [{id,title,иконка}] — подключено к следующему вопросу
-let liveChatTools13 = null, chatToolsKey13 = "";   // каталог для чипов + ключ (навыки нити)
+let liveThrTools13 = ls13("abop113.chattools", {}) || {};   // разговор → [id тулов]: на весь разговор
+let liveChatTools13 = null, chatToolsKey13 = "";   // каталог чат-тулов (быстрый список и чипы)
+function thrToolsKey13() { return liveIds.has(c) ? String(liveIds.get(c)) : "draft"; }
+function thrTools13() { return liveThrTools13[thrToolsKey13()] || []; }
+function thrToolCard13(ид) {
+  return (liveTools13 || []).find((x) => x.id === ид) || (liveChatTools13 || []).find((x) => x.id === ид) || null;
+}
+function thrToolToggle13(ид) {
+  const ключ = thrToolsKey13();
+  const выбор = liveThrTools13[ключ] || (liveThrTools13[ключ] = []);
+  const k = выбор.indexOf(ид);
+  if (k >= 0) выбор.splice(k, 1); else выбор.push(ид);
+  prefSave13("abop113.chattools", liveThrTools13);
+  patchToolChips13();
+  patchToolButton13();
+  return k < 0;
+}
 async function loadCaps13() {
   const р = await api(M + "/capabilities").catch(() => null);
   liveCaps13.tools = !!(р && р.tools);
@@ -2024,22 +2041,42 @@ function patchToolChips13() {
   if (view !== "chat" || !liveCaps13.tools) return;
   const zone = document.querySelector(".compose");
   if (!zone) return;
-  const чипы = msgTools13.map((т, i) => b("chipTool13:" + i, '<span class="row">' + ic(т.иконка || "gear") + "<b>" + esc(т.title) + "</b>" + ic("close"),
-    "", "chip13", "Отключить от вопроса"));
+  const выбрано = thrTools13();
+  if (!выбрано.length) return;
+  const чипы = выбрано.map((ид, i) => {
+    const т = thrToolCard13(ид);
+    return b("chipTool13:" + i, '<span class="row">' + ic((т && т.иконка) || "gear") + "<b>" + esc((т && т.title) || ид) + "</b>" + ic("close"),
+      "", "chip13", "Отключить от разговора");
+  });
+  // чипы — под полем ввода; самой кнопки «+инструмент» нет — её роль играют «Инструменты» и кнопка у исполнителя
   const div = document.createElement("div");
   div.className = "skillChips13 toolChips13";
-  div.innerHTML = (чипы.length ? "<small>Инструменты к вопросу</small>" + чипы.join("") : "")
-    + b("toolPick13", '<span class="row">' + ic("plus") + "<b>+ инструмент</b></span>", "", "chip13", "Подключить инструмент к этому вопросу");
-  // кнопка — под полем ввода (слово владельца 19.12): prepend ставил её над полем и ломал порядок детей
+  div.innerHTML = "<small>Инструменты чата — модель вызывает их сама, когда нужно</small>" + чипы.join("");
   const поле = zone.querySelector("textarea");
   if (поле) поле.insertAdjacentElement("afterend", div); else zone.append(div);
+}
+// кнопка у выбора исполнителя (открытый разговор): рейла «Навыки/Инструменты/…» там нет, а
+// инструмент нужен под рукой — быстрый список чат-тулов с включением/выключением на ходу
+function patchToolButton13() {
+  if (view !== "chat") return;
+  const pick = document.querySelector('.compose [data-a="pick"]');
+  if (!pick) return;
+  if (!c.messages.length || !liveCaps13.tools) {
+    document.querySelectorAll('.compose [data-a="toolsChat13"]').forEach((el) => el.remove());
+    return;
+  }
+  if (pick.parentElement && pick.parentElement.querySelector('[data-a="toolsChat13"]')) return;
+  const n = thrTools13().length;
+  pick.insertAdjacentHTML("afterend", b("toolsChat13", "", "control", n ? "on" : "outline",
+    "Инструменты разговора" + (n ? " · подключено: " + n : "")));
 }
 async function liveToolPick13() {
   liveRoute13("toolPick13");
   const список = (await loadChatTools13()) || [];
-  const on = (idT) => msgTools13.some((т) => т.id === idT);
-  display8("Инструменты к вопросу" + (msgTools13.length ? " · " + msgTools13.length : ""),
-    help8("Подключённый инструмент модель вызывает сама, когда он нужен для ответа: посчитает, прочитает источник, сверит с данными. Из чата доступны только чтение и расчёты. Выбор действует на одно сообщение.")
+  const выбрано = thrTools13();
+  const on = (idT) => выбрано.includes(idT);
+  display8("Инструменты разговора" + (выбрано.length ? " · подключено: " + выбрано.length : ""),
+    help8("Подключённый инструмент модель вызывает сама, когда он нужен для ответа: посчитает, прочитает источник, сверит с данными. Из чата доступны только чтение и расчёты. Выбор действует на весь разговор — снимите отметку, чтобы отключить.")
     + (список.length
       ? список.map((т, i) => entry("toolOn13:" + i, т.title, (т.desc || "").slice(0, 130), т.иконка || "gear", "", on(т.id) ? "on" : "")).join("")
       : empty("Подключать нечего: у вашего отдела и навыков чата нет инструментов чтения и расчёта.")),
@@ -2047,10 +2084,9 @@ async function liveToolPick13() {
 }
 function liveToolToggle13(i) {
   const т = liveChatTools13 && liveChatTools13[i]; if (!т) return;
-  const k = msgTools13.findIndex((x) => x.id === т.id);
-  if (k >= 0) msgTools13.splice(k, 1); else msgTools13.push(т);
+  const вкл = thrToolToggle13(т.id);
+  notify12(вкл ? "Инструмент подключён к разговору — модель вызовет его сама" : "Инструмент отключён от разговора");
   void liveToolPick13();
-  patchToolChips13();
 }
 
 // ── сборка агента: живой POST /agents/author — агент появится в каталоге ────────────────────────
@@ -2610,12 +2646,20 @@ async function loadTools13() {
 async function liveToolsModal13() {
   liveRoute13("toolList");
   if (!liveTools13) await loadTools13();
-  display8("Инструменты отдела",
-    (liveTools13 || []).length
-      ? liveTools13.map((т, i) => entry("tool13:" + i, т.title,
-        ((т.desc || "").slice(0, 130) || "тул отдела") + (т.чат && liveCaps13.tools ? " · можно подключить к вопросу в чате" : ""),
-        т.иконка || "control")).join("")
-      : empty("Каталог пуст: видимость тулов определяет ваш отдел из входа."),
+  const список = liveTools13 || [];
+  const выбрано = thrTools13();
+  display8("Инструменты отдела" + (выбрано.length ? " · в разговоре: " + выбрано.length : ""),
+    help8("Клик по инструменту — карточка и запуск в песочнице. У чат-тулов переключатель «В чат» подключает инструмент к этому разговору (как «Навыки»): модель вызывает его сама, когда он нужен; выбор живёт весь разговор.")
+    + (список.length
+      ? список.map((т, i) => {
+        const строка = entry("tool13:" + i, т.title, ((т.desc || "").slice(0, 130) || "тул отдела"), т.иконка || "control");
+        if (!(т.чат && liveCaps13.tools)) return строка;
+        const вЧате = выбрано.includes(т.id);
+        return '<div class="toolRow13">' + строка
+          + b("toolAttach13:" + i, вЧате ? "В чате" : "В чат", вЧате ? "check" : "plus", вЧате ? "chip13" : "outline",
+            вЧате ? "Отключить от разговора" : "Подключить к разговору") + "</div>";
+      }).join("")
+      : empty("Каталог пуст: видимость тулов определяет ваш отдел из входа.")),
     help8("Запуск идёт в той же песочнице и с тем же гейтом, что у агентов: тул работает от вашего отдела, артефакт падает в «Загрузки»."),
     out("close", "Закрыть"));
 }
@@ -2626,8 +2670,13 @@ async function liveToolCard13(i) {
   const т = liveTools13 && liveTools13[i]; if (!т) return;
   liveRoute13("tool13");
   liveToolFiles13.clear();                  // новый запуск — файлы прошлого не тянем
+  const вЧате = thrTools13().includes(т.id);
   display8("Тул · " + т.title,
     (т.desc ? help8(т.desc) : "")
+    + ((т.чат && liveCaps13.tools)
+      ? row10(b("toolAttach13:" + i, вЧате ? "В чате — отключить" : "Подключить к разговору", вЧате ? "check" : "plus",
+        вЧате ? "chip13" : "outline", "Действует на весь текущий разговор"))
+      : "")
     + (т.контракт ? "<b>Контракт</b><pre class='v8box'>" + esc(т.контракт) + "</pre>" : "")
     + toolFields13(т)
     + entry("toolFile13", "Прикрепить файл", "pdf, docx, xlsx, csv, txt — уйдут в тул", "clip")
@@ -2886,6 +2935,7 @@ act = (key) => {
 modal.addEventListener("close", () => {
   if (liveFocus13 && liveFocus13.isConnected) { try { liveFocus13.focus({ preventScroll: true }); } catch (e) {} }
   try { patchSkillsChips13(); } catch (e) {}     // состав навыков могли поменять в закрывшейся модалке
+  try { patchToolButton13(); } catch (e) {}      // инструменты разговора — могли включить в модалке
   modal.classList.remove("wide13");              // расширение «Расходов» — только этой модалке
 });
 // span[role=button] (булавка/звезда у чатов) теперь в таб-порядке (boot: tabindex=0) —
@@ -3161,6 +3211,7 @@ function liveAct(key) {
     superAct(key);                        // мокап: черновик в threads + fresh()
     c.team = false; c.agent = 0; c.org = liveNoOrg13; c.per = liveAnyPer13;
     c.src = []; c.manual = false;
+    if (liveThrTools13["draft"]) { delete liveThrTools13["draft"]; prefSave13("abop113.chattools", liveThrTools13); }
     return true;
   }
   if (a === "detail" && liveRuns && liveRuns.some((m) => String(m.id) === n)) {
@@ -3240,10 +3291,10 @@ function liveAct(key) {
   if (key === "skills" && liveSkills13) { liveSkillsModal13(); return true; }
   if (a === "skill13" && liveSkills13 && liveSkills13[+n]) { void liveSkillToggle13(+n); return true; }
   if (a === "chipSkill13" && liveSkills13 && liveSkills13[+n]) { void liveSkillToggle13(+n, true); return true; }
-  // ── инструменты к вопросу («+ инструмент»: чипы на одно сообщение) ──
-  if (a === "toolPick13") { void liveToolPick13(); return true; }
+  // ── инструменты разговора (кнопка «+инструмент» убрана 20.12 — дубль «Инструментов») ──
+  if (a === "toolsChat13") { void liveToolPick13(); return true; }
   if (a === "toolOn13") { liveToolToggle13(+n); return true; }
-  if (a === "chipTool13") { msgTools13.splice(+n, 1); patchToolChips13(); return true; }
+  if (a === "chipTool13") { const ид = thrTools13()[+n]; if (ид != null) thrToolToggle13(ид); return true; }
   // ── сборка агента (живой author) ──
   if (key === "build" && liveSkills13) { liveBuild13(); return true; }
   if (key === "auth13") { void liveAuthor13(); return true; }
@@ -3384,6 +3435,14 @@ function liveAct(key) {
   if (a === "toolFile13") { liveToolFilePick13(); return true; }
   if (a === "toolDel13") { liveToolFiles13.delete(decodeURIComponent(n)); toolFilesDraw13(); return true; }
   if (a === "toolGo13" && liveTools13) { void liveToolRun13(liveTools13[+n]); return true; }
+  if (a === "toolAttach13" && liveTools13 && liveTools13[+n]) {
+    const т = liveTools13[+n];
+    const вкл = thrToolToggle13(т.id);
+    notify12(вкл ? "Инструмент подключён к разговору — модель вызовет его сама" : "Инструмент отключён от разговора");
+    if (modal.dataset.menu === "toolList") void liveToolsModal13();
+    else if (modal.dataset.menu === "tool13") void liveToolCard13(+n);
+    return true;
+  }
   if (a === "toolSave13") { void liveToolSave13(n, k ? decodeURIComponent(k) : ""); return true; }   // k — имя файла (веб качает браузером)
   // ── нормы CANON / разметка / методолог: живые ручки через сайдкар ──
   if (key === "norms" && ME && ME.authed) { void liveNormsModal13(); return true; }
@@ -3653,6 +3712,8 @@ async function liveDelete13(j) {
   const t = threads[j];
   try { await api(M + "/threads/" + liveIds.get(t), { method: "DELETE" }); }
   catch (e) { return notify12("Не вышло: " + (e && e.message || "сеть")); }
+  const tid = liveIds.get(t);
+  if (tid != null && liveThrTools13[String(tid)]) { delete liveThrTools13[String(tid)]; prefSave13("abop113.chattools", liveThrTools13); }
   document.querySelector("#dlg")?.close();
   threads = threads.filter((x) => x !== t);
   if (c === t) { c = threads[0] || fresh(); render(view === "chat" ? "chat" : view); }
@@ -3764,6 +3825,12 @@ async function liveSend() {
         liveThrSkills13.delete(c);
         await api(M + "/threads/" + encodeURIComponent(т.id), { method: "PATCH", body: JSON.stringify({ skills: скиллы }) }).catch(() => null);
       }
+      const тулы = liveThrTools13["draft"];      // инструменты разговора, выбранные до создания нити
+      if (тулы && тулы.length) {
+        liveThrTools13[String(т.id)] = [...тулы];
+        delete liveThrTools13["draft"];
+        prefSave13("abop113.chattools", liveThrTools13);
+      }
       if (pendProject13 != null) {               // чат родился внутри проекта — привязываем
         liveProj13.t[т.id] = pendProject13; prefSave13("abop113.projects", liveProj13);
         pendProject13 = null;
@@ -3803,10 +3870,11 @@ async function liveSend() {
     m.plain13 = 1;   // без прогона: карточка сообщения — простой стрим текста, без каркаса прогона
     const стримURL13 = API + M + "/threads/" + liveIds.get(c) + "/send-stream";
     // источники реестра: id ("kb" / клиент) — сайдкар по "kb" подмешивает личную базу;
-    // tools — чипы «+ инструмент» к этому вопросу (id из каталога?чат=1): решения и исполнение — на платформе
+    // tools — инструменты разговора (живут весь разговор, id из каталога?чат=1): решения и исполнение — на платформе
+    const тулы13 = thrTools13();
     const стримТело13 = JSON.stringify(Object.assign({ prompt: m.q, deep: !!chatDeep13, context: liveCtx13(),
       sources: source111().map((i) => liveSrcIds13[i]).filter(Boolean) },
-      msgTools13.length ? { tools: msgTools13.map((т) => т.id) } : {}));
+      тулы13.length ? { tools: тулы13 } : {}));
     const стримЗапрос13 = () => {
       const h = { "Content-Type": "application/json" };
       if (WEB) { const { a } = tok13(); if (a) h.Authorization = "Bearer " + a; }
@@ -3855,7 +3923,6 @@ async function liveSend() {
     m.status = "done";
     m.длит13 = m.started ? Date.now() - m.started : 0;   // «сколько работал» — в карточку
     liveThinkStop13(m);
-    if (msgTools13.length) { msgTools13 = []; patchToolChips13(); }   // чипы действовали на этот вопрос — сняты
     m.plain13 = 1;              // текст ассистента без прогона: ручки прогона не рисуем
     if (view === "chat") render("chat");
   } catch (e) {
