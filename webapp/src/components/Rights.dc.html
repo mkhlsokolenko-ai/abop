@@ -295,7 +295,7 @@
         <button onClick="{{ revokeFn }}" title="Все личные строки, открытые заявки и сессии — одним действием; причина обязательна" style="padding: 8px 12px; border: 1px solid rgba(239,68,68,.35); border-radius: 10px; background: rgba(239,68,68,.12); color: var(--err-ink); font-size: 12px; font-weight: 600;">отозвать доступ</button>
         </sc-if>
         <span style="flex: 1;"></span>
-        <sc-if value="{{ canEdit }}" hint-placeholder-val="{{ false }}"><button onClick="{{ cancelFn }}" style="padding: 8px 14px; border: 1px solid var(--w14); border-radius: 10px; background: var(--w5); color: var(--ink); font-size: 12px; font-weight: 600;">Отмена</button></sc-if>
+        <sc-if value="{{ cancelShow }}" hint-placeholder-val="{{ false }}"><button onClick="{{ cancelFn }}" style="padding: 8px 14px; border: 1px solid var(--w14); border-radius: 10px; background: var(--w5); color: var(--ink); font-size: 12px; font-weight: 600;">Отмена</button></sc-if>
         <sc-if value="{{ canEdit }}" hint-placeholder-val="{{ false }}"><button onClick="{{ saveFn }}" style="padding: 8px 16px; border: none; border-radius: 10px; background: linear-gradient(135deg,#6366f1,#8b5cf6); color: #fff; font-size: 12.5px; font-weight: 600; opacity: {{ saveOp }}; pointer-events: {{ savePe }};">{{ saveLabel }}</button></sc-if>
       </div>
     </div>
@@ -336,7 +336,7 @@ function ru(s) { return s && s.length >= 10 ? s.slice(8, 10) + '.' + s.slice(5, 
 function get(u, o) { return fetch(u, o).then(r => r.json().catch(() => ({})).then(j => ({ ok: r.ok, j }))); }
 function whyOf(j) { const d = j && j.detail; if (Array.isArray(d && d.why)) return d.why.join(' · '); return typeof d === 'string' ? d : (d && d.code) || 'ошибка запроса'; }
 function post(u, b) { return get(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b || {}) }); }
-function tillText(r) { if (!r.till) return 'срок не выбран'; return r.till === 'never' ? 'бессрочно' : 'до ' + ru(r.till); }
+function tillText(r) { if (r.till === 'never' || r.never) return 'бессрочно'; if (!r.till) return 'срок не выбран'; return 'до ' + ru(r.till); }
 function sig(r) { return [r.st, r.op || '', (r.seg || []).join(','), r.lim == null ? '' : r.lim, (r.off || []).join(','), r.till === 'never' || r.never ? 'never' : (r.till || '')].join('|'); }
 function whyTxt(list) {
   return (list || []).map(w => typeof w === 'string' ? w : [LAYER[w.layer] || w.layer, w.source === 'token' ? '' : w.source, w.level,
@@ -767,7 +767,7 @@ class Component extends DCLogic {
       else if ((s.grant_ids || []).length) { txt = (s.off || []).length ? 'сужено · выключено ' + s.off.length : 'запрещено личной строкой'; tone = 'bad'; }
       else { txt = st.card.dept ? 'не в потолке' : (s.lock ? (s.kind === 'role' ? 'выше потолка отдела' : 'нет в наследстве') : '—'); nameFg = 'var(--w62)'; }
     } else { txt = 'наследует · ' + (OP[cur.op] || ''); tone = 'ok'; }
-    if (dirty) { cardBg = 'rgba(245,158,11,.07)'; cardBd = 'rgba(245,158,11,.35)'; }
+    if (need) { cardBg = 'rgba(245,158,11,.07)'; cardBd = 'rgba(245,158,11,.35)'; }   // янтарная только строка без срока (мокап .need)
     const togOn = stt === 'on' || stt === 'inh';
     const ops = live && (s.ops || []).length > 1 ? s.ops.map(op => segBtn(OP[op] || op, (cur.op || 'read') === op, () => this.setOp(s.id, op))) : [];
     const models = s.kind === 'models';
@@ -897,7 +897,7 @@ class Component extends DCLogic {
       rHint: canRead ? 'Все открытые заявки: выдать со сроком и основанием либо отказать с причиной.' : 'Мои заявки: решение и срок — на стороне админа.',
       rRows: this._rview(), rEmpty: st.panel === 'reqs' && st.reqs !== null && !(st.reqs || []).length, rErrHas: !!st.reqErr, rErr: st.reqErr,
       hasFoot: isCard && !!c && canEdit, hasBasis: isCard && canEdit && st.ptab === 'edit', basis: st.basis, basisFn: (e) => this.setBasis(e),
-      full, canEdit, sessFn: () => this.sessions(), revokeFn: () => this.revokeAll(), cancelFn: () => this.cancelEdit(), saveFn: () => this.save(),
+      full, canEdit, cancelShow: canEdit && n > 0, sessFn: () => this.sessions(), revokeFn: () => this.revokeAll(), cancelFn: () => this.cancelEdit(), saveFn: () => this.save(),
       savePe: n && !pend ? 'auto' : 'none', saveOp: n && !pend ? 1 : .55, saveLabel: 'Сохранить изменения' + (n ? ' (' + n + ')' : ''),
       footNote: n ? (pend ? 'Не сохранено: ' + n + ' · выберите срок' : 'Не сохранено: ' + n) : 'Все изменения сохранены · каждая выдача попадает в журнал ИБ',
       footFg: n ? (pend ? 'var(--warn-ink)' : 'var(--ink)') : 'var(--w55)'
