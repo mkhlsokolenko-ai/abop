@@ -585,7 +585,8 @@ def _уведомить_о_прогоне(job: dict, итог: str, detail: str 
                 тело=агент + (" · " + detail[:140] if detail else ""), go="go:runs",
                 вид="прогон", тег="job-" + str(job.get("id") or ""))
     except Exception:  # noqa: BLE001 — уведомление — не критичный путь прогона
-        log.exception("push: уведомление о прогоне не отправлено")
+        import logging
+        logging.getLogger("abop.run_queue").exception("push: уведомление о прогоне не отправлено")
 
 
 async def await_hitl(job_id: str, checkpoint: dict) -> None:
