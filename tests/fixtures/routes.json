@@ -1493,6 +1493,10 @@
 ],
 [
 "POST",
+"/api/data/recipes/{name}/schedule"
+],
+[
+"POST",
 "/api/data/rules/{rid}/dryrun"
 ],
 [

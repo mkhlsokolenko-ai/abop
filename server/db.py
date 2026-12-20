@@ -31,10 +31,13 @@ async def init_pool() -> AsyncConnectionPool:
 
 
 async def close_pool() -> None:
+    """Пул сначала убирается из глобали и только потом закрывается: ошибка закрытия не должна оставлять
+    в `_pool` полузакрытый пул — следующий `init_pool()` вернул бы его, и все PG-стор упали бы каскадом
+    (PoolClosed, «future belongs to a different loop»)."""
     global _pool
-    if _pool is not None:
-        await _pool.close()
-        _pool = None
+    pool, _pool = _pool, None
+    if pool is not None:
+        await pool.close()
 
 
 # NUL-санитайзер для сторов (почему — см. textsafe.py): реэкспорт, чтобы точка входа была одна

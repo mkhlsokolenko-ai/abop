@@ -74,6 +74,37 @@ async def save_recipe(name: str, spec: dict, editor: str = "dev") -> dict:
     return spec
 
 
+async def get_recipe(name: str) -> dict | None:
+    """Один canonical-рецепт по имени (None — нет)."""
+    if not _has_pg():
+        return _MEM_RECIPES.get(tenancy.ключ_памяти(name))
+    from .db import _conn
+    async with _conn() as conn:
+        cur = await conn.execute("SELECT spec FROM dp_recipes WHERE tenant=%s AND name=%s",
+                                 (tenancy.текущий(), name))
+        row = await cur.fetchone()
+        return row[0] if row else None
+
+
+async def patch_recipe(name: str, patch: dict) -> bool:
+    """Подмешать ключи в рецепт, не трогая editor: расписание и итог последнего запуска пишет
+    планировщик и ручка расписания, а не человек-редактор рецепта (intake pm-001-ref-cron)."""
+    if not patch:
+        return False
+    if not _has_pg():
+        ключ = tenancy.ключ_памяти(name)
+        if ключ not in _MEM_RECIPES:
+            return False
+        _MEM_RECIPES[ключ].update(patch)
+        return True
+    from .db import _conn
+    async with _conn() as conn:
+        cur = await conn.execute(
+            "UPDATE dp_recipes SET spec = spec || %s::jsonb WHERE tenant=%s AND name=%s",
+            (json.dumps(patch), tenancy.текущий(), name))
+        return bool(cur.rowcount)
+
+
 # ─── коннекторы ───
 async def connectors_all() -> list[dict]:
     """Все коннекторы-инстансы (карточки) — для инъекции в ape (data_connectors)."""

@@ -1,0 +1,98 @@
+{
+ "recipe": "ref_fx_rates",
+ "entity": "ref_fx_rate",
+ "status": "опубликован",
+ "version": 1,
+ "schedule": {
+  "cron": "30 16 * * *",
+  "tz": "Europe/Moscow",
+  "enabled": true
+ },
+ "source": {
+  "kind": "fx_rates",
+  "url": "https://www.cbr-xml-daily.ru/daily_json.js"
+ },
+ "map_rows": [
+  {
+   "field": "id",
+   "spec": "col:id"
+  },
+  {
+   "field": "base",
+   "spec": "col:base"
+  },
+  {
+   "field": "quote",
+   "spec": "col:quote"
+  },
+  {
+   "field": "rate",
+   "spec": "col:rate · cast:float"
+  },
+  {
+   "field": "nominal",
+   "spec": "col:nominal · cast:int"
+  },
+  {
+   "field": "name",
+   "spec": "col:name"
+  },
+  {
+   "field": "date",
+   "spec": "col:date"
+  },
+  {
+   "field": "synced_at",
+   "spec": "col:synced_at"
+  },
+  {
+   "field": "source",
+   "spec": "col:source"
+  },
+  {
+   "field": "source_url",
+   "spec": "col:source_url"
+  }
+ ],
+ "rules": [],
+ "emit": {
+  "schema": "ref_fx_rate",
+  "ttl_sec": 172800,
+  "schema_version": "1.0"
+ },
+ "заметка": "Курсы валют ЦБ РФ на дату — открытый daily_json (зеркало cbr-xml-daily.ru, та же выгрузка, что XML на cbr.ru). Одна строка = одна валюта: base — код валюты, quote RUB, rate — рублей за 1 единицу base (Value/Nominal), date — дата курса, synced_at — момент чтения, source_url — адрес источника. Наполняется по расписанию планировщиком сервера (16:30 МСК ежедневно; ЦБ устанавливает курс по рабочим дням до 15:30) — без модели и без кнопки; id устойчив (CBR:USD), новый день = новая версия записи. TTL двое суток: один пропущенный запуск не ослепляет калькуляторы. Заявка pm-001-ref-cron.",
+ "map": {
+  "id": {
+   "col": "id"
+  },
+  "base": {
+   "col": "base"
+  },
+  "quote": {
+   "col": "quote"
+  },
+  "rate": {
+   "col": "rate",
+   "cast": "float"
+  },
+  "nominal": {
+   "col": "nominal",
+   "cast": "int"
+  },
+  "name": {
+   "col": "name"
+  },
+  "date": {
+   "col": "date"
+  },
+  "synced_at": {
+   "col": "synced_at"
+  },
+  "source": {
+   "col": "source"
+  },
+  "source_url": {
+   "col": "source_url"
+  }
+ }
+}

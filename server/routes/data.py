@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import asyncio as _asyncio
 import os
+import re
+import zoneinfo
 
 from fastapi import APIRouter, Depends, HTTPException
 
@@ -470,6 +472,64 @@ async def recipe_run(name: str, body: dict | None = None, u: dict = Depends(user
             # Говорим, ЧЕМ ограничили запуск: «записано 0» по одной фирме и «записано 0» по всем —
             # разные новости, и экран обязан их различать.
             "организация": организация, "ограничение": ("организация: " + организация) if организация else ""}
+
+
+_CRON_РАСПИСАНИЯ = re.compile(r"^(?:(\*/\d{1,3})|(\d{1,2}):(\d{2})|(\d{1,2}) (\d{1,2}) \* \* \*)$")
+
+
+def _cron_причина(cron: str) -> str | None:
+    """None — cron понятен планировщику (те же три формы, что triggers.cron_due); иначе текст отказа.
+    Диапазоны проверяем сами: cron_due молча берёт часы по модулю 24, и «25:99» стало бы «01:39»."""
+    m = _CRON_РАСПИСАНИЯ.match(cron)
+    if not m:
+        return "cron: «М Ч * * *», «ЧЧ:ММ» или «*/N» минут"
+    if m.group(2) and (int(m.group(2)) > 23 or int(m.group(3)) > 59):
+        return "cron: часы 0–23, минуты 0–59"
+    if m.group(4) and (int(m.group(4)) > 59 or int(m.group(5)) > 23):
+        return "cron: минуты 0–59, часы 0–23"
+    if m.group(1) and int(m.group(1)[2:]) < 1:
+        return "cron: интервал — целое число минут"
+    return None
+
+
+@router.post("/api/data/recipes/{name}/schedule")
+async def recipe_schedule(name: str, body: dict, u: dict = Depends(user)) -> dict:
+    """Расписание рецепта (заявка pm-001-ref-cron): справочник наполняется сам — без модели и без кнопки.
+    Тело: `{cron: "40 14 * * *" | "14:40" | "*/60", tz?: "Europe/Moscow", enabled?: bool}`; пустой cron
+    оставляет прежний. Тикает планировщик сервера (server/triggers.py, лидер-лок как у расписаний
+    агентов), итог последнего запуска — в карточке рецепта (`last_run_at`, `last_result`). Расписание
+    приезжает и с пакетом (поле `schedule` рецепта); ручка — чтобы менять его без переустановки."""
+    require_level(u, "manager")   # расписание = регулярная мутация Data Plane (analyst read-only)
+    cron = str((body or {}).get("cron") or "").strip()
+    причина = _cron_причина(cron) if cron else None
+    if причина:
+        raise HTTPException(422, причина)
+    tz = str((body or {}).get("tz") or "").strip()
+    if tz:
+        try:
+            zoneinfo.ZoneInfo(tz)
+        except Exception:  # noqa: BLE001
+            raise HTTPException(422, f"неизвестная таймзона «{tz}»")
+    spec = await dataplane_store.get_recipe(name)
+    if spec is None:
+        raise HTTPException(404, "нет рецепта")
+    sched = dict(spec.get("schedule") or {})
+    if cron:
+        sched["cron"] = cron
+    if tz:
+        sched["tz"] = tz
+    if body and "enabled" in body:
+        sched["enabled"] = bool(body["enabled"])
+    sched.setdefault("enabled", True)      # в карточке состояние явное, а не «отсутствует = включено»
+    if sched.get("enabled", True) and not sched.get("cron"):
+        raise HTTPException(422, "нужен cron")
+    await dataplane_store.patch_recipe(name, {"schedule": sched})
+    await _refresh_dataplane_cache()
+    await cachebus.notify("dataplane")
+    editor = u.get("name") or u.get("sub") or "dev"
+    await audit_store.record(editor, "data.recipe.schedule", name, sched)
+    return {"recipe": name, "schedule": sched, "entity": spec.get("entity"),
+            "last_run_at": spec.get("last_run_at") or "", "last_result": spec.get("last_result") or {}}
 
 
 @router.post("/api/data/recipes/{name}/rebind")

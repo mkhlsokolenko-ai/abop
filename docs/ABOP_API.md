@@ -133,7 +133,7 @@ password, port}`; нет воркспейса — `exists:false` с причин
 | `GET /api/skills/{id}/export` | тело/правки → сборка | файл `text/markdown` (`Content-Disposition: attachment`): frontmatter `name`/`description` + тело; ABAC как у чтения (чужая семья = 403) | §5.15 кнопка «.md» |
 | `POST /api/skills/import` `{url?,md?,polish?,sid?}` | httpx/LLM→`skill_store` | `{карточка, imported_from, polished}`; manager+ (analyst 403); `polish` — LLM профиля standard собирает карточку (поля русским); **422** пусто/кривой url/приватный хост, **409** id занят каталогом или чужой правкой, **502** LLM молчит/не-JSON (fail-closed: «как есть» не заводится) | §5.15 «⇩ импорт .md» |
 | `GET /api/data/adapters` | `SOURCE_ADAPTERS` | `{adapters:[csv,json,http,sqlite,computed]}` | §5 коннекторы |
-| `GET /api/data/schema/{entity}` | `data_schema` | `{entity,known,required[],hint}` | §5 редактор |
+| `GET /api/data/schema/{entity}` | `data_schema` | `{entity,known,required[],hint,fields[]}` — `fields`: фактические поля записей выборки (`name,type,size`; с 20.12) | §5 редактор |
 | `GET /api/data/query/{entity}?limit` | `data_query` | `{entity, records[]}` (свежие, freshness-гейт) | §5 предпросмотр |
 | `GET /api/artifacts?предел` | `artifacts.список` | `{артефакты:[{id,имя,mime,размер,отдел,тул,прогон}]}` — карточки без b64, отдел-ABAC | ADR-101 артефакты |
 | `GET /api/artifacts/{id}` | `artifacts.карточка`+байты | файл байтами (`Content-Disposition`), чужой отдел = 404 | ADR-101 артефакты |
@@ -346,6 +346,7 @@ SSE-события (по мере исполнения):
 | `GET /api/data/recipes` | список рецептов | `data_recipes` |
 | `POST /api/data/recipe/preview` `{recipe}` | dry-прогон на выборке → canonical + счётчики | `data_run` (нужен dry-режим) |
 | `POST /api/data/recipes` `{recipe}` | сохранить рецепт | **реализовано** (`dataplane_store.save_recipe`) |
+| `POST /api/data/recipes/{name}/schedule` `{cron?, tz?, enabled?}` | **реализовано (20.12).** Расписание рецепта — в самом рецепте (`schedule: {cron: "HH:MM" \| "M H * * *" \| "*/N", tz, enabled}`); тикает планировщик сервера (`triggers._tick_recipes`, лидер-лок, тот же, что у расписаний агентов): по наступлении запускает рецепт тем же кодом, что кнопка «Запустить», пишет итог в `last_run_at` / `last_result` рецепта, аудит `data.recipe.schedule`. 404 — рецепта нет, 422 — кривой cron/tz или `enabled` без cron; уровень manager | `dataplane_store.get_recipe` / `patch_recipe` + `triggers.recipe_due` |
 | `POST /api/data/connectors` `{kind,config}` | подключить источник | `register_adapter` (серверные адаптеры) |
 | `POST /api/flow/draft` `{description}` | LLM-черновик потока (канва) | планировщик |
 | `POST /api/flow/save` / `GET /api/agents` | сохранить/список агентов; с 08.12 строки списка несут `engine` (`graph->>'engine'`, без всего графа — карточка портфеля показывает рантайм) | store |

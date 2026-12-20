@@ -150,6 +150,45 @@ def test_стоимость_llm_переходит_от_оценщика_сто�
     assert [n["hitl"] for n in агент["graph"]["nodes"] if n.get("kind") == "skill"] == [True, True]
 
 
+def test_находки_исследователя_переходят_трём_навыкам_входом_без_перечитывания_досье():
+    """Слово владельца 20.12 (п. 2): веб-поиск — первыми шагами узла researcher, досье не перечитывать,
+    три навыка — после узла. Прогоны 18:33–18:57: четыре волны были, но market-research, jtbd-formulator и
+    icp-interviewer не объявляли вход от исследователя — шли в Data Plane за досье по угаданным полям
+    («заявка» вместо intake_id → []) и писали «недостаточно данных». Волны — по рёбрам графа, вход — по
+    контракту навыка: раннер подаёт объявленное блоком «ВХОД ОТ НАВЫКА»."""
+    from server import runner, skill_contract as sc
+    агент = json.loads((ПАКЕТ / "scenarios" / "researcher.json").read_text(encoding="utf-8"))
+    узлы = [n for n in агент["graph"]["nodes"] if n.get("kind") == "skill"]
+    волны = [[n["id"] for n in волна] for волна in runner._waves(узлы, агент["graph"]["edges"])]
+    assert волны == [["researcher"], ["market-research"], ["jtbd-formulator"], ["icp-interviewer"]]
+    исследователь = _шаблон("researcher")
+    выходы = {p["path"] for p in исследователь["produces"]}
+    for sid in ("market-research", "jtbd-formulator", "icp-interviewer"):
+        t = _шаблон(sid)
+        входы = [i for i in t["inputs"]["optional"] + t["inputs"]["required"]
+                 if i.get("from") == "skill" and i.get("skill") == "researcher"]
+        assert входы, f"{sid} не объявил вход от researcher — пойдёт перечитывать досье"
+        assert all(i["path"] in выходы for i in входы), (sid, [i["path"] for i in входы])
+        assert sc.coverage({"required": входы}, entities=set(), slots=set(),
+                           upstream={"researcher": исследователь["produces"]}) == []
+    # интервьюеру — образ ICP и JTBD от формулятора; формулятору — JTBD рынка от market-research
+    интервьюер = _шаблон("icp-interviewer")
+    assert {i["skill"] for i in интервьюер["inputs"]["optional"] if i.get("from") == "skill"} >= {"jtbd-formulator"}
+    assert "icp" in {p["path"] for p in _шаблон("jtbd-formulator")["produces"]}
+    # раннер подаёт только объявленное: находки — да, чужой «итог» — нет
+    блок = runner._upstream_block("market-research", _шаблон("market-research")["inputs"],
+                                  {"researcher": {"находки": [{"ось": "рынок и боль", "тезис": "рынок растёт",
+                                                               "доказательство": "12 %", "источник": "https://x", "класс": "факт",
+                                                               "уверенность": "высокая"}],
+                                                  "итог": "не должно попасть"}})
+    assert 'ВХОД ОТ НАВЫКА «researcher» · находки' in блок and "рынок растёт" in блок
+    assert "не должно попасть" not in блок
+    # сеть — первыми шагами: тело навыка больше не посылает в Data Plane раньше сети
+    тело = (КОРЕНЬ / "skills" / "researcher" / "SKILL.md").read_text(encoding="utf-8")
+    assert "Сначала Data Plane" not in тело and "Потом сеть" not in тело
+    assert тело.index("Первые шаги — сеть") < тело.index("Заявку — один раз, досье — не перечитывай")
+
+
 def test_сверка_ловит_сценарий_под_чужим_контрактом_и_без_файла(tmp_path):
     """Расхождение узнаётся на прогоне у заказчика: агент под чужим audit_id ставится под чужой
     потолок, обещанный файл — пустая установка."""
@@ -302,8 +341,9 @@ def test_рецепт_заявок_читает_том_данных_а_не_об
     # Заявки пишут люди: каталог переживает выкатку образа, потому что лежит в томе данных.
     assert рец["source"]["target"].startswith("~/.ape/files/")
     м = _манифест()
-    assert set(м["содержит"]["рецепты"]) == {"product_intake", "ref_infra_benchmarks"}
-    assert set(м["требует"]["адаптеры"]) == {"intake", "json"}
+    assert set(м["содержит"]["рецепты"]) == {"product_intake", "ref_infra_benchmarks", "ref_fx_rates"}
+    assert set(м["требует"]["адаптеры"]) == {"intake", "json", "fx_rates"}
+    assert "ref_fx_rate" in м["требует"]["сущности"] and м["версия"] == "1.2.1"
 
 
 def test_установка_ставит_контракты_рецепты_и_черновики_агентов():
@@ -322,7 +362,7 @@ def test_установка_ставит_контракты_рецепты_и_ч
             assert строка["итог"] in ("поставлен", "обновлён", "пропущен"), строка
         # Правил пакет не везёт — значит, в отчёте их и нет: молча ничего не происходит.
         assert set(по_виду) == {"контракт", "рецепт", "агент"}, по_виду.keys()
-        assert {с["id"] for с in по_виду["рецепт"]} == {"product_intake", "ref_infra_benchmarks"}
+        assert {с["id"] for с in по_виду["рецепт"]} == {"product_intake", "ref_infra_benchmarks", "ref_fx_rates"}
         assert д["audit_id"] == "product-assess-2026" and д["агент"]
         assert д["установлена"] is True
         # Все сценарии отдела — каждый контракт принят, под ним черновик агента; повторная установка

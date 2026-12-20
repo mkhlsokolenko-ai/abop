@@ -389,6 +389,67 @@ async def _tick_арендатора(run_executor) -> None:
                     fired += 1
 
 
+# ── Расписания рецептов (заявка pm-001-ref-cron; слово владельца 20.12 «делай все по 1-4 пункту», п. 3) ──
+# Справочники отдела (курсы, цены, каталог моделей) наполняются из открытых источников БЕЗ модели —
+# рецептом по расписанию. Расписание живёт в самом рецепте (`schedule: {cron, tz, enabled}`), тикает
+# тот же планировщик под тем же лидер-локом, что и расписания агентов: двойного запуска на репликах нет.
+MAX_RECIPE_FIRES_PER_TICK = int(os.getenv("ABOP_SCHEDULER_MAX_RECIPES", "4"))
+
+
+def recipe_due(spec: dict, now: dt.datetime, tz_default: str = "") -> bool:
+    """Настало ли время рецепта: cron/tz из spec.schedule, «последний запуск» — из spec.last_run_at."""
+    sched = (spec or {}).get("schedule")
+    if not isinstance(sched, dict) or sched.get("enabled") is False or not str(sched.get("cron") or "").strip():
+        return False
+    return cron_due(str(sched["cron"]), now, _parse(spec.get("last_run_at")),
+                    str(sched.get("tz") or "").strip() or tz_default)
+
+
+async def _fire_recipe(name: str, spec: dict) -> dict:
+    """Один запуск по расписанию — тем же кодом, что кнопка «Запустить» (ape.data_run). Итог пишем
+    в сам рецепт (last_run_at / last_result): следующий тик не гоняет источник повторно, а карточка
+    рецепта отвечает, когда справочник обновлялся и чем закончилось. Сбой источника не роняет
+    планировщик — он тоже становится итогом."""
+    from cli import ape
+    from . import audit_store, cachebus, dataplane_store
+    now = _now()
+    try:
+        entity, written, dropped, invalid = await asyncio.to_thread(ape.data_run, name, False, None, dict(spec))
+        итог = {"entity": entity, "written": written, "dropped": dropped, "invalid": invalid}
+        obs.log_event("info", "recipe.schedule_fired", recipe=name, **итог)
+    except Exception as ex:  # noqa: BLE001
+        итог = {"error": f"{type(ex).__name__}: {ex}"[:300]}
+        obs.log_event("warn", "recipe.schedule_failed", recipe=name, error=итог["error"])
+    try:
+        await dataplane_store.patch_recipe(name, {"last_run_at": now.isoformat(), "last_result": итог})
+        await audit_store.record("scheduler", "data.recipe.schedule", name, итог)
+        await cachebus.notify("dataplane")
+    except Exception:  # noqa: BLE001 — отметка и уведомление не условие запуска
+        pass
+    return {"recipe": name, **итог}
+
+
+async def _tick_recipes() -> list[dict]:
+    """Обход расписаний рецептов — по каждому арендатору, как и расписания агентов: стор читаем сами
+    (инжектированный читатель ape настроен на последний HTTP-запрос и в фоне смотрел бы на чужого
+    арендатора). Возвращает список фаеров для журнала/метрики."""
+    from . import dataplane_store
+    fired: list[dict] = []
+    for _tid in await agent_store.арендаторы():
+        if len(fired) >= MAX_RECIPE_FIRES_PER_TICK:
+            break
+        with tenancy.с_арендатором(_tid):
+            базовая_tz = await scheduler_tz()
+            for spec in await dataplane_store.recipes_all():
+                name = str((spec or {}).get("recipe") or (spec or {}).get("id") or "")
+                if not name or not recipe_due(spec, _now(), базовая_tz):
+                    continue
+                fired.append(await _fire_recipe(name, spec))
+                if len(fired) >= MAX_RECIPE_FIRES_PER_TICK:
+                    break
+    return fired
+
+
 _LEADER_LOCK_KEY = 0x41424f50  # 'ABOP' — advisory-lock планировщика (фаерит только реплика-лидер)
 
 
@@ -431,6 +492,7 @@ async def scheduler_loop(run_executor) -> None:
                     leader = await _try_become_leader()  # пробуем перехватить лидерство
             if single or leader is not None:
                 await _tick(run_executor)
+                await _tick_recipes()
         except Exception:  # noqa: BLE001 — планировщик не должен падать
             pass
         await asyncio.sleep(TICK_SEC)

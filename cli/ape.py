@@ -5875,13 +5875,58 @@ CANONICAL_SCHEMAS = {
 }
 
 
-def data_schema(entity: str) -> dict:
-    """Data Contract: чем запись опознаётся (`required`), чем соединяется с другими (`join`), что в ней есть (`hint`)."""
+def фактические_поля(entity: str, выборка: int = 30) -> list:
+    """Поля, реально лежащие в записях сущности: имя, тип, размер — чтобы модель не угадывала графы.
+    Прогон 20.12: навыки запрашивали по data_schema несуществующие поля, получали null и считали досье
+    пустым, хотя оно было записано. `size` — знаков у скаляра / элементов у списка / ключей у словаря
+    (максимум по выборке): так видно, какие графы большие и их стоит взять точечно через fields."""
+    try:
+        записи = data_query(entity, None, None, max(1, int(выборка)), False, 0) or []
+    except Exception:  # noqa: BLE001 — контракт не должен падать из-за стора
+        return []
+    поля: dict = {}
+    for запись in записи:
+        for имя, значение in (запись.items() if isinstance(запись, dict) else []):
+            вид = ("null" if значение is None else "string" if isinstance(значение, str) else "number"
+                   if isinstance(значение, (int, float)) and not isinstance(значение, bool) else "boolean"
+                   if isinstance(значение, bool) else "array" if isinstance(значение, (list, tuple)) else "object")
+            размер = (len(значение) if isinstance(значение, (str, list, tuple, dict))
+                      else len(json.dumps(значение, ensure_ascii=False)))
+            строка = поля.setdefault(имя, {"name": имя, "type": вид, "size": размер})
+            if строка["type"] == "null" and вид != "null":
+                строка["type"] = вид
+            строка["size"] = max(строка["size"], размер)
+            if вид == "object":
+                ключи = строка.setdefault("keys", [])
+                for k in список_ключей(значение):
+                    if k not in ключи and len(ключи) < 30:
+                        ключи.append(k)
+            elif вид == "array" and значение and isinstance(значение[0], dict):
+                item_keys = строка.setdefault("item_keys", [])
+                for k in список_ключей(значение[0]):
+                    if k not in item_keys and len(item_keys) < 30:
+                        item_keys.append(k)
+    return list(поля.values())
+
+
+def список_ключей(d: dict) -> list:
+    return [str(k) for k in d.keys()][:30]
+
+
+def data_schema(entity: str, с_полями: bool = True) -> dict:
+    """Data Contract: чем запись опознаётся (`required`), чем соединяется с другими (`join`), что в ней
+    есть (`hint`) и какие поля лежат в записях на самом деле (`fields` — по выборке данных)."""
     sc = CANONICAL_SCHEMAS.get(entity)
     if sc:
-        return {"entity": entity, "known": True, "join": ["id"], **sc}
-    return {"entity": entity, "known": False, "required": ["id"], "join": ["id"],
-            "hint": "произвольная сущность (нет в реестре схем)"}
+        out = {"entity": entity, "known": True, "join": ["id"], **sc}
+    else:
+        out = {"entity": entity, "known": False, "required": ["id"], "join": ["id"],
+               "hint": "произвольная сущность (нет в реестре схем)"}
+    if с_полями and "fields" not in out:
+        поля = фактические_поля(entity)
+        if поля:
+            out["fields"] = поля
+    return out
 
 
 def entity_join_key(entity: str) -> list:
@@ -6340,7 +6385,7 @@ def data_save_recipe(name: str, spec: dict) -> dict:
     return r
 
 
-def data_run(name: str, reset: bool = False, параметры: dict = None) -> tuple:
+def data_run(name: str, reset: bool = False, параметры: dict = None, spec: dict | None = None) -> tuple:
     """Применяет сохранённый рецепт и ПИШЕТ в canonical store. Возвращает (entity, записано, отброшено, невалидно).
 
     `reset=True` — перечитать сущность НАЧИСТО: файл переписывается тем, что отдал источник сейчас.
@@ -6356,8 +6401,12 @@ def data_run(name: str, reset: bool = False, параметры: dict = None) ->
 
     Сам рецепт параметры НЕ меняют: они живут один запуск. Иначе кнопка на экране незаметно
     переписывала бы объявленное методологом.
+
+    `spec` — сам canonical-рецепт, когда вызывающий уже держит его в руках: планировщик рецептов
+    (server/triggers.py) читает стор по арендаторам сам, потому что инжектированный читатель
+    настроен последним HTTP-запросом и в фоне мог бы смотреть на чужого арендатора.
     """
-    r = data_load_recipe(name)
+    r = dict(spec) if spec is not None else data_load_recipe(name)
     if параметры:
         источник = dict(r.get("source") or {})
         источник.update({str(к): v for к, v in параметры.items() if v not in (None, "")})
@@ -7935,13 +7984,85 @@ def _t_feed_scorecard(a):
 # держит цикл навыка (`server/skill_tools.py`, ПРЕДЕЛ_НАБЛЮДЕНИЯ; сторож равенства — в тестах потолка).
 ПРЕДЕЛ_ОТВЕТА_ИНСТРУМЕНТА = 10000
 
+# Усечение по ЗНАЧЕНИЯМ (слово владельца 20.12 «делай все по 1-4 пункту», п. 1). Прогон 20.12: досье
+# pm_opportunity больше потолка, и data_query отвечал «returned: 0, сузьте по полям» — а какие поля есть,
+# модель узнать не могла (data_schema давал только required/hint). Она угадывала графы, получала null и
+# тратила все шаги на перечитывание. Теперь запись, не влезающая целиком, отдаётся ВСЯ по ключам, но с
+# урезанными значениями — и список полей лежит рядом. Целыми записями режем только когда записей так
+# много, что не влезают даже урезанные.
+_БЮДЖЕТЫ_ЗНАЧЕНИЙ = (800, 400, 160, 60)      # знаков на скаляр — от щедрого к минимуму
+_ПОДСКАЗКА_УРЕЗАНИЯ = ("значения усечены по длине, записи все; "
+                    "полное значение поля — data_get с fields=[...]")
+
+
+def _урезать_значение(значение, бюджет: int, глубина: int = 0):
+    """Копия значения под бюджет знаков на скаляр. Ключи не теряются никогда — только хвост длинных
+    строк (с меткой остатка) и элементы длинных списков после первых."""
+    if isinstance(значение, str):
+        if len(значение) <= бюджет:
+            return значение
+        return f"{значение[:бюджет]}…⟨ещё {len(значение) - бюджет} знаков⟩"
+    if isinstance(значение, dict):
+        if глубина >= 3:
+            return {str(k): "…" for k in значение}
+        return {str(k): _урезать_значение(v, бюджет, глубина + 1) for k, v in значение.items()}
+    if isinstance(значение, (list, tuple)):
+        if not значение:
+            return []
+        держать = (3, 2, 1)[min(глубина, 2)]
+        голова = [_урезать_значение(x, бюджет, глубина + 1) for x in значение[:держать]]
+        if len(значение) > держать:
+            голова.append(f"…⟨ещё {len(значение) - держать}⟩")
+        return голова
+    return значение
+
+
+def _поля_записи(запись) -> list:
+    return [str(k) for k in запись.keys()][:80] if isinstance(запись, dict) else []
+
+
+def _объект_в_пределе(объект: dict, предел: int):
+    текст = json.dumps(объект, ensure_ascii=False)
+    return текст if len(текст) <= предел else None
+
+
+def _в_пределе_значений(данные, предел: int):
+    """Список: все записи сразу, но с урезанными значениями. None — записей столько, что не влезают
+    даже при минимальном бюджете."""
+    if not isinstance(данные, list) or not данные:
+        return None
+    for бюджет in _БЮДЖЕТЫ_ЗНАЧЕНИЙ:
+        ряд = [_урезать_значение(x, бюджет) for x in данные]
+        текст = _объект_в_пределе({"truncated": True, "returned": len(ряд), "total": len(данные),
+                                   "values_truncated": True, "values_budget": бюджет,
+                                   "fields": _поля_записи(данные[0]), "hint": _ПОДСКАЗКА_УРЕЗАНИЯ,
+                                   "rows": ряд}, предел)
+        if текст:
+            return текст
+    return None
+
+
+def _запись_в_пределе_значений(запись: dict, предел: int, шапка: str):
+    """Одна запись: ключи и укороченные значения целиком, а не первые знаки JSON с оборванным хвостом."""
+    for бюджет in _БЮДЖЕТЫ_ЗНАЧЕНИЙ:
+        объект = {"truncated": True, "limit": предел, "values_truncated": True, "values_budget": бюджет,
+                  "fields": _поля_записи(запись), "hint": _ПОДСКАЗКА_УРЕЗАНИЯ,
+                  "text": шапка, "record": _урезать_значение(запись, бюджет)}
+        текст = _объект_в_пределе(объект, предел)
+        if текст:
+            return текст
+    return None
+
 
 def _json_в_пределе(данные, предел: int = ПРЕДЕЛ_ОТВЕТА_ИНСТРУМЕНТА) -> str:
     целиком = json.dumps(данные, ensure_ascii=False)
     if len(целиком) <= предел:
         return целиком
     if isinstance(данные, list):
-        влезло = []
+        урезанные = _в_пределе_значений(данные, предел)
+        if урезанные:
+            return урезанные
+        влезло = []                           # записей столько, что не влезают даже урезанные: режем целыми
         for элемент in данные:
             проба = влезло + [элемент]
             if len(json.dumps(проба, ensure_ascii=False)) > предел - 300:
@@ -7949,7 +8070,11 @@ def _json_в_пределе(данные, предел: int = ПРЕДЕЛ_ОТ�
             влезло = проба
         return json.dumps({"truncated": True, "returned": len(влезло), "total": len(данные),
                            "hint": "ответ обрезан по размеру: сузьте выборку (limit, filter, fields)",
-                           "rows": влезло}, ensure_ascii=False)
+                           "fields": _поля_записи(данные[0]) if данные else [], "rows": влезло}, ensure_ascii=False)
+    if isinstance(данные, dict):
+        урезанная = _запись_в_пределе_значений(данные, предел, целиком[:600])
+        if урезанная:
+            return урезанная
     return json.dumps({"truncated": True, "limit": предел,
                        "hint": "ответ обрезан по размеру: сузьте запрос",
                        "text": целиком[:предел - 200]}, ensure_ascii=False)
@@ -11220,6 +11345,52 @@ register_adapter("intake", _adapter_intake, {
     "src_fields": [{"key": "target", "label": "файл или каталог заявок",
                     "placeholder": "~/.ape/files/product/intakes"}]})
 
+_FX_URL = "https://www.cbr-xml-daily.ru/daily_json.js"
+
+
+def _adapter_fx_rates(src: dict) -> list:
+    """pull-адаптер «курсы валют»: ежедневные курсы ЦБ РФ в JSON → записи ref_fx_rate.
+
+    Отдел продукта (заявка pm-001-ref-cron; слово владельца 20.12 «делай все по 1-4 пункту», п. 3):
+    справочник курса нужен калькуляторам без вызова модели и по расписанию. Официальный сайт ЦБ
+    отдаёт XML и не всегда пускает scripted-клиентов, поэтому берём то же daily_json у зеркала;
+    url в рецепте можно сменить на любой источник той же формы. Одна строка = одна валюта:
+    base — код валюты, quote RUB, rate — рублей за 1 единицу base (Value/Nominal: у JPY nominal 10),
+    date — дата курса, synced_at — момент чтения; id устойчив (CBR:USD) — новый день = новая версия
+    той же записи, а не новая запись."""
+    from datetime import timezone
+    url = _guard_url(str(src.get("url") or src.get("target") or _FX_URL).strip())
+    req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "ABOP/1.0"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        data = json.loads(r.read().decode("utf-8", "replace"))
+    valutes = data.get("Valute") if isinstance(data, dict) else None
+    if not isinstance(valutes, dict) or not valutes:
+        raise ValueError("fx_rates: в ответе нет Valute (ожидался daily_json ЦБ)")
+    on = str(data.get("Date") or data.get("Timestamp") or "").strip()
+    дата = on[:10] if re.match(r"^\d{4}-\d{2}-\d{2}", on) else on
+    synced = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    out = []
+    for код, v in valutes.items():
+        if not isinstance(v, dict):
+            continue
+        курс = _cast(v.get("Value"), "float")
+        номинал = _cast(v.get("Nominal"), "int") or 1
+        if курс is None or номинал <= 0:
+            continue
+        out.append({"id": f"CBR:{код}", "base": str(v.get("CharCode") or код).upper(), "quote": "RUB",
+                    "rate": round(курс / номинал, 6), "nominal": номинал,
+                    "name": v.get("Name") or "", "date": дата, "synced_at": synced,
+                    "source": "cbr", "source_url": url})
+    if not out:
+        raise ValueError("fx_rates: в daily_json нет ни одной валюты с курсом")
+    return out
+
+
+register_adapter("fx_rates", _adapter_fx_rates, {
+    "label": "Курсы валют (ЦБ РФ, daily_json)", "category": "api",
+    "egress": "external", "read_only": True, "badge": "egress → анти-SSRF", "requires": [],
+    "src_fields": [{"key": "url", "label": "URL daily_json (опц.)", "placeholder": _FX_URL}]})
+
 AGENT_TOOLS = {
     "read_file": (_t_read, 'прочитать локальный файл — args: {"path": "..."}'),
     "write_file": (_t_write, 'записать файл в ./ape_work — args: {"path": "...", "content": "..."}'),
@@ -11235,13 +11406,15 @@ AGENT_TOOLS = {
                    a.get("fields") if isinstance(a.get("fields"), list) else None,
                    int(a.get("limit", 30)), False, int(a.get("offset", 0) or 0))) or "[]",
         'взять машиночитаемые данные из Data Plane (только свежие) — args: {"entity":"...","filter":{...},'
-        '"fields":[...],"limit":30,"offset":0}; ответ обрезан (truncated) → повтори с offset=returned'),
+        '"fields":[...],"limit":30,"offset":0}; ответ обрезан (truncated): values_truncated → записи все, '
+        'значения урезаны (полное поле — data_get с fields); иначе → повтори с offset=returned'),
     "data_get": (lambda a: _json_в_пределе(data_get(a.get("entity", ""), str(a.get("id", "")),
                                                 fields=a.get("fields") if isinstance(a.get("fields"), list) else None)) or "null",
                  'одна каноническая запись по id — args: {"entity":"...","id":"...","fields":[...]}; '
                  'fields — только нужные графы: длинная запись иначе обрежется'),
     "data_schema": (lambda a: json.dumps(data_schema(a.get("entity", "")), ensure_ascii=False),
-                    'Data Contract сущности (обязательные поля) — args: {"entity":"..."}'),
+                    'Data Contract сущности: обязательные поля и фактические поля записей (fields: имя, тип, '
+                    'размер) — args: {"entity":"..."}'),
     "close_check": (_t_close_check,
                     'ДЕТЕРМИНИРОВАННАЯ проверка готовности периода к закрытию: непроведённые '
                     'документы, документы без основания, незакрытые авансы, неразвёрнутое сальдо — '

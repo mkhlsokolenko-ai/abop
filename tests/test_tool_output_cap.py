@@ -72,3 +72,65 @@ def test_потолок_наблюдения_один_на_ядре_и_цикл�
     блок = исходник[исходник.index("async def _mcp_call"): исходник.index("async def tool_loop")]
     for плохо in (")[:4000]", ")[:6000]"):
         assert плохо not in блок, "тул режет наблюдение собственным литералом, минуя общий потолок: " + плохо
+
+
+class _Стор:
+    """Минимальный canonical store: одна сущность, только последняя версия записей."""
+
+    def __init__(self, записи):
+        self.записи = записи
+
+    def query(self, entity, filters, fields, limit, include_stale, offset):
+        ряд = [dict(r) for r in self.записи[offset:offset + limit]]
+        return [{k: r.get(k) for k in fields} for r in ряд] if fields else ряд
+
+
+_ЗАПИСЬ = {"id": "opp-1", "intake_id": "pm-002", "гипотеза": "г" * 5000, "число": 42,
+           "доказательства": [{"цитата": "ц" * 400, "адрес": f"https://u{i}"} for i in range(30)]}
+
+
+def test_большая_запись_отдаётся_по_ключам_с_урезанными_значениями():
+    """Прогон 20.12: досье pm_opportunity больше потолка, и data_query отвечал «returned: 0, сузьте по
+    полям» — навык считал досье пустым и тратил шаги на перечитывание. Слово владельца «делай все по
+    1-4 пункту»: записи отдаются все, значения урезаны, список полей рядом."""
+    ape.set_record_store(_Стор([_ЗАПИСЬ]))
+    try:
+        инструмент = ape.AGENT_TOOLS["data_query"][0]
+        ответ = json.loads(инструмент({"entity": "pm_opportunity", "limit": 5}))
+        assert len(json.dumps(ответ, ensure_ascii=False)) <= ape.ПРЕДЕЛ_ОТВЕТА_ИНСТРУМЕНТА
+        assert ответ["truncated"] is True and ответ["values_truncated"] is True
+        assert ответ["returned"] == ответ["total"] == 1
+        assert {"гипотеза", "доказательства", "число"} <= set(ответ["fields"])
+        ряд = ответ["rows"][0]
+        assert sorted(ряд) == sorted(_ЗАПИСЬ), "ключи не теряются никогда"
+        assert ряд["число"] == 42
+        assert len(ряд["гипотеза"]) < 1000 and "⟨ещё" in ряд["гипотеза"]
+        assert len(ряд["доказательства"]) < 30 and ряд["доказательства"][-1].startswith("…⟨ещё")
+        # много узких записей: урезанные не влезают — режем целыми, но поля всё равно называем
+        ответ = json.loads(ape._json_в_пределе([{"id": f"R-{i}", "п": "я" * 200} for i in range(200)]))
+        assert ответ["fields"] == ["id", "п"]
+        assert ответ.get("values_truncated") or 0 < ответ["returned"] < ответ["total"] == 200
+    finally:
+        ape.set_record_store(None)
+
+
+def test_одна_длинная_запись_data_get_не_рвётся_посреди():
+    """Та же запись через data_get без fields: раньше — первые 9800 знаков JSON с оборванным хвостом."""
+    разобрано = json.loads(ape._json_в_пределе(_ЗАПИСЬ))
+    assert разобрано["truncated"] is True and разобрано["values_truncated"] is True
+    assert sorted(разобрано["record"]) == sorted(_ЗАПИСЬ) and разобрано["record"]["число"] == 42
+    assert разобрано["text"], "шапка исходного JSON остаётся для контекста"
+
+
+def test_data_schema_показывает_фактические_поля():
+    """Модель узнавала поля только из hint и угадывала («сегмент» → null). Теперь контракт перечисляет
+    поля, лежащие в записях, с типом и размером; `с_полями=False` — прежний ответ."""
+    ape.set_record_store(_Стор([_ЗАПИСЬ]))
+    try:
+        поля = {f["name"]: f for f in ape.data_schema("pm_opportunity")["fields"]}
+        assert поля["гипотеза"] == {"name": "гипотеза", "type": "string", "size": 5000}
+        assert поля["доказательства"]["type"] == "array" and поля["доказательства"]["item_keys"] == ["цитата", "адрес"]
+        assert поля["число"]["type"] == "number"
+        assert "fields" not in ape.data_schema("pm_opportunity", с_полями=False)
+    finally:
+        ape.set_record_store(None)
