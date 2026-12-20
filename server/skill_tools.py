@@ -300,6 +300,10 @@ async def _mcp_конверт(res, *, тул: str, семья: str, прогон
         return res                                        # отказ — текст с причиной
     данные = getattr(res, "data", None)
     if not (isinstance(данные, dict) and "detail" in данные):
+        # Без detail расчёт целиком — сам structuredContent (initiative_score, prioritize mira-calc):
+        # конверт тот же, иначе журнал шага остаётся без него и запись Data Plane не собрать (прогон a08146).
+        if isinstance(данные, dict) and isinstance(данные.get("result"), dict):
+            _КОНВЕРТ.set(dict(данные))
         return mcp_client._ответ(res)
     деталь = данные.pop("detail")
     куски = [str(getattr(б, "text", "") or "") for б in (getattr(res, "content", None) or [])]

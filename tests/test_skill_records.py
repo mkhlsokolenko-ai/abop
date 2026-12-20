@@ -148,8 +148,10 @@ def test_без_контракта_на_запись_или_без_расчёт�
     чтение = {"capability_request": {"modules": [
         {"id": "Оценки инициатив · pm_assessment", "access": "read"},
         {"id": "Иное · pm_other", "access": "write"}]}}
+    пропуск = [{"skill": "idea-scorer", "entity": "pm_assessment", "ids": [], "заметка": "контракт не просит запись"}]
     for контракт in (чтение, {}, {"capability_request": {}}, None):
-        assert _sink(_оценщик(), контракт=контракт) == [], контракт
+        assert _sink(_оценщик(), контракт=контракт) == пропуск, контракт          # пропуск виден в чеке
+    assert _sink({"skill": "devils-advocate"}) == []                             # вне реестра — чека нет
     чек = _sink(_оценщик(с_расчётом=False))[0]
     assert (чек["ids"], чек["заметка"]) == ([], "без расчёта")
     нет = _оценщик(intake_id="не удалось определить")                      # заявку не читала — id взять неоткуда
@@ -157,6 +159,22 @@ def test_без_контракта_на_запись_или_без_расчёт�
     чек = _sink(нет)[0]
     assert (чек["ids"], чек["заметка"]) == ([], "нет intake_id")
     assert dr.count("pm_assessment") == 0
+
+
+def test_контракт_прогона_запись_стора_контракт_под_bundle(monkeypatch):
+    """Прогон получает запись contract_store.get (сам контракт — под «bundle»), а не контракт пакета.
+    Прогон 20.12 a08146: расчёт дошёл до mira-calc, записи не было — верхний уровень записи пуст."""
+    dr = _в_памяти(monkeypatch)
+    запись = {"audit_id": "product-assess-2026", "bundle": КОНТРАКТ, "intake": {"family": "product"}}
+    assert [x["ids"] for x in _sink(_оценщик(), контракт=запись)] == [["asm-pm-002"]]
+    assert dr.get("pm_assessment", "asm-pm-002")["сумма"] == 20
+    чтение = {"bundle": {"capability_request": {"modules": [
+        {"id": "Оценки инициатив · pm_assessment", "access": "read"}]}}, "intake": {}}
+    assert _sink(_оценщик(), контракт=чтение)[0]["ids"] == []                # под bundle — тот же fail-closed
+    конверт = {"intake": {"autonomy_ceiling": "A2"}, "bundle": {}}         # запасной конверт без контракта
+    чек = _sink(_оценщик(), контракт=конверт)[0]
+    assert (чек["ids"], чек["заметка"]) == ([], "контракт не просит запись")
+    assert dr.count("pm_assessment") == 1
 
 
 def test_ошибка_записи_не_роняет_прогон(monkeypatch):

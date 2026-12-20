@@ -208,8 +208,11 @@ def _ранги(r: dict, ctx: dict) -> tuple[list[dict], str]:
 
 
 def _разрешено(contract: dict | None, entity: str) -> bool:
-    """Контракт агента просит запись в сущность — только тогда и пишем (fail-closed)."""
-    модули = ((contract or {}).get("capability_request") or {}).get("modules") or []
+    """Контракт агента просит запись в сущность — только тогда и пишем (fail-closed).
+    Прогон получает запись стора контрактов (`contract_store.get`: сам контракт — под «bundle»),
+    а не контракт пакета: читая верхний уровень, чек был пуст и пропуск не был виден (прогон a08146)."""
+    c = contract or {}
+    модули = (((c.get("bundle") or c).get("capability_request")) or {}).get("modules") or []
     return any(isinstance(m, dict) and m.get("access") == "write"
                and str(m.get("id") or "").split("·")[-1].strip() == entity for m in модули)
 
@@ -228,10 +231,14 @@ async def sink(results, *, contract: dict | None, actor: str = "", trace_id: str
     чеки: list[dict] = []
     for r in results or []:
         навык = str(r.get("skill") or "") if isinstance(r, dict) else ""
-        if навык not in РЕЕСТР or not _разрешено(contract, РЕЕСТР[навык][0]):
+        if навык not in РЕЕСТР:
+            continue
+        entity = РЕЕСТР[навык][0]
+        if not _разрешено(contract, entity):      # пропуск — тоже чек: тихий пропуск прогон 20.12 не выдал
+            чеки.append({"skill": навык, "entity": entity, "ids": [], "заметка": "контракт не просит запись"})
             continue
         try:
             чеки.append(await asyncio.to_thread(_записать, r, {"actor": actor, "trace_id": trace_id}))
         except Exception as ex:  # noqa: BLE001
-            чеки.append({"skill": навык, "entity": РЕЕСТР[навык][0], "ошибка": f"{type(ex).__name__}: {ex}"})
+            чеки.append({"skill": навык, "entity": entity, "ошибка": f"{type(ex).__name__}: {ex}"})
     return чеки

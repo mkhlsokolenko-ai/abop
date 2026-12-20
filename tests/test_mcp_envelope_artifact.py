@@ -105,6 +105,26 @@ def test_без_detail_сервер_читается_как_прежде(monkeyp
     assert not сохранено
 
 
+def test_без_detail_конверт_расчёта_всё_равно_попадает_в_журнал(monkeypatch):
+    """initiative_score и prioritize mira-calc присылают расчёт без detail: конверт — сам structuredContent.
+    Прогон 20.12 a08146: расчёт дошёл, записи Data Plane не было — журнал шага остался без конверта."""
+    _реестр("product")
+    _поставить(monkeypatch, _ответ(деталь=None))
+
+    async def конверт_после(res=None):
+        skill_tools._КОНВЕРТ.set({})                 # как tool_loop перед каждым вызовом
+        if res is None:                              # чтение внутри задачи: снаружи contextvars не видно
+            await skill_tools._mcp_call("idea-scorer", ВЫЗОВ, {}, actor="qa", safety={}, family="product")
+        else:
+            await skill_tools._mcp_конверт(res, тул=ВЫЗОВ, семья="product", прогон="", actor="qa")
+        return dict(skill_tools._КОНВЕРТ.get())
+
+    конверт = asyncio.run(конверт_после())
+    assert конверт["result"] == КОНВЕРТ["result"] and конверт["tool"] == "unit_economics"
+    не_расчёт = SimpleNamespace(data={"b": 2, "a": 1}, content=[SimpleNamespace(text="x")])
+    assert asyncio.run(конверт_после(не_расчёт)) == {}
+
+
 def test_мелкий_detail_остаётся_в_наблюдении(monkeypatch):
     _реестр("product")
     сохранено = _поставить(monkeypatch, _ответ(деталь="помесячной модели нет"))
