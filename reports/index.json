@@ -1715,7 +1715,10 @@
   "name": "Требования и критерии приёмки (БФТ, истории, сценарии)",
   "for_skills": [
    "bft-draft",
-   "user-stories"
+   "user-stories",
+   "prd-writer",
+   "brd-nfr",
+   "acceptance-criteria"
   ],
   "layout": [
    {
@@ -2499,7 +2502,10 @@
   "name": "Аналитическая записка (рынок, конкуренты, источники)",
   "for_skills": [
    "market-research",
-   "researcher"
+   "researcher",
+   "deep-research",
+   "market-sizing",
+   "competitive-analysis"
   ],
   "layout": [
    {
@@ -3182,7 +3188,8 @@
   "name": "Статус-отчёт проекта (RAG) и недельная сводка",
   "for_skills": [
    "status-report",
-   "weekly-update"
+   "weekly-update",
+   "stakeholder-update"
   ],
   "layout": [
    {
@@ -4510,7 +4517,10 @@
  "metrics": {
   "name": "Дерево метрик и спецификация дашборда",
   "for_skills": [
-   "dashboard-builder"
+   "dashboard-builder",
+   "metrics",
+   "metrics-review",
+   "okr"
   ],
   "layout": [
    {
@@ -4938,7 +4948,8 @@
    "mlsdd-writer",
    "rag-architect",
    "memory-architect",
-   "agent-design-writer"
+   "agent-design-writer",
+   "wireframe"
   ],
   "layout": [
    {
@@ -6144,7 +6155,8 @@
  "review": {
   "name": "Заключение по ревью спецификации",
   "for_skills": [
-   "spec-reviewer"
+   "spec-reviewer",
+   "usability-review"
   ],
   "layout": [
    {
@@ -6362,7 +6374,8 @@
  "eval": {
   "name": "План проверки и eval-датасет",
   "for_skills": [
-   "eval-generator"
+   "eval-generator",
+   "experiment"
   ],
   "layout": [
    {
@@ -6584,7 +6597,9 @@
    "one-three-one",
    "idea-selector",
    "idea-scorer",
-   "devils-advocate"
+   "devils-advocate",
+   "business-canvas",
+   "wsjf"
   ],
   "layout": [
    {
@@ -6989,7 +7004,9 @@
   "name": "Обследование клиента (JTBD, интервью с ICP)",
   "for_skills": [
    "jtbd-formulator",
-   "icp-interviewer"
+   "icp-interviewer",
+   "summarize-interview",
+   "cjm"
   ],
   "layout": [
    {
@@ -7814,7 +7831,8 @@
  "plan": {
   "name": "Справка о смещении сроков проекта",
   "for_skills": [
-   "plan-shift"
+   "plan-shift",
+   "roadmap-update"
   ],
   "layout": [
    {

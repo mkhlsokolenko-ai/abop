@@ -1,7 +1,7 @@
 ---
 name: okr
 description: Формулирует OKR: амбициозную цель, 3–5 измеримых ключевых результатов с базой и целью, инициативы и контрольные точки. Вызывать, когда нужно перевести стратегию/приоритеты в измеримые цели на период.
-families: [product, management, analytics]
+families: [product]
 tools: data_query, data_get, data_schema
 ---
 

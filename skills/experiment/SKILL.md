@@ -1,7 +1,7 @@
 ---
 name: experiment
 description: Проектирует проверочный эксперимент/A-B: гипотеза, метрика, MDE, размер выборки, длительность, guardrail-метрики, критерий остановки и разбор результата. Вызывать, когда нужно проверить гипотезу измерением.
-families: [product, analytics]
+families: [product]
 tools: data_query, data_get, data_schema, calc, sandbox_python
 ---
 

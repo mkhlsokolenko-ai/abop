@@ -1,7 +1,7 @@
 ---
 name: metrics
 description: Строит дерево метрик: северная звезда, input/output/guardrail метрики, формулы, источники, частоту, владельцев и целевые значения. Вызывать, когда нужно определить, какими метриками измерять продукт или инициативу и как они связаны с целью.
-families: [product, analytics, management]
+families: [product]
 tools: data_query, data_get, data_schema
 ---
 

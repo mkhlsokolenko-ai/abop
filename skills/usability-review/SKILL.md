@@ -1,7 +1,7 @@
 ---
 name: usability-review
 description: Ревьюит прототип/экран/каркас по эвристикам: находит проблемы с критичностью, свидетельством и рекомендацией. Вызывать, когда нужно проверить удобство интерфейса до разработки или после изменений.
-families: [product, research]
+families: [product]
 tools: data_query, data_get, data_schema
 ---
 

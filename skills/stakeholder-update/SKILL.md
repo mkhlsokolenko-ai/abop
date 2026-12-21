@@ -1,7 +1,7 @@
 ---
 name: stakeholder-update
 description: Пишет краткий апдейт для заказчиков и руководителей: статус, главное, изменения, риски, решения и что нужно от читателя. Вызывать, когда нужно отчитаться перед стейкхолдерами по периоду или событию.
-families: [product, management]
+families: [product]
 tools: data_query, data_get, data_schema, bus_events, bookstack_publish
 ---
 

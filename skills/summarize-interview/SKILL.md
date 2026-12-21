@@ -1,7 +1,7 @@
 ---
 name: summarize-interview
 description: Разбирает реальную расшифровку интервью клиента: цитаты, боли, JTBD, текущие решения, возражения, противоречия, инсайты и пробелы. Вызывать, когда есть текст/расшифровка интервью и нужна выжимка на фактах.
-families: [product, research]
+families: [product]
 tools: data_query, data_get, data_schema
 ---
 

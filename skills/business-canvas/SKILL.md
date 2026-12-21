@@ -1,7 +1,7 @@
 ---
 name: business-canvas
 description: Заполняет Business Model Canvas из 9 блоков на фактах инициативы: сегменты, ценность, каналы, отношения, доходы, ресурсы, активности, партнёры, издержки — с гипотезами и способом проверки. Вызывать, когда нужно описать и проверить бизнес-модель идеи или продукта.
-families: [product, management, analytics]
+families: [product]
 tools: data_query, data_get, data_schema, web_search, web_reader, market_intel
 ---
 

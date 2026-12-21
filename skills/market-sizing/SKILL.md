@@ -1,7 +1,7 @@
 ---
 name: market-sizing
 description: Считает TAM/SAM/SOM снизу-вверх с множителями, источниками, допущениями и чувствительностью. Вызывать, когда нужен размер рынка под продуктовую гипотезу или инициативу, а не лозунг «нам хватит 1% рынка».
-families: [product, analytics, finance, research]
+families: [product]
 tools: web_search, web_reader, market_intel, open_data, data_query, data_get, data_schema
 ---
 
