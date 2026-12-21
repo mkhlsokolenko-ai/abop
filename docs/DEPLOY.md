@@ -993,6 +993,8 @@ echo "VAST_API_KEY=$(cat /root/.vast_api_key)" >> /opt/abop/.env && docker resta
 
 ## Журнал решений
 
+- 2026-12-21 16:10 МСК — Выкат `c081161` поверх `f0dc7f9`: main HEAD — сводка из выбранной таблицы чата (`29eb590`) и журнал выкатов; 2 файла — `desktop/ui/core/wire113.js`, `server/department_tools.py`. Ворота 4232 passed / 13 skipped / 1 xfailed, gitignore 1 passed, `_startup()` 81 таблица, upgrade 81→81. Health 200, рестартов и traceback 0, 2 файла совпали на хосте и в контейнере. Откат: `prev-f0dc7f9` + `_rollback_f0dc7f9.tar`.
+
 - 2026-12-21 15:26 МСК — Выкат `c842661` поверх `a947d79`: LLM Proxy — пустые состояния, проверка подключения с введённым ключом, перезагрузка кэша после удаления провайдера. Ворота 4219 passed / 12 skipped / 1 xfailed, gitignore 1 passed, `_startup()` 81 таблица, upgrade 81→81. Health 200, рестартов и traceback 0, 3 файла совпали на хосте и в контейнере. Откат: `prev-a947d79` + `_rollback_a947d79.tar`.
 
 - 2026-12-21 15:46 МСК — Выкат `f0dc7f9` поверх `c842661`: Настройки без разделов ниже «Наблюдаемости»; шторка навыка — семья дропдауном, дубль убран, поля шаблона результата строкой через запятую, контракт раскрываемый; рецепт — source с подразделами и map раскрываемые, подписи по шагам. Ворота 4224 passed / 12 skipped / 1 xfailed, gitignore 1 passed, `_startup()` 81 таблица, upgrade 81→81. Health 200, рестартов и traceback 0, 3 файла совпали на хосте и в контейнере. Откат: `prev-c842661` + `_rollback_c842661.tar`.
