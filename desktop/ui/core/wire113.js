@@ -2170,6 +2170,8 @@ async function liveToolPick13() {
   const on = (idT) => выбрано.includes(idT);
   display8("Инструменты разговора" + (выбрано.length ? " · подключено: " + выбрано.length : ""),
     help8("Подключённый инструмент модель вызывает сама, когда он нужен для ответа: посчитает, прочитает источник, сверит с данными. Из чата доступны только чтение и расчёты. Выбор действует на весь разговор — снимите отметку, чтобы отключить.")
+    + (список.some(x => x.id === "таблицы-сводка")
+      ? entry("summary13", "Сделать сводку", "Выбрать одну таблицу и получить CSV", "board") : "")
     + (список.length
       ? список.map((т, i) => entry("toolOn13:" + i, т.title, (т.desc || "").slice(0, 130), т.иконка || "gear", "", on(т.id) ? "on" : "")).join("")
       : empty("Подключать нечего: у вашего отдела и навыков чата нет инструментов чтения и расчёта.")),
@@ -2775,6 +2777,36 @@ async function liveToolsModal13() {
 // Файлы тула (жалоба 15.12: «как приложить файл для распознавания — ни путь, ни действие
 // указать нельзя»): имя → base64, уезжают с параметрами тем же ToolRunIn, что и агентам.
 const liveToolFiles13 = new Map();
+const summaryOriginals13 = new WeakMap();
+function summaryFile13(name) { return /[.](csv|xlsx|xls)$/i.test(name); }
+async function openSummary13() {
+  const t = c;
+  if (!liveTools13) await loadTools13();
+  if (t !== c) return;
+  const i = liveTools13?.findIndex(x => x.id === "таблицы-сводка") ?? -1;
+  if (i < 0) return notify12("Сводка недоступна в этом отделе");
+  await liveToolCard13(i);
+}
+function summaryFields13() {
+  const options = (c.attachments13 || []).map((item, i) => {
+    if (!summaryFile13(item.name)) return "";
+    const available = !!(item.file || summaryOriginals13.get(item));
+    return '<option value="' + i + '"' + (available ? '' : ' disabled') + '>' + esc(item.name)
+      + ' · №' + (i + 1) + (available ? '' : ' · выберите оригинал заново') + '</option>';
+  }).join('');
+  return (options ? '<label>Таблица из текущего чата<select id="summaryFile13"><option value="">Выберите файл</option>' + options + '</select></label>' : '')
+    + '<label>Группировать по<input id="summaryGroup13" placeholder="region"></label>'
+    + '<label>Суммировать колонку<input id="summaryAmount13" placeholder="amount"></label>'
+    + '<label>Порядок сумм<select id="summaryOrder13"><option value="desc">Сначала большие</option><option value="asc">Сначала маленькие</option></select></label>'
+    + help8("Итог включает число строк по каждой группе. Один выбранный файл отправится в расчёт целиком.");
+}
+function summaryInputs13() {
+  const группировки = id("summaryGroup13").value.split(",").map(x => x.trim()).filter(Boolean);
+  const amount = id("summaryAmount13").value.trim();
+  if (!группировки.length || !amount) throw new Error("Укажите колонки группировки и суммы");
+  return { группировки, меры: { сумма: "сумма " + amount, количество: "количество" },
+    сортировка: "сумма", по_убыванию: id("summaryOrder13").value === "desc" };
+}
 async function liveToolCard13(i) {
   const т = liveTools13 && liveTools13[i]; if (!т) return;
   liveRoute13("tool13");
@@ -2787,10 +2819,15 @@ async function liveToolCard13(i) {
         вЧате ? "chip13" : "outline", "Действует на весь текущий разговор"))
       : "")
     + (т.контракт ? "<b>Контракт</b><pre class='v8box'>" + esc(т.контракт) + "</pre>" : "")
-    + toolFields13(т)
+    + (т.id === "таблицы-сводка" ? summaryFields13() + "<details><summary>Расширенные параметры вместо простой формы</summary>" + toolFields13(т) + "</details>" : toolFields13(т))
     + entry("toolFile13", "Прикрепить файл", "pdf, docx, xlsx, csv, txt — уйдут в тул", "clip")
     + '<div class="list10" id="toolFiles13"></div>',
-    primary("toolGo13:" + i, "Пустить") + out("close", "Отмена"));
+    primary("toolGo13:" + i, т.id === "таблицы-сводка" ? "Сделать сводку" : "Пустить") + out("close", "Отмена"));
+  const select = id("summaryFile13");
+  if (select) {
+    select.items13 = [...(c.attachments13 || [])];
+    select.onchange = () => { liveToolFiles13.clear(); toolFilesDraw13(); };
+  }
 }
 // Поля тула — форма из контракта каталога (args_schema: {ключ: {тип, название, пример, обязательно,
 // варианты}}), его держит платформа: новый тул получает форму без правки клиента. Тул без схемы
@@ -2843,11 +2880,19 @@ function toolFilesDraw13() {
 }
 function liveToolFilePick13() {
   const inp = document.createElement("input");
-  inp.type = "file"; inp.multiple = true;
+  const box = id("toolFiles13"), summary = !!id("summaryGroup13");
+  inp.type = "file"; inp.multiple = !summary;
+  if (summary) inp.accept = ".csv,.xlsx,.xls";
   inp.onchange = async () => {
+    if (!box || box !== id("toolFiles13")) return;
     for (const f of [...(inp.files || [])]) {
       if (f.size > 25 * 1024 * 1024) { notify12("«" + f.name + "» больше 25 МБ — в тул не уедет"); continue; }
-      liveToolFiles13.set(f.name, await b64_13(f));
+      if (summary) {
+        if (!summaryFile13(f.name) || !f.size) return warn("Выберите непустой CSV или Excel-файл");
+        liveToolFiles13.clear();
+        if (id("summaryFile13")) id("summaryFile13").value = "";
+      } else if (liveToolFiles13.has(f.name)) return warn("Файл с таким именем уже выбран");
+      liveToolFiles13.set(f.name, f);
     }
     toolFilesDraw13();
   };
@@ -2856,26 +2901,50 @@ function liveToolFilePick13() {
 async function liveToolRun13(т) {
   if (!т) return;
   let вход = {};
-  try { вход = toolInputs13(т); }
+  const box = id("toolFiles13"), t = c;
+  if (!box || box.dataset.busy) return;
+  const summary = т.id === "таблицы-сводка";
+  try { вход = summary && !modal.querySelector("details[open]") ? summaryInputs13() : toolInputs13(т); }
   catch (e) { warn((e && e.message) || 'Параметры — некорректный JSON, например {"период": "ноябрь"}'); return; }
-  const файлы = {};
-  for (const [имя, д] of liveToolFiles13) if (д) файлы[имя] = д;
+  const chosen = [...liveToolFiles13.values()];
+  const selection = id("summaryFile13")?.value;
+  if (summary && selection) {
+    const item = id("summaryFile13").items13[+selection];
+    if (!t.attachments13?.includes(item)) return warn("Вложение изменилось. Откройте сводку заново");
+    const file = item?.file || summaryOriginals13.get(item);
+    if (!file) return warn("Оригинал недоступен. Выберите файл заново");
+    chosen.push(file);
+  }
+  if (summary && chosen.length !== 1) return warn("Выберите одну таблицу из чата или с компьютера");
+  const файлы = Object.create(null);
+  box.dataset.busy = "1";
+  try {
+    for (const file of chosen) {
+      if (!file.size || file.size > 25 * 1024 * 1024) throw new Error();
+      файлы[file.name] = await b64_13(file);
+    }
+  } catch {
+    delete box.dataset.busy;
+    if (box === id("toolFiles13")) warn("Проверьте файлы: они должны читаться и занимать от 1 байта до 25 МБ каждый");
+    return;
+  }
+  if (box !== id("toolFiles13") || !modal.open || t !== c) { delete box.dataset.busy; return; }
   notify12("Пускаю тул — песочница и распознавание могут занять десятки секунд");
   const р = await api(M + "/abop-tools/run", {
     method: "POST",
     body: JSON.stringify(Object.assign({ тул: т.id, вход }, Object.keys(файлы).length ? { файлы } : {})),
   }).catch((e) => e);
+  delete box.dataset.busy;
+  if (box !== id("toolFiles13") || !modal.open || t !== c) return;
+  if (р instanceof Error || !р || р["ok"] === false) return warn(р?.message || р?.ошибка || "Не удалось выполнить расчёт");
   liveRoute13("toolGo13");
-  if (р instanceof Error || !р || р["ok"] === false) {
-    return display8("Тул · " + т.title, help8("Не пустился: " + (р.message || (р && р["ошибка"]) || "сеть")),
-      out("tool13:" + liveTools13.indexOf(т), "Назад") + out("close", "Закрыть"));
-  }
   const арты = р["артефакты"] || [];
   const потеряны = р["потеряны"] || [];
   display8("Тул · " + т.title + " — результат",
-    "<pre class='v8box'>" + esc(JSON.stringify(р["результат"] ?? {}, null, 1).slice(0, 1600)) + "</pre>"
+    (summary ? help8("Исходный файл: " + chosen[0].name + (арты.length ? "" : " · CSV недоступен, показано только превью")) : "")
+    + "<pre class='v8box'>" + esc(JSON.stringify(р["результат"] ?? {}, null, 1).slice(0, 1600)) + "</pre>"
     + (арты.length ? "<b>Артефакты</b>" + арты.map((а) => entry("toolSave13:" + encodeURIComponent(а["id"]) + ":" + encodeURIComponent(String(а["имя"] || а["id"])),
-      String(а["имя"] || а["id"]), а["размер"] != null ? Math.round(+а["размер"] / 1024) + " КБ · в «Загрузки»" : "в «Загрузки»", "download")).join("") : "")
+      String(а["имя"] || а["id"]), а["размер"] != null ? (+а["размер"] < 1024 ? +а["размер"] + " Б" : Math.round(+а["размер"] / 1024) + " КБ") + " · в «Загрузки»" : "в «Загрузки»", "download")).join("") : "")
     + (потеряны.length ? help8("Потеряны (превысили кап песочницы): " + потеряны.join(", ")) : ""),
     out("close", "Закрыть"));
 }
@@ -3853,6 +3922,7 @@ function liveAct(key) {
   // Каталог тулов открываем только по прямому ключу «toolList» из этого меню.
   if (key === "toolList" && ME && ME.authed) { void liveToolsModal13(); return true; }
   if (a === "tool13" && liveTools13 && liveTools13[+n]) { void liveToolCard13(+n); return true; }
+  if (a === "summary13") { void openSummary13(); return true; }
   if (a === "toolFile13") { liveToolFilePick13(); return true; }
   if (a === "toolDel13") { liveToolFiles13.delete(decodeURIComponent(n)); toolFilesDraw13(); return true; }
   if (a === "toolGo13" && liveTools13) { void liveToolRun13(liveTools13[+n]); return true; }
@@ -3903,7 +3973,8 @@ async function openThread(i) {
   t.messages = toMessages(Array.isArray(история) ? история : ((история && история.messages) || []));
   // вложения нити = то, что сейчас в контексте разговора (чипы в композере)
   if (Array.isArray(файлы) && !t.uploading13 && !preparing13.has(t)) {
-    t.attachments13 = [...файлы.map(f => ({ name: f.name, id: f.id, state: "Принят" })), ...(pendFiles13.get(t) || [])];
+    const known = new Map((t.attachments13 || []).filter(x => x.id != null).map(x => [x.id, x]));
+    t.attachments13 = [...файлы.map(f => known.get(f.id) || { name: f.name, id: f.id, state: "Принят" }), ...(pendFiles13.get(t) || [])];
     t.files = t.attachments13.map(x => x.name);
   }
   c = t; render("chat");
@@ -4050,6 +4121,7 @@ async function flushFiles13(t) {
           method: "POST", body: JSON.stringify({ name: item.name, data_b64: await b64_13(item.file) }),
         });
         if (!r?.ok || r.id == null) throw new Error("нет подтверждения");
+        if (summaryFile13(item.name) && item.file) summaryOriginals13.set(item, item.file);
         item.id = r.id; item.state = "Принят"; delete item.file;
       } catch { item.state = "Не загрузился"; }
     }

@@ -73,6 +73,25 @@ def найти(имя: str, семья: str) -> dict | None:
     return None
 
 
+def _параметры_сводки(args: dict, файлы: dict) -> None:
+    if len(файлы) != 1 or not str(next(iter(файлы))).lower().endswith((".csv", ".xlsx", ".xls")) or not all(файлы.values()):
+        raise RuntimeError("Для сводки выберите один непустой CSV или Excel-файл")
+    поле = str(args.get("сортировка") or "").strip()
+    if not поле:
+        return
+    группы, меры = args.get("группировки"), args.get("меры")
+    if not isinstance(группы, list) or not isinstance(меры, dict):
+        raise RuntimeError("Укажите группировки и меры для сводки")
+    доступные = [*группы, *меры]
+    if поле not in доступные:
+        части = поле.rsplit(None, 1)
+        if len(части) != 2 or части[1].upper() not in ("ASC", "DESC") or части[0] not in доступные:
+            raise RuntimeError("Сортировка: выберите колонку группировки или итоговую меру")
+        поле, направление = части
+        args["по_убыванию"] = направление.upper() == "DESC"
+    args["сортировка"] = поле
+
+
 def вызвать_эфемерно(тул: dict, args: dict) -> dict:
     """Поднять тул на время вызова и убить после него.
 
@@ -92,6 +111,8 @@ def вызвать_эфемерно(тул: dict, args: dict) -> dict:
     файлы = args.pop("файлы", None) or {}
     if not isinstance(файлы, dict):
         raise RuntimeError("файлы тула: ожидается словарь {имя: base64}")
+    if тул.get("id") == "таблицы-сводка":
+        _параметры_сводки(args, файлы)
     out = sandbox.тул_исполнить(str(тул["образ"]), тул.get("команда") or [], args,
                                 файлы=файлы, сеть=тул.get("сеть") or False,
                                 домены=[str(д) for д in (тул.get("домены") or [])],

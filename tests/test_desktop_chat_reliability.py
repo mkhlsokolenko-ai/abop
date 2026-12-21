@@ -39,9 +39,10 @@ def test_upload_retry_and_job_poll():
     for name in ('flushFiles13', 'livePollRuns13', 'loadRuns', 'livePickRun13'):
         start = wire.index('async function ' + name + '(')
         functions.append(wire[start:wire.index('\n}', start) + 2])
+    functions.append(next(line for line in wire.splitlines() if line.startswith('function summaryFile13(')))
     subprocess.run(['node'], input=('\n'.join(functions) + '''
 const assert = require('node:assert/strict');
-const M = '', c = {}, view = '', notify12 = () => {}, b64_13 = async x => x;
+const M = '', c = {}, summaryOriginals13 = new WeakMap(), view = '', notify12 = () => {}, b64_13 = async x => x;
 const liveIds = new Map([[c, 7]]), pendFiles13 = new Map(), watchJobs13 = new Map();
 const items = [1, 2].map(file => ({file, name:'same.csv'}));
 pendFiles13.set(c, items);
