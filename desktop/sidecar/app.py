@@ -430,6 +430,17 @@ def me_workspace():
         return {"отдел": "", "профиль": None, "полный_рейл": True, "почему": e.detail}
 
 
+@app.post("/api/me/workspace")
+def me_workspace_choose(body: dict | None = None) -> dict:
+    """Личный выбор места (ADR-099): право решает сервер — сайдкар только передаёт выбор."""
+    from . import abop_client as abop
+    try:
+        return abop._req("POST", "/api/me/workspace", body={"отдел": str((body or {}).get("отдел") or "")},
+                         timeout=15)
+    except Exception as ex:  # noqa: BLE001
+        raise HTTPException(_код_отказа(ex), str(ex)[:400]) from ex
+
+
 @app.get("/api/vertical")
 def vertical() -> dict:
     """Профиль активной вертикали для оболочки.

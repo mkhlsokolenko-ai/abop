@@ -18,7 +18,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from cli import ape
 
 from .. import access, audit_store, families_store, ika, slava
-from ..deps import can_see_family, require_level, сквозной, user
+from ..deps import _uid_of, can_see_family, require_level, сквозной, user
 
 router = APIRouter()
 
@@ -254,28 +254,85 @@ async def family_delete(fid: str, u: dict = Depends(user)) -> dict:
 
 
 # ── ADR-099: рабочее место = отдел. Профиль места живёт в семье, доступ — department из JWT ──
+# 21.12 (слово владельца «переключение»): мест у человека может быть несколько — отдел из JWT и
+# отделы личных строк прав с `dept` (доп роль из другого отдела); администратору открыты все.
+# Текущее место — личный выбор (prefs, переживает устройство), смена — в шапке тонкого клиента.
+_КЛЮЧ_МЕСТА = "abop113.dept"
+
+
+async def _места(u: dict) -> list[dict]:
+    """Список мест субъекта [{id, title}]: department из JWT ∪ отделы эффекта прав; admin — весь
+    реестр. Неизвестные реестру id не входят: пульт по ним всё равно пуст. JWT-отдел — первым:
+    без личного выбора место определяется доступом, не установкой."""
+    from ..rights import gates
+    if сквозной(u):                              # G12: полный рейл — admin, «*» у не-админа — через гейт level
+        return [{"id": f["id"], "title": f.get("title") or f["id"]} for f in await families_store.all()]
+    eff = gates.effect()
+    ids: list[str] = []
+    for d in [str(u.get("department") or "").strip()] + [str(x) for x in ((eff.depts if eff else None) or [])]:
+        d = d.strip()
+        if d and d != "*" and d not in ids:
+            ids.append(d)
+    места = []
+    for d in ids:
+        fam = await families_store.get(d)
+        if fam:
+            места.append({"id": d, "title": fam.get("title") or d})
+    return места
+
+
+async def _выбор_места(u: dict) -> str:
+    """Личный выбор места из prefs (пусто — не выбирал). Стор недоступен — как не выбирал."""
+    from .. import prefs_store
+    try:
+        return str(((await prefs_store.все(_uid_of(u))) or {}).get(_КЛЮЧ_МЕСТА) or "")
+    except Exception:  # noqa: BLE001 — prefs — удобство, место определяется доступом
+        return ""
+
+
 @router.get("/api/me/workspace")
 async def me_workspace(u: dict = Depends(user)) -> dict:
-    """Профиль рабочего места по JWT: у пользователя с department=pm — разделы,
-    термины, начальный экран, панели, агенты и тулы отдела «управление проектами».
-    Всё как у вертикали, но БЕЗ установки: место приходит доступом. Администратор
-    (department=*) получает полный рейл — профиль места не назначается."""
+    """Профиль рабочего места: у пользователя с department=pm — разделы, термины, начальный
+    экран, панели отдела. Всё как у вертикали, но БЕЗ установки: место приходит доступом.
+    `отделы` — все места человека, `отдел` — текущее (личный выбор, иначе отдел из JWT).
+    Администратор (department=*) получает полный рейл — профиль места не назначается, но
+    список мест у него весь реестр и выбор тоже личный (чей пульт открыть)."""
+    места = await _места(u)
+    ids = [м["id"] for м in места]
+    выбор = await _выбор_места(u)
+    if сквозной(u):
+        текущий = выбор if выбор in ids else ""
+        return {"отдел": текущий, "отделы": места, "профиль": None,
+                "почему": "полный рейл", "полный_рейл": True, "ика": None}
     dept = str(u.get("department") or "").strip()
-    if сквозной(u):                              # G12: полный рейл — admin, «*» у не-админа — через гейт level
-        return {"отдел": "*", "профиль": None, "почему": "полный рейл", "полный_рейл": True}
-    if not dept:
-        return {"отдел": "", "профиль": None,
+    текущий = выбор if выбор in ids else (ids[0] if ids else dept)
+    if not текущий:
+        return {"отдел": "", "отделы": места, "профиль": None,
                 "почему": "отдел не назначен — только общее (fail-closed, решение 17.12)",
-                "полный_рейл": False}
-    fam = await families_store.get(dept)
+                "полный_рейл": False, "ика": None}
+    fam = await families_store.get(текущий)
     if not fam:
-        return {"отдел": dept, "профиль": None, "почему": "отдел не найден", "полный_рейл": False}
+        return {"отдел": текущий, "отделы": места, "профиль": None, "почему": "отдел не найден",
+                "полный_рейл": False, "ика": None}
     проф = fam.get("профиль_места") or {}
-    return {"отдел": dept, "название": fam.get("title") or dept,
+    return {"отдел": текущий, "название": fam.get("title") or текущий, "отделы": места,
             "профиль": проф or None,
             "полный_рейл": not проф,
             "почему": "" if проф else "профиль места не задан — полный рейл",
             "ика": None}   # ИКА подтянется пультом отдельно; здесь только место
+
+
+@router.post("/api/me/workspace")
+async def me_workspace_choose(body: dict, u: dict = Depends(user)) -> dict:
+    """Личный выбор места из списка (`отдел`: id семьи; пусто — сброс). Право решает список:
+    чужой отдел не примется. Пишется в prefs — переживает устройство; ответ как у GET."""
+    места = await _места(u)
+    fid = str((body or {}).get("отдел") or "").strip()
+    if fid and fid not in {м["id"] for м in места}:
+        raise HTTPException(409, "это место вам не назначено")
+    from .. import prefs_store
+    await prefs_store.записать(_uid_of(u), _КЛЮЧ_МЕСТА, fid)
+    return await me_workspace(u)
 
 
 @router.put("/api/families/{fid}/workspace")

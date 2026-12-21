@@ -1681,6 +1681,10 @@
 ],
 [
 "POST",
+"/api/me/workspace"
+],
+[
+"POST",
 "/api/memory/{scope}"
 ],
 [

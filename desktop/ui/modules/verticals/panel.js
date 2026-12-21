@@ -218,12 +218,9 @@ export async function mount(root, ctx) {
       <div id="vBody">${вкладка === "состав" ? составHTML(в)
         : вкладка === "влияние" ? влияниеHTML(в) : нуженHTML(в)}</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding-top:6px;border-top:1px solid var(--line)">
-        ${в["годен"] ? `<button data-do="install" style="${BTN_OK}">${icon("download")}${
-          в["установлена"] ? "Поставить заново" : "Установить"}</button>` : ""}
-        ${в["установлена"] ? `<button data-do="zero-scan" style="${BTN}">${icon("play")}Нулевой прогон</button>` : ""}
-        ${в["установлена"] && !активна(в.id) ? `<button data-do="activate" style="${BTN}">Сделать активной</button>` : ""}
         ${в["установлена"] ? `<button data-do="baseline" style="${BTN_GHOST}">Точка отсчёта</button>` : ""}
       </div>
+      <div style="font-size:12px;color:var(--ink-2);line-height:1.5">Установка, нулевой прогон и представление по умолчанию — на веб-платформе: «Настройки» → «Вертикали». Здесь пакет можно только посмотреть.</div>
     </div>`;
     const ov = modal(в["название"] || в.id, тело(), null, null,
                      { width: "640px", kicker: "вертикаль · " + (в["версия"] || "без версии") });
@@ -237,8 +234,6 @@ export async function mount(root, ctx) {
         const что = b.dataset.do;
         ov.close(false);
         if (что === "baseline") показатьБазу(в.id);
-        else действие(в.id, что, что === "install" ? "Установка"
-                      : что === "zero-scan" ? "Нулевой прогон" : "Переключение");
       });
     };
     подвязать();

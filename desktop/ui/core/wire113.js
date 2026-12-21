@@ -537,7 +537,7 @@ async function loadAgents() {
 // чужие — под «Другие отделы». Иконка сверху сбрасывает контекст поручения не выходя из меню.
 const ДЕПТ_СЕМЬЯ = ["management", "audit", "finance"];   // порядок deptNames мокапа
 function livePick13() {
-  const семья = ДЕПТ_СЕМЬЯ[dept] || "";
+  const семья = семьяМеста13();
   const ряд = (j) => entry("use:" + j, A[j][0], A[j][2] || A[j][3] || "", A[j][1], "", !c.team && c.agent === j ? "on" : "");
   const свои = [], чужие = [];
   A.forEach((t, j) => { if (j) ((t[6] || "") === семья ? свои : чужие).push(j); });   // 0 — Ассистент, он выше
@@ -546,8 +546,8 @@ function livePick13() {
       "Исполнитель, клиент, период и источники — к начальным значениям"))
     + entry("auto13", "Автовыбор", "Сервер подберёт агента по тексту поручения", "chain", "", !c.team && c.agent < 0 ? "on" : "")
     + entry("use:-1", "Спросить без агента", "Чистый ответ модели · клиент, период и источники сбросятся", "chat", "", !c.team && c.agent === 0 ? "on" : "")
-    + entry("teamLive13:" + dept, "Супервайзер · " + deptNames[dept], "Поручение отдела — распределит супервайзер", "agents", "", c.team ? "on" : "")
-    + "<b>Агенты отдела · " + esc(deptNames[dept]) + " · " + свои.length + "</b>"
+    + entry("teamLive13:" + dept, "Супервайзер · " + (местоНазвание13() || deptNames[dept]), "Поручение отдела — распределит супервайзер", "agents", "", c.team ? "on" : "")
+    + "<b>Агенты отдела · " + esc(местоНазвание13() || deptNames[dept]) + " · " + свои.length + "</b>"
     + (свои.map(ряд).join("") || empty("В этом отделе доступных агентов нет — загляните в «Другие отделы»."))
     + (чужие.length ? '<details style="margin-top:10px"><summary style="cursor:pointer;font-size:12.5px;color:var(--text-2)">Другие отделы · ' + чужие.length + "</summary>"
       + чужие.map(ряд).join("") + "</details>" : ""),
@@ -592,6 +592,46 @@ function liveDeptName13(я) {
 }
 function liveDeptLabel13(я) {
   return liveDeptName13(я) || (РОЛЬ_СЛОВАМИ13[String((я && я.level) || "")] || "");
+}
+// ── рабочее место = отдел (ADR-099): список мест и личный выбор ──────────────────────────────
+// Слово владельца 21.12 «переключение»: мест у человека может быть несколько — отдел из JWT и
+// отделы личных строк прав с dept (доп роль из другого отдела), администратору открыты все.
+// Мокап знал три отдела по индексу (deptNames/dept → ДЕПТ_СЕМЬЯ); здесь место приходит с сервера
+// (GET /api/me/workspace), текущее — личный выбор (prefs, переживает устройство). Мокаповский
+// индекс остаётся запасным ходом для живых ручек, пока сервер места не ответил.
+let МЕСТО13 = null;                    // ответ /api/me/workspace: {отделы, отдел, название, профиль, …}
+async function loadМесто13() {
+  const р = await api("/api/me/workspace").catch((e) => e);
+  МЕСТО13 = р && !(р instanceof Error) && Array.isArray(р["отделы"]) ? р : null;
+}
+function места13() { return (МЕСТО13 && МЕСТО13["отделы"]) || []; }
+function местоСемья13() { return (МЕСТО13 && String(МЕСТО13["отдел"] || "")) || ""; }
+function местоНазвание13() { return местоСемья13() && МЕСТО13 && String(МЕСТО13["название"] || местоСемья13()) || ""; }
+// семья текущего места для живых ручек отдела (ИКА, задачи, супервайзер, исполнитель, доска)
+function семьяМеста13() { return местоСемья13() || ДЕПТ_СЕМЬЯ[dept] || ""; }
+function liveМеста13() {
+  // экран «Рабочее место»: чей пульт открыт; выбор — личный, переживает перезагрузку
+  const текущее = местоСемья13();
+  const строки = места13().map((м) => entry("место13:" + м.id, м.title || м.id,
+    String(м.id) === текущее ? "открыто сейчас" : "пульт, ИКА и поручения отдела", "agents",
+    "", String(м.id) === текущее ? "on" : "")).join("");
+  display8("Рабочее место",
+    help8("Чей пульт открыт. Очереди чата и «Решений», ИКА и поручения следуют месту; выбор переживает перезагрузку.")
+    + (строки || empty("Мест не назначено — отдел задаёт администратор учётной записи."))
+    + ln("go:agents", "Все агенты"),
+    out("close", "Закрыть"));
+}
+async function переключитьМесто13(fid) {
+  // смена места пересобирает оболочку на месте: шапка, пульт, ИКА и задачи — того отдела
+  const р = await api("/api/me/workspace", { method: "POST", body: JSON.stringify({ отдел: fid }) }).catch((e) => e);
+  if (р instanceof Error) { notify12("Место не переключилось: " + (р.message || "сервер отказал")); return; }
+  МЕСТО13 = р;
+  const j = ДЕПТ_СЕМЬЯ.indexOf(fid);
+  if (j >= 0) dept = j;                // мокаповские экраны, читающие индекс, — в то же место
+  document.querySelector("#dlg")?.close();
+  void loadIka13(); void loadDeptTasks13();
+  render(view);
+  notify12("Рабочее место — " + (местоНазвание13() || "не назначено"));
 }
 function patchProfile() {
   const btn = document.querySelector('#nav [data-a="profile"]');
@@ -1387,34 +1427,34 @@ async function liveClientSave13() {
 
 // ── ИКА отдела (показатели пульта): живые слагаемые вместо «74,8» ───────────────────────────────
 let liveIka13 = null;                 // {ика, слагаемые{…{значение,данных,почему}}, факты, почему_пусто}
-let liveIkaDept13 = -1;               // отдел, для которого посчитано
+let liveIkaDept13 = "";                 // семья (id), для которой посчитано — не мокаповский индекс
 const liveIkaWarn13 = new Set();      // отделы, где про 403 уже сказали вслух (один тост на отдел)
 async function loadIka13() {
-  const fam = ДЕПТ_СЕМЬЯ[dept] || "";
+  const fam = семьяМеста13();
   if (!fam) return;
   const р = await api("/api/modules/agents/families/ika?family=" + encodeURIComponent(fam)).catch((e) => e);
   if (р instanceof Error) {
     // 403 (семья не ваша / нет права) раньше означал молчаливый откат к демо-ИКА, и «не
     // считается» было не отличить от «посчитано». Говорим вслух; сеть (status 0) — тихо.
-    if (р.status === 403 && !liveIkaWarn13.has(dept)) {
-      liveIkaWarn13.add(dept);
+    if (р.status === 403 && !liveIkaWarn13.has(fam)) {
+      liveIkaWarn13.add(fam);
       notify12("ИКА отдела не считается — нет права на семью «" + fam + "»");
     }
     return;
   }
   if (!р || р.ok === false) return;
-  liveIka13 = р; liveIkaDept13 = dept;
+  liveIka13 = р; liveIkaDept13 = fam;
   if (view === "dept") render("dept");
 }
 function икаТекст13(з) { return з == null ? "—" : String(Math.round(з * 100) / 100).replace(".", ","); }
 function liveStats13() {
-  const д = liveIka13 && liveIkaDept13 === dept ? liveIka13 : null;
+  const д = liveIka13 && liveIkaDept13 === семьяМеста13() ? liveIka13 : null;
   liveRoute13("stats13");
   const сл = (к, имя) => {
     const с = ((д && д["слагаемые"]) || {})[к] || {};
     return "<b>" + имя + "</b><p>" + (с["значение"] != null ? икаТекст13(с["значение"]) + " · данных " + с["данных"] : "не покрыто · " + (с["почему"] || "данных нет")) + "</p>";
   };
-  display8("ИКА · " + deptNames[dept],
+  display8("ИКА · " + (местоНазвание13() || deptNames[dept]),
     help8("Индекс качества агентов из машинных фактов: " + (д ? "принятие и доведение — реестр находок, формат — структуры навыков, first-time-right — очередь" : "считается из фактов — данных пока нет"))
     + (д ? "<b>ИКА · 30 дней</b><p style='font-size:22px'>" + икаТекст13(d["ика"]) + "</p>"
       + row10(Object.entries(d["факты"] || {}).map(([к, з]) => tag(к + " · " + з)).join("") || tag("фактов нет"))
@@ -1427,7 +1467,7 @@ function liveStats13() {
 function patchDept13() {
   if (view !== "dept") return;
   const span = document.querySelector("#metricsToggle span");
-  if (span && liveIka13 && liveIkaDept13 === dept && liveIka13["ика"] != null) span.textContent = "ИКА " + икаТекст13(liveIka13["ика"]);
+  if (span && liveIka13 && liveIkaDept13 === семьяМеста13() && liveIka13["ика"] != null) span.textContent = "ИКА " + икаТекст13(liveIka13["ика"]);
   const блок = document.querySelector("#w14-jobs");
   if (блок && liveDeptTasks13) {
     [...блок.children].forEach((el) => { if (!el.classList.contains("wh14")) el.remove(); });
@@ -1441,9 +1481,9 @@ function patchDept13() {
 // живой ИКА отдела (если посчитан) и счётчики живого реестра находок (issues уже подменён)
 const superHealth14 = health14;
 health14 = () => {
-  if (!liveFindings13 && !(liveIka13 && liveIkaDept13 === dept)) return superHealth14();
+  if (!liveFindings13 && !(liveIka13 && liveIkaDept13 === семьяМеста13())) return superHealth14();
   const { fresh, done, active } = dayCounts();       // dayCounts читает issues — они живые
-  const ика = liveIka13 && liveIkaDept13 === dept ? liveIka13 : null;
+  const ика = liveIka13 && liveIkaDept13 === семьяМеста13() ? liveIka13 : null;
   const есть = ика && ика["ика"] != null;
   const line = [
     ["ИКА отдела · 30 дн.", есть ? икаТекст13(ика["ика"]) : "—", есть ? "из машинных фактов" : (ика && ика["почему_пусто"]) || "прогонов в окне нет", есть ? "stats13" : "metric:nohistory"],
@@ -1460,7 +1500,7 @@ health14 = () => {
 // Решение владельца 14.12: задача отдела — живая, супервайзер декомпозирует и ставит подзадачи.
 let liveDeptTasks13 = null;           // null — не грузили
 async function loadDeptTasks13() {
-  const fam = ДЕПТ_СЕМЬЯ[dept] || "";
+  const fam = семьяМеста13();
   if (!fam) return;
   const р = await api("/api/modules/agents/departments/" + encodeURIComponent(fam) + "/tasks").catch(() => null);
   if (!р || р.ok === false) return;
@@ -1470,7 +1510,7 @@ async function loadDeptTasks13() {
 function liveDeptTask13() {
   liveRoute13("teamLive13");
   const текст = String(id("task14") && id("task14").value || draft14[dept] || "").trim();
-  display8("Отдать отделу · " + deptNames[dept],
+  display8("Отдать отделу · " + (местоНазвание13() || deptNames[dept]),
     help8("Супервайзер отдела разложит поручение на подзадачи-результаты и поставит их в очередь. Формулировка целиком уходит в задачу.")
     + "<label>Поручение отделу<textarea id='dtT' rows='3'>" + esc(текст) + "</textarea></label>"
     + (liveDeptTasks13 && liveDeptTasks13.length
@@ -1481,7 +1521,7 @@ function liveDeptTask13() {
 async function liveDeptTaskGo13() {
   const текст = String(id("dtT") && id("dtT").value || "").trim();
   if (!текст) { warn("Напишите поручение — супервайзер декомпозирует его"); return; }
-  const fam = ДЕПТ_СЕМЬЯ[dept] || "";
+  const fam = семьяМеста13();
   notify12("Отдаю отделу — супервайзер раскладывает на подзадачи, это до минуты");
   document.querySelector("#dlg")?.close();
   const р = await api("/api/modules/agents/departments/" + encodeURIComponent(fam) + "/tasks", { method: "POST", body: JSON.stringify({ текст }) }).catch((e) => e);
@@ -1492,7 +1532,7 @@ async function liveDeptTaskGo13() {
 }
 async function liveDeptTaskCard13(x) {
   const т = (liveDeptTasks13 || [])[x]; if (!т) return;
-  const р = await api("/api/modules/agents/departments/" + encodeURIComponent(ДЕПТ_СЕМЬЯ[dept] || "") + "/tasks/" + encodeURIComponent(т.id)).catch(() => null);
+  const р = await api("/api/modules/agents/departments/" + encodeURIComponent(семьяМеста13()) + "/tasks/" + encodeURIComponent(т.id)).catch(() => null);
   const под = (р && р["подзадачи"]) || [];
   liveRoute13("dtask13");
   display8("Задача отдела",
@@ -2145,10 +2185,13 @@ function liveToolToggle13(i) {
 function liveBuild13() {
   if (!liveSkills13) return;
   liveRoute13("build");
-  const fam = ДЕПТ_СЕМЬЯ[dept] || "management";
+  const fam = семьяМеста13() || "management";
+  // отделы для сборки — места человека с сервера; без них — демо-три мокапа
+  const варианты = места13().map((м) => [м.id, м.title || м.id]);
+  if (!варианты.length) deptNames.forEach((имя, j) => варианты.push([ДЕПТ_СЕМЬЯ[j], имя]));
   display8("Собрать агента",
     "<label>Имя<input id='an13' maxlength='60' placeholder='Например: Проверяющий НДС'></label>"
-    + "<label>Отдел<select id='af13'>" + deptNames.map((имя, j) => "<option value='" + ДЕПТ_СЕМЬЯ[j] + "' " + (j === dept ? "selected" : "") + ">" + esc(имя) + "</option>").join("") + "</select></label>"
+    + "<label>Отдел<select id='af13'>" + варианты.map(([fid, имя]) => "<option value='" + esc(fid) + "' " + (fid === fam ? "selected" : "") + ">" + esc(имя) + "</option>").join("") + "</select></label>"
     + "<b>Навыки</b>"
     + liveSkills13.slice(0, 30).map((с, x) => '<label class="row"><input type="checkbox" class="ask13" value="' + esc(с.id) + '">' + esc(с.title) + "</label>").join("")
     + help8("Агент собирается на сервере из выбранных навыков и появляется в каталоге — «Мои агенты». Это цепочка навыков, не одноразовый помощник."),
@@ -2156,7 +2199,7 @@ function liveBuild13() {
 }
 async function liveAuthor13() {
   const имя = String(id("an13") && id("an13").value || "").trim();
-  const семья = String(id("af13") && id("af13").value || ДЕПТ_СЕМЬЯ[dept] || "management");
+  const семья = String(id("af13") && id("af13").value || семьяМеста13() || "management");
   const навыки = [...document.querySelectorAll(".ask13:checked")].map((el) => el.value);
   if (!имя || !навыки.length) { warn("Нужны имя и хотя бы один навык"); return; }
   notify12("Собираю агента «" + имя + "» на сервере");
@@ -2454,13 +2497,13 @@ async function livePipeDel13(j) {
 // ── общая доска: факты отдела (kind=family) — «вынести на доску» из прогона ────────────────────
 let liveBoard13 = null;               // {scope, facts}
 async function liveBoardModal13() {
-  const fam = ДЕПТ_СЕМЬЯ[dept] || "";
+  const fam = семьяМеста13();
   const р = await api("/api/modules/agents/board?kind=family&family=" + encodeURIComponent(fam)).catch(() => null);
   if (!р || р.ok === false) return;
   liveBoard13 = р;
   const факты = (р["facts"] || []);
   liveRoute13("board13");
-  display8("Общая доска · " + deptNames[dept],
+  display8("Общая доска · " + (местоНазвание13() || deptNames[dept]),
     help8("Факты отдела: по одному на навык прогона, со ссылкой на прогон. Просроченные не показываются.")
     + (факты.length ? факты.slice(0, 30).map((ф, x) => entry("bdel13:" + x, String(ф["key"] || "факт"),
       [ф["author"], ф["note"], ф["run_id"] ? "прогон " + String(ф["run_id"]).split("-").at(-1) : "", ф["слой"]].filter(Boolean).join(" · "), "board")).join("")
@@ -2470,14 +2513,14 @@ async function liveBoardModal13() {
 async function liveBoardFromRun13(run_id) {
   if (!run_id) return;
   notify12("Выношу итоги прогона на доску отдела");
-  const fam = ДЕПТ_СЕМЬЯ[dept] || "";
+  const fam = семьяМеста13();
   const р = await api("/api/modules/agents/board/from-run/" + encodeURIComponent(run_id), { method: "POST", body: JSON.stringify({ kind: "family", family: fam }) }).catch((e) => e);
   if (р && р.ok) { notify12("На доске: факты по навыкам прогона №" + String(run_id).split("-").at(-1)); liveBoardModal13(); }
   else notify12("Не вынеслось: " + (р && р.message || "сеть"));
 }
 async function liveBoardDel13(x) {
   const ф = liveBoard13 && (liveBoard13["facts"] || [])[x]; if (!ф) return;
-  const fam = ДЕПТ_СЕМЬЯ[dept] || "";
+  const fam = семьяМеста13();
   const р = await api("/api/modules/agents/board/facts/" + encodeURIComponent(ф["key"] || "") + "?kind=family&family=" + encodeURIComponent(fam), { method: "DELETE" }).catch((e) => e);
   if (р && р.ok) { notify12("Факт снят с доски"); liveBoardModal13(); }
   else notify12("Не снялось: " + (р && р.message || "сеть"));
@@ -2603,6 +2646,19 @@ function patchHeader13() {
   else if (!чип && document.querySelector("#head [data-a=privacy111]"))
     document.querySelector("#head [data-a=privacy111]").insertAdjacentHTML("afterend",
       b("uiLive13", "", "repeat", "on", "Доступно обновление интерфейса — перезагрузить окно"));
+  // Чип отдела шапки — живое место (ADR-099, слово владельца 21.12 «переключение»): кнопка
+  // всегда на месте, название — с сервера; при одном месте переключать не на что — без «⌄»
+  // и без действия. Мокап рисовал три демо-отдела по индексу — их человек и видел.
+  const чипОтдела = document.querySelector("#head .headDept");
+  if (чипОтдела && МЕСТО13) {
+    const выбор = места13().length >= 2;
+    const подпись = выбор ? "Сменить отдел" : "Рабочее место одно — переключать не на что";
+    чипОтдела.textContent = (местоНазвание13() || (места13().length ? "Все отделы" : "Без отдела")) + (выбор ? " ⌄" : "");
+    чипОтдела.title = подпись;
+    чипОтдела.setAttribute("aria-label", подпись);
+    if (выбор) чипОтдела.dataset.a = "departments";
+    else { delete чипОтдела.dataset.a; чипОтдела.style.cursor = "default"; }
+  }
 }
 
 // ── маршрут модели: витрина живого состояния вместо демо-переключателя ──────────────────────────
@@ -3571,6 +3627,10 @@ function liveAct(key) {
   if (a === "findingRun09") { void liveRunCard(n); return true; }
   if (a === "origin13") { void liveOrigin(n); return true; }
   if (a === "findingInfo") { return true; }        // строка находки: расшифровки пока нет
+  // Рабочее место (ADR-099): живой список мест вместо демо-трёх отделов мокапа; выбор —
+  // личный, на сервере (переключение пересобирает оболочку на месте)
+  if (key === "departments" && ME && ME.authed && МЕСТО13) { liveМеста13(); return true; }
+  if (a === "место13" && МЕСТО13 && места13().some((м) => String(м.id) === n)) { void переключитьМесто13(String(n)); return true; }
   if (a === "deptSwitch" && ME && ME.authed) {
     // мокап сам переключит dept и перерисует; живые ИКА/задачи отдела грузим под новый отдел
     setTimeout(() => { void loadIka13(); void loadDeptTasks13(); }, 0);
@@ -3609,7 +3669,7 @@ function liveAct(key) {
     const { fresh, done, active } = dayCounts();
     const список = { fresh, done, active }[String(n)];
     display8({ fresh: "Обнаружено сегодня", done: "Решено сегодня", active: "Открыто на конец дня" }[String(n)],
-      help8(deptNames[dept] + " · живой реестр находок")
+      help8((местоНазвание13() || deptNames[dept]) + " · живой реестр находок")
       + (список.map((x) => entry("issue:" + x.id, x.title, status111(x), "doc")).join("") || empty("В этой группе находок нет.")),
       out("go:decisions:1", "Реестр находок", "right"));
     return true;
@@ -4550,6 +4610,8 @@ async function initLive() {
   // значения уже должны лежать в localStorage (сервер сильнее, пустой сервер принимает
   // миграцию). Отказ ручки = живём на локальной копии, как раньше.
   await loadPrefs13();
+  // рабочее место — ДО загрузчиков отдела (ИКА, задачи, исполнитель): они читают семью места
+  await loadМесто13();
   // свёрнутый рейл — выбор человека, переживает перезапуск
   if (localStorage.getItem("abop113.railClosed") === "1") document.body.classList.add("closed");
   // контекст без клиента/периода — ДО загрузки истории: toMessages пишет эти индексы
