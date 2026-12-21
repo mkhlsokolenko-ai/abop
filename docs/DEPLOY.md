@@ -993,6 +993,8 @@ echo "VAST_API_KEY=$(cat /root/.vast_api_key)" >> /opt/abop/.env && docker resta
 
 ## Журнал решений
 
+- 2026-12-21 23:36 МСК — Выкат `b5857d6` поверх `3a34e1b` (слово 22:32 «пуш коммит и деплой»): 18 PM-навыков с формами отчётов и ростерами product; ответы чата без `*` (md13); веб-аудит release/web-audit-38. Перед выкатом: `2c62bbf` убрал случайный infra-planner, `b5857d6` — формы/ростеры/подбор. Ворота 4366 passed / 13 skipped / 1 xfailed, `_startup()` и upgrade 81→81. Health 200, version 1.0.74, skills 88, 48 файлов совпали на хосте и в контейнере, рестартов/traceback 0. Откат: `prev-3a34e1b` + `_rollback_3a34e1b.tar`.
+
 - 2026-12-21 22:27 МСК — Выкат `3a34e1b` поверх `11200df`: чип и адаптивные карточки «Инструментов», два файла webapp. Ворота 4237 passed / 13 skipped / 1 xfailed, gitignore 1 passed, `_startup()` и upgrade 81→81. Health 200, рестартов и traceback 0, файлы совпали на хосте и в контейнере. Откат: `prev-11200df` + `_rollback_11200df.tar`.
 
 - 2026-12-21 22:08 МСК — Выкат `11200df` поверх `b4b8ce3` (ветка `release/web-audit-38`, без `dc22a43`): веб-аудит, 6 файлов webapp. Ворота 4237 passed / 13 skipped / 1 xfailed, gitignore 1 passed, `_startup()` и upgrade 81→81. Health 200, рестартов и traceback 0, 6 файлов совпали на хосте и в контейнере. Откат: `prev-b4b8ce3` + `_rollback_b4b8ce3.tar`.
