@@ -536,3 +536,26 @@ body.gate13 #gate13{display:flex}
 .toolRow13{display:flex;align-items:center;gap:6px}
 .toolRow13>.entry{flex:1;min-width:0;width:auto}
 .toolRow13>.chip13,.toolRow13>.outline{flex:none;white-space:nowrap;align-self:center}
+/* Автовыбор в чате (21.12): карточка подобранных агентов/сборки/уточнения */
+.pick13{margin:0 0 0 48px;border:1px solid var(--line);border-radius:12px;background:var(--soft);padding:12px 14px;display:flex;flex-direction:column;gap:9px;max-width:100%}
+.pick13 .pKick13{font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--text-2);font-weight:700}
+.pick13 .pAgentTop13,.pick13 .pRow13{display:flex;align-items:center;gap:10px;justify-content:space-between;min-width:0}
+.pick13 .pAgentTop13{padding:9px 11px;border:1px solid var(--accent);border-radius:10px;background:var(--accent-dim)}
+.pick13 .pName13{font-weight:700;min-width:0;overflow-wrap:anywhere}
+.pick13 .pAlt13{display:flex;flex-direction:column;gap:5px}
+.pick13 .pAlt13>small{font-size:11px;color:var(--text-2)}
+.pick13 .pRow13{text-align:left;border:1px solid var(--line);border-radius:10px;background:var(--field);padding:8px 11px;cursor:pointer}
+.pick13 .pRow13:hover{border-color:var(--accent);background:var(--accent-dim)}
+.pick13 .pRow13 small{font-size:11px;color:var(--text-2)}
+.pick13 .pMeter13{display:inline-flex;align-items:center;gap:6px;flex:none;font-size:11px;color:var(--text-2)}
+.pick13 .pTrack13{display:block;width:56px;height:5px;border-radius:3px;background:var(--line);overflow:hidden}
+.pick13 .pTrack13 i{display:block;height:100%;border-radius:3px;background:var(--accent)}
+.pick13 .pMeter13.weak .pTrack13 i{background:var(--warn)}
+.pick13 .pMeter13 b{font-size:12px;color:var(--text)}
+.pick13 .pChain13{display:flex;flex-direction:column;gap:5px}
+.pick13 .pStep13{display:flex;gap:9px;align-items:baseline;font-size:13px}
+.pick13 .pStep13 span{font:600 11px var(--font-mono);color:var(--text-3)}
+.pick13 .pQs13{margin:0;padding-left:18px;font-size:13px;line-height:1.55}
+.pick13 .pWhy13,.pick13 .pNote13{font-size:12px;color:var(--text-2);line-height:1.5}
+.pick13 .pWarn13{font-size:12px;color:var(--warn);line-height:1.5}
+.pick13 .pActs13{display:flex;gap:8px;flex-wrap:wrap}

@@ -365,3 +365,98 @@
 ## Next steps
 - По слову владельца: решения по трём вопросам выше; коммит + выкат подсказки `data_query` следующим конвертом (от `_deploy_a421212.tar`, old StartedAt `2026-12-20T17:50:57.47659913Z`); пуш (HEAD `32b4daa`, origin/main `36948ad`); 10 HITL-pdf (прежние 8 + `hitl-218c6ebc0530`, `hitl-e932848fd598`).
 - Следующий сценарий отдела — Планировщик ИИ-инфраструктуры (`pm_infra_plan`, бриф `C:\Temp\abopops\infra_planner_brief.md`) — он же закрывает нулевые шаги калькулятора экономиста.
+
+## 2026-12-20 22:32 · session-20261220-2232.md
+
+### Решения
+- 2026-12-20 22:13 — слово владельца «коммит и деплой»: пункты 1, 2, 4 одним коммитом, порядок ворота → конверт → выкат → проверка живьём; пункт 3 не начинал (модель ждёт подтверждения). Push — не делал (отдельное слово).
+
+### Исправления
+- Проверочный скрипт живой проверки (3 ошибки, выкат ни при чём): маркеры `Rights.dc.html` искал текстом в `index.html`, а компоненты лежат в манифесте base64+gzip → сверка md5 через `webapp.build._decode`/`_names`; настройкам совместимого слоя ждал 401 анониму, ловушка даёт 501 раньше входа → ожидание `[401,401,401,501,501]`; id отдела — `items[].id` (не `res`). Повтор 14/14.
+- В чекпоинте 21:15 «17 файлов» → 16 + devlog хука; в памяти «21:40» → 21:15.
+
+### Саммери
+# Сессия abop-44 — 2026-12-20 21:15–22:32: слово «коммит и деплой» исполнено (12f452a на проде с 22:24:07)
+
+## Goal
+- Исполнить слово владельца 22:13 «коммит и деплой»: закоммитить пункты 1, 2, 4 слова 20:26–20:33 (бюджет отдела на веб-платформе; «Нулевой прогон» и «Сделать активной» в «Настройки → Вертикали»; ждущие прогоны чата и одноразовые ссылки PDF в PG) и выкатить на прод. Пункт 3 (переключение отделов в рейле тонкого клиента) — ждёт подтверждения модели.
+
+## Done
+- Коммит `12f452a` (16 файлов): `server/desktop_state_store.py` (новый; `web_compat_waiter`, `web_compat_pdf`), фасады `server/routes/desktop_chat.py`, `desktop_agents.py` переведены на стор, `server/routes/desktop_compat.py` (`НА_ВЕБ_ПЛАТФОРМЕ` — 5), `server/web_api.py` (`init()` в startup), `webapp/src/components/Rights.dc.html` (карточка отдела: «бюджет · сутки», `saveBud`/`resetBud` → `GET/PUT /api/departments/{fid}/budget`), `AdminScreens.dc.html` + `template.html` («Нулевой прогон», «Сделать активной», `vtZeroLine`), `webapp/index.html`; тесты `tests/test_desktop_state_store.py` (новый), `test_desktop_compat_completeness.py`, `test_desktop_web_facades.py`, `test_rights_web_screen.py`, `test_verticals.py`; доки `docs/ABOP_API.md`, `docs/ТОНКИЙ_КЛИЕНТ_ДЕЙСТВИЯ_И_НАСТРОЙКИ.md`.
+- Ворота на экспорте HEAD (`C:\Temp\abopops\_gate44_12f452a.sh`): `build.py check`; pytest с настоящей PG — 4172 passed / 12 skipped / 1 xfailed; `_gate44_startup_20261220.py` — весь `_startup()` на одноразовой базе, 80 таблиц, стор жив; путь обновления `upgrade_check_20261220.py`: fresh `a421212` 78 → keep `12f452a` 80.
+- Выкат 22:24:07 МСК: конверт `_deploy_12f452a.tar` md5 `4b00d4c8…` (8 замен + 1 новый), контейнер пересоздан (StartedAt `2026-12-20T19:24:07.343807671Z`, ~30 с), образ `7cc467738cc7`; health 200, restarts 0, md5 хост = контейнер по 9 файлам, `/api/modules/*` = 67, env 78, md5 секретов без изменений, tracebacks 0, диск 79 %, `.deployed-commit` = `12f452a`; в прод-PG таблицы и индексы стора на месте; живьём под владельцем `after_12f452a_check.py` — 14/14.
+- Журнал `docs/DEPLOY.md` + devlog — коммит `f892292` (HEAD; origin/main `36948ad`, push не делал). Откат: тег `prev-a421212` + `/opt/abop/_rollback_a421212.tar` (снимает и `desktop_state_store.py`).
+- Соседи предупреждены до выката, отбой дан (abop-6b принял, базу следующего конверта `_deploy_12f452a.tar` записал). Память: `prod-drift-check.md`, `thin-client-web-mode-testing.md`; MEMORY.md сжат по требованию хука (28,7 → 20,8 КБ, вырезанное перенесено в тематические файлы).
+
+## In progress
+- Ничего не идёт: на проде очередь пуста, выкат завершён. Пункт 3 — не начат, ждёт подтверждения модели владельцем.
+- Чужой WIP в рабочей копии (не трогать): `server/skill_tools.py` (abop-16, ждёт слова), `server/chat_tools.py`, `server/clients.py`, `server/runner.py`.
+
+## Next steps
+- Пункт 3 — по подтверждению: `GET /api/me/workspace` (`server/routes/families.py:257`) — список мест + личный выбор; админ — все отделы; отделы — из личных строк прав с `dept`; `desktop/ui/core/app.js:364–477` (кнопка в рейле всегда, при <2 отделах не активна, переключение = `включитьПредставление`), витрина `modules/verticals/panel.js` (убрать «Сделать активной», «Установить»/«Нулевой прогон» → подсказка с адресом); тесты `test_workspace.py`, `test_desktop_verticals_ui.py:100, 272`; перед правкой `desktop/ui` предупредить abop-16.
+- Push — по слову (HEAD `f892292`, origin/main `36948ad`). Следующий конверт — от `_deploy_12f452a.tar`, old StartedAt `2026-12-20T19:24:07.343807671Z`. HITL-pdf — по слову.
+
+## 2026-12-21 04:19 · session-20261221-0419.md
+
+### Решения
+- Новых решений нет. Действует слово владельца 20.12 22:13 «коммит и деплой» (исполнено); пункт 3 и push — только по слову.
+
+### Исправления
+- Новых исправлений нет. Прошлого окна: три ошибки проверочного скрипта живой проверки (md5 компонентов через `webapp.build._decode`/`_names`; аноним на настройках совместимого слоя — 501; id отдела — `items[].id`).
+
+### Саммери
+# Сессия abop-44 — 2026-12-20 22:32 → 2026-12-21 04:19: после выката 12f452a — только координация, новой работы нет
+
+## Goal
+- Слово владельца 20.12 22:13 «коммит и деплой» исполнено в прошлом окне (итоги — `claude-sessions/session-20261220-2232.md`): пункты 1, 2, 4 закоммичены `12f452a`, прод = `12f452a` с 20.12 22:24:07. Это окно — приём сообщений abop-16, пункт 3 (переключение отделов в рейле тонкого клиента) не начат: ждёт подтверждения модели владельцем.
+
+## Done
+- (20.12) Коммит `12f452a`, ворота (4172 passed с настоящей PG, `_startup()`, путь обновления 78 → 80 таблиц), выкат, живая проверка 14/14, журнальный коммит `f892292`, откат `prev-a421212` + `_rollback_a421212.tar` — детали и file:line в `session-20261220-2232.md`.
+- (20.12 22:3x) MEMORY.md сжат по требованию хука: 28,7 → 20,8 КБ (14,5 тыс. символов); вырезанные детали пяти длинных строк перенесены в `product-department-scenario.md`, `mcp-registry-first-run.md`, `access-rights-live-audit.md`, `prod-drift-check.md`, `thin-client-web-mode-testing.md` (скрипт `C:\Temp\abopops\_mem_compact_20261220.py`). В строке прода: HEAD `f892292`, следующий конверт от `_deploy_12f452a.tar`.
+- (20.12 ~23:00) Принял от abop-16 два факта и ответил (SendMessage): (1) на проде применена настройка «Прогон» — PG `admin_store` runLimits max_tokens 16000 / free 32000 / template 32000 (слово владельца в его окне, аудит id 2948) — настройка, не дрейф кода; (2) его конверт строится от `_deploy_12f452a.tar` (old StartedAt `2026-12-20T19:24:07.343807671Z`), новая таблица `web_chat_attachment` → на старте 81; мои файлы не трогает. Передал ему: экспорт `C:/Temp/abopops/_head_tree_12f452a` не удаляю до его отбоя (для его `upgrade_check` fresh), с моей стороны параллельного pytest не будет.
+- abop-16 запустил предварительные ворота (~5–7 мин, до ~23:20 20.12; pytest с PG на экспорте HEAD + оверлей его файлов в `_head_tree_16pre`, `_startup()` на `abop16_startup`, `upgrade_check` fresh `12f452a` → keep). Отбоя о воротах в это окно не пришло; его конверт не закоммичен (HEAD `f892292` на 04:19 21.12).
+
+## In progress
+- У меня ничего не идёт: ни кода, ни прогонов, ни ворот. Прод с 20.12 22:24 не трогал; по последним данным прод = `12f452a` (образ `7cc467738cc7`), сверки после 22:28 не делал.
+- Чужой WIP в рабочей копии — конверт abop-16 (ждёт слова владельца; не трогать): `desktop/ui/core/wire113.js`, `docs/{ABOP_API,DEPLOY,LIMITY_PROGONA}.md`, руководство администратора HTML+PDF, `server/{chat_tools,clients,doclink}.py`, `server/routes/{chat,desktop_chat,desktop_compat,skills}.py`, `server/web_api.py`, `server/runner.py`, `skills/grill-me/SKILL.md`, новые `server/chat_attachments_store.py`, `tests/test_chat_attachments_web.py`; `server/skill_tools.py` — его хинт `data_query`, в конверт не входит. `devlog.md` — записи хука, коммитятся с его журналом.
+
+## Next steps
+- Пункт 3 — по подтверждению модели владельцем: `GET /api/me/workspace` (`server/routes/families.py:257`) — список мест + личный выбор; админ — все отделы; отделы из личных строк прав с `dept`; `desktop/ui/core/app.js:364–477` (кнопка в рейле всегда, при <2 отделах не активна, переключение = `включитьПредставление`), витрина `modules/verticals/panel.js` (убрать «Сделать активной», «Установить»/«Нулевой прогон» → подсказка с адресом); тесты `test_workspace.py`, `test_desktop_verticals_ui.py:100, 272`. До правки: предупредить abop-16 (его конверт меняет `desktop_compat.py`, `desktop_chat.py`, `wire113.js` — он ждёт предупреждения) и дождаться его отбоя.
+- Push — по слову (HEAD `f892292`, origin/main `36948ad`). HITL-pdf — по слову. Следующий конверт (abop-16) — от `_deploy_12f452a.tar`; после его выката сверить `.deployed-commit` и StartedAt перед любой работой с продом. Локально держать `_head_tree_12f452a`, `_deploy_12f452a.tar` до отбоя abop-16.
+
+## 2026-12-21 09:09 · session-20261221-0909.md
+
+### Решения
+- 2026-12-20 22:1x — слово владельца «кобинируем сразу все кроме D и E»: A + B + C (D, E отклонены); A применён на проде сразу (настройка, не код), B/C — кодом, ждут слова.
+- 2026-12-20 22:1x — grill-me активировать словом вызова (`chat_triggers` в frontmatter навыка), а не автовыбором/автоподключением инструментов: при «Автовыборе» вопрос об оценке уходил в подбор агента; формат общий для любых «вопросных» навыков.
+- 2026-12-20 22:3x — диагноз вложений: не хранение PG (`use_cache=False` при непустом контексте, карточки привязаны к нити через `meta.run_agent.run_id`), а 501 «только в приложении» в вебе + передача второму агенту одного черновика; лечится стором вложений в PG + `handover_run_id`, id прогона не меняем.
+
+### Исправления
+- `server/chat_tools.py:344–352` — `\s*` после `chat_triggers:` съедал перевод строки, YAML-список читался как «- пункт» → `[ \t]*` (поймано тестом).
+- `server/clients.py:307` — пустой content не по длине подписывался «reasoning исчерпал», событие каскада в `chat()` писало исходный бюджет, в `chat_stream` — конечный → единая `_причина_пустого`.
+- `server/routes/desktop_chat.py`, `server/doclink.py` — docx по ссылке разбирается stdlib (`текст_docx`), тесты в `tests/test_chat_attachments_web.py`.
+- `C:\Temp\abopops\startup_full_abop16.py` — принимает корень дерева ворот (аргумент), по умолчанию рабочая копия.
+
+### Саммери
+# Сессия abop-16 — 2026-12-20 22:12 → 2026-12-21 09:10: слова «кобинируем сразу все кроме D и E… навык грилл-ме не приходит в чат викториной» и «…возвращает прошлый прогон… не работает передача другому агенту» — A+B+C, grill-me по слову, вложения и передача; всё без коммита
+
+## Goal
+- Исполнить два слова владельца 20.12 22:1x–22:3x: (1) снять ограничения на «размышления» reasoning-моделей — A + B + C (D и E — не делаем) и активировать grill-me викториной в чате; (2) починить вложение нового файла и «Передать агенту» (карточка «ещё») — владелец подозревал хранение PG без id прогона. Коммит/выкат — только по слову.
+
+## Done
+- A (на проде, 20.12 22:35): Настройки → Прогон `runLimits` max_tokens 16000 / free 32000 / template 32000 (аудит `admin.run_limits` id 2948; `C:\Temp\abopops\runlimits_abc_prod_20261220.py --go`).
+- B: `server/runner.py` — поле `tool_max_tokens` в `LIMIT_FIELDS` (400…32000), `default_limits`, `run_live` → `tool_loop(max_tokens=int(_lim["tool_max_tokens"]))` (~854–857); умолчание — `skill_tools.TOOL_MAX_TOKENS`.
+- C: `server/clients.py:297` `_бюджет_эскалация` (×4, потолок 32000), `:307` `_причина_пустого`; `chat()` ~454–466 и `chat_stream()` ~684–686: пустой content + `finish_reason=length` → повтор той же модели с бюджетом ×4 (`llm.reasoning_escalation`, метрика `abop_llm_reasoning_escalation_total`), каскад (`llm.cascade_fallback`, `error="empty content: …"`) — только после второго пустого.
+- grill-me по слову: `skills/grill-me/SKILL.md` `chat_triggers: ["grill me", "grill-me", "прожар", "допроси", "стресс-тест заявки"]`; `server/chat_tools.py:331` `слова_вызова`, `:357` `навыки_по_слову` (ABAC семей); `server/routes/chat.py:187`, `server/routes/desktop_compat.py:368` (слово → состав нити), `:610–627` `triggers`, `server/routes/skills.py:63` `chat_triggers`; клиент `desktop/ui/core/wire113.js:1977` `liveSkillByWord13` (по слову — не в подбор агента).
+- Вложения/передача в вебе: стор `server/chat_attachments_store.py` (PG `web_chat_attachment`, таблиц 80 → 81; docx stdlib), инициализация `server/web_api.py:646`, `server/doclink.py:125`; фасады `server/routes/desktop_chat.py:157–173` `attach-file`/`attach`, `:207–226` `handover_run_id` → блок «РЕЗУЛЬТАТ ПРОГОНА №…» (≤12000, данные, не инструкции), `:329`; `server/routes/desktop_compat.py:277–289`, `:341–388` (вложения в контекст `run-agent`/`send-stream`/`send`), `files`/`DELETE files/{id}`; `raw` — только в приложении; клиент `wire113.js:2514`, `:3806–3925`, `:4177–4206`.
+- Тесты (62 passed с `ABOP_TEST_PG_DSN`): `tests/test_chat_attachments_web.py` (13), `tests/test_llm_empty_content.py` (9), `tests/test_run_limits.py` (+2 → 15), `tests/test_chat_tools.py` (+5 → 25).
+- Доки: `docs/LIMITY_PROGONA.md`, `docs/ABOP_API.md`, `docs/DEPLOY.md` (строка журнала + пункт «Reasoning-модель вернула пустой content»), `docs/guide/RUKOVODSTVO_ADMINISTRATORA.html` (§11.1 «Двенадцать полей», `chat_triggers`) + PDF. Память: `product-department-scenario`, `llm-route-abop`, `chat-quiz-protocol`, `thin-client-web-mode-testing`, `prod-drift-check`, `MEMORY.md`.
+- Координация: abop-44 уведомлён (A на проде — настройка PG, не дрейф; состав конверта, новая таблица → 81), возражений нет, параллельных ворот не держит; его `C:/Temp/abopops/_head_tree_12f452a` — база fresh для моего `upgrade_check`.
+
+## In progress
+- Предварительные ворота без слова (`C:\Temp\abopops\_gate16_pre.sh`, фоновая задача; логи `_gate16_pre.out`, `_gate16_pre.full.log`): экспорт HEAD `f892292` + оверлей 22 моих файлов → `C:/Temp/abopops/_head_tree_16pre`; полный pytest с PG (`rights_test`) — на 09:09 47 % (машина спит между шагами, часы рваные); далее `_startup()` на `abop16_startup` и `upgrade_check` fresh `12f452a` → keep. Красное — править сразу.
+
+## Next steps
+- Дождаться ворот, доложить владельцу; по слову: коммит по pathspec (22 файла без `devlog.md`; перед ним `git diff --cached --stat`) → ворота на экспорте коммита → конверт от `_deploy_12f452a.tar` (old StartedAt `2026-12-20T19:24:07.343807671Z`, откат `prev-a421212`) → выкат → на проде: викторина по слову «прожарь меня», вложение, передача, повтор «Экономиста» с лимитами A/B.
+- Человеку сейчас: grill-me в чате — чип «Grill Me» (по слову — после выката); A уже действует на проде.
+- Ждут отдельного слова: пуш (HEAD `f892292`, origin/main `36948ad`), 10 HITL-pdf, 220 записей `ref_fx_rate`, семантика `cogs_monthly`, бокс qwen3, Планировщик ИИ-инфры (`C:\Temp\abopops\infra_planner_brief.md`).

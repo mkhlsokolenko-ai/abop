@@ -148,7 +148,7 @@ let pendProject13 = null;           // проект, прицепленный к
 // Конверсия живых сущностей в форму мокапа. Мокап рисует как умеет — наша задача,
 // чтобы поля совпали, а не чтобы рисовалось по-своему.
 function toThread(t) {
-  const th = { agent: 0, org: liveNoOrg13, per: liveAnyPer13, title: t.title || "Новый чат",
+  const th = { agent: -1, org: liveNoOrg13, per: liveAnyPer13, title: t.title || "Новый чат",
     src: [], draft: "", files: [], messages: [] };
   const ф = liveChFlags13[t.id];            // звезда/булавка — личные, живут в localStorage
   if (ф) { th.star = !!ф.star; th.pin = !!ф.pin; }
@@ -164,6 +164,12 @@ function toMessages(list) {
     // карточка прогона (meta.run_agent): ответ агента становится ответом на поручение,
     // сообщение получает поля прогона — бейдж, цену и ручки (detail/schedule/export)
     const ra = (m.meta || {}).run_agent;
+    const ap = (m.meta || {}).auto_pick13;
+    if (ap) {                       // карточка автоподбора — служебная заметка нити, не текст модели
+      if (ap.вид && !ap.закрыта)
+        out.push({ ...база, id: m.id, q: String(ap.текст || ""), plain13: 0, pick13: ap, pickNote13: m.id });
+      continue;                     // закрытая карточка в историю не возвращается
+    }
     if (m.role === "user") out.push({ ...база, id: m.id, q: String(m.content || ""), plain13: 1 });
     else if (ra) {
       const пр = { runState: ra.verdict && ra.verdict.ok === true ? "clean" : ra.verdict && ra.verdict.ok === false ? "partial" : null,
@@ -215,7 +221,8 @@ ready12 = (m) => m.plain13
 // слово владельца: «растянуто на весь экран — плохо, ширина как у ответа модели»; прежде было
 // на всю ширину окна). Каркас карточки остаётся у прогонов агентов.
 const superChatCard = chatCard;
-chatCard = (m) => m.plain13 ? livePlainCard13(m)
+chatCard = (m) => m.pick13 ? (m.pick13.закрыта ? "" : livePickCard13(m))
+  : m.plain13 ? livePlainCard13(m)
   : m.status === "running" ? liveRunCard13(m)
   : superChatCard(m);
 function liveRunCard13(m) {        // агент работает: запрос-плашка + строка размышления во всю ширину
@@ -2051,7 +2058,7 @@ let liveCaps13 = { tools: false };      // что умеет релей чата
 let liveThrTools13 = ls13("abop113.chattools", {}) || {};   // разговор → [id тулов]: на весь разговор
 let liveChatTools13 = null, chatToolsKey13 = "";   // каталог чат-тулов (быстрый список и чипы)
 function thrToolsKey13() { return liveIds.has(c) ? String(liveIds.get(c)) : "draft"; }
-function thrTools13() { return liveThrTools13[thrToolsKey13()] || []; }
+function thrTools13(t) { return liveThrTools13[t && liveIds.has(t) ? String(liveIds.get(t)) : thrToolsKey13()] || []; }
 function thrToolCard13(ид) {
   return (liveTools13 || []).find((x) => x.id === ид) || (liveChatTools13 || []).find((x) => x.id === ид) || null;
 }
@@ -3320,7 +3327,7 @@ function liveAct(key) {
   if (a === "teamLive13") {
     // супервайзер отдела — живая задача: POST /departments/{fid}/tasks (слово владельца 14.12)
     c.dept = +n;
-    if (c.team) { c.team = false; c.agent = 0; }
+    if (c.team) { c.team = false; c.agent = -1; }
     liveDeptTask13();
     return true;
   }
@@ -3330,8 +3337,36 @@ function liveAct(key) {
     focusChat();
     return true;
   }
+  if (a === "apRun13" && n) { void livePickRun13(n, k); return true; }
+  if (a === "apClose13" && n) {
+    const з = liveMsg13(n);
+    if (з && з.m.pick13) {
+      livePickNoteЗакрыть13(з.m, з.t);
+      з.m.pick13 = Object.assign({}, з.m.pick13, { закрыта: true });
+      if (view === "chat") render("chat");
+    }
+    return true;
+  }
+  if (a === "apChat13" && n) { void livePickChat13(n); return true; }
+  if (a === "apBuild13" && n) { void livePickBuild13(n); return true; }
+  if (a === "apDraft13" && n) {
+    const з = liveMsg13(n);
+    if (з && з.m.pick13) { c.draft = String(з.m.pick13.текст || "") + " "; focusChat(); if (view === "chat") render("chat"); }
+    return true;
+  }
+  if (a === "apSkill13" && n) {
+    const з = liveMsg13(n); const p = з && з.m.pick13;
+    const sid = p && (p.кандидаты || [])[+k];
+    if (sid) {
+      з.m.pick13 = { вид: "build", текст: p.текст || "", навыки: [String(sid)], форма: "",
+        редактор: "", пробелы: [], рядом_агент: {}, почему: ["выбрано человеком из предложенных кандидатов"] };
+      livePickNoteОбновить13(з.m, з.t);
+      if (view === "chat") render("chat");
+    }
+    return true;
+  }
   if (key === "ctxReset13") {
-    Object.assign(c, { team: false, agent: 0, org: liveNoOrg13, per: liveAnyPer13, src: [], manual: false, basis: null, project: null });
+    Object.assign(c, { team: false, agent: -1, org: liveNoOrg13, per: liveAnyPer13, src: [], manual: false, basis: null, project: null });
     notify12("Контекст сброшен: исполнитель, клиент, период, источники");
     if (view === "chat") render("chat");
     // из меню «Исполнителя» — переоткрываем меню (показать сброшенное состояние);
@@ -3520,7 +3555,7 @@ function liveAct(key) {
   if ((a === "new" || a === "clear") && ME && ME.authed) {
     pendFiles13.delete(c);
     superAct(key);                        // мокап: черновик в threads + fresh()
-    c.team = false; c.agent = 0; c.org = liveNoOrg13; c.per = liveAnyPer13;
+    c.team = false; c.agent = -1; c.org = liveNoOrg13; c.per = liveAnyPer13;
     c.src = []; c.manual = false;
     if (liveThrTools13["draft"]) { delete liveThrTools13["draft"]; prefSave13("abop113.chattools", liveThrTools13); }
     return true;
@@ -4042,12 +4077,13 @@ async function liveDelete13(j) {
 // ── контекст поручения: клиент и период из строки контекста чата уходят в прогон/стрим ──────────
 // (жалоба владельца: «кнопки сброса не реагируют — контекст не собирается»). Клиент ≠ «Без
 // клиента», период ≠ «Любой» → строка «Клиент: X · Период: Y» — сервер кладёт её в промпт.
-function liveCtx13() {
+function liveCtx13(t) {
+  const x = t || c;
   const ч = [];
-  if (c.org != null && c.org !== liveNoOrg13 && orgs[c.org]) ч.push("Клиент: " + orgs[c.org]);
-  if (c.per != null && c.per !== liveAnyPer13 && periods[c.per]) ч.push("Период: " + periods[c.per]);
+  if (x.org != null && x.org !== liveNoOrg13 && orgs[x.org]) ч.push("Клиент: " + orgs[x.org]);
+  if (x.per != null && x.per !== liveAnyPer13 && periods[x.per]) ч.push("Период: " + periods[x.per]);
   // источники живого реестра: демо-индексы (liveSrcIds13 пуст) строкой не отправляем
-  const ист = source111().map((i) => liveSrcIds13.length && liveSrcIds13[i] ? sources[i] : null).filter(Boolean);
+  const ист = (x === c ? source111() : (x.src || [])).map((i) => liveSrcIds13.length && liveSrcIds13[i] ? sources[i] : null).filter(Boolean);
   if (ист.length) ч.push("Источники: " + ист.join(", "));
   return ч.join(" · ");
 }
@@ -4115,6 +4151,283 @@ function patchBg13() {
     + '<span class="names13">' + идущие.map((x) => esc(String(x.step13 || x.title || "").slice(0, 28))).join(", ") + " · выполняется</span>"
     + '<span class="cnt13">' + (готово ? '<b class="ok13">✓ ' + готово + "</b> " : "") + '<b class="go13">⏵ ' + идущие.length + "</b></span>";
 }
+// Стрим ответа модели без агента (вынесен из liveSend 21.12: карточка автоподбора тоже умеет
+// «Ответь в чате» — тот же путь, что у обычного сообщения в «Автовыборе»).
+async function liveStream13(m, t, передача) {
+  try {
+    // ── стрим ответа: токены приходят кусками — ответ растёт, перерисовка по таймеру ──
+    m.plain13 = 1;   // без прогона: карточка сообщения — простой стрим текста, без каркаса прогона
+    const стримURL13 = API + M + "/threads/" + liveIds.get(t) + "/send-stream";
+    // источники реестра: id ("kb" / клиент) — сайдкар по "kb" подмешивает личную базу;
+    // tools — инструменты разговора (живут весь разговор, id из каталога?чат=1): решения и исполнение — на платформе
+    const тулы13 = thrTools13(t);
+    const стримТело13 = JSON.stringify(Object.assign({ prompt: m.q, deep: !!chatDeep13, context: liveCtx13(t),
+      sources: (t === c ? source111() : (t.src || [])).map((i) => liveSrcIds13[i]).filter(Boolean) },
+      тулы13.length ? { tools: тулы13 } : {},
+      передача ? { handover_run_id: передача } : {}));
+    const стримЗапрос13 = () => {
+      const h = { "Content-Type": "application/json" };
+      if (WEB) { const { a } = tok13(); if (a) h.Authorization = "Bearer " + a; }
+      return fetch(стримURL13, { method: "POST", headers: h, body: стримТело13 });
+    };
+    let resp = await стримЗапрос13();
+    // access короткий: первый 401 на стриме — тихо продлеваем и пробуем ещё раз (как в api())
+    if (resp.status === 401 && WEB && await webRefresh13()) resp = await стримЗапрос13();
+    if (!resp.ok || !resp.body) throw Object.assign(new Error("HTTP " + resp.status), { status: resp.status });
+    const reader = resp.body.getReader(); const dec = new TextDecoder(); let buf = "";
+    let таймер = null;
+    const перерисовать = () => { таймер = null; if (view === "chat") { render("chat"); } };
+    // SSE живого чата: события разделены пустой строкой, в data — {delta} (прирост),
+    // {error} и финальный {done, meta}. Накопление по delta: content целиком не приходит.
+    while (true) {
+      const { done, value } = await reader.read(); if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i;
+      while ((i = buf.indexOf("\n\n")) >= 0) {
+        const line = buf.slice(0, i).split("\n").find((l) => l.startsWith("data:"));
+        buf = buf.slice(i + 2);
+        if (!line) continue;
+        let d; try { d = JSON.parse(line.slice(5).trim()); } catch { continue; }
+        if (d && d["delta"]) {
+          m.answer += d["delta"];
+          // фазы тонкой строки: 0 «Думаю…» → 1 «Прогекаю ответы…» (первые токены) →
+          // 2 «Пишу ответ…» (набрался первый абзац)
+          if (m.phase13 === 0) m.phase13 = 1;
+          else if (m.phase13 === 1 && (m.answer.includes("\n\n") || m.answer.length > 600)) m.phase13 = 2;
+        }
+        if (d && d["message_id"]) m.id = d["message_id"];
+        // сколько кусков личной базы влилось в промпт — карточка подпишет это честно
+        if (d && d.done && d.meta && d.meta.kb_chunks) m.kb13 = +d.meta.kb_chunks || 0;
+        // журнал инструмента: tool_start открывает строку «работает…», tool_done закрывает её итогом
+        // (до первого токена ответа; перерисовка — тем же таймером, что и стрим текста)
+        if (d && d["tool_start"]) (m.tools13 ||= []).push(Object.assign({ идёт: true }, d["tool_start"]));
+        if (d && d["tool_done"]) {
+          const з = (m.tools13 || []).find((x) => x.n === d["tool_done"].n && x.tool === d["tool_done"].tool);
+          if (з) Object.assign(з, d["tool_done"], { идёт: false }); else (m.tools13 ||= []).push(d["tool_done"]);
+        }
+        if (d && d["error"]) throw Object.assign(new Error(String(d["message"] || d["error"])), { status: 502 });
+      }
+      if (!таймер) таймер = setTimeout(перерисовать, 180);
+    }
+    if (таймер) { clearTimeout(таймер); таймер = null; }
+    m.status = "done";
+    m.длит13 = m.started ? Date.now() - m.started : 0;   // «сколько работал» — в карточку
+    liveThinkStop13(m);
+    m.plain13 = 1;              // текст ассистента без прогона: ручки прогона не рисуем
+    if (view === "chat") render("chat");
+  } catch (e) {
+    if (m.status === "running") {
+      m.status = "done";
+      m.answer = "Не вышло: " + (e && e.message || "сеть");
+      m.длит13 = m.started ? Date.now() - m.started : 0;
+      liveThinkStop13(m);
+      m.plain13 = 1;              // без прогона — без демо-ручек «Как получено?»
+    }
+    if (view === "chat") render("chat");
+  }
+}
+
+// ── «Автовыбор» по умолчанию — логика старого чата (слово владельца 21.12) ──────────────────────
+// Вопрос («что такое…», «?» без глагола действия) — чистый ответ модели, без оркестратора: это
+// переписка, а не работа. Действие идёт в /api/modules/chat/orchestrate (он же /api/orchestrate) —
+// одно решение, как в старом десктопном чате: готовый агент (карточка подбора с альтернативами и
+// счётом — видно, КОГО подобрали), сборка из навыков (карточка цепочки), уточнение (вопросы и
+// кандидаты), либо «ответь в чате». Автозапуска нет: запуск — всегда кнопка на карточке.
+const АВТО_ВОПРОС13 = /(что такое|что за|зачем|почему|отчего|как работает|как устроен|в ч[ёе]м разница|расскажи|объясни|поясни|какой бывает|чем отлича)/i;
+const АВТО_ДЕЙСТВИЕ13 = /(сверь|свери|провер|посчит|рассчит|запусти|провед|собер|разбер|отдай|подготов|состав|найди|выгруз|отправ|сделай|исправ|закрой|завед)/i;
+function выглядитВопросом13(t) {
+  return АВТО_ВОПРОС13.test(t) || (/\?\s*$/.test(String(t || "").trim()) && !АВТО_ДЕЙСТВИЕ13.test(t));
+}
+async function liveOrchestrate13(q, t) {
+  // вложения — часть задачи для подбора (как в старом чате): имена файлов уходят меткой, текст
+  // человека в карточке остаётся исходным
+  const файлы = (t.files || []).filter(Boolean);
+  const текст = файлы.length ? q + "\n[к сообщению приложены файлы: " + файлы.join("; ") + "]" : q;
+  const d = await api(M + "/orchestrate", { method: "POST", body: JSON.stringify({ q: текст }) }).catch(() => null);
+  return d && d.kind ? d : null;
+}
+function liveСчёт13(оценка) {             // полоска совпадения — «мера уверенности» старого чата
+  const sc = Math.max(0, Math.min(1, Number(оценка) || 0));
+  const cls = sc >= 0.6 ? "sure" : sc >= 0.45 ? "ok" : "weak";
+  const слово = sc >= 0.6 ? "уверенно" : sc >= 0.45 ? "похоже" : "неточно";
+  return '<span class="pMeter13 ' + cls + '" title="Оценка совпадения запроса с агентом: ' + sc.toFixed(2) + '">'
+    + '<span class="pTrack13"><i style="width:' + Math.round(sc * 100) + '%"></i></span>'
+    + "<b>" + Math.round(sc * 100) + "%</b><small>" + слово + "</small></span>";
+}
+function liveИмяНавыка13(sid) {
+  const с = (liveSkills13 || []).find((x) => x.id === String(sid));
+  return (с && с.title) || String(sid);
+}
+function livePickCard13(m) {
+  const p = m.pick13 || {};
+  const текст = String(p.текст || "");
+  const почему = (p.почему || []).filter(Boolean).slice(0, 3).map((x) => esc(String(x))).join("<br>");
+  let тело = "";
+  if (p.вид === "agent") {
+    const а = p.агент || {};
+    const альты = (p.альтернативы || []).map((x) =>
+      '<button type="button" class="pRow13" data-a="apRun13:' + m.id + ":" + encodeURIComponent(x.id) + '" title="Запустить «' + esc(x.name) + '»">'
+      + '<span class="pName13">' + esc(x.name) + "</span>" + liveСчёт13(x.score) + "</button>").join("");
+    тело = '<div class="pKick13">Автовыбор · подобран исполнитель</div>'
+      + '<div class="pAgentTop13"><span class="pName13">' + esc(а.name || а.id || "") + "</span>" + liveСчёт13(а.score) + "</div>"
+      + (альты ? '<div class="pAlt13"><small>другой агент</small>' + альты + "</div>" : "")
+      + ((p.пробелы || []).length ? '<div class="pWarn13">Из плана он не делает: ' + esc(p.пробелы.join(", ")) + "</div>" : "")
+      + (почему ? '<div class="pWhy13">' + почему + "</div>" : "")
+      + '<div class="pActs13">'
+      + b("apRun13:" + m.id + ":" + encodeURIComponent(а.id || ""), "Запустить", "play", "primary", "Запустить «" + (а.name || "") + "»")
+      + ((p.навыки || []).length ? b("apBuild13:" + m.id, "Собрать из навыков", "chain", "", "Та же задача, собранная из навыков") : "")
+      + b("apChat13:" + m.id, "Ответь в чате", "chat", "", "Агент не нужен — ответить моделью")
+      + b("apClose13:" + m.id, "Не запускать", "close", "quiet", "Скрыть карточку")
+      + "</div>";
+  } else if (p.вид === "build") {
+    const шаги = (p.навыки || []).map((sid, i) =>
+      '<div class="pStep13"><span>' + (i + 1) + "</span><b>" + esc(liveИмяНавыка13(sid)) + "</b></div>").join("");
+    тело = '<div class="pKick13">Готового агента нет — соберём из навыков</div>'
+      + '<div class="pChain13">' + шаги + "</div>"
+      + (p.редактор === "added" ? '<div class="pNote13">+ редактор отчёта: сложит разделы в один документ</div>' : "")
+      + (p.форма ? '<div class="pNote13">бланк «' + esc(p.форма) + '»</div>' : "")
+      + ((p.пробелы || []).length ? '<div class="pWarn13">Не хватает: ' + esc(p.пробелы.join("; ")) + "</div>" : "")
+      + ((p.рядом_агент && p.рядом_агент.id) ? '<div class="pNote13">Рядом был готовый агент «' + esc(p.рядом_агент.name) + "» (" + Math.round(+(p.рядом_агент.score || 0) * 100) + "%) — закрывает задачу не целиком</div>" : "")
+      + (почему ? '<div class="pWhy13">' + почему + "</div>" : "")
+      + '<div class="pActs13">'
+      + b("apBuild13:" + m.id, "Собрать агента и запустить", "play", "primary", "Собрать исполнителя из навыков и запустить")
+      + ((p.рядом_агент && p.рядом_агент.id) ? b("apRun13:" + m.id + ":" + encodeURIComponent(p.рядом_агент.id), "Запустить «" + p.рядом_агент.name + "»", "agents", "", "Запустить готового агента вместо сборки") : "")
+      + b("apChat13:" + m.id, "Ответь в чате", "chat", "", "Агент не нужен — ответить моделью")
+      + b("apClose13:" + m.id, "Не запускать", "close", "quiet", "Скрыть карточку")
+      + "</div>";
+  } else if (p.вид === "none") {
+    const рядом = p.рядом_агент || {};
+    тело = '<div class="pKick13">Исполнителя под задачу нет</div>'
+      + (рядом.id ? '<div class="pNote13">Рядом был агент «' + esc(рядом.name) + "» (" + Math.round(+(рядом.score || 0) * 100) + "%) — закрывает задачу не целиком"
+        + ((рядом.covers || []).length ? ": умеет " + esc(рядом.covers.map(liveИмяНавыка13).join(", ")) : "") + "</div>" : "")
+      + (почему ? '<div class="pWhy13">' + почему + "</div>" : "")
+      + '<div class="pActs13">'
+      + (рядом.id ? b("apRun13:" + m.id + ":" + encodeURIComponent(рядом.id), "Запустить «" + рядом.name + "»", "play", "primary") : "")
+      + b("apChat13:" + m.id, "Ответь в чате", "chat", "", "Ответить моделью без исполнителя")
+      + b("apClose13:" + m.id, "Не запускать", "close", "quiet", "Скрыть карточку")
+      + "</div>";
+  } else {
+    const вопросы = (p.вопросы || []).map((x) => "<li>" + esc(String(x)) + "</li>").join("");
+    const канд = (p.кандидаты || []).map((sid, i) =>
+      '<button type="button" class="pRow13" data-a="apSkill13:' + m.id + ":" + i + '" title="Собрать исполнителя по этому навыку">'
+      + '<span class="pName13">' + esc(liveИмяНавыка13(sid)) + '</span><small>собрать по навыку</small></button>').join("");
+    тело = '<div class="pKick13">Нужно уточнить задачу</div>'
+      + (вопросы ? '<ul class="pQs13">' + вопросы + "</ul>" : "")
+      + (канд ? '<div class="pAlt13"><small>подбор остановился на этом</small>' + канд + "</div>" : "")
+      + (почему ? '<div class="pWhy13">' + почему + "</div>" : "")
+      + '<div class="pActs13">'
+      + b("apDraft13:" + m.id, "Дописать задачу", "doc", "", "Вернуть текст в поле ввода")
+      + b("apChat13:" + m.id, "Просто ответь в чате", "chat", "", "Ответить моделью без исполнителя")
+      + b("apClose13:" + m.id, "Не запускать", "close", "quiet", "Скрыть карточку")
+      + "</div>";
+  }
+  return '<div class="msg12" id="msg12-' + m.id + '"><div class="reply">' + esc(String(m.q || текст)) + "</div>"
+    + '<div class="pick13">' + тело + "</div></div>";
+}
+function liveMsg13(id) {
+  for (const t of threads) {
+    const m = (t.messages || []).find((x) => String(x.id) === String(id));
+    if (m) return { m, t };
+  }
+  return null;
+}
+function livePickNoteЗакрыть13(m, t) {        // карточка закрыта действием — в истории не всплывает
+  if (!m.pickNote13 || !liveIds.has(t)) return;
+  const p = Object.assign({}, m.pick13 || {}, { закрыта: true });
+  api(M + "/threads/" + encodeURIComponent(liveIds.get(t)) + "/messages/" + m.pickNote13 + "/meta",
+    { method: "PATCH", body: JSON.stringify({ meta: { auto_pick13: p } }) }).catch(() => null);
+}
+function livePickNoteОбновить13(m, t) {       // карточка превратилась (навык из уточнения) — обновляем и в истории
+  if (!m.pickNote13 || !liveIds.has(t)) return;
+  api(M + "/threads/" + encodeURIComponent(liveIds.get(t)) + "/messages/" + m.pickNote13 + "/meta",
+    { method: "PATCH", body: JSON.stringify({ meta: { auto_pick13: m.pick13 } }) }).catch(() => null);
+}
+function liveПоказатьПодбор13(m, t, q, d) {
+  const факты = d.facts || {};
+  let карточка = null;
+  if (d.kind === "agent" && d.agent_id) {
+    карточка = { вид: "agent", текст: q,
+      агент: { id: String(d.agent_id), name: String(d.agent_name || d.agent_id), score: +(факты["подбор_агента"] || 0) },
+      альтернативы: (d.alternatives || []).filter((x) => x && x.id && +(x.score || 0) >= 0.25).slice(0, 3).map((x) => ({ id: String(x.id), name: String(x.name || x.id), score: +(x.score || 0) })),
+      пробелы: (d.gaps || []).map(String), навыки: (d.alt_skills || []).map(String), почему: (d.why || []).map(String) };
+  } else if (d.kind === "build" && (d.skills || []).length) {
+    карточка = { вид: "build", текст: q, навыки: d.skills.map(String), форма: String(d.form || ""),
+      редактор: String(d.editor || ""), пробелы: (факты["не_хватает"] || []).map(String),
+      рядом_агент: d.alt_agent || {}, почему: (d.why || []).map(String) };
+  } else if (d.kind === "ask" && (d.questions || []).length && t.messages.length === 1) {
+    карточка = { вид: "ask", текст: q, вопросы: d.questions.map(String),
+      кандидаты: (факты["догадка"] || []).map(String),
+      почему: d["итог"] ? [String(d["итог"])] : (d.why || []).map(String), итог: String(d["итог"] || "") };
+  } else if (/исполнителя под такую задачу в каталоге нет/i.test((d.why || []).join(" · "))) {
+    карточка = { вид: "none", текст: q, почему: (d.why || []).map(String), рядом_агент: d.alt_agent || {} };
+  }
+  if (!карточка) return false;
+  for (const x of (t.messages || [])) if (x !== m && x.pick13 && !x.pick13.закрыта) {
+    livePickNoteЗакрыть13(x, t);
+    x.pick13 = Object.assign({}, x.pick13, { закрыта: true });
+  }
+  m.pick13 = карточка;
+  m.status = "done";
+  m.plain13 = 0;
+  liveThinkStop13(m);
+  if (view === "chat") render("chat");
+  const tid = liveIds.get(t);
+  if (tid != null) {            // в историю нити: карточка переживёт перезагрузку
+    api(M + "/threads/" + encodeURIComponent(tid) + "/note", { method: "POST", body: JSON.stringify({
+      content: "Автовыбор: " + (карточка.вид === "agent" ? "подобран агент «" + карточка.агент.name + "»"
+        : карточка.вид === "build" ? "сборка из навыков" : "нужно уточнить задачу"),
+      meta: { auto_pick13: карточка } }) })
+      .then((r) => { if (r && r.ok && r.id != null) m.pickNote13 = r.id; }).catch(() => null);
+  }
+  return true;
+}
+async function livePickRun13(mid, agentId) {
+  const з = liveMsg13(mid); if (!з) return;
+  const { m, t } = з;
+  const idАгента = decodeURIComponent(String(agentId || ""));
+  const j = liveAIds13.indexOf(idАгента);
+  if (j < 0) { notify12("Агент «" + idАгента + "» не в вашем каталоге — выберите другого в «Исполнителе»"); return; }
+  livePickNoteЗакрыть13(m, t);
+  m.i = j; m.pick13 = null; m.plain13 = 0; m.answer = ""; m.status = "running";
+  m.started = Date.now(); m.phase13 = 0; m.step13 = String(m.q || "").slice(0, 48);
+  liveThinkStart13(m);
+  if (view === "chat" && c === t) render("chat");
+  await liveRun13(m, t, { agent_id: idАгента, context: [liveCtx13(t), m.q].filter(Boolean).join("\n\n"), no_cache: false });
+}
+async function livePickChat13(mid) {
+  const з = liveMsg13(mid); if (!з) return;
+  const { m, t } = з;
+  livePickNoteЗакрыть13(m, t);
+  m.pick13 = null; m.answer = ""; m.status = "running"; m.plain13 = 1;
+  m.started = Date.now(); m.phase13 = 0; m.step13 = String(m.q || "").slice(0, 48);
+  liveThinkStart13(m);
+  if (view === "chat" && c === t) render("chat");
+  await liveStream13(m, t, null);
+}
+async function livePickBuild13(mid) {
+  const з = liveMsg13(mid); if (!з) return;
+  const { m, t } = з;
+  const p = m.pick13 || {};
+  const навыки = (p.навыки || []).slice();
+  if (!навыки.length) { notify12("Собирать не из чего: оркестратор не назвал навыки"); return; }
+  livePickNoteЗакрыть13(m, t);
+  const имя = "Под задачу: " + String(p.текст || "").slice(0, 40);
+  const r = await api(M + "/plan/build", { method: "POST", body: JSON.stringify({
+    steps: навыки.map((skill) => ({ skill })), name: имя, task: p.текст || "",
+    offered: навыки, manual: false }) }).catch((e) => ({ ok: false, error: e && e.message }));
+  if (!r || r.ok === false || !r.agent_id) {
+    notify12("Собрать не удалось: " + ((r && r.error) || "сервер не ответил"));
+    return;
+  }
+  notify12(r.note || ("Собрано" + (r.editor === "added" ? " · добавлен редактор отчёта" : "") + " — запускаю"));
+  await loadAgents().catch(() => null);
+  const j = liveAIds13.indexOf(String(r.agent_id));
+  m.i = Math.max(j, 0); m.pick13 = null; m.plain13 = 0; m.answer = ""; m.status = "running";
+  m.started = Date.now(); m.phase13 = 0; m.step13 = String(p.текст || "").slice(0, 48);
+  liveThinkStart13(m);
+  if (view === "chat" && c === t) render("chat");
+  await liveRun13(m, t, { agent_id: String(r.agent_id), context: [liveCtx13(t), p.текст || m.q].filter(Boolean).join("\n\n"), no_cache: false });
+}
 async function liveSend() {
   const q = (c.draft || "").trim();
   if (/^\/(report|отчет|отчёт)$/i.test(q)) {    // «/отчёт» — PDF последнего живого прогона
@@ -4177,7 +4490,8 @@ async function liveSend() {
       await liveRun13(m, c, { agent_id: liveAIds13[jагент], context: контекст, no_cache: false, handover_run_id: передача });
       return;
     }
-    // ── «Автовыбор» (-1): живой подбор по тексту — уверенно → прогон, иначе ответ модели.
+    // ── «Автовыбор» (-1): логика старого чата — вопрос → модель, действие → /orchestrate → карточка
+    // подбора (кто подобран, альтернативы, сборка из навыков, уточнение). Автозапуска нет.
     // Кроме двух случаев, когда вопрос — разговор с методикой нити: слово вызова навыка («прожарь
     // меня») и открытая викторина (клик «А) …» — подбор уводил их в прогон агента.
     const последний = c.messages.at(-2);            // m уже в списке — допросом был предыдущий ответ
@@ -4186,74 +4500,22 @@ async function liveSend() {
     if (по_слову) {
       await liveSkillAttach13(по_слову);
     } else if (c.agent < 0 && !c.team && q && !викторина) {
-      const j = await liveMatch13(q);
-      if (j != null) {
-        m.i = j;
-        await liveRun13(m, c, { agent_id: liveAIds13[j], context: контекст, no_cache: false, handover_run_id: передача });
-        return;
+      // вопрос — переписка, не работа: чистый ответ модели, оркестратор не нужен
+      if (!выглядитВопросом13(q)) {
+        const d = await liveOrchestrate13(q, c);
+        if (d && liveПоказатьПодбор13(m, c, q, d)) return;   // карточка: видно, кто подобран
+        if (!d) {            // оркестратора нет — прежний путь /agents-match
+          const j = await liveMatch13(q);
+          if (j != null) {
+            m.i = j;
+            await liveRun13(m, c, { agent_id: liveAIds13[j], context: контекст, no_cache: false, handover_run_id: передача });
+            return;
+          }
+        }
       }
     }
 
-    // ── стрим ответа: токены приходят кусками — ответ растёт, перерисовка по таймеру ──
-    m.plain13 = 1;   // без прогона: карточка сообщения — простой стрим текста, без каркаса прогона
-    const стримURL13 = API + M + "/threads/" + liveIds.get(c) + "/send-stream";
-    // источники реестра: id ("kb" / клиент) — сайдкар по "kb" подмешивает личную базу;
-    // tools — инструменты разговора (живут весь разговор, id из каталога?чат=1): решения и исполнение — на платформе
-    const тулы13 = thrTools13();
-    const стримТело13 = JSON.stringify(Object.assign({ prompt: m.q, deep: !!chatDeep13, context: liveCtx13(),
-      sources: source111().map((i) => liveSrcIds13[i]).filter(Boolean) },
-      тулы13.length ? { tools: тулы13 } : {},
-      передача ? { handover_run_id: передача } : {}));
-    const стримЗапрос13 = () => {
-      const h = { "Content-Type": "application/json" };
-      if (WEB) { const { a } = tok13(); if (a) h.Authorization = "Bearer " + a; }
-      return fetch(стримURL13, { method: "POST", headers: h, body: стримТело13 });
-    };
-    let resp = await стримЗапрос13();
-    // access короткий: первый 401 на стриме — тихо продлеваем и пробуем ещё раз (как в api())
-    if (resp.status === 401 && WEB && await webRefresh13()) resp = await стримЗапрос13();
-    if (!resp.ok || !resp.body) throw Object.assign(new Error("HTTP " + resp.status), { status: resp.status });
-    const reader = resp.body.getReader(); const dec = new TextDecoder(); let buf = "";
-    let таймер = null;
-    const перерисовать = () => { таймер = null; if (view === "chat") { render("chat"); } };
-    // SSE живого чата: события разделены пустой строкой, в data — {delta} (прирост),
-    // {error} и финальный {done, meta}. Накопление по delta: content целиком не приходит.
-    while (true) {
-      const { done, value } = await reader.read(); if (done) break;
-      buf += dec.decode(value, { stream: true });
-      let i;
-      while ((i = buf.indexOf("\n\n")) >= 0) {
-        const line = buf.slice(0, i).split("\n").find((l) => l.startsWith("data:"));
-        buf = buf.slice(i + 2);
-        if (!line) continue;
-        let d; try { d = JSON.parse(line.slice(5).trim()); } catch { continue; }
-        if (d && d["delta"]) {
-          m.answer += d["delta"];
-          // фазы тонкой строки: 0 «Думаю…» → 1 «Прогекаю ответы…» (первые токены) →
-          // 2 «Пишу ответ…» (набрался первый абзац)
-          if (m.phase13 === 0) m.phase13 = 1;
-          else if (m.phase13 === 1 && (m.answer.includes("\n\n") || m.answer.length > 600)) m.phase13 = 2;
-        }
-        if (d && d["message_id"]) m.id = d["message_id"];
-        // сколько кусков личной базы влилось в промпт — карточка подпишет это честно
-        if (d && d.done && d.meta && d.meta.kb_chunks) m.kb13 = +d.meta.kb_chunks || 0;
-        // журнал инструмента: tool_start открывает строку «работает…», tool_done закрывает её итогом
-        // (до первого токена ответа; перерисовка — тем же таймером, что и стрим текста)
-        if (d && d["tool_start"]) (m.tools13 ||= []).push(Object.assign({ идёт: true }, d["tool_start"]));
-        if (d && d["tool_done"]) {
-          const з = (m.tools13 || []).find((x) => x.n === d["tool_done"].n && x.tool === d["tool_done"].tool);
-          if (з) Object.assign(з, d["tool_done"], { идёт: false }); else (m.tools13 ||= []).push(d["tool_done"]);
-        }
-        if (d && d["error"]) throw Object.assign(new Error(String(d["message"] || d["error"])), { status: 502 });
-      }
-      if (!таймер) таймер = setTimeout(перерисовать, 180);
-    }
-    if (таймер) { clearTimeout(таймер); таймер = null; }
-    m.status = "done";
-    m.длит13 = m.started ? Date.now() - m.started : 0;   // «сколько работал» — в карточку
-    liveThinkStop13(m);
-    m.plain13 = 1;              // текст ассистента без прогона: ручки прогона не рисуем
-    if (view === "chat") render("chat");
+    await liveStream13(m, c, передача);
   } catch (e) {
     const последний = c.messages.at(-1);
     if (последний && последний.status === "running") {
