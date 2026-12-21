@@ -4491,6 +4491,7 @@ async function livePickRun13(mid, agentId) {
   const з = liveMsg13(mid); if (!з) return;
   const { m, t } = з;
   if (!m.pick13 || m.pick13.закрыта) return;
+  const передача = m.handoverRun13 || null;
   const idАгента = decodeURIComponent(String(agentId || ""));
   const j = liveAIds13.indexOf(idАгента);
   if (j < 0) { notify12("Агент «" + idАгента + "» не в вашем каталоге — выберите другого в «Исполнителе»"); return; }
@@ -4499,7 +4500,7 @@ async function livePickRun13(mid, agentId) {
   m.started = Date.now(); m.phase13 = 0; m.step13 = String(m.q || "").slice(0, 48);
   liveThinkStart13(m);
   if (view === "chat" && c === t) render("chat");
-  await liveRun13(m, t, { agent_id: idАгента, context: [liveCtx13(t), m.q].filter(Boolean).join("\n\n"), no_cache: false });
+  await liveRun13(m, t, { agent_id: idАгента, context: [liveCtx13(t), m.q].filter(Boolean).join("\n\n"), no_cache: false, handover_run_id: передача });
 }
 async function livePickChat13(mid) {
   const з = liveMsg13(mid); if (!з) return;
@@ -4509,7 +4510,7 @@ async function livePickChat13(mid) {
   m.started = Date.now(); m.phase13 = 0; m.step13 = String(m.q || "").slice(0, 48);
   liveThinkStart13(m);
   if (view === "chat" && c === t) render("chat");
-  await liveStream13(m, t, null);
+  await liveStream13(m, t, m.handoverRun13 || null);
 }
 async function livePickBuild13(mid) {
   const з = liveMsg13(mid); if (!з) return;
@@ -4601,6 +4602,7 @@ async function liveSend() {
     // «Передать агенту»: черновик «Проверь результат №…» — результат этого прогона едет контекстом;
     // черновик стёрли и написали другое — передачи нет
     const передача = (c.handoverRun13 && /Проверь результат/.test(q)) ? c.handoverRun13 : null;
+    m.handoverRun13 = передача;
     c.handoverRun13 = null;
     if (jагент >= 0) {                          // ── прогон агента (очередь ABOP) ──
       await liveRun13(m, c, { agent_id: liveAIds13[jагент], context: контекст, no_cache: false, handover_run_id: передача });

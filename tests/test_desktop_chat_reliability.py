@@ -36,7 +36,7 @@ def test_tool_result(out, expected):
 def test_upload_retry_and_job_poll():
     wire = (Path(__file__).parents[1] / 'desktop/ui/core/wire113.js').read_text(encoding='utf-8')
     functions = []
-    for name in ('flushFiles13', 'livePollRuns13', 'loadRuns'):
+    for name in ('flushFiles13', 'livePollRuns13', 'loadRuns', 'livePickRun13'):
         start = wire.index('async function ' + name + '(')
         functions.append(wire[start:wire.index('\n}', start) + 2])
     subprocess.run(['node'], input=('\n'.join(functions) + '''
@@ -53,6 +53,12 @@ let api = async (_, opts) => {
   return {ok:calls.length !== 2, id};
 };
 (async () => {
+  const m = {q:'QA', pick13:{}, handoverRun13:'run-42'}, launches = [];
+  Object.assign(globalThis, {liveMsg13:() => ({m,t:c}), liveAIds13:[null,'qa'],
+    livePickNoteЗакрыть13:()=>{}, liveThinkStart13:()=>{}, liveCtx13:()=>'',
+    liveRun13:async (_,t,opts) => launches.push(opts.handover_run_id)});
+  await Promise.all([livePickRun13(1,'qa'),livePickRun13(1,'qa')]);
+  assert.deepEqual(launches,['run-42']);
   assert.equal(await flushFiles13(c), false);
   assert.equal(pendFiles13.get(c)[0], items[1]);
   assert.equal(await flushFiles13(c), true);
