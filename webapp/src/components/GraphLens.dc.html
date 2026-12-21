@@ -104,7 +104,7 @@
                     </sc-for>
                     <span style="margin-top: 6px; font-family: 'JetBrains Mono', monospace; font-size: 9px; letter-spacing: 1px; color: var(--w45);">АГЕНТЫ ПЛАТФОРМЫ</span>
                     <sc-if value="{{ gl.serverAgentsNote }}" hint-placeholder-val="{{ true }}">
-                      <button onClick="{{ gl.openLimbo }}" title="Открыть экран «Агенты» — там же Лимб" style="padding: 5px 0; border: none; background: transparent; color: {{ gl.serverAgentsNoteFg }}; font-size: 10.5px; text-align: left;">{{ gl.serverAgentsNote }}</button>
+                      <button onClick="{{ gl.openLimbo }}" title="Открыть экран «Агенты» — там же архив" style="padding: 5px 0; border: none; background: transparent; color: {{ gl.serverAgentsNoteFg }}; font-size: 10.5px; text-align: left;">{{ gl.serverAgentsNote }}</button>
                     </sc-if>
                     <sc-if value="{{ gl.hasServerAgents }}" hint-placeholder-val="{{ true }}">
                       <sc-for list="{{ gl.serverAgents }}" as="a" hint-placeholder-count="2">

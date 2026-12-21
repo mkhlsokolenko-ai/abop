@@ -20,7 +20,7 @@
 <div style="display: flex; flex-direction: column; gap: 16px; animation: ab-in .35s ease-out;">
   <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
     <div style="flex: 1; min-width: 220px; display: flex; flex-direction: column; gap: 4px;">
-      <span style="font-size: 19px; font-weight: 800; letter-spacing: -.3px; color: var(--ink);">Права доступа</span>
+            <h1 style="margin: 0; font-size: 32px; font-weight: 800; letter-spacing: -.8px; color: var(--ink);">Права доступа</h1>
       <span style="font-size: 12.5px; color: var(--w55);">{{ subHead }}</span>
     </div>
     <sc-if value="{{ canRead }}" hint-placeholder-val="{{ false }}">
@@ -31,9 +31,9 @@
   </div>
 
   <sc-if value="{{ canRead }}" hint-placeholder-val="{{ false }}">
-  <div style="display: flex; gap: 6px; padding: 4px; border-radius: 12px; background: var(--w5); border: 1px solid var(--w10); width: fit-content;">
+  <div style="display: flex; flex-wrap: wrap; gap: 6px; padding: 4px; border-radius: 12px; background: var(--w5); border: 1px solid var(--w10); width: fit-content; max-width: 100%;">
     <sc-for list="{{ tabs }}" as="t" hint-placeholder-count="3">
-      <button onClick="{{ t.fn }}" style="padding: 7px 16px; border: none; border-radius: 9px; background: {{ t.bg }}; color: {{ t.fg }}; font-size: 12.5px; font-weight: 600;">{{ t.t }}</button>
+      <button onClick="{{ t.fn }}" style="padding: 9px 18px; border: none; border-radius: 9px; background: {{ t.bg }}; color: {{ t.fg }}; font-size: 13px; font-weight: 600; cursor: pointer;">{{ t.t }}</button>
     </sc-for>
   </div>
   <!-- Матрица ролей: переехала из вкладки «Права» Админ-панели, только чтение (примитивы прежние) -->

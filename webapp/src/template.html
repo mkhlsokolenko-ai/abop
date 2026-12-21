@@ -1392,8 +1392,8 @@
               <dc-import name="Ape" state="{{ apeState }}" size="46" hint-size="46px,61px"></dc-import>
               <div style="display: flex; flex-direction: column; gap: 6px;">
                 <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: var(--w62);">ABOP · вход</span>
-                <h1 style="margin: 0; font-size: 32px; font-weight: 800; letter-spacing: -.8px;">Загрузка данных из LUDA 2</h1>
-                <p style="margin: 0; max-width: 680px; font-size: 14px; line-height: 1.5; color: var(--w62);">Приём аудита LUDA: три контракта и свидетельства. Валидация схем <span style="font-family: 'JetBrains Mono', monospace; color: var(--acc-ink);">luda.*/1.0</span> на границе — ABOP не доверяет содержимому вслепую.</p>
+                <h1 style="margin: 0; font-size: 32px; font-weight: 800; letter-spacing: -.8px;">Загрузка аудитов</h1>
+                <p style="margin: 0; max-width: 680px; font-size: 14px; line-height: 1.5; color: var(--w62);">Источник — LUDA 2: три контракта и свидетельства. Валидация схем <span style="font-family: 'JetBrains Mono', monospace; color: var(--acc-ink);">luda.*/1.0</span> на границе — ABOP не доверяет содержимому вслепую.</p>
               </div>
             </div>
             <label style="display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 48px 24px; border: 2px dashed var(--w16); border-radius: 16px; background: var(--w3); cursor: pointer; text-align: center;">
@@ -1460,7 +1460,7 @@
               <div style="margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
                 <button sc-camel-on-click="{{ openSkillImport }}" title="Скачать скилл из интернета (SKILL.md) или вставить текст — с доработкой через LLM" style="padding: 8px 14px; border: 1px solid rgba(129,140,248,.45); border-radius: 9999px; background: rgba(99,102,241,.14); color: var(--acc-ink2); font-size: 12.5px; font-weight: 600;" style-hover="background: rgba(99,102,241,.24);">⇩ импорт .md</button>
                 <sc-for list="{{ modeFilters }}" as="f" hint-placeholder-count="5">
-                  <button sc-camel-on-click="{{ f.pick }}" style="padding: 8px 14px; border: 1px solid {{ f.border }}; border-radius: 9999px; background: {{ f.bg }}; color: {{ f.fg }}; font-size: 12.5px; font-weight: 600;" style-hover="border-color: var(--w55);">{{ f.label }}</button>
+                  <button sc-camel-on-click="{{ f.pick }}" style="padding: 7px 12px; border-radius: 9px; font-size: 12px; font-weight: 600; cursor: pointer; border: 1px solid {{ f.border }}; background: {{ f.bg }}; color: {{ f.fg }};" style-hover="border-color: var(--w55);">{{ f.label }}</button>
                 </sc-for>
               </div>
             </div>
@@ -1480,11 +1480,11 @@
               </sc-for>
             </div>
 
-            <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px;">
+            <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 16px;">
               <sc-for list="{{ skillCards }}" as="s" hint-placeholder-count="6">
-                <div sc-camel-on-click="{{ s.open }}" style="display: flex; flex-direction: column; gap: 12px; padding: 20px; border: 1px solid {{ s.border }}; border-radius: 16px; background: var(--w5); backdrop-filter: blur(16px); text-align: left; cursor: pointer;" style-hover="transform: translateY(-4px); background: var(--w8);">
+                <div sc-camel-on-click="{{ s.open }}" style="display: flex; min-width: 0; overflow-wrap: anywhere; flex-direction: column; gap: 12px; padding: 20px; border: 1px solid {{ s.border }}; border-radius: 16px; background: var(--w5); backdrop-filter: blur(16px); text-align: left; cursor: pointer;" style-hover="transform: translateY(-4px); background: var(--w8);">
                   <span style="display: flex; flex-direction: column; gap: 4px;">
-                    <span style="font-size: 14.5px; font-weight: 600; color: var(--ink);">{{ s.title }}</span>
+                    <button title="Открыть навык" style="padding: 0; border: none; background: transparent; text-align: left; font: inherit; font-size: 14.5px; font-weight: 600; color: var(--ink); cursor: pointer;">{{ s.title }}</button>
                     <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w62);">id: {{ s.id }}</span>
                   </span>
                   <span style="font-size: 12.5px; line-height: 1.5; color: var(--w60);">{{ s.desc }}</span>
@@ -1498,8 +1498,8 @@
                       <span style="padding: 3px 7px; border-radius: 7px; background: {{ r.bg }}; border: 1px solid {{ r.border }}; color: {{ r.fg }}; font-family: 'JetBrains Mono', monospace; font-size: 10px;">{{ r.label }}</span>
                     </sc-for>
                   </span>
-                  <span style="display: flex; align-items: center; gap: 10px; margin-top: auto;">
-                    <span style="flex: 1; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w60);">семьи: {{ s.familyLine }}<br><span title="Происхождение навыка: каталог платформы или правка из UI; телеметрия — по графам действующих агентов" style="color: var(--w45); border-bottom: 1px dashed var(--w22); cursor: help;">{{ s.srcLine }} · {{ s.usedLine }}</span></span>
+                  <span style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: auto;">
+                    <span style="flex: 1 1 100px; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w60);">семьи: {{ s.familyLine }}<br><span title="Происхождение навыка: каталог платформы или правка из UI; телеметрия — по графам действующих агентов" style="color: var(--w45); border-bottom: 1px dashed var(--w22); cursor: help;">{{ s.srcLine }} · {{ s.usedLine }}</span></span>
                     <span title="{{ s.usedLine }}" style="padding: 3px 9px; border-radius: 9999px; background: var(--w5); color: {{ s.usedFg }}; font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 700;">{{ s.usedBy }}</span>
                     <button sc-camel-on-click="{{ s.export }}" title="Выгрузить навык как SKILL.md — обмен с внешним миром" style="padding: 6px 11px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--w66); font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600;" style-hover="background: var(--w9);">.md</button>
                     <button sc-camel-on-click="{{ s.remove }}" title="Удалить навык" style="padding: 6px 11px; border: 1px solid rgba(239,68,68,.3); border-radius: 8px; background: rgba(239,68,68,.1); color: var(--err-ink); font-size: 11.5px; font-weight: 600;" style-hover="background: rgba(239,68,68,.22);">Удалить</button>
@@ -1535,9 +1535,9 @@
             <!-- тулбар реестра: строк сотни — без поиска и фильтра экран не сканируется -->
             <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px 16px;border-radius:14px;background:var(--w4);border:1px solid var(--w9);">
               <input value="{{ clientsSearch }}" onInput="{{ setClientsSearch }}" placeholder="поиск: название, организация или адрес" aria-label="Поиск клиента" style="flex:1;min-width:220px;padding:8px 12px;border-radius:10px;border:1px solid var(--w14);background:var(--s70);color:var(--ink);font-size:12.5px;"/>
-              <div style="display:flex;gap:6px;" role="group" aria-label="Фильтр по состоянию">
+              <div style="display:flex;flex-wrap:wrap;gap:6px;" role="group" aria-label="Фильтр по состоянию">
                 <sc-for list="{{ clientsFilters }}" as="f" hint-placeholder-count="3">
-                  <button sc-camel-on-click="{{ f.pick }}" aria-pressed="{{ f.pressed }}" style="padding:7px 12px;border-radius:9px;cursor:pointer;border:1px solid {{ f.border }};background:{{ f.bg }};color:{{ f.fg }};font-size:12px;font-weight:600;">{{ f.label }}</button>
+                  <button sc-camel-on-click="{{ f.pick }}" aria-pressed="{{ f.pressed }}" style="padding: 7px 12px; border-radius: 9px; font-size: 12px; font-weight: 600; cursor: pointer; border:1px solid {{ f.border }}; background:{{ f.bg }}; color:{{ f.fg }};">{{ f.label }}</button>
                 </sc-for>
               </div>
               <span style="margin-left:auto;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--w55);">{{ clientsViewCountLine }}</span>
@@ -1652,7 +1652,7 @@
           </div>
         </sc-if>
 
-        <sc-if value="{{ isAgents }}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-direction:column;gap:20px;animation:ab-in .35s ease-out;"><div style="display:flex;align-items:flex-end;gap:18px;flex-wrap:wrap;"><div style="display:flex;flex-direction:column;gap:7px;"><h1 style="margin:0;font-size:32px;font-weight:800;letter-spacing:-.8px;">Агенты</h1><p style="margin:0;font-size:13.5px;color:var(--w50);">Собранные агенты и Лимб (архив выведенных из эксплуатации).</p></div><div style="margin-left:auto;display:flex;gap:6px;padding:4px;border-radius:12px;background:var(--w5);border:1px solid var(--w10);"><sc-for list="{{ agentTabs }}" as="t" hint-placeholder-count="2"><button sc-camel-on-click="{{ t.pick }}" style="padding:9px 18px;border:none;border-radius:9px;background:{{ t.bg }};color:{{ t.fg }};font-size:13px;font-weight:600;">{{ t.label }}</button></sc-for></div></div><sc-if value="{{ isChainsTab }}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-direction:column;gap:12px;"><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;"><span style="font-size:13px;color:var(--w60);line-height:1.5;flex:1;min-width:260px;">Цепочка — несколько агентов по графу: шаги идут волнами, ветви можно пустить параллельно, условия пропускают лишнее, узел слияния сводит результаты.</span><button sc-camel-on-click="{{ newChain }}" style="padding:9px 16px;border:1px solid rgba(129,140,248,.4);border-radius:10px;background:rgba(99,102,241,.16);color:var(--acc-ink2);font-size:13px;font-weight:600;">＋ Новая цепочка</button></div><sc-for list="{{ chainsList }}" as="c" hint-placeholder-count="2"><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 16px;border-radius:14px;background:var(--w5);border:1px solid var(--w10);"><div style="flex:1;min-width:220px;display:flex;flex-direction:column;gap:4px;"><span style="font-size:14.5px;font-weight:600;color:var(--ink);">{{ c.name }}</span><span style="font-family:'JetBrains Mono',monospace;font-size:11.5px;color:var(--w55);">{{ c.meta }}</span></div><button sc-camel-on-click="{{ c.open }}" style="padding:7px 12px;border:1px solid var(--w14);border-radius:9px;background:var(--w5);color:var(--ink);font-size:12px;">Изменить</button><button sc-camel-on-click="{{ c.run }}" style="padding:7px 12px;border:1px solid rgba(16,185,129,.35);border-radius:9px;background:rgba(16,185,129,.12);color:var(--ok-ink);font-size:12px;font-weight:600;">Запустить</button><button sc-camel-on-click="{{ c.del }}" style="padding:7px 12px;border:1px solid rgba(239,68,68,.3);border-radius:9px;background:rgba(239,68,68,.1);color:var(--err-ink);font-size:12px;">Удалить</button></div></sc-for><sc-if value="{{ chainsEmpty }}" hint-placeholder-val="{{ true }}"><div style="padding:48px;border-radius:16px;border:1px dashed var(--w14);text-align:center;color:var(--w60);font-size:14px;">Цепочек пока нет. Соберите первую: два агента, второй после первого.</div></sc-if></div></sc-if><sc-if value="{{ isAgentsTab }}" hint-placeholder-val="{{ true }}"><div style="display:flex;flex-direction:column;gap:14px;"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;"><span style="font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:600;letter-spacing:.8px;text-transform:uppercase;color:var(--w45);">чей:</span><select value="{{ agentOwnerVal }}" onChange="{{ setAgentFilterOwner }}" aria-label="Фильтр: чей агент" style="padding:8px 10px;border:1px solid var(--w12);border-radius:9px;background:var(--s60);color:var(--ink);font-size:12px;font-weight:600;"><sc-for list="{{ agentOwnerOpts }}" as="o" hint-placeholder-count="3"><option value="{{ o.value }}">{{ o.label }}</option></sc-for></select><span style="width:1px;height:18px;background:var(--w12);"></span><span style="font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:600;letter-spacing:.8px;text-transform:uppercase;color:var(--w45);">отдел:</span><select value="{{ agentFamilyVal }}" onChange="{{ setAgentFilterFamily }}" aria-label="Фильтр: отдел" style="padding:8px 10px;border:1px solid var(--w12);border-radius:9px;background:var(--s60);color:var(--ink);font-size:12px;font-weight:600;"><sc-for list="{{ agentFamilyOpts }}" as="fo" hint-placeholder-count="4"><option value="{{ fo.value }}">{{ fo.label }}</option></sc-for></select><span style="width:1px;height:18px;background:var(--w12);"></span><span style="font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:600;letter-spacing:.8px;text-transform:uppercase;color:var(--w45);">статус:</span><select value="{{ agentStatusVal }}" onChange="{{ setAgentFilterStatus }}" aria-label="Фильтр: статус" style="padding:8px 10px;border:1px solid var(--w12);border-radius:9px;background:var(--s60);color:var(--ink);font-size:12px;font-weight:600;"><sc-for list="{{ agentStatusOpts }}" as="so" hint-placeholder-count="4"><option value="{{ so.value }}">{{ so.label }}</option></sc-for></select><sc-if value="{{ agentFiltersActive }}" hint-placeholder-val="{{ false }}"><button sc-camel-on-click="{{ resetAgentFilters }}" style="padding:8px 12px;border:1px solid var(--w14);border-radius:9px;background:var(--w5);color:var(--ink);font-size:12px;font-weight:600;">Сбросить</button></sc-if><span style="margin-left:auto;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--w45);">показано {{ agentShown }} из {{ agentTotal }}</span></div><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:16px;"><sc-for list="{{ agentPortfolio }}" as="a" hint-placeholder-count="3"><div style="display:flex;flex-direction:column;gap:12px;padding:20px;border-radius:16px;background:var(--w5);border:1px solid var(--w10);backdrop-filter:blur(16px);"><div style="display:flex;align-items:center;gap:12px;"><span style="width:38px;height:38px;flex-shrink:0;border-radius:11px;background:{{ a.iconBg }};display:grid;place-items:center;font-size:17px;">{{ a.icon }}</span><span sc-camel-on-click="{{ a.open }}" style="min-width:0;flex:1;cursor:pointer;display:flex;flex-direction:column;gap:3px;"><span style="font-size:15px;font-weight:700;color:var(--ink);">{{ a.name }}</span><span style="font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--w45);">{{ a.meta }}</span></span><span style="padding:3px 9px;border-radius:9999px;background:{{ a.statusBg }};border:1px solid {{ a.statusBorder }};color:{{ a.statusFg }};font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:700;white-space:nowrap;">{{ a.statusLabel }}</span></div><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><sc-if value="{{ a.hasAuto }}" hint-placeholder-val="{{ false }}"><span title="Автономия — насколько агент действует сам" style="padding:3px 9px;border-radius:9999px;background:rgba(99,102,241,.12);border:1px solid rgba(129,140,248,.3);color:var(--acc-ink2);font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:700;">{{ a.auto }}</span></sc-if><sc-if value="{{ a.hasRole }}" hint-placeholder-val="{{ false }}"><span title="Роль в семье" style="padding:3px 9px;border-radius:9999px;background:var(--w4);border:1px solid var(--w12);color:var(--w62);font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:700;">{{ a.role }}</span></sc-if><sc-if value="{{ a.hasVer }}" hint-placeholder-val="{{ false }}"><span title="Проверка конверта навыков агента" style="padding:3px 9px;border-radius:9999px;background:{{ a.verBg }};border:1px solid {{ a.verBorder }};color:{{ a.verFg }};font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:700;">{{ a.verLabel }}</span></sc-if></div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;"><sc-if value="{{ a.isLimbo }}" hint-placeholder-val="{{ false }}"><button sc-camel-on-click="{{ a.restore }}" style="padding:7px 12px;border:1px solid rgba(129,140,248,.4);border-radius:9px;background:rgba(99,102,241,.16);color:var(--acc-ink2);font-size:12px;font-weight:600;">Восстановить</button></sc-if><sc-if value="{{ a.isActive }}" hint-placeholder-val="{{ true }}"><button sc-camel-on-click="{{ a.fanout }}" title="Запустить агента сразу по многим предметам: по проектам, договорам, контрагентам" style="padding:7px 12px;border:1px solid rgba(129,140,248,.4);border-radius:9px;background:rgba(99,102,241,.16);color:var(--acc-ink2);font-size:12px;font-weight:600;">По многим предметам</button></sc-if><sc-if value="{{ a.isActive }}" hint-placeholder-val="{{ true }}"><button sc-camel-on-click="{{ a.retire }}" style="padding:7px 12px;border:1px solid rgba(245,158,11,.35);border-radius:9px;background:rgba(245,158,11,.12);color:var(--warn-ink);font-size:12px;font-weight:600;">В Лимб</button></sc-if><sc-if value="{{ a.isLimbo }}" hint-placeholder-val="{{ false }}"><button sc-camel-on-click="{{ a.del }}" title="Необратимо: все версии агента" style="padding:7px 12px;border:1px solid rgba(239,68,68,.3);border-radius:9px;background:rgba(239,68,68,.1);color:var(--err-ink);font-size:12px;font-weight:600;">Удалить навсегда</button></sc-if></div></div></sc-for></div><sc-if value="{{ agentFilteredEmpty }}" hint-placeholder-val="{{ false }}"><div style="padding:40px;border-radius:16px;border:1px dashed var(--w14);display:flex;flex-direction:column;align-items:center;gap:12px;color:var(--w60);font-size:13.5px;"><span>Под выбранные фильтры не попал ни один агент.</span><button sc-camel-on-click="{{ resetAgentFilters }}" style="padding:8px 14px;border:1px solid var(--w14);border-radius:9px;background:var(--w5);color:var(--ink);font-size:12px;font-weight:600;">Сбросить фильтры</button></div></sc-if></div></sc-if><sc-if value="{{ agentsBusy }}" hint-placeholder-val="{{ false }}"><div role="status" aria-live="polite" style="padding: 20px; text-align: center; color: var(--w55); font-size: 13px;">{{ busyNote }}</div></sc-if>
+        <sc-if value="{{ isAgents }}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-direction:column;gap:20px;animation:ab-in .35s ease-out;"><div style="display:flex;align-items:flex-end;gap:18px;flex-wrap:wrap;"><div style="display:flex;flex-direction:column;gap:7px;"><h1 style="margin:0;font-size:32px;font-weight:800;letter-spacing:-.8px;">Агенты</h1><p style="margin:0;font-size:13.5px;color:var(--w50);">Действующие агенты и архив выведенных из эксплуатации.</p></div><div style="margin-left: auto; display: flex; flex-wrap: wrap; gap: 6px; padding: 4px; border-radius: 12px; background: var(--w5); border: 1px solid var(--w10); width: fit-content; max-width: 100%;"><sc-for list="{{ agentTabs }}" as="t" hint-placeholder-count="2"><button sc-camel-on-click="{{ t.pick }}" style="padding: 9px 18px; border: none; border-radius: 9px; background: {{ t.bg }}; color: {{ t.fg }}; font-size: 13px; font-weight: 600; cursor: pointer;">{{ t.label }}</button></sc-for></div></div><sc-if value="{{ isChainsTab }}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-direction:column;gap:12px;"><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;"><span style="font-size:13px;color:var(--w60);line-height:1.5;flex:1;min-width:260px;">Цепочка — несколько агентов по графу: шаги идут волнами, ветви можно пустить параллельно, условия пропускают лишнее, узел слияния сводит результаты.</span><button sc-camel-on-click="{{ newChain }}" style="padding:9px 16px;border:1px solid rgba(129,140,248,.4);border-radius:10px;background:rgba(99,102,241,.16);color:var(--acc-ink2);font-size:13px;font-weight:600;">＋ Новая цепочка</button></div><sc-for list="{{ chainsList }}" as="c" hint-placeholder-count="2"><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 16px;border-radius:14px;background:var(--w5);border:1px solid var(--w10);"><div style="flex:1;min-width:220px;display:flex;flex-direction:column;gap:4px;"><span style="font-size:14.5px;font-weight:600;color:var(--ink);">{{ c.name }}</span><span style="font-family:'JetBrains Mono',monospace;font-size:11.5px;color:var(--w55);">{{ c.meta }}</span></div><button sc-camel-on-click="{{ c.open }}" style="padding:7px 12px;border:1px solid var(--w14);border-radius:9px;background:var(--w5);color:var(--ink);font-size:12px;">Изменить</button><button sc-camel-on-click="{{ c.run }}" style="padding:7px 12px;border:1px solid rgba(16,185,129,.35);border-radius:9px;background:rgba(16,185,129,.12);color:var(--ok-ink);font-size:12px;font-weight:600;">Запустить</button><button sc-camel-on-click="{{ c.del }}" style="padding:7px 12px;border:1px solid rgba(239,68,68,.3);border-radius:9px;background:rgba(239,68,68,.1);color:var(--err-ink);font-size:12px;">Удалить</button></div></sc-for><sc-if value="{{ chainsEmpty }}" hint-placeholder-val="{{ true }}"><div style="padding:48px;border-radius:16px;border:1px dashed var(--w14);text-align:center;color:var(--w60);font-size:14px;">Цепочек пока нет. Соберите первую: два агента, второй после первого.</div></sc-if></div></sc-if><sc-if value="{{ isAgentsTab }}" hint-placeholder-val="{{ true }}"><div style="display:flex;flex-direction:column;gap:14px;"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;"><span style="font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:600;letter-spacing:.8px;text-transform:uppercase;color:var(--w45);">чей:</span><select value="{{ agentOwnerVal }}" onChange="{{ setAgentFilterOwner }}" aria-label="Фильтр: чей агент" style="padding:8px 10px;border:1px solid var(--w12);border-radius:9px;background:var(--s60);color:var(--ink);font-size:12px;font-weight:600;"><sc-for list="{{ agentOwnerOpts }}" as="o" hint-placeholder-count="3"><option value="{{ o.value }}">{{ o.label }}</option></sc-for></select><span style="width:1px;height:18px;background:var(--w12);"></span><span style="font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:600;letter-spacing:.8px;text-transform:uppercase;color:var(--w45);">отдел:</span><select value="{{ agentFamilyVal }}" onChange="{{ setAgentFilterFamily }}" aria-label="Фильтр: отдел" style="padding:8px 10px;border:1px solid var(--w12);border-radius:9px;background:var(--s60);color:var(--ink);font-size:12px;font-weight:600;"><sc-for list="{{ agentFamilyOpts }}" as="fo" hint-placeholder-count="4"><option value="{{ fo.value }}">{{ fo.label }}</option></sc-for></select><span style="width:1px;height:18px;background:var(--w12);"></span><span style="font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:600;letter-spacing:.8px;text-transform:uppercase;color:var(--w45);">статус:</span><select value="{{ agentStatusVal }}" onChange="{{ setAgentFilterStatus }}" aria-label="Фильтр: статус" style="padding:8px 10px;border:1px solid var(--w12);border-radius:9px;background:var(--s60);color:var(--ink);font-size:12px;font-weight:600;"><sc-for list="{{ agentStatusOpts }}" as="so" hint-placeholder-count="4"><option value="{{ so.value }}">{{ so.label }}</option></sc-for></select><sc-if value="{{ agentFiltersActive }}" hint-placeholder-val="{{ false }}"><button sc-camel-on-click="{{ resetAgentFilters }}" style="padding:8px 12px;border:1px solid var(--w14);border-radius:9px;background:var(--w5);color:var(--ink);font-size:12px;font-weight:600;">Сбросить</button></sc-if><span style="margin-left:auto;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--w45);">показано {{ agentShown }} из {{ agentTotal }}</span></div><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:16px;"><sc-for list="{{ agentPortfolio }}" as="a" hint-placeholder-count="3"><div style="display:flex;flex-direction:column;gap:12px;padding:20px;border-radius:16px;background:var(--w5);border:1px solid var(--w10);backdrop-filter:blur(16px);"><div style="display:flex;align-items:center;gap:12px;"><span style="width:38px;height:38px;flex-shrink:0;border-radius:11px;background:{{ a.iconBg }};display:grid;place-items:center;font-size:17px;">{{ a.icon }}</span><button sc-camel-on-click="{{ a.open }}" title="Открыть паспорт агента" style="min-width:0;flex:1;padding:0;border:none;background:transparent;text-align:left;font:inherit;overflow-wrap:anywhere;cursor:pointer;display:flex;flex-direction:column;gap:3px;"><span style="font-size:15px;font-weight:700;color:var(--ink);">{{ a.name }}</span><span style="font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--w45);">{{ a.meta }}</span></button><span style="padding:3px 9px;border-radius:9999px;background:{{ a.statusBg }};border:1px solid {{ a.statusBorder }};color:{{ a.statusFg }};font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:700;white-space:nowrap;">{{ a.statusLabel }}</span></div><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><sc-if value="{{ a.hasAuto }}" hint-placeholder-val="{{ false }}"><span title="Автономия — насколько агент действует сам" style="padding:3px 9px;border-radius:9999px;background:rgba(99,102,241,.12);border:1px solid rgba(129,140,248,.3);color:var(--acc-ink2);font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:700;">{{ a.auto }}</span></sc-if><sc-if value="{{ a.hasRole }}" hint-placeholder-val="{{ false }}"><span title="Роль в семье" style="padding:3px 9px;border-radius:9999px;background:var(--w4);border:1px solid var(--w12);color:var(--w62);font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:700;">{{ a.role }}</span></sc-if><sc-if value="{{ a.hasVer }}" hint-placeholder-val="{{ false }}"><span title="Проверка конверта навыков агента" style="padding:3px 9px;border-radius:9999px;background:{{ a.verBg }};border:1px solid {{ a.verBorder }};color:{{ a.verFg }};font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:700;">{{ a.verLabel }}</span></sc-if></div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;"><sc-if value="{{ a.isLimbo }}" hint-placeholder-val="{{ false }}"><button sc-camel-on-click="{{ a.restore }}" style="padding:7px 12px;border:1px solid rgba(129,140,248,.4);border-radius:9px;background:rgba(99,102,241,.16);color:var(--acc-ink2);font-size:12px;font-weight:600;">Восстановить</button></sc-if><sc-if value="{{ a.isActive }}" hint-placeholder-val="{{ true }}"><button sc-camel-on-click="{{ a.fanout }}" title="Запустить агента сразу по многим предметам: по проектам, договорам, контрагентам" style="padding:7px 12px;border:1px solid rgba(129,140,248,.4);border-radius:9px;background:rgba(99,102,241,.16);color:var(--acc-ink2);font-size:12px;font-weight:600;">По многим предметам</button></sc-if><sc-if value="{{ a.isActive }}" hint-placeholder-val="{{ true }}"><button sc-camel-on-click="{{ a.retire }}" style="padding:7px 12px;border:1px solid rgba(245,158,11,.35);border-radius:9px;background:rgba(245,158,11,.12);color:var(--warn-ink);font-size:12px;font-weight:600;">В архив</button></sc-if><sc-if value="{{ a.isLimbo }}" hint-placeholder-val="{{ false }}"><button sc-camel-on-click="{{ a.del }}" title="Необратимо: все версии агента" style="padding:7px 12px;border:1px solid rgba(239,68,68,.3);border-radius:9px;background:rgba(239,68,68,.1);color:var(--err-ink);font-size:12px;font-weight:600;">Удалить навсегда</button></sc-if></div></div></sc-for></div><sc-if value="{{ agentFilteredEmpty }}" hint-placeholder-val="{{ false }}"><div style="padding:40px;border-radius:16px;border:1px dashed var(--w14);display:flex;flex-direction:column;align-items:center;gap:12px;color:var(--w60);font-size:13.5px;"><span>Под выбранные фильтры не попал ни один агент.</span><button sc-camel-on-click="{{ resetAgentFilters }}" style="padding:8px 14px;border:1px solid var(--w14);border-radius:9px;background:var(--w5);color:var(--ink);font-size:12px;font-weight:600;">Сбросить фильтры</button></div></sc-if></div></sc-if><sc-if value="{{ agentsBusy }}" hint-placeholder-val="{{ false }}"><div role="status" aria-live="polite" style="padding: 20px; text-align: center; color: var(--w55); font-size: 13px;">{{ busyNote }}</div></sc-if>
               <sc-if value="{{ agentPortfolioEmpty }}" hint-placeholder-val="{{ false }}"><div style="padding:56px;border-radius:16px;border:1px dashed var(--w14);display:flex;flex-direction:column;align-items:center;gap:14px;color:var(--w60);font-size:14px;">Здесь пока пусто. Соберите агента на канве (Граф) и сохраните — он появится тут.</div></sc-if></div></sc-if><sc-if value="{{ isData }}" hint-placeholder-val="{{ false }}">
           <div style="display: flex; flex-direction: column; gap: 20px; animation: ab-in .35s ease-out;">
             <div style="display: flex; align-items: flex-end; gap: 18px; flex-wrap: wrap;">
@@ -1660,9 +1660,9 @@
                 <h1 style="margin: 0; font-size: 32px; font-weight: 800; letter-spacing: -.8px;">Данные</h1>
                 <p style="margin: 0; font-size: 13.5px; color: var(--w50);">{{ dataSubtitle }}</p>
               </div>
-              <div style="margin-left: auto; display: flex; gap: 6px; padding: 4px; border-radius: 12px; background: var(--w5); border: 1px solid var(--w10);">
+              <div style="margin-left: auto; display: flex; flex-wrap: wrap; gap: 6px; padding: 4px; border-radius: 12px; background: var(--w5); border: 1px solid var(--w10); width: fit-content; max-width: 100%;">
                 <sc-for list="{{ dataTabs }}" as="t" hint-placeholder-count="2">
-                  <button sc-camel-on-click="{{ t.pick }}" style="padding: 9px 18px; border: none; border-radius: 9px; background: {{ t.bg }}; color: {{ t.fg }}; font-size: 13px; font-weight: 600;">{{ t.label }}</button>
+                  <button sc-camel-on-click="{{ t.pick }}" style="padding: 9px 18px; border: none; border-radius: 9px; background: {{ t.bg }}; color: {{ t.fg }}; font-size: 13px; font-weight: 600; cursor: pointer;">{{ t.label }}</button>
                 </sc-for>
               </div>
             </div>
@@ -1701,7 +1701,7 @@
                 <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                   <span style="font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:600;letter-spacing:.8px;text-transform:uppercase;color:var(--w45);">отделы:</span>
                   <sc-for list="{{ v9RecChips }}" as="ch" hint-placeholder-count="4">
-                    <button sc-camel-on-click="{{ ch.pick }}" style="padding:7px 13px;border-radius:9999px;border:1px solid {{ ch.border }};background:{{ ch.bg }};color:{{ ch.fg }};font-size:12px;font-weight:600;cursor:pointer;">{{ ch.label }}</button>
+                    <button sc-camel-on-click="{{ ch.pick }}" style="padding: 7px 12px; border-radius: 9px; font-size: 12px; font-weight: 600; cursor: pointer; border:1px solid {{ ch.border }}; background:{{ ch.bg }}; color:{{ ch.fg }};">{{ ch.label }}</button>
                   </sc-for>
                   <span style="flex:1;"></span>
                   <button sc-camel-on-click="{{ openNewRecipe }}" style="padding:8px 14px;border:1px solid var(--w14);border-radius:9px;background:var(--w5);color:var(--ink);font-size:12px;font-weight:600;cursor:pointer;">＋ Новый рецепт</button>
@@ -2433,15 +2433,15 @@
         <div style="display: flex; flex-direction: column; gap: 18px;">
           <div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap;">
             <div style="flex: 1; min-width: 0;">
-              <h1 style="margin: 0; font-size: 26px; font-weight: 800; letter-spacing: -.6px; color: var(--ink);">Админ-панель</h1><div style="margin-top: 4px; font-size: 12.5px; color: var(--w62);">Пользователи и роли ведутся в Keycloak (realm abop), штат — в Redmine. Уровень admin правит роль, область и доступ отсюда; IdP может провизионировать тех же людей по SCIM.</div>
+              <h1 style="margin: 0; font-size: 32px; font-weight: 800; letter-spacing: -.8px; color: var(--ink);">Админ-панель</h1><div style="margin-top: 4px; font-size: 12.5px; color: var(--w62);">Пользователи и роли ведутся в Keycloak (realm abop), штат — в Redmine. Уровень admin правит роль, область и доступ отсюда; IdP может провизионировать тех же людей по SCIM.</div>
               <div style="font-size: 12.5px; color: var(--w50);">Управление доступом, ролями и областями · RBAC + ABAC · {{ secSourceNote }}</div>
             </div>
             <sc-if value="{{ isAdmV9 }}" hint-placeholder-val="{{ false }}"><button sc-camel-on-click="{{ askMassRevoke }}" style="padding: 8px 14px; border: 1px solid rgba(239,68,68,.35); border-radius: 10px; background: rgba(239,68,68,.12); color: var(--err-ink); font-size: 12.5px; font-weight: 600; display: {{ massRevokeDisp }};">Отозвать доступ ({{ massSelN }})</button></sc-if>
             <button sc-camel-on-click="{{ reloadAdmin }}" style="padding: 8px 14px; border: 1px solid var(--w14); border-radius: 10px; background: var(--w5); color: var(--ink); font-size: 12.5px;" style-hover="background: var(--w9);">Обновить</button>
           </div>
-          <div style="display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--w5); border: 1px solid var(--w10); width: fit-content; flex-wrap: wrap;">
+          <div style="display: flex; flex-wrap: wrap; gap: 6px; padding: 4px; border-radius: 12px; background: var(--w5); border: 1px solid var(--w10); width: fit-content; max-width: 100%;">
             <sc-for list="{{ adminTabs }}" as="t" hint-placeholder-count="5">
-              <button sc-camel-on-click="{{ t.pick }}" style="padding: 9px 16px; border: none; border-radius: 9px; background: {{ t.bg }}; color: {{ t.fg }}; font-size: 13px; font-weight: 600;">{{ t.label }}</button>
+              <button sc-camel-on-click="{{ t.pick }}" style="padding: 9px 18px; border: none; border-radius: 9px; background: {{ t.bg }}; color: {{ t.fg }}; font-size: 13px; font-weight: 600; cursor: pointer;">{{ t.label }}</button>
             </sc-for>
           </div>
           <sc-if value="{{ isAU }}" hint-placeholder-val="{{ true }}">
@@ -2667,7 +2667,7 @@
                (рублёвого скоупа «контур» нет) — за флагом, не переносились. -->
           <sc-if value="{{ settingsV9 }}" hint-placeholder-val="{{ false }}">
             <div style="animation: ab-in .35s ease-out; margin-bottom: 20px;">
-              <h1 style="margin: 0; font-size: 27px; font-weight: 800; letter-spacing: -.7px;">Настройки</h1>
+              <h1 style="margin: 0; font-size: 32px; font-weight: 800; letter-spacing: -.8px; color: var(--ink);">Настройки</h1>
               <p style="margin: 6px 0 0; font-size: 13px; color: var(--w62);">Среда, доступ, модели, лимиты. Каждое изменение пишется в журнал и уходит в аудит.</p>
             </div>
           </sc-if>
@@ -2866,7 +2866,7 @@
           <div style="display: flex; flex-direction: column; gap: 20px; animation: ab-in .35s ease-out;">
             <div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 24px;">
               <div>
-                <h1 style="margin: 0; font-size: 27px; font-weight: 800; letter-spacing: -.7px;">Расходы</h1>
+                <h1 style="margin: 0; font-size: 32px; font-weight: 800; letter-spacing: -.8px; color: var(--ink);">Расходы</h1>
                 <p style="margin: 6px 0 0; font-size: 13px; color: var(--w62);">Куда ушли деньги и кто их потратил. Без похода в Grafana: те же числа, что /api/billing.</p>
               </div>
               <div style="display: flex; gap: 10px; align-items: center;">
@@ -2906,7 +2906,7 @@
 
             <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
               <sc-for list="{{ spendChips }}" as="ch" hint-placeholder-count="4">
-                <button sc-camel-on-click="{{ ch.pick }}" style="padding: 8px 14px; border: 1px solid {{ ch.border }}; border-radius: 9999px; background: {{ ch.bg }}; color: {{ ch.fg }}; font-size: 12px; font-weight: 600;">{{ ch.label }}</button>
+                <button sc-camel-on-click="{{ ch.pick }}" style="padding: 7px 12px; border-radius: 9px; font-size: 12px; font-weight: 600; cursor: pointer; border: 1px solid {{ ch.border }}; background: {{ ch.bg }}; color: {{ ch.fg }};">{{ ch.label }}</button>
               </sc-for>
               <span style="flex: 1;"></span>
               <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w45);">{{ spendGetLine }}</span>
@@ -3017,7 +3017,7 @@
         <sc-if value="{{ isLkScreen }}" hint-placeholder-val="{{ false }}">
           <div style="display: flex; flex-direction: column; gap: 20px; animation: ab-in .35s ease-out;">
             <div style="display: flex; flex-direction: column; gap: 7px;">
-              <h1 style="margin: 0; font-size: 32px; font-weight: 800; letter-spacing: -.8px;">Личный кабинет</h1>
+              <h1 style="margin: 0; font-size: 32px; font-weight: 800; letter-spacing: -.8px; color: var(--ink);">Личный кабинет</h1>
               <p style="margin: 0; font-size: 13.5px; color: var(--w62);">Кто я в среде, мой расход и моя память. Настройки среды и роли — у администратора.</p>
             </div>
             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px;">
@@ -3064,33 +3064,33 @@
         <!-- v9 #11 «Инструменты» (гейт tools): реестр тулов отдела на живой /api/tools,
              «тест» — живой POST run; §5.9 (завести/лицензия) ручек не имеет -->
         <sc-if value="{{ isToolsScreen }}" hint-placeholder-val="{{ false }}">
-          <div style="display: flex; flex-direction: column; gap: 20px; animation: ab-in .35s ease-out;">
+          <div style="min-width: 0; overflow-wrap: anywhere; display: flex; flex-direction: column; gap: 20px; animation: ab-in .35s ease-out;">
             <div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; flex-wrap: wrap;">
               <div>
-                <h1 style="margin: 0; font-size: 27px; font-weight: 800; letter-spacing: -.7px;">Инструменты</h1>
+                <h1 style="margin: 0; font-size: 32px; font-weight: 800; letter-spacing: -.8px; color: var(--ink);">Инструменты</h1>
                 <p style="margin: 6px 0 0; font-size: 13px; color: var(--w62); max-width: 720px;">Докер-тулы отдела: расчёты, разбор файлов, конвертация, веб-запросы. Песочница эфемерна — контейнер поднимается на одно выполнение и умирает (ADR-101).</p>
               </div>
-              <div style="display: flex; align-items: center; gap: 10px;">
-                <span style="padding: 6px 12px; border-radius: 9999px; background: var(--w4); border: 1px solid var(--w12); color: var(--w72); font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600;">{{ toolsCountLine }}</span>
+              <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px;">
+                <span style="display: inline-flex; align-items: center; flex: none; white-space: nowrap; line-height: 16px; padding: 6px 12px; border-radius: 9999px; background: var(--w4); border: 1px solid var(--w12); color: var(--w72); font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600;">{{ toolsCountLine }}</span>
                 <!-- v9 §5.9: «＋ Завести инструмент» (мокап scr-tools) — живая ручка POST /api/tools:
                      рукописный тул методолога дописывается в сущность «тул» без reset, сид каталога
                      (recipe «каталог-тулов») его не трогает. Manager — свой отдел, общий — admin. -->
-                <sc-if value="{{ toolNewVisible }}" hint-placeholder-val="{{ false }}"><button sc-camel-on-click="{{ openToolNew }}" title="Живая ручка: POST /api/tools — запись сущности «тул» в Data Plane, рукописный тул методолога" style="padding: 8px 14px; border: none; border-radius: 10px; background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff; font-size: 12px; font-weight: 700; cursor: pointer;">＋ Завести инструмент</button></sc-if>
+                <sc-if value="{{ toolNewVisible }}" hint-placeholder-val="{{ false }}"><button sc-camel-on-click="{{ openToolNew }}" title="Добавить инструмент в каталог отдела" style="padding: 8px 14px; border: none; border-radius: 10px; background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff; font-size: 12px; font-weight: 700; cursor: pointer;">＋ Завести инструмент</button></sc-if>
               </div>
             </div>
 
-            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px;">
-              <div style="padding: 18px; border-radius: 16px; background: var(--w5); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 8px;">
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 16px;">
+              <div style="min-width: 0; overflow-wrap: anywhere; padding: 18px; border-radius: 16px; background: var(--w5); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 8px;">
                 <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase; color: var(--w62);">1 · исполнение</div>
                 <div style="font-family: 'JetBrains Mono', monospace; font-size: 12.5px; color: var(--ink); line-height: 1.55;">эфемерный docker-контейнер</div>
                 <div style="font-size: 12px; color: var(--w55);">поднимается на время вызова и умирает; аргументы — JSON в stdin (не в argv, их видно в ps)</div>
               </div>
-              <div style="padding: 18px; border-radius: 16px; background: var(--w5); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 8px;">
+              <div style="min-width: 0; overflow-wrap: anywhere; padding: 18px; border-radius: 16px; background: var(--w5); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 8px;">
                 <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase; color: var(--w62);">2 · периметр</div>
                 <div style="font-family: 'JetBrains Mono', monospace; font-size: 12.5px; color: var(--ink); line-height: 1.55;">сеть наружу выключена</div>
                 <div style="font-size: 12px; color: var(--w55);">исключение — «веб-запрос»: домены задаёт методолог в записи тулa (ADR-102), остальным файлы приносят аргументами</div>
               </div>
-              <div style="padding: 18px; border-radius: 16px; background: var(--w5); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 8px;">
+              <div style="min-width: 0; overflow-wrap: anywhere; padding: 18px; border-radius: 16px; background: var(--w5); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 8px;">
                 <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase; color: var(--w62);">3 · доступ</div>
                 <div style="font-family: 'JetBrains Mono', monospace; font-size: 12.5px; color: var(--ink); line-height: 1.55;">общие + тулы вашего отдела</div>
                 <div style="font-size: 12px; color: var(--w55);">чужие не проходят фильтр вовсе: для отдела их не существует, а не «запрещены»</div>
@@ -3100,13 +3100,13 @@
             <!-- каталог: живые записи сущности «тул» (Data Plane) -->
             <div style="display: flex; flex-direction: column; gap: 10px;">
               <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: var(--w62);">каталог · что отделу видно</span>
-              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px;">
+              <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 16px;">
                 <sc-for list="{{ toolRows }}" as="t" hint-placeholder-count="7">
-                  <div style="padding: 16px 18px; border-radius: 14px; background: var(--w5); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 8px;">
-                    <div style="display: flex; align-items: center; gap: 10px;">
+                  <div style="min-width: 0; overflow-wrap: anywhere; padding: 16px 18px; border-radius: 14px; background: var(--w5); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 8px;">
+                    <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; overflow-wrap: anywhere;">
                       <span style="font-family: 'JetBrains Mono', monospace; font-size: 11.5px; font-weight: 700; color: var(--acc-ink2);">{{ t.id }}</span>
-                      <span style="flex: 1; font-size: 13px; font-weight: 700;">{{ t.name }}</span>
-                      <button onClick="{{ t.runTest }}" title="Живой прогон в песочнице: POST /api/tools/{id}/run" style="padding: 7px 12px; border: 1px solid var(--w14); border-radius: 9px; background: var(--w5); color: var(--ink); font-size: 11.5px; font-weight: 600; cursor: pointer;">{{ t.testLabel }}</button>
+                      <span style="flex: 1 1 150px; min-width: 0; font-size: 13px; font-weight: 700;">{{ t.name }}</span>
+                      <button onClick="{{ t.runTest }}" title="Запустить в песочнице без входных данных. Обработка файла не проверяется." style="display: inline-flex; align-items: center; justify-content: center; flex: none; max-width: 100%; line-height: 16px; padding: 7px 12px; border: 1px solid var(--w14); border-radius: 9px; background: var(--w5); color: var(--ink); font-size: 11.5px; font-weight: 600; cursor: pointer;">{{ t.testLabel }}</button>
                     </div>
                     <div style="font-size: 12.5px; line-height: 1.5; color: var(--w62);">{{ t.desc }}</div>
                     <div style="font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: var(--w45); line-height: 1.55;">{{ t.contract }}</div>
@@ -3117,7 +3117,7 @@
                 <sc-if value="{{ toolNewVisible }}" hint-placeholder-val="{{ false }}"><button sc-camel-on-click="{{ openToolNew }}" style="padding: 16px 18px; border-radius: 14px; border: 1px dashed var(--w18); background: transparent; color: var(--w60); font-size: 13px; font-weight: 600; min-height: 110px; cursor: pointer; display: flex; align-items: center; justify-content: center;" style-hover="border-color: #818cf8; color: var(--ink);">＋ Завести инструмент — рукописный тул методолога, запись Data Plane</button></sc-if>
               </div>
               <sc-if value="{{ toolsEmpty }}" hint-placeholder-val="{{ false }}"><div style="padding: 26px; border-radius: 12px; border: 1px dashed var(--w14); text-align: center; color: var(--w60); font-size: 13px;">Тулов для вашего отдела нет — реестр Data Plane пуст. Вертикаль может объявлять свои; каталог сеет методолог (scripts/seed_tools.py, идемпотентно).</div></sc-if>
-              <div style="font-size: 12px; color: var(--w50);">Запуск с данными — шторка чата десктопа (форма по контракту, файлы, артефакты). Заведение — «＋ Завести инструмент» (POST /api/tools, manager+; сид каталога рукописные записи не трогает); загрузка лицензии — оставшийся срез §5.9, ручки нет.</div>
+              <div style="font-size: 12px; color: var(--w50);">Проверка запускает инструмент без входных данных. Для работы с файлами откройте инструменты в чате десктопа. Добавлять инструменты могут менеджеры и администраторы.</div>
             </div>
 
             <!-- модалка заведения: поля по формату записи сущности «тул» (ADR-101);
@@ -3154,7 +3154,7 @@
           <div style="display: flex; flex-direction: column; gap: 20px; animation: ab-in .35s ease-out;">
             <div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; flex-wrap: wrap;">
               <div>
-                <h1 style="margin: 0; font-size: 27px; font-weight: 800; letter-spacing: -.7px;">База знаний</h1>
+                <h1 style="margin: 0; font-size: 32px; font-weight: 800; letter-spacing: -.8px; color: var(--ink);">База знаний</h1>
                 <p style="margin: 6px 0 0; font-size: 13px; color: var(--w62); max-width: 720px;">Коннекторы синхронизируют документы и данные из внешних источников в базы знаний по расписанию — агенты ищут и отвечают по ним. Живой источник — Outline (фаза 2 §5.14): документы льются в корпуса sLAVA, чекпоинты по версии, без дублей; Jira, Confluence и обмен с базами — следующие фазы.</p>
               </div>
               <button sc-camel-on-click="{{ kbSoon }}" title="Свои коннекторы (HTTP / MCP) — фаза 3 §5.14: кнопка станет живой вместе с ручками создания" style="padding: 10px 16px; border: none; border-radius: 10px; background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff; font-size: 12.5px; font-weight: 700; cursor: pointer;">＋ Создать коннектор</button>
@@ -3163,8 +3163,8 @@
             <!-- чипы доступа: живой фильтр витрины (Мои = подключённые вами; Общие со мной = все типы) -->
             <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
               <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w45);">доступ:</span>
-              <button sc-camel-on-click="{{ kbSetMine }}" title="Только подключённые источники" style="padding: 5px 12px; border-radius: 9999px; border: 1px solid {{ kbChipOnBd }}; background: {{ kbChipOnBg }}; color: {{ kbChipOnFg }}; font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 700; cursor: pointer;">Мои</button>
-              <button sc-camel-on-click="{{ kbSetAll }}" title="Все типы источников, доступные установке" style="padding: 5px 12px; border-radius: 9999px; border: 1px solid {{ kbChipOffBd }}; background: {{ kbChipOffBg }}; color: {{ kbChipOffFg }}; font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 700; cursor: pointer;">Общие со мной</button>
+              <button sc-camel-on-click="{{ kbSetMine }}" title="Только подключённые источники" style="padding: 7px 12px; border-radius: 9px; font-size: 12px; font-weight: 600; cursor: pointer; border: 1px solid {{ kbChipOnBd }}; background: {{ kbChipOnBg }}; color: {{ kbChipOnFg }};">Мои</button>
+              <button sc-camel-on-click="{{ kbSetAll }}" title="Все типы источников, доступные установке" style="padding: 7px 12px; border-radius: 9px; font-size: 12px; font-weight: 600; cursor: pointer; border: 1px solid {{ kbChipOffBd }}; background: {{ kbChipOffBg }}; color: {{ kbChipOffFg }};">Общие со мной</button>
             </div>
 
             <!-- документы: карточки источников (мокап scr-kb «документы») -->
@@ -3634,9 +3634,9 @@ window.fetch=function(url,opts){ opts=opts||{}; try{ var t=localStorage.getItem(
   });
   p.then(function(r){ try{ var L=window.__abopLive; if(!L) return; if(r.status>=500 && L.onServerError) L.onServerError(r.status); }catch(e){} }, function(){});
 } return p; }; })(); const CHIP = {
-  read:     { label: 'read',     bg: 'rgba(99,102,241,.12)',  border: 'rgba(99,102,241,.3)',  fg: 'var(--acc-ink)' },
-  write:    { label: 'write',    bg: 'rgba(99,102,241,.22)',  border: 'rgba(99,102,241,.45)', fg: 'var(--acc-ink2)' },
-  action:   { label: 'action',   bg: 'rgba(245,158,11,.15)',  border: 'rgba(245,158,11,.4)',  fg: 'var(--warn-ink)' },
+  read:     { label: 'Чтение',     bg: 'rgba(99,102,241,.12)',  border: 'rgba(99,102,241,.3)',  fg: 'var(--acc-ink)' },
+  write:    { label: 'Запись',    bg: 'rgba(99,102,241,.22)',  border: 'rgba(99,102,241,.45)', fg: 'var(--acc-ink2)' },
+  action:   { label: 'Действия',   bg: 'rgba(245,158,11,.15)',  border: 'rgba(245,158,11,.4)',  fg: 'var(--warn-ink)' },
   internal: { label: 'internal', bg: 'var(--w6)', border: 'var(--w14)', fg: 'var(--w60)' },
   external: { label: 'external', bg: 'rgba(245,158,11,.1)',   border: 'rgba(245,158,11,.45)', fg: '#fcd34d' },
   cite:     { label: 'cite ✓',   bg: 'rgba(16,185,129,.13)',  border: 'rgba(16,185,129,.32)', fg: 'var(--ok-ink)' }
@@ -4705,7 +4705,20 @@ class Component extends DCLogic {
           self.setState({ agentPassBusy: true });
           fetch('/api/agents/' + encodeURIComponent(j.agent_id) + '/passport').then(function(r){ return r.json(); }).then(function(d){ self.setState({ agentPass: d, agentPassBusy: false }); }).catch(function(){ self.setState({ agentPassBusy: false }); }); })
         .catch(function(e){ self.showToast('Движок не переключён: ' + ((e && e.message) || e)); }); }
-    retireAgent(id) { if(!this._canMutate()){ this.showToast('Только чтение — недостаточно прав'); return; }  var self = this; fetch('/api/agents/'+encodeURIComponent(id)+'/retire',{method:'POST'}).then(function(){ self.reloadAgents(); self.showToast('Агент отправлен в Лимб (архив)'); }).catch(function(){ self.showToast('Не удалось'); }); } restoreAgent(id) { if(!this._canMutate()){ this.showToast('Только чтение — недостаточно прав'); return; }  var self = this; fetch('/api/agents/'+encodeURIComponent(id)+'/restore',{method:'POST'}).then(function(){ self.reloadAgents(); self.showToast('Агент восстановлен из Лимба'); }).catch(function(){ self.showToast('Не удалось'); }); } deleteAgent(id, name) { if(!this._canMutate()){ this.showToast('Только чтение — недостаточно прав'); return; } this.setState({ modal: 'confirm', confirmKind: 'deleteAgent', drainId: id, pendingDeleteName: name || id, confirmText: '' }); } deleteAgentNow(id) { var self = this; fetch('/api/agents/'+encodeURIComponent(id),{method:'DELETE'}).then(function(r){ if(!r.ok){ return r.json().then(function(j){ self.showToast('Не удалось удалить: '+((j&&j.detail)||r.status)); }); } self.reloadAgents(); self.showToast('Агент удалён навсегда'); }).catch(function(){ self.showToast('ABOP недоступен'); }); }   loadData() { var self = this; self.setState({ dataLoading: true }); this.reloadAgents(); this.loadRules(); fetch('/api/data/lineage').then(function(r){ return r.json(); }).then(function(d){ self.setState({ lineage: d }); }).catch(function(){}); fetch('/api/families').then(function(r){ return r.json(); }).then(function(d){ if (d.families) self.setState({ familiesList: d.families }); }).catch(function(){}); fetch('/api/data/adapters').then(function(r){ return r.json(); }).then(function(d){ var cat = d.catalog || []; if (cat.length) { self.setState({ adaptersList: cat.map(function(a){ var f = (a.src_fields && a.src_fields[0]) || {}; return { id: a.kind, label: a.label + (a.available ? '' : ' (нет библиотеки)'), srcLabel: f.label || 'источник', value: f.placeholder || '', note: a.badge || '', noteColor: a.egress === 'external' ? 'var(--warn-ink)' : 'var(--w45)', category: a.category, available: a.available }; }) }); } }).catch(function(){}); fetch('/api/data/recipes').then(function(r){ return r.json(); }).then(function(d){ if (d.recipes && d.recipes.length) self.setState({ recipesList: d.recipes }); }).catch(function(){}); fetch('/api/data/connectors').then(function(r){ return r.json(); }).then(function(d){ if (d.connectors && d.connectors.length) self.setState({ connectorsList: d.connectors, dataLoading: false }); else self.setState({ dataLoading: false }); }).catch(function(){ self.setState({ dataLoading: false }); }); fetch('/api/pervichka/sources').then(function(r){ return r.ok ? r.json() : null; }).then(function(d){ if (d) self.setState({ pervSources: d }); }).catch(function(){}); } loadPassport() {
+  retireAgent(id) { return this._setArchived(id, true); }
+  restoreAgent(id) { return this._setArchived(id, false); }
+  _setArchived(id, archived) {
+    if (!this._canMutate()) { this.showToast('Только чтение — недостаточно прав'); return; }
+    const action = archived ? 'retire' : 'restore';
+    const failure = archived ? 'Не удалось отправить агента в архив' : 'Не удалось восстановить агента';
+    return fetch('/api/agents/' + encodeURIComponent(id) + '/' + action, {method:'POST'})
+      .then(r => {
+        if (!r.ok) { this.showToast(failure + ' (HTTP ' + r.status + '). Повторите попытку'); return; }
+        this.reloadAgents();
+        this.showToast(archived ? 'Агент отправлен в архив' : 'Агент восстановлен из архива');
+      }).catch(() => this.showToast(failure + '. Проверьте соединение и повторите попытку'));
+  }
+  deleteAgent(id, name) { if(!this._canMutate()){ this.showToast('Только чтение — недостаточно прав'); return; } this.setState({ modal: 'confirm', confirmKind: 'deleteAgent', drainId: id, pendingDeleteName: name || id, confirmText: '' }); } deleteAgentNow(id) { var self = this; fetch('/api/agents/'+encodeURIComponent(id),{method:'DELETE'}).then(function(r){ if(!r.ok){ return r.json().then(function(j){ self.showToast('Не удалось удалить: '+((j&&j.detail)||r.status)); }); } self.reloadAgents(); self.showToast('Агент удалён навсегда'); }).catch(function(){ self.showToast('ABOP недоступен'); }); }   loadData() { var self = this; self.setState({ dataLoading: true }); this.reloadAgents(); this.loadRules(); fetch('/api/data/lineage').then(function(r){ return r.json(); }).then(function(d){ self.setState({ lineage: d }); }).catch(function(){}); fetch('/api/families').then(function(r){ return r.json(); }).then(function(d){ if (d.families) self.setState({ familiesList: d.families }); }).catch(function(){}); fetch('/api/data/adapters').then(function(r){ return r.json(); }).then(function(d){ var cat = d.catalog || []; if (cat.length) { self.setState({ adaptersList: cat.map(function(a){ var f = (a.src_fields && a.src_fields[0]) || {}; return { id: a.kind, label: a.label + (a.available ? '' : ' (нет библиотеки)'), srcLabel: f.label || 'источник', value: f.placeholder || '', note: a.badge || '', noteColor: a.egress === 'external' ? 'var(--warn-ink)' : 'var(--w45)', category: a.category, available: a.available }; }) }); } }).catch(function(){}); fetch('/api/data/recipes').then(function(r){ return r.json(); }).then(function(d){ if (d.recipes && d.recipes.length) self.setState({ recipesList: d.recipes }); }).catch(function(){}); fetch('/api/data/connectors').then(function(r){ return r.json(); }).then(function(d){ if (d.connectors && d.connectors.length) self.setState({ connectorsList: d.connectors, dataLoading: false }); else self.setState({ dataLoading: false }); }).catch(function(){ self.setState({ dataLoading: false }); }); fetch('/api/pervichka/sources').then(function(r){ return r.ok ? r.json() : null; }).then(function(d){ if (d) self.setState({ pervSources: d }); }).catch(function(){}); } loadPassport() {
     var self=this, c=this.state.contract; if(!c||!c.audit_id){ this.setState({agentPassport:null}); return; }
     fetch('/api/agents?contract='+encodeURIComponent(c.audit_id)).then(function(r){return r.json();}).then(function(d){
       var list=d.agents||[]; if(!list.length){ self.setState({agentPassport:null}); return; }
@@ -5126,7 +5139,22 @@ class Component extends DCLogic {
 
   _canMutate() { var m=this.state.me; return !!m && ['manager','support','admin'].indexOf(m.level)>-1; } loadAdmin() { var self=this; self.setState({ adminLoading:true, adminErr:'' }); fetch('/api/admin/users').then(function(r){ if(!r.ok) throw new Error(r.status); return r.json(); }).then(function(d){ self.setState({ adminUsers: d.users||[], adminLoading:false }); }).catch(function(e){ self.setState({ adminUsers:[], adminLoading:false, adminErr:'нет доступа или ошибка ('+e.message+')' }); }); fetch('/api/admin/staff').then(function(r){ return r.ok ? r.json() : {staff:[]}; }).then(function(d){ self.setState({ adminStaff: d.staff||[] }); }).catch(function(){ self.setState({ adminStaff:[] }); }); fetch('/api/admin/audit').then(function(r){ return r.ok ? r.json() : {events:[]}; }).then(function(d){ self.setState({ adminAudit: d.events||[] }); }).catch(function(){ self.setState({ adminAudit:[] }); }); fetch('/api/admin/rbac').then(function(r){ return r.ok ? r.json() : {rows:[]}; }).then(function(d){ self.setState({ adminRbac: d.rows||[], adminRbacEnf: d.enforcement||null }); }).catch(function(){ self.setState({ adminRbac:[], adminRbacEnf:null }); }); fetch('/api/admin/grants').then(function(r){ return r.ok ? r.json() : {grants:[]}; }).then(function(d){ self.setState({ grantsList: d.grants||[] }); }).catch(function(){ self.setState({ grantsList:[] }); }); self.loadBotInvites();
     // #8 v9: рублёвые лимиты LLM (скоупы user/dept/agent/global) — карточки вкладки «Лимиты»
-    fetch('/api/admin/llm-limits').then(function(r){ return r.ok ? r.json() : {'лимиты': []}; }).then(function(d){ self.setState({ adminLimits: (d && d['лимиты']) || [] }); }).catch(function(){ self.setState({ adminLimits: [] }); }); fetch('/scim/v2/ServiceProviderConfig').then(function(r){ self.setState({ scimOn: (r.status === 200 || r.status === 401) }); }).catch(function(){ self.setState({ scimOn: false }); }); } loadMcp() { var self=this; fetch('/api/mcp/servers').then(function(r){ return r.ok ? r.json() : {servers:[]}; }).then(function(d){ self.setState({ mcpServers: d.servers||[] }); }).catch(function(){ self.setState({ mcpServers:[] }); }); } mcpAction(id, act) { var self=this; var body='{}'; if(act==='reject'||act==='revoke'){ var n=window.prompt(act==='reject'?'Причина отклонения (обязательна):':'Причина отзыва (по желанию):'); if(act==='reject' && !n) return; body=JSON.stringify({ note:n||'' }); } fetch('/api/mcp/servers/'+encodeURIComponent(id)+'/'+act, { method:'POST', headers:{ 'Content-Type':'application/json' }, body:body }).then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ return {ok:r.ok, j:j||{}}; }); }).then(function(x){ if(!x.ok){ self.showToast('Не выполнено: '+((x.j&&x.j.detail)||'ошибка')); return; } var msg={discover:'Сервер проверен — тулы записаны', submit:'Отправлено на ревью', approve:'Опубликован', reject:'Отклонён', revoke:'Отозван'}[act]||'Готово'; self.showToast(msg); self.loadMcp(); }).catch(function(){ self.showToast('ABOP недоступен'); }); } mcpSave() { var self=this; var d=this.state.mcpDraft||{}; var body={ id:String(d.id||'').trim(), title:String(d.title||'').trim(), url:String(d.url||'').trim(), scope:String(d.scope||'').split(',').map(function(x){ return x.trim(); }).filter(Boolean) }; if(!body.id || !body.url){ self.showToast('Нужны имя и URL сервера'); return; } fetch('/api/mcp/servers', { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify(body) }).then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ return {ok:r.ok, j:j||{}}; }); }).then(function(x){ if(!x.ok){ self.showToast('Не сохранено: '+((x.j&&x.j.detail)||'ошибка')); return; } self.setState({ mcpDraft:{ id:'', title:'', url:'', scope:'' } }); self.loadMcp();
+    fetch('/api/admin/llm-limits').then(function(r){ return r.ok ? r.json() : {'лимиты': []}; }).then(function(d){ self.setState({ adminLimits: (d && d['лимиты']) || [] }); }).catch(function(){ self.setState({ adminLimits: [] }); });
+    this.loadScimStatus();
+  }
+  loadScimStatus() {
+    return fetch('/scim/v2/ServiceProviderConfig').then(r => {
+      this.setState({ scimOn: r.status === 200, scimStatus: r.status });
+    }).catch(() => this.setState({ scimOn: false, scimStatus: 0 }));
+  }
+  scimStatusLabel(s) {
+    if (s.scimOn == null) return 'проверяю';
+    if (s.scimOn) return 'конфигурация доступна';
+    if (s.scimStatus === 401) return 'нужна авторизация';
+    if (s.scimStatus === 403) return 'нет доступа';
+    return 'недоступен';
+  }
+  loadMcp() { var self=this; fetch('/api/mcp/servers').then(function(r){ return r.ok ? r.json() : {servers:[]}; }).then(function(d){ self.setState({ mcpServers: d.servers||[] }); }).catch(function(){ self.setState({ mcpServers:[] }); }); } mcpAction(id, act) { var self=this; var body='{}'; if(act==='reject'||act==='revoke'){ var n=window.prompt(act==='reject'?'Причина отклонения (обязательна):':'Причина отзыва (по желанию):'); if(act==='reject' && !n) return; body=JSON.stringify({ note:n||'' }); } fetch('/api/mcp/servers/'+encodeURIComponent(id)+'/'+act, { method:'POST', headers:{ 'Content-Type':'application/json' }, body:body }).then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ return {ok:r.ok, j:j||{}}; }); }).then(function(x){ if(!x.ok){ self.showToast('Не выполнено: '+((x.j&&x.j.detail)||'ошибка')); return; } var msg={discover:'Сервер проверен — тулы записаны', submit:'Отправлено на ревью', approve:'Опубликован', reject:'Отклонён', revoke:'Отозван'}[act]||'Готово'; self.showToast(msg); self.loadMcp(); }).catch(function(){ self.showToast('ABOP недоступен'); }); } mcpSave() { var self=this; var d=this.state.mcpDraft||{}; var body={ id:String(d.id||'').trim(), title:String(d.title||'').trim(), url:String(d.url||'').trim(), scope:String(d.scope||'').split(',').map(function(x){ return x.trim(); }).filter(Boolean) }; if(!body.id || !body.url){ self.showToast('Нужны имя и URL сервера'); return; } fetch('/api/mcp/servers', { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify(body) }).then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ return {ok:r.ok, j:j||{}}; }); }).then(function(x){ if(!x.ok){ self.showToast('Не сохранено: '+((x.j&&x.j.detail)||'ошибка')); return; } self.setState({ mcpDraft:{ id:'', title:'', url:'', scope:'' } }); self.loadMcp();
   // Archestra-приём «test & create»: проверка сервера в том же действии, что сохранение, —
   // заявка уходит в реестр уже с числом тулов и ценой контекста
   fetch('/api/mcp/servers/'+encodeURIComponent(body.id)+'/discover', { method:'POST', headers:{ 'Content-Type':'application/json' }, body:'{}' })
@@ -5758,10 +5786,17 @@ class Component extends DCLogic {
   // без находок у клиента не видно, поэтому честный отказ словами, а не пустой PDF.
   clientReport(org) {
     var self = this;
-    fetch('/api/registry/findings?organisation=' + encodeURIComponent(org))
-      .then(function (r) { return r.ok ? r.json() : { findings: [] }; })
+    return fetch('/api/registry/findings?organisation=' + encodeURIComponent(org))
+      .then(function (r) {
+        if (r.status === 401) { self.showToast('Войдите снова, чтобы получить отчёт'); return; }
+        if (r.status === 403) { self.showToast('Нет доступа к находкам клиента'); return; }
+        if (!r.ok) { self.showToast('Не удалось загрузить находки. Повторите попытку'); return; }
+        return r.json();
+      })
       .then(function (d) {
-        var withRun = (d.findings || []).filter(function (x) { return x['прогон']; });
+        if (d === undefined) return;
+        if (!d || !Array.isArray(d.findings)) { self.showToast('Не удалось прочитать ответ реестра находок'); return; }
+        var withRun = d.findings.filter(function (x) { return x['прогон']; });
         if (!withRun.length) {
           self.showToast('Прогонов с находками у этого клиента нет — отчёту не с чего собраться');
           return;
@@ -5776,9 +5811,9 @@ class Component extends DCLogic {
             var u = URL.createObjectURL(b);
             window.open(u, '_blank');
             setTimeout(function () { URL.revokeObjectURL(u); }, 60000);
-          });
+          }).catch(function () { self.showToast('Не удалось загрузить отчёт. Повторите попытку'); });
       })
-      .catch(function () { self.showToast('Реестр находок не отвечает'); });
+      .catch(function () { self.showToast('Реестр находок не отвечает. Повторите попытку'); });
   }
 
   clientProbe() {
@@ -6110,7 +6145,7 @@ class Component extends DCLogic {
     }));
 
     const modeFilters = ['Все', 'read', 'write', 'action'].map(m => ({
-      label: m === 'Все' ? 'все режимы' : m, pick: () => this.setState({ modeFilter: m }),
+      label: m === 'Все' ? 'все режимы' : CHIP[m].label, pick: () => this.setState({ modeFilter: m }),
       bg: s.modeFilter === m ? 'rgba(99,102,241,.22)' : 'var(--w4)',
       fg: s.modeFilter === m ? 'var(--ink)' : 'var(--w60)',
       border: s.modeFilter === m ? 'rgba(129,140,248,.6)' : 'var(--w12)'
@@ -6224,7 +6259,7 @@ class Component extends DCLogic {
     const подтверждение = (opId) => {
       const z = живость[opId];
       if (!z) return null;
-      if (z.state === 'осиротел') return { label: 'осиротел — агент в Лимбе', fg: 'var(--err-ink)', dot: '#ef4444' };
+      if (z.state === 'осиротел') return { label: 'осиротел — агент в архиве', fg: 'var(--err-ink)', dot: '#ef4444' };
       if (z.state === 'подтверждён') return {
         label: 'подтверждён · ' + z.runs + ' ' + this.plural(z.runs, 'прогон', 'прогона', 'прогонов') + ' за ' + окноДней + 'д',
         fg: 'var(--ok-ink)', dot: '#10b981' };
@@ -6413,12 +6448,12 @@ class Component extends DCLogic {
                 + 'версию пакета».',
           word: 'УДАЛИТЬ', btn: 'Удалить набор' }
       : s.confirmKind === 'deleteAgent'
-      ? { title: 'Удалить агента навсегда?', note: 'Будут удалены все версии агента «' + (s.pendingDeleteName || '') + '». Расписания и цепочки с ним перестанут работать. Отменить нельзя — обратимый вариант: «В Лимб».', word: 'УДАЛИТЬ', btn: 'Удалить навсегда' }
+      ? { title: 'Удалить агента навсегда?', note: 'Будут удалены все версии агента «' + (s.pendingDeleteName || '') + '». Расписания и цепочки с ним перестанут работать. Отменить нельзя — обратимый вариант: «В архив».', word: 'УДАЛИТЬ', btn: 'Удалить навсегда' }
       : s.confirmKind === 'retireAgent'
-      ? { title: 'Вывести агента «' + ((s.agentPassport||{}).name || (s.agentPassport||{}).family || 'агент') + '» в Лимб?', note: 'Агент перестанет запускаться и уйдёт в архив. Обратимо: «Восстановить» на экране Агенты.', word: 'В ЛИМБ', btn: 'В Лимб' }
+      ? { title: 'Вывести агента «' + ((s.agentPassport||{}).name || (s.agentPassport||{}).family || 'агент') + '» в архив?', note: 'Агент перестанет запускаться и уйдёт в архив. Обратимо: «Восстановить» на экране Агенты.', word: 'В АРХИВ', btn: 'В архив' }
       : s.confirmKind === 'retire'
       ? { title: 'Вывести «' + (drainDep.agent || 'агента') + ' ' + (drainDep.version || '') + '» из прода?',
-          note: 'Агент перестанет принимать триггеры и уйдёт в Лимб; запущенные прогоны доработают. Обратимо: «Восстановить» на экране Агенты → Лимб.',
+          note: 'Агент перестанет принимать триггеры и уйдёт в архив; запущенные прогоны доработают. Обратимо: «Восстановить» на экране Агенты → Архив.',
           word: 'ВЫВЕСТИ', btn: 'Вывести из прода' }
       : { title: 'Вывести агента в прод?',
           note: 'Необратимо: агент станет доступен арендаторам, автономия зафиксируется по контракту LUDA. Черновик останется в истории версий.',
@@ -6652,7 +6687,7 @@ class Component extends DCLogic {
           owner: d.owner, autonomy: d.autonomy, since: 'с ' + d.since, live: liveHere + ' экз.', vbLabel: ({ok:'✓ конверт',fail:'⚠ конверт',draft:'draft',contract:'контракт'})[d.verify]||'draft', vbBg: ({ok:'rgba(16,185,129,.16)',fail:'rgba(239,68,68,.14)',draft:'var(--w6)',contract:'rgba(99,102,241,.14)'})[d.verify]||'var(--w6)', vbFg: ({ok:'var(--ok-ink)',fail:'var(--err-ink)',draft:'var(--w50)',contract:'var(--acc-ink)'})[d.verify]||'var(--w50)', vbTitle: ({ok:'Авто-верификация: конверт соблюдён (не контракт LUDA)',fail:'Нарушение конверта — см. вердикт',draft:'Черновик без верификации',contract:'Собран по контракту LUDA'})[d.verify]||'',
           canPause: d.status === 'актив', canResume: d.status === 'пауза',
           canRollback: !!d.prev && d.status !== 'отозван', canRetire: d.status !== 'отозван',
-          open: () => { if (_ag) this.openAgent(_ag); else this.showToast('Агент «' + d.agent + '» в Лимбе — откройте экран Агенты → Лимб'); },
+          open: () => { if (_ag) this.openAgent(_ag); else this.showToast('Агент «' + d.agent + '» в архиве — откройте экран Агенты → Архив'); },
           pause: () => this.setDeployStatus(d.id, 'пауза', 'Развёртывание «' + d.agent + ' ' + d.version + '» на паузе'),
           resume: () => this.setDeployStatus(d.id, 'актив', '«' + d.agent + ' ' + d.version + '» снова принимает триггеры'),
           rollback: () => this.openRollback(d.id),
@@ -7517,8 +7552,7 @@ class Component extends DCLogic {
       isAdmV9: s.screen === 'security',
       isAuditV9: (s.adminTab==='roles'?'users':(s.adminTab||'users'))==='audit' && s.screen === 'security',
       isAuditOld: false,
-      // этап 4б: статус SCIM — IdP-точка отвечает 401 когда токен задан (ждёт Bearer IdP), 503 когда нет
-      scimLabel: (s.scimOn === null || s.scimOn === undefined) ? 'проверяю' : (s.scimOn ? 'подключён' : 'не включён'),
+      scimLabel: this.scimStatusLabel(s),
       scimBg: (s.scimOn ? 'rgba(16,185,129,.14)' : 'var(--w5)'),
       scimFg: (s.scimOn ? 'var(--ok-ink)' : 'var(--w66)'),
       // v9-перенос завершён («убирай флаги»): кнопка «LLM Proxy ▸» на Обзоре — всегда.
@@ -8037,7 +8071,7 @@ class Component extends DCLogic {
       contractOpen: !!s.contractOpen,
       toggleContract: () => this.setState({ contractOpen: !s.contractOpen }),
       contractArrow: s.contractOpen ? '▾' : '▸',
-      skillCards, agentPortfolio: _agFiltered.map(a => { var st = _agStatusMap[a.status || 'draft'] || _agStatusMap.draft; var ic = _agIconOf(a.family); var vf = (a.verification || {}).verified; var hasVer = (vf === true || vf === false); return { name: a.name, open: () => this.openAgent(a), meta: 'v' + (a.version || 1) + ' · ' + _agFamTitle(a.family) + ' · ' + (a.owner ? 'мой' : 'общий') + ((a.engine === 'acp') ? ' · движок ACP' : ''), icon: ic[0], iconBg: ic[1], statusLabel: st[0], statusBg: st[1], statusFg: st[2], statusBorder: st[3], hasAuto: !!a.autonomy_max, auto: a.autonomy_max || '', hasRole: !!a.role, role: a.role || '', hasVer: hasVer, verLabel: vf === true ? 'проверен' : 'не проверен', verBg: vf === true ? 'rgba(52,211,153,.14)' : 'rgba(245,158,11,.14)', verFg: vf === true ? 'var(--ok-ink)' : 'var(--warn-ink)', verBorder: vf === true ? 'rgba(52,211,153,.35)' : 'rgba(245,158,11,.35)', isLimbo: a.status === 'retired', isActive: a.status !== 'retired', retire: () => this.retireAgent(a.id), restore: () => this.restoreAgent(a.id), del: () => this.deleteAgent(a.id, a.name), fanout: () => this.openFanout(a) }; }), agentOwnerVal: _agFO, setAgentFilterOwner: (e) => this.setState({ agentFilterOwner: e.target.value }), agentFamilyVal: _agFF, setAgentFilterFamily: (e) => this.setState({ agentFilterFamily: e.target.value }), agentStatusVal: _agFS, setAgentFilterStatus: (e) => this.setState({ agentFilterStatus: e.target.value }), agentOwnerOpts: _agOwnerOpts, agentFamilyOpts: _agFamilyOpts, agentStatusOpts: _agStatusOpts, agentFiltersActive: !!(_agFO !== 'all' || _agFF || _agFS), resetAgentFilters: () => this.setState({ agentFilterOwner: 'all', agentFilterFamily: '', agentFilterStatus: '' }), agentShown: _agFiltered.length, agentTotal: _agBase.length, agentFilteredEmpty: !!(_agIsAgentsTab && !s.agentsLoading && _agBase.length > 0 && _agFiltered.length === 0), agentsBusy: !!s.agentsLoading, dataBusy: !!s.dataLoading, busyNote: 'Загружаю с сервера…', agentPortfolioEmpty: _agIsAgentsTab && !s.agentsLoading && _agBase.length === 0, showLimbo: s.showLimbo, toggleLimbo: () => this.setState({ showLimbo: !s.showLimbo }), limboToggleLabel: s.showLimbo ? ('← Активные (' + s.agentsList.length + ')') : ('Лимб / архив (' + s.limboList.length + ')'), skillShown: filtered.length, skillTotal: s.skillList.length, skillsEmpty: filtered.length === 0,
+      skillCards, agentPortfolio: _agFiltered.map(a => { var st = _agStatusMap[a.status || 'draft'] || _agStatusMap.draft; var ic = _agIconOf(a.family); var vf = (a.verification || {}).verified; var hasVer = (vf === true || vf === false); return { name: a.name, open: () => this.openAgent(a), meta: 'v' + (a.version || 1) + ' · ' + _agFamTitle(a.family) + ' · ' + (a.owner ? 'мой' : 'общий') + ((a.engine === 'acp') ? ' · движок ACP' : ''), icon: ic[0], iconBg: ic[1], statusLabel: st[0], statusBg: st[1], statusFg: st[2], statusBorder: st[3], hasAuto: !!a.autonomy_max, auto: a.autonomy_max || '', hasRole: !!a.role, role: a.role || '', hasVer: hasVer, verLabel: vf === true ? 'проверен' : 'не проверен', verBg: vf === true ? 'rgba(52,211,153,.14)' : 'rgba(245,158,11,.14)', verFg: vf === true ? 'var(--ok-ink)' : 'var(--warn-ink)', verBorder: vf === true ? 'rgba(52,211,153,.35)' : 'rgba(245,158,11,.35)', isLimbo: a.status === 'retired', isActive: a.status !== 'retired', retire: () => this.retireAgent(a.id), restore: () => this.restoreAgent(a.id), del: () => this.deleteAgent(a.id, a.name), fanout: () => this.openFanout(a) }; }), agentOwnerVal: _agFO, setAgentFilterOwner: (e) => this.setState({ agentFilterOwner: e.target.value }), agentFamilyVal: _agFF, setAgentFilterFamily: (e) => this.setState({ agentFilterFamily: e.target.value }), agentStatusVal: _agFS, setAgentFilterStatus: (e) => this.setState({ agentFilterStatus: e.target.value }), agentOwnerOpts: _agOwnerOpts, agentFamilyOpts: _agFamilyOpts, agentStatusOpts: _agStatusOpts, agentFiltersActive: !!(_agFO !== 'all' || _agFF || _agFS), resetAgentFilters: () => this.setState({ agentFilterOwner: 'all', agentFilterFamily: '', agentFilterStatus: '' }), agentShown: _agFiltered.length, agentTotal: _agBase.length, agentFilteredEmpty: !!(_agIsAgentsTab && !s.agentsLoading && _agBase.length > 0 && _agFiltered.length === 0), agentsBusy: !!s.agentsLoading, dataBusy: !!s.dataLoading, busyNote: 'Загружаю с сервера…', agentPortfolioEmpty: _agIsAgentsTab && !s.agentsLoading && _agBase.length === 0, showLimbo: s.showLimbo, toggleLimbo: () => this.setState({ showLimbo: !s.showLimbo }), limboToggleLabel: s.showLimbo ? ('← Активные (' + s.agentsList.length + ')') : ('Архив (' + s.limboList.length + ')'), skillShown: filtered.length, skillTotal: s.skillList.length, skillsEmpty: filtered.length === 0,
       coverageLine: s.coverageTotals ? ('Со схемой ' + s.coverageTotals['схема'] + ', с контрактом входа ' + s.coverageTotals['вход'] + ', с областью данных ' + s.coverageTotals['данные'] + ', с предметом ' + s.coverageTotals['слоты'] + ', с доставкой ' + s.coverageTotals['доставка'] + '.') : '',
       modeFilters, familyFilters,
       resetFilters: () => this.setState({ modeFilter: 'Все', familyFilter: 'Все' }),
@@ -8117,7 +8151,7 @@ class Component extends DCLogic {
       editTitle: sk.title,
       setSkillTitle: (e) => this.editSkill(sk.id, { title: e.target.value }),
       editModes: ['read', 'write', 'action'].map(m => ({
-        label: m, pick: () => this.editSkill(sk.id, { mode: m }),
+        label: CHIP[m].label, pick: () => this.editSkill(sk.id, { mode: m }),
         bg: sk.mode === m ? CHIP[m].bg : 'var(--w4)',
         fg: sk.mode === m ? CHIP[m].fg : 'var(--w55)',
         border: sk.mode === m ? CHIP[m].border : 'var(--w12)'
@@ -8378,7 +8412,7 @@ class Component extends DCLogic {
         return m.servers + ' ' + this.plural(m.servers, 'сервер', 'сервера', 'серверов') + ' · '
              + m.tools + ' ' + this.plural(m.tools, 'тул', 'тула', 'тулов') + ' · ~' + m.ctx_tokens + ' токенов контекста'; })(),
       apMcpTitle: (((((s.agentPass || {}).mcp) || {}).items) || []).map(function(x){ return x.title + ' — ' + x.tools + ' ' + 'тул(а/ов), ~' + x.ctx_tokens + ' ток.'; }).join('\n') || 'MCP-серверы отдела: что их тулы добавляют подсказке модели.',
-agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo', 'Лимб / архив (' + s.limboList.length + ')'], ['chains', 'Цепочки (' + ((s.chains || []).length) + ')']].map(t => { var id = t[0], label = t[1]; var cur = s.agentTab || (s.showLimbo ? 'limbo' : 'work'); var on = (cur === id); return { label: label, pick: () => { this.setState({ agentTab: id, showLimbo: id === 'limbo', agentFilterOwner: 'all', agentFilterFamily: '', agentFilterStatus: '' }); if (id === 'chains') this.loadChains(); }, bg: on ? 'linear-gradient(135deg,#6366f1,#8b5cf6)' : 'transparent', fg: on ? 'var(--ink)' : 'var(--w55)' }; }),
+agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo', 'Архив (' + s.limboList.length + ')'], ['chains', 'Цепочки (' + ((s.chains || []).length) + ')']].map(t => { var id = t[0], label = t[1]; var cur = s.agentTab || (s.showLimbo ? 'limbo' : 'work'); var on = (cur === id); return { label: label, pick: () => { this.setState({ agentTab: id, showLimbo: id === 'limbo', agentFilterOwner: 'all', agentFilterFamily: '', agentFilterStatus: '' }); if (id === 'chains') this.loadChains(); }, bg: on ? 'linear-gradient(135deg,#6366f1,#8b5cf6)' : 'transparent', fg: on ? 'var(--ink)' : 'var(--w55)' }; }),
       isChainsTab: (s.agentTab || 'work') === 'chains',
       isAgentsTab: (s.agentTab || 'work') !== 'chains',
       chainsList: (s.chains || []).map((p) => ({ name: p.name, id: p.id,
@@ -8444,7 +8478,16 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
           var cur = JSON.stringify([self.state.adapter, self.state.sourceValue, self.state.recipeRoot || 'items', self.state.mapRows, self.state.rules, self.state.recipeEntity || 'transaction']);
           if (cur !== sig) { self.setState({ previewState: 'stale' }); return; }
           if (!x.ok) { self.setState({ previewState: 'error', previewErr: (x.d && x.d.detail) || 'ошибка адаптера' }); return; } self.setState({ previewState: 'done', previewResult: x.d, previewErr: '' }); }).catch(function(){ self.setState({ previewState: 'error', previewErr: 'сеть недоступна' }); }); },
-      saveRecipe: () => { if(!this._canMutate()){ this.showToast('Только чтение — недостаточно прав'); return; }  var self = this; var _t = String(((s.recipesList.find(function(x){ return x.id === s.activeRecipe; }) || {}).title || s.newSourceName || '')).trim(); var _slug = _t.toLowerCase().replace(/[^a-z0-9а-яё_]+/gi, '_').replace(/^_+|_+$/g, '').slice(0, 48); var name = s.activeRecipe || _slug || ('recipe_' + (s.recipesList.length + 1)); var spec = { recipe: name, source: { kind: s.adapter, target: s.sourceValue, headers: s.recipeHeaders || {}, root: s.recipeRoot || 'items' }, entity: s.recipeEntity || 'transaction', map_rows: s.mapRows, rules: s.rules, system_id: s.recipeSystem || '', status: 'опубликован', ok: true }; fetch('/api/data/recipes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(spec) }).then(function(r){ return r.json(); }).then(function(){ self.setState({ modal: null }); self.loadData(); self.showToast('Рецепт сохранён в Data Plane'); }).catch(function(){ self.showToast('Не удалось сохранить рецепт'); }); },
+      saveRecipe: () => { if(!this._canMutate()){ this.showToast('Только чтение — недостаточно прав'); return; }  var self = this; var _t = String(((s.recipesList.find(function(x){ return x.id === s.activeRecipe; }) || {}).title || s.newSourceName || '')).trim(); var _slug = _t.toLowerCase().replace(/[^a-z0-9а-яё_]+/gi, '_').replace(/^_+|_+$/g, '').slice(0, 48); var name = s.activeRecipe || _slug || ('recipe_' + (s.recipesList.length + 1)); var spec = { recipe: name, source: { kind: s.adapter, target: s.sourceValue, headers: s.recipeHeaders || {}, root: s.recipeRoot || 'items' }, entity: s.recipeEntity || 'transaction', map_rows: s.mapRows, rules: s.rules, system_id: s.recipeSystem || '', status: 'опубликован', ok: true };
+        return fetch('/api/data/recipes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(spec) })
+          .then(function(r){
+            if (!r.ok) { self.showToast('Не удалось сохранить рецепт (HTTP ' + r.status + '). Повторите попытку'); return; }
+            return r.json().then(function(saved){
+              if (!saved || !saved.recipe) { self.showToast('Сохранение рецепта не подтверждено'); return; }
+              self.setState({ modal: null }); self.loadData(); self.showToast('Рецепт сохранён в Data Plane');
+            });
+          }).catch(function(){ self.showToast('Не удалось сохранить рецепт. Повторите попытку'); });
+      },
       previewOkCount: (s.previewResult && s.previewResult.written) || 0, previewInvalidCount: (s.previewResult && s.previewResult.invalid) || 0, previewErr: s.previewErr || 'источник недоступен или неверный map/rules', previewRecords: ((s.previewResult && s.previewResult.records) || []).map(function(r){ var ent = r.schema || 'entity'; var body = Object.keys(r).filter(function(k){ return ['schema','schema_version','provenance','ttl_sec','id'].indexOf(k) < 0; }).map(function(k){ return k + ': ' + JSON.stringify(r[k]); }).join(', '); var pv = r.provenance || {}; return { head: '{ id: ' + JSON.stringify(r.id||'') + ', entity: ' + JSON.stringify(ent), body: '  ' + body, prov: '  provenance: ' + (pv.recipe||'') + ' row ' + (pv.row!=null?pv.row:'?') + ' ttl ' + (r.ttl_sec||0) + 's }' }; }),
       // ── Данные → Правила ──────────────────────────────────────────────────────────────────
       isRules: s.dataTab === 'rules',
@@ -9151,11 +9194,11 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
       })),
       hasServerAgents: !!(s.agentsList || []).length,
       // Пустое место в списке читается как «агентов нет». Поэтому раздел говорит словами, что с
-      // ним происходит: грузится, отказал или часть агентов лежит в Лимбе и здесь их не будет.
+      // ним происходит: грузится, отказал или часть агентов лежит в архиве и здесь их не будет.
       serverAgentsNote: s.agentsError ? s.agentsError
             : (s.agentsLoading && !(s.agentsList || []).length ? 'загружаю список агентов…'
             : (!(s.agentsList || []).length ? 'агентов на сервере нет — собери первого кнопкой ниже'
-            : ((s.limboList || []).length ? 'ещё ' + (s.limboList || []).length + ' в Лимбе — экран «Агенты»' : ''))),
+            : ((s.limboList || []).length ? 'ещё ' + (s.limboList || []).length + ' в архиве — экран «Агенты»' : ''))),
       serverAgentsNoteFg: s.agentsError ? 'var(--err-ink)' : 'var(--w42)',
       openLimbo: () => this.setState({ screen: 'agents', showLimbo: true }),
       // Сценарий — черновик на холсте, агент платформы — то, что исполняется. Когда у них одно
@@ -10101,7 +10144,7 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
         var org = (typeof window !== 'undefined' && window.location ? window.location.origin : '');
         var адм = !!s.me && s.me.level === 'admin'; var м = self._canMutate(); var мо = (s.me || {}).department || '';
         return (s.mcpGateways || []).map(function (g) {
-          var т = { S: 'тир S — чтение: вызовы тулов запрещены', M: 'тир M — вызовы живые, гейт видимости отдела', L: 'тир L — как M, для долгих тулов' }[g.tier] || ('тир ' + g.tier);
+          var т = { S: 'уровень S — только просмотр инструментов', M: 'уровень M — вызовы в пределах прав отдела', L: 'уровень L — как M, для долгих задач' }[g.tier] || ('уровень ' + g.tier);
           var пр = (g.tools || []);
           var привязки = пр.map(function (t) { return (t.server || '') + ':' + (t.tool || ''); });
           var свой = адм || !g.department || g.department === '*' || g.department === мо;
@@ -10331,7 +10374,7 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
           contract: (t['контракт'] || 'контракт не задан') + '',
           testLine: tst.line || 'тест не запускался',
           testFg: tst.ok === true ? 'var(--ok-ink)' : (tst.ok === false ? 'var(--err-ink)' : 'var(--w45)'),
-          testLabel: tst.busy ? '…' : 'тест ▸',
+          testLabel: tst.busy ? 'Проверяю…' : 'Проверить доступность',
           runTest: () => this.runToolTest(t.id)
         };
       }),
@@ -10612,7 +10655,7 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
       accessLifeLabel: (s.accessInfo && s.accessInfo.session_life) || '—',
       accessLifeDraft: (s.accessInfo && s.accessInfo.session_life_hours) ? String(s.accessInfo.session_life_hours) : '168',
       canAccessAdmin: (function () { var m = s.me || {}; return ['admin'].indexOf(m.level || '') > -1; })(),
-      accessScimLabel: s.scimOn ? 'живой' : 'ждёт IdP',
+      accessScimLabel: this.scimStatusLabel(s),
       accessScimBg: s.scimOn ? 'rgba(52,211,153,.12)' : 'rgba(245,158,11,.14)',
       accessScimFg: s.scimOn ? 'var(--ok-ink)' : 'var(--warn-ink)',
       // хендлеры dc-резолвит только из renderVals-скопа: без обёрток кнопки вкладки мёртвые
@@ -10643,9 +10686,8 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
         rows.push(s.me
           ? { name: 'Keycloak', note: 'вход жив · realm abop · fail-closed', state: 'ok', badge: 'настроено' }
           : { name: 'Keycloak', note: 'вход не выполнен — данные чеклиста ограничены', state: 'warn', badge: 'ждёт входа' });
-        rows.push(s.scimOn
-          ? { name: 'Провижининг из IdP · SCIM', note: 'коннектор отвечает — приглашения и роли приходят из IdP', state: 'ok', badge: 'настроено' }
-          : { name: 'Провижининг из IdP · SCIM', note: 'без токена коннектор отвечает 503 — заведение людей вручную', state: 'warn', badge: 'ждёт IdP' });
+        rows.push({ name: 'Провижининг из IdP · SCIM', note: 'Проверяется доступ к конфигурации, а не синхронизация пользователей',
+          state: s.scimOn ? 'ok' : 'warn', badge: this.scimStatusLabel(s) });
         const bad = (s.systemsList || []).filter(x => x.allowed === false);
         rows.push(bad.length
           ? { name: 'Реестр систем · ABAC', note: bad.map(x => x.id).join(', ') + ' — нет доступа: вычитка молчит', state: 'err', badge: 'исправить', go: () => this.setWsub('conn') }
@@ -12334,9 +12376,9 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
         var st2 = Object.assign({}, self.state.toolTests || {});
         if (d && d.ok) {
           var res = (d['результат'] != null) ? JSON.stringify(d['результат']) : '';
-          st2[id] = { ok: true, line: '✓ песочница жива' + (res ? ' · ' + res.slice(0, 90) : '') + ((d['артефакты'] || []).length ? ' · артефактов: ' + d['артефакты'].length : '') };
+          st2[id] = { ok: true, line: '✓ Запуск без данных выполнен' + (res ? ' · ' + res.slice(0, 90) : '') + ((d['артефакты'] || []).length ? ' · артефактов: ' + d['артефакты'].length : '') };
         } else {
-          st2[id] = { ok: false, line: '✕ ' + ((d && d['ошибка']) || 'тул не ответил') };
+          st2[id] = { ok: false, line: '✕ ' + ((d && d['ошибка']) || 'инструмент не ответил') };
         }
         self.setState({ toolTests: st2 });
       })
@@ -12853,14 +12895,14 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
     fetch('/api/agents/' + encodeURIComponent(id) + '/rollback', { method: 'POST' }).then(function(r){ return r.json().then(function(j){ return { ok: r.ok, j: j }; }); }).then(function(res){
       if (!res.ok) { self.showToast('Откат не выполнен: ' + ((res.j && res.j.detail) || 'ошибка')); return; }
       self.setState({ modal: null }); self.loadFleet(); self.reloadAgents();
-      self.showToast('Откат выполнен: активна версия v' + res.j.to_version + ' · текущая ушла в Лимб (обратимо)', true);
+      self.showToast('Откат выполнен: активна версия v' + res.j.to_version + ' · текущая ушла в архив (обратимо)', true);
     }).catch(function(){ self.showToast('Сеть недоступна'); });
   }
 
   retireDeployment(id, name) {
     if (!this._canMutate()) { this.showToast('Только чтение — недостаточно прав'); return; }
     var self = this;
-    fetch('/api/agents/' + encodeURIComponent(id) + '/retire', { method: 'POST' }).then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); self.loadFleet(); self.reloadAgents(); self.showToast('«' + name + '» выведен из эксплуатации → Лимб (восстановить можно на экране Агенты)', true); })
+    fetch('/api/agents/' + encodeURIComponent(id) + '/retire', { method: 'POST' }).then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); self.loadFleet(); self.reloadAgents(); self.showToast('«' + name + '» выведен из эксплуатации → Архив (восстановить можно на экране Агенты)', true); })
       .catch(function(e){ self.showToast('Не удалось вывести: ' + e.message); });
   }
 

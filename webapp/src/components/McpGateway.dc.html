@@ -20,16 +20,16 @@
 <div style="display: flex; flex-direction: column; gap: 18px; max-width: 1510px; animation: ab-in .35s ease-out;">
   <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap;">
     <div style="display: flex; flex-direction: column; gap: 4px;">
-      <h1 style="margin: 0; font-size: 28px; font-weight: 800; letter-spacing: -.7px; color: var(--ink);">MCP Gateway</h1>
+      <h1 style="margin: 0; font-size: 32px; font-weight: 800; letter-spacing: -.8px; color: var(--ink);">MCP Gateway</h1>
       <p style="margin: 0; font-size: 13px; color: var(--w55);">Шлюзы отделов, инструменты и подключение клиентов</p>
     </div>
     <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
       <span style="display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: var(--w55); white-space: nowrap;"><i style="display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: {{ mcpDot }};"></i>{{ mcpStatusTxt }}</span>
     </div>
   </div>
-  <nav aria-label="MCP Gateway" style="display: flex; gap: 24px; border-bottom: 1px solid var(--w12); flex-wrap: wrap;">
+  <nav aria-label="MCP Gateway" style="display: flex; flex-wrap: wrap; gap: 6px; padding: 4px; border-radius: 12px; background: var(--w5); border: 1px solid var(--w10); width: fit-content; max-width: 100%;">
     <sc-for list="{{ tabs }}" as="t" hint-placeholder-count="3">
-      <button onClick="{{ t.fn }}" style="padding: 13px 2px; border: none; border-bottom: 2px solid {{ t.bar }}; background: transparent; color: {{ t.fg }}; font-size: 13px; font-weight: 600; cursor: pointer;">{{ t.t }}</button>
+      <button onClick="{{ t.fn }}" style="padding: 9px 18px; border: none; border-radius: 9px; background: {{ t.bg }}; color: {{ t.fg }}; font-size: 13px; font-weight: 600; cursor: pointer;">{{ t.t }}</button>
     </sc-for>
   </nav>
   <sc-if value="{{ noteHas }}" hint-placeholder-val="{{ false }}"><div role="status" style="padding: 10px 14px; border-radius: 10px; border: 1px solid {{ noteBd }}; background: {{ noteBg }}; color: {{ noteFg }}; font-size: 12.5px;">{{ noteText }}</div></sc-if>
@@ -41,7 +41,7 @@
     <div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
       <div style="display: flex; flex-direction: column; gap: 4px;">
         <h2 style="margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -.25px; color: var(--ink);">Шлюзы</h2>
-        <p style="margin: 0; font-size: 12.5px; color: var(--w55);">Шлюзы отделов: endpoint /mcp/{id}, тир и инструменты.</p>
+        <p style="margin: 0; font-size: 12.5px; color: var(--w55);">Шлюзы отделов, уровни доступа и доступные инструменты.</p>
       </div>
       <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
         <sc-if value="{{ canManage }}" hint-placeholder-val="{{ false }}">
@@ -59,7 +59,7 @@
     </div>
     <div style="border: 1px solid var(--w12); border-radius: 10px; overflow: hidden; background: var(--w4);">
       <div style="display: grid; grid-template-columns: {{ gridGw }}; align-items: center; padding: 10px 16px; background: var(--w5); font-size: 11px; color: var(--w55); font-weight: 600;">
-        <span>Шлюз</span><span>Отдел</span><span>Тир</span><span>Инструменты</span><span>Создан</span><span></span>
+        <span>Шлюз</span><span>Отдел</span><span>Уровень</span><span>Инструменты</span><span>Создан</span><span></span>
       </div>
       <sc-if value="{{ gwEmpty }}" hint-placeholder-val="{{ false }}"><div style="padding: 16px; font-size: 12.5px; color: var(--w55);">Шлюзов нет — создайте первый.</div></sc-if>
       <sc-for list="{{ gwRows }}" as="r" hint-placeholder-count="4">
@@ -90,13 +90,13 @@
     <div style="display: flex; flex-direction: column; gap: 12px; margin-top: 6px;">
       <div style="display: flex; flex-direction: column; gap: 4px;">
         <h2 style="margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -.25px; color: var(--ink);">Настройки витрины</h2>
-        <p style="margin: 0; font-size: 12.5px; color: var(--w55);">Тир по умолчанию и каталог MCP для новых шлюзов.</p>
+        <p style="margin: 0; font-size: 12.5px; color: var(--w55);">Уровень по умолчанию и каталог MCP для новых шлюзов.</p>
       </div>
       <div style="display: flex; flex-direction: column; border: 1px solid var(--w10); border-radius: 10px; background: var(--w4); overflow: hidden;">
         <div style="display: flex; align-items: center; gap: 12px; padding: 12px 14px; flex-wrap: wrap;">
           <div style="flex: 1; min-width: 240px; display: flex; flex-direction: column; gap: 2px;">
-            <b style="font-size: 12.5px; font-weight: 600; color: var(--ink);">Тир шлюза по умолчанию</b>
-            <span style="font-size: 11.5px; color: var(--w55);">S — чтение · M — запись с гейтом · L — долгие задачи</span>
+            <b style="font-size: 12.5px; font-weight: 600; color: var(--ink);">Уровень шлюза по умолчанию</b>
+            <span style="font-size: 11.5px; color: var(--w55);">S — чтение · M — запись с подтверждением · L — долгие задачи</span>
           </div>
           <span style="display: flex; gap: 4px; padding: 3px; border-radius: 10px; background: var(--w5); border: 1px solid var(--w10);">
             <sc-for list="{{ tierSetOpts }}" as="o" hint-placeholder-count="3"><button onClick="{{ o.fn }}" style="padding: 5px 12px; border: none; border-radius: 7px; background: {{ o.bg }}; color: {{ o.fg }}; font-size: 11.5px; font-weight: 600; font-family: 'JetBrains Mono', monospace;">{{ o.t }}</button></sc-for>
@@ -288,7 +288,7 @@
         </div>
         </sc-if>
         <sc-if value="{{ gToolsEmpty }}" hint-placeholder-val="{{ false }}"><div style="padding: 10px 14px; border-radius: 10px; border: 1px solid rgba(245,158,11,.35); background: rgba(245,158,11,.10); color: var(--warn-ink); font-size: 12.5px; line-height: 1.5;">{{ gToolsEmptyTxt }}</div></sc-if>
-        <sc-if value="{{ gTierS }}" hint-placeholder-val="{{ false }}"><div style="padding: 10px 14px; border-radius: 10px; border: 1px solid rgba(245,158,11,.35); background: rgba(245,158,11,.10); color: var(--warn-ink); font-size: 12.5px; line-height: 1.5;">Тир S — только чтение: вызовы тулов запрещены, витрина <code style="font-family: 'JetBrains Mono', monospace;">mcp_servers</code> доступна.</div></sc-if>
+        <sc-if value="{{ gTierS }}" hint-placeholder-val="{{ false }}"><div style="padding: 10px 14px; border-radius: 10px; border: 1px solid rgba(245,158,11,.35); background: rgba(245,158,11,.10); color: var(--warn-ink); font-size: 12.5px; line-height: 1.5;">Уровень S — можно просматривать инструменты, но нельзя их запускать.</div></sc-if>
         <div style="display: flex; flex-direction: column; gap: 4px;">
           <h2 style="margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -.25px; color: var(--ink);">Журнал вызовов</h2>
           <p style="margin: 0; font-size: 12.5px; color: var(--w55);">Кольцевой буфер последних вызовов шлюза, свежие сверху.</p>
@@ -317,10 +317,10 @@
           </sc-for>
         </div>
         <sc-if value="{{ gCanEdit }}" hint-placeholder-val="{{ false }}">
-        <div style="font-size: 11.5px; color: var(--w55); line-height: 1.5;">Имя, отдел и тир фиксируются при создании — здесь меняются только режим и привязка инструментов (<code style="font-family: 'JetBrains Mono', monospace;">PUT /api/mcp/gateways/{gid}/tools</code>).</div>
+        <div style="font-size: 11.5px; color: var(--w55); line-height: 1.5;">Имя, отдел и уровень фиксируются при создании — здесь меняются только режим и привязка инструментов (<code style="font-family: 'JetBrains Mono', monospace;">PUT /api/mcp/gateways/{gid}/tools</code>).</div>
         <div style="display: flex; flex-direction: column; gap: 4px;">
           <h2 style="margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -.25px; color: var(--ink);">Режим инструментов</h2>
-          <p style="margin: 0; font-size: 12.5px; color: var(--w55); line-height: 1.5;">Что агенты шлюза видят в <code style="font-family: 'JetBrains Mono', monospace;">mcp_servers</code> и могут вызвать через <code style="font-family: 'JetBrains Mono', monospace;">mcp_tool</code>.</p>
+          <p style="margin: 0; font-size: 12.5px; color: var(--w55); line-height: 1.5;">Какие серверы доступны агентам отдела. Возможность запуска зависит от уровня шлюза.</p>
         </div>
         <div style="display: flex; flex-direction: column; gap: 8px;">
           <sc-for list="{{ modeOpts }}" as="o" hint-placeholder-count="2">
@@ -386,7 +386,7 @@
           </select>
         </div>
         <div style="display: flex; flex-direction: column; gap: 4px;">
-          <h2 style="margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -.25px; color: var(--ink);">Тир</h2>
+          <h2 style="margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -.25px; color: var(--ink);">Уровень</h2>
           <p style="margin: 0; font-size: 12.5px; color: var(--w55);">Что разрешено агенту шлюза.</p>
         </div>
         <div style="display: flex; flex-direction: column; gap: 8px;">
@@ -399,7 +399,7 @@
         </div>
         <div style="display: flex; flex-direction: column; gap: 4px;">
           <h2 style="margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -.25px; color: var(--ink);">Инструменты</h2>
-          <p style="margin: 0; font-size: 12.5px; color: var(--w55); line-height: 1.5;">Что агенты видят в <code style="font-family: 'JetBrains Mono', monospace;">mcp_servers</code> и могут вызвать.</p>
+          <p style="margin: 0; font-size: 12.5px; color: var(--w55); line-height: 1.5;">Какие серверы доступны агентам отдела. Возможность запуска зависит от уровня шлюза.</p>
         </div>
         <div style="display: flex; flex-direction: column; gap: 8px;">
           <sc-for list="{{ modeOpts }}" as="o" hint-placeholder-count="2">
@@ -741,11 +741,11 @@
 const ACC = 'linear-gradient(135deg,#6366f1,#8b5cf6)';
 const PRI = '#6265e8';
 const TIERS = ['S', 'M', 'L'];
-const TIER_SHORT = { S: 'чтение · вызовы запрещены', M: 'запись с гейтом', L: 'долгие задачи' };
+const TIER_SHORT = { S: 'чтение · вызовы запрещены', M: 'запись с подтверждением', L: 'долгие задачи' };
 const TIER_HINT = {
-  S: 'S — чтение: вызовы тулов запрещены, витрина mcp_servers доступна',
-  M: 'M — запись с гейтом: вызовы разрешены, изменяющие операции — через подтверждение (HITL)',
-  L: 'L — долгие задачи: расширенный тир, тяжёлые сценарии и длинные прогоны'
+  S: 'S — можно просматривать список инструментов, но нельзя их запускать',
+  M: 'M — запись с подтверждением: вызовы разрешены, изменяющие операции — через подтверждение (HITL)',
+  L: 'L — долгие задачи: расширенный уровень, тяжёлые сценарии и длинные прогоны'
 };
 const TABS = [['gw', 'Шлюзы'], ['reg', 'Реестр серверов'], ['cli', 'Клиенты и вход']];
 const RFLT = [['all', 'Все'], ['approved', 'Утверждённые'], ['review', 'На ревью'], ['draft', 'Черновики']];
@@ -998,7 +998,7 @@ class Component extends DCLogic {
     if (!this._canAdmin()) return;
     send('PUT', '/api/mcp/gw-settings', { default_tier: t }).then(r => {
       if (!r.ok) { this._note('bad', whyOf(r.j)); return; }
-      this._note('ok', 'Тир шлюза по умолчанию: ' + t, ''); this.loadAll();
+      this._note('ok', 'Уровень шлюза по умолчанию: ' + t, ''); this.loadAll();
     });
   }
   _togCatalog() {
@@ -1193,13 +1193,13 @@ class Component extends DCLogic {
       const tc = g.tier === 'S' ? P_WARN : P_ACC;
       return {
         name: g.name || g.id, sub: '/mcp/' + g.id, auto: g.auto ? 'авто · семья' : '',
-        dept: this._deptName(g.department), tier: 'тир ' + (g.tier || 'M'), tierBg: tc[0], tierFg: tc[1],
+        dept: this._deptName(g.department), tier: 'уровень ' + (g.tier || 'M'), tierBg: tc[0], tierFg: tc[1],
         tools: modeTxt, modeFg: m === 'selected' ? 'var(--acc-ink2)' : 'var(--w62)',
         emptyTxt: tools.length === 0 ? 'пусто' : '', created: fmtTs(g.created), by: g.createdBy || '—',
         open: () => this.openGw(g.id)
       };
     });
-    const tierSetOpts = TIERS.map(t => ({ t: 'тир ' + t, fn: () => this._setTier(t), bg: gs.default_tier === t ? ACC : 'transparent', fg: gs.default_tier === t ? '#fff' : 'var(--w62)' }));
+    const tierSetOpts = TIERS.map(t => ({ t: 'уровень ' + t, fn: () => this._setTier(t), bg: gs.default_tier === t ? ACC : 'transparent', fg: gs.default_tier === t ? '#fff' : 'var(--w62)' }));
     const catalogOn = gs.catalog !== false;
 
     /* ── вкладка «Реестр серверов» ── */
@@ -1223,7 +1223,7 @@ class Component extends DCLogic {
 
     /* ── вкладка «Клиенты и вход» ── */
     const epGw = st.epGw || (gws[0] || {}).id || '';
-    const epOpts = gws.map(g => ({ v: g.id, t: (g.name || g.id) + ' · ' + this._deptName(g.department) + ' · тир ' + (g.tier || 'M') }));
+    const epOpts = gws.map(g => ({ v: g.id, t: (g.name || g.id) + ' · ' + this._deptName(g.department) + ' · уровень ' + (g.tier || 'M') }));
     const epUrl = ((typeof window !== 'undefined' && window.location ? window.location.origin : '') + '/mcp/' + epGw);
     const cliRows = clis.map(c => ({
       id: c.client_id, dept: this._deptName(c.department), level: c.level || '—', till: fmtDate(c.till),
@@ -1240,7 +1240,7 @@ class Component extends DCLogic {
       const g = selectedG;
       dKick = 'MCP Gateway · шлюз';
       dTitle = st.ptab === 'get' ? 'Что получает' : 'Настроить';
-      dSub = (g.name || g.id) + ' · ' + g.id + ' · ' + this._deptName(g.department) + ' · тир ' + (g.tier || 'M');
+      dSub = (g.name || g.id) + ' · ' + g.id + ' · ' + this._deptName(g.department) + ' · уровень ' + (g.tier || 'M');
       dTabs = [tGet, tEdit];
       if (st.ptab === 'get') dBtns = [btn('Закрыть', 'sec', () => this.close()), btn('Настроить ›', 'pri', () => this._ptab('edit'))];
       else if (this._gwCanEdit(g)) dBtns = [btn('Отмена', 'sec', () => this.close()), btn('Сохранить', 'pri', () => this._saveGw())];
@@ -1281,7 +1281,7 @@ class Component extends DCLogic {
     if (g) {
       const tools = this._gateTools(g), vis = this._visCount(g.department), m = this._gwMode(g);
       const tc = g.tier === 'S' ? P_WARN : P_ACC;
-      gMeta = [pill('тир ' + (g.tier || 'M'), tc), pill(m === 'selected' ? 'только выбранные' : 'наследует отдел', m === 'selected' ? P_ACC : P_MUT), pill('создан ' + fmtTs(g.created) + ' · ' + (g.createdBy || '—'), P_MUT)];
+      gMeta = [pill('уровень ' + (g.tier || 'M'), tc), pill(m === 'selected' ? 'только выбранные' : 'наследует отдел', m === 'selected' ? P_ACC : P_MUT), pill('создан ' + fmtTs(g.created) + ' · ' + (g.createdBy || '—'), P_MUT)];
       if (g.auto) gMeta.push(pill('поднят автоматически с семьёй', P_MUT));
       gEndpoint = ((typeof window !== 'undefined' && window.location ? window.location.origin : '') + '/mcp/' + g.id);
       gTools = tools.map(x => ({ name: x.tool.name, sub: x.srv.id + ':' + x.tool.name, access: x.access, accBg: /сужено/.test(x.access) ? P_ACC[0] : P_MUT[0], accFg: /сужено/.test(x.access) ? P_ACC[1] : P_MUT[1] }));
@@ -1294,7 +1294,7 @@ class Component extends DCLogic {
       gInfo = [
         { k: 'Название', v: g.name || '—', fg: 'var(--ink)' },
         { k: 'Отдел', v: this._deptName(g.department) + (g.department === '*' ? ' · *' : ''), fg: 'var(--ink)' },
-        { k: 'Тир', v: 'тир ' + (g.tier || 'M') + ' · ' + (TIER_SHORT[g.tier] || ''), fg: g.tier === 'S' ? 'var(--warn-ink)' : 'var(--ink)' },
+        { k: 'Уровень', v: 'уровень ' + (g.tier || 'M') + ' · ' + (TIER_SHORT[g.tier] || ''), fg: g.tier === 'S' ? 'var(--warn-ink)' : 'var(--ink)' },
         { k: 'Endpoint', v: '/mcp/' + g.id, fg: 'var(--ink)' },
         { k: 'Создан', v: fmtTs(g.created) + ' · ' + (g.createdBy || '—'), fg: 'var(--ink)' },
         { k: 'Режим', v: m === 'selected' ? 'только выбранные · ' + ((g.tools || []).length) : 'все, включая новые', fg: 'var(--ink)' }
@@ -1317,7 +1317,7 @@ class Component extends DCLogic {
     ].map(o => ({ title: o.title, desc: o.desc, fn: o.fn, bg: o.on ? 'rgba(99,102,241,.10)' : 'var(--w4)', bd: o.on ? 'rgba(129,140,248,.55)' : 'var(--w12)', dot: o.on ? '#818cf8' : 'var(--w30)', dotBg: o.on ? '#818cf8' : 'transparent' }));
     const tierOpts = TIERS.map(t => {
       const on = (f.tier || 'M') === t;
-      return { title: 'Тир ' + t + ' · ' + TIER_SHORT[t], desc: TIER_HINT[t], on, fn: () => { const nf = Object.assign({}, this.state.f); nf.tier = t; this.setState({ f: nf, err: '' }); }, bg: on ? 'rgba(99,102,241,.10)' : 'var(--w4)', bd: on ? 'rgba(129,140,248,.55)' : 'var(--w12)', dot: on ? '#818cf8' : 'var(--w30)', dotBg: on ? '#818cf8' : 'transparent' };
+      return { title: 'Уровень ' + t + ' · ' + TIER_SHORT[t], desc: TIER_HINT[t], on, fn: () => { const nf = Object.assign({}, this.state.f); nf.tier = t; this.setState({ f: nf, err: '' }); }, bg: on ? 'rgba(99,102,241,.10)' : 'var(--w4)', bd: on ? 'rgba(129,140,248,.55)' : 'var(--w12)', dot: on ? '#818cf8' : 'var(--w30)', dotBg: on ? '#818cf8' : 'transparent' };
     });
     const deptOptsGw = (() => {
       const out = [];
@@ -1332,8 +1332,8 @@ class Component extends DCLogic {
     if (dr === 'newgw') {
       const nT = selMode ? (st.draftTools || []).filter(k => { const sid = k.slice(0, k.indexOf('|')); return visServers.some(s => s.id === sid && (s.tools || []).some(t => sid + '|' + t.name === k)); }).length : visCount;
       const nS = selMode ? new Set((st.draftTools || []).map(k => k.slice(0, k.indexOf('|')))).size : visServers.length;
-      impactTxt = nT + ' ' + plural(nT, 'инструмент', 'инструмента', 'инструментов') + ' из ' + nS + ' ' + plural(nS, 'сервера', 'серверов', 'серверов') + ' · тир ' + (f.tier || 'M');
-      if ((f.tier || 'M') === 'S') { impactWarnHas = true; impactWarn = 'Тир S — вызовы тулов запрещены: агенты увидят витрину mcp_servers, но не смогут вызвать ни один инструмент.'; }
+      impactTxt = nT + ' ' + plural(nT, 'инструмент', 'инструмента', 'инструментов') + ' из ' + nS + ' ' + plural(nS, 'сервера', 'серверов', 'серверов') + ' · уровень ' + (f.tier || 'M');
+      if ((f.tier || 'M') === 'S') { impactWarnHas = true; impactWarn = 'Уровень S — агенты видят список инструментов, но не могут их запускать.'; }
       else if (selMode && nT === 0) { impactWarnHas = true; impactWarn = 'Ноль выбранных — агенты не получат ни одного инструмента.'; }
     }
 
@@ -1404,7 +1404,7 @@ class Component extends DCLogic {
 
     return {
       screenOn: true,
-      tabs: TABS.map(([id, t]) => ({ t, fn: () => this._setTab(id), bar: st.tab === id ? '#818cf8' : 'transparent', fg: st.tab === id ? 'var(--ink)' : 'var(--w62)' })),
+      tabs: TABS.map(([id, t]) => ({ t, fn: () => this._setTab(id), bg: st.tab === id ? 'linear-gradient(135deg,#6366f1,#8b5cf6)' : 'transparent', fg: st.tab === id ? 'var(--ink)' : 'var(--w62)' })),
       mcpDot: st.mcpOn ? 'var(--ok-ink)' : 'var(--w55)', mcpStatusTxt: st.mcpOn ? 'MCP включён' : 'MCP выключен',
       noteHas: !!note && (dr ? note.at === dr : true), noteText: note ? note.text : '', noteBd: nb[0], noteBg: nb[1], noteFg: nb[2],
       loadErrHas: !!st.loadErr, loadErr: st.loadErr || '',
