@@ -1,0 +1,281 @@
+{
+  "name": "Разбор интервью клиента (summarize-interview)",
+  "instruction": "Разбери расшифровку интервью из задачи или личного пространства: заполни шапку (роль, сегмент, дата), извлеки боли с дословными цитатами и частотой, работы JTBD, текущие решения, язык клиента, возражения, противоречия «слова vs поведение», 3–5 инсайтов с цитатой-основанием и пробелы с вопросами для следующего интервью. Отделяй слова респондента от интерпретации. Имена, id, даты, суммы и цитаты — только из данных; у каждого факта — адрес (URL или entity:id записи Data Plane) и дата; чего нет — «не удалось определить» или пустой список. Допущения помечай явно. Ответ — JSON по схеме.",
+  "json_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "интервью",
+      "боли",
+      "работы_jtbd",
+      "текущие_решения",
+      "язык_клиента",
+      "возражения",
+      "противоречия",
+      "инсайты",
+      "пробелы",
+      "итог"
+    ],
+    "properties": {
+      "интервью": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "респондент",
+          "дата",
+          "длительность",
+          "контекст"
+        ],
+        "properties": {
+          "респондент": {
+            "type": "string",
+            "description": "роль и сегмент, без лишних ПДн"
+          },
+          "дата": {
+            "type": "string"
+          },
+          "длительность": {
+            "type": "string"
+          },
+          "контекст": {
+            "type": "string"
+          }
+        }
+      },
+      "боли": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "боль",
+            "цитата",
+            "частота_упоминаний",
+            "критичность"
+          ],
+          "properties": {
+            "боль": {
+              "type": "string"
+            },
+            "цитата": {
+              "type": "string",
+              "description": "дословно из расшифровки"
+            },
+            "частота_упоминаний": {
+              "type": "integer"
+            },
+            "критичность": {
+              "type": "string",
+              "enum": [
+                "высокая",
+                "средняя",
+                "низкая"
+              ]
+            }
+          }
+        }
+      },
+      "работы_jtbd": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "работа",
+            "цитата"
+          ],
+          "properties": {
+            "работа": {
+              "type": "string",
+              "description": "когда <ситуация>, я хочу <мотив>, чтобы <результат>"
+            },
+            "цитата": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "текущие_решения": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "решение",
+            "как_работает",
+            "стоимость",
+            "чем_не_устраивает",
+            "цитата"
+          ],
+          "properties": {
+            "решение": {
+              "type": "string"
+            },
+            "как_работает": {
+              "type": "string"
+            },
+            "стоимость": {
+              "type": "string"
+            },
+            "чем_не_устраивает": {
+              "type": "string"
+            },
+            "цитата": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "язык_клиента": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "фраза",
+            "о_чём"
+          ],
+          "properties": {
+            "фраза": {
+              "type": "string"
+            },
+            "о_чём": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "возражения": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "возражение",
+            "цитата",
+            "что_за_ним"
+          ],
+          "properties": {
+            "возражение": {
+              "type": "string"
+            },
+            "цитата": {
+              "type": "string"
+            },
+            "что_за_ним": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "противоречия": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "слова",
+            "поведение",
+            "цитата",
+            "как_понять"
+          ],
+          "properties": {
+            "слова": {
+              "type": "string"
+            },
+            "поведение": {
+              "type": "string"
+            },
+            "цитата": {
+              "type": "string"
+            },
+            "как_понять": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "инсайты": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "инсайт",
+            "цитата",
+            "что_меняет"
+          ],
+          "properties": {
+            "инсайт": {
+              "type": "string"
+            },
+            "цитата": {
+              "type": "string"
+            },
+            "что_меняет": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "пробелы": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "чего_не_спросили",
+            "вопрос_на_следующее_интервью"
+          ],
+          "properties": {
+            "чего_не_спросили": {
+              "type": "string"
+            },
+            "вопрос_на_следующее_интервью": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "итог": {
+        "type": "string",
+        "description": "главное, что даёт интервью для решения"
+      }
+    }
+  },
+  "max_tokens": 5000,
+  "inputs": {
+    "required": [
+      {
+        "from": "personal",
+        "note": "расшифровка интервью или заметки по нему"
+      },
+      {
+        "from": "context",
+        "note": "цель интервью: какую гипотезу проверяли"
+      }
+    ],
+    "optional": [
+      {
+        "from": "data",
+        "entity": "pm_opportunity",
+        "fields": [
+          "intake_id",
+          "находки"
+        ]
+      }
+    ]
+  },
+  "produces": [
+    {
+      "path": "боли",
+      "key": "боль",
+      "join": "боль"
+    },
+    {
+      "path": "инсайты",
+      "key": "инсайт",
+      "join": "инсайт"
+    }
+  ]
+}

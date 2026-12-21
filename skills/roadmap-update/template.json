@@ -1,0 +1,246 @@
+{
+  "name": "Обновление дорожной карты (roadmap-update)",
+  "instruction": "Подготовь обновление дорожной карты под задачу: прочитай текущую pm_roadmap и факт, покажи изменения строками «было → стало → причина» с основанием, сформулируй цель периода и 1–3 приоритета (что вытеснено), назови зависимости и риски, решения для человека (HITL) и следующий шаг; строки без изменений не переписывай. Имена, id, даты, суммы и цитаты — только из данных; у каждого факта — адрес (URL или entity:id записи Data Plane) и дата; чего нет — «не удалось определить» или пустой список. Допущения помечай явно. Ответ — JSON по схеме.",
+  "json_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "проект",
+      "период",
+      "текущая_версия",
+      "изменения",
+      "цель_периода",
+      "приоритеты",
+      "вытеснено",
+      "зависимости",
+      "риски",
+      "решения_человеку",
+      "следующий_шаг",
+      "итог"
+    ],
+    "properties": {
+      "проект": {
+        "type": "string"
+      },
+      "период": {
+        "type": "string",
+        "description": "квартал/полугодие"
+      },
+      "текущая_версия": {
+        "type": "string",
+        "description": "дата или номер прошлой версии"
+      },
+      "изменения": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "пункт",
+            "было",
+            "стало",
+            "причина",
+            "основание",
+            "тип"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "пункт": {
+              "type": "string"
+            },
+            "было": {
+              "type": "string"
+            },
+            "стало": {
+              "type": "string"
+            },
+            "причина": {
+              "type": "string"
+            },
+            "основание": {
+              "type": "string",
+              "description": "entity:id или решение с датой"
+            },
+            "тип": {
+              "type": "string",
+              "enum": [
+                "срок",
+                "приоритет",
+                "состав",
+                "новое",
+                "снято"
+              ]
+            }
+          }
+        }
+      },
+      "цель_периода": {
+        "type": "string"
+      },
+      "приоритеты": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "приоритет",
+            "инициатива",
+            "зачем"
+          ],
+          "properties": {
+            "приоритет": {
+              "type": "string"
+            },
+            "инициатива": {
+              "type": "string"
+            },
+            "зачем": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "вытеснено": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "инициатива",
+            "что_с_ней",
+            "почему"
+          ],
+          "properties": {
+            "инициатива": {
+              "type": "string"
+            },
+            "что_с_ней": {
+              "type": "string"
+            },
+            "почему": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "зависимости": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "от_чего",
+            "что_блокирует",
+            "срок"
+          ],
+          "properties": {
+            "от_чего": {
+              "type": "string"
+            },
+            "что_блокирует": {
+              "type": "string"
+            },
+            "срок": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "риски": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "риск",
+            "вероятность",
+            "мера"
+          ],
+          "properties": {
+            "риск": {
+              "type": "string"
+            },
+            "вероятность": {
+              "type": "string",
+              "enum": [
+                "высокая",
+                "средняя",
+                "низкая"
+              ]
+            },
+            "мера": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "решения_человеку": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "решение",
+            "кому",
+            "когда"
+          ],
+          "properties": {
+            "решение": {
+              "type": "string"
+            },
+            "кому": {
+              "type": "string"
+            },
+            "когда": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "следующий_шаг": {
+        "type": "string"
+      },
+      "итог": {
+        "type": "string"
+      }
+    }
+  },
+  "max_tokens": 5000,
+  "inputs": {
+    "required": [
+      {
+        "from": "context",
+        "note": "проект/квартал и повод обновления роадмапа"
+      }
+    ],
+    "optional": [
+      {
+        "from": "data",
+        "entity": "pm_roadmap",
+        "fields": [
+          "intake_id",
+          "пункт",
+          "период"
+        ]
+      },
+      {
+        "from": "data",
+        "entity": "pm_assessment",
+        "fields": [
+          "intake_id",
+          "вердикт"
+        ]
+      }
+    ]
+  },
+  "produces": [
+    {
+      "path": "изменения",
+      "key": "id",
+      "join": "изменение"
+    }
+  ]
+}

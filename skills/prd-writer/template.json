@@ -1,0 +1,320 @@
+{
+  "name": "PRD — документ требований к продукту (prd-writer)",
+  "instruction": "Собери PRD по задаче и данным: проблема, цель, 1–3 метрики успеха с базой/целью/сроком, пользователи и сценарии, пронумерованные функциональные требования (must/should/could) со связью со сценарием, измеримые нефункциональные требования, границы in/out of scope, допущения, риски, открытые вопросы с владельцами и проверяемые критерии приёмки. Прочитай pm_intake/pm_opportunity одним вызовом с fields. Публикация в BookStack — только под HITL. Имена, id, даты, суммы и цитаты — только из данных; у каждого факта — адрес (URL или entity:id записи Data Plane) и дата; чего нет — «не удалось определить» или пустой список. Допущения помечай явно. Ответ — JSON по схеме.",
+  "json_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "prd",
+      "метрики_успеха",
+      "пользователи",
+      "требования_функциональные",
+      "требования_нефункциональные",
+      "допущения",
+      "риски",
+      "открытые_вопросы",
+      "критерии_приёмки",
+      "итог"
+    ],
+    "properties": {
+      "prd": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "название",
+          "версия",
+          "проблема",
+          "цель",
+          "в_объёме",
+          "не_в_объёме"
+        ],
+        "properties": {
+          "название": {
+            "type": "string"
+          },
+          "версия": {
+            "type": "string"
+          },
+          "проблема": {
+            "type": "string"
+          },
+          "цель": {
+            "type": "string"
+          },
+          "в_объёме": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "не_в_объёме": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "метрики_успеха": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "метрика",
+            "база",
+            "цель",
+            "срок",
+            "источник"
+          ],
+          "properties": {
+            "метрика": {
+              "type": "string"
+            },
+            "база": {
+              "type": "string"
+            },
+            "цель": {
+              "type": "string"
+            },
+            "срок": {
+              "type": "string"
+            },
+            "источник": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "пользователи": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "роль",
+            "сегмент",
+            "сценарий",
+            "приоритет"
+          ],
+          "properties": {
+            "роль": {
+              "type": "string"
+            },
+            "сегмент": {
+              "type": "string"
+            },
+            "сценарий": {
+              "type": "string"
+            },
+            "приоритет": {
+              "type": "string",
+              "enum": [
+                "высокий",
+                "средний",
+                "низкий"
+              ]
+            }
+          }
+        }
+      },
+      "требования_функциональные": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "требование",
+            "сценарий",
+            "приоритет",
+            "обоснование",
+            "критерий_проверки"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "FR-1…"
+            },
+            "требование": {
+              "type": "string"
+            },
+            "сценарий": {
+              "type": "string"
+            },
+            "приоритет": {
+              "type": "string",
+              "enum": [
+                "must",
+                "should",
+                "could"
+              ]
+            },
+            "обоснование": {
+              "type": "string"
+            },
+            "критерий_проверки": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "требования_нефункциональные": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "категория",
+            "требование",
+            "метрика",
+            "значение",
+            "способ_проверки"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "NFR-1…"
+            },
+            "категория": {
+              "type": "string"
+            },
+            "требование": {
+              "type": "string"
+            },
+            "метрика": {
+              "type": "string"
+            },
+            "значение": {
+              "type": "string"
+            },
+            "способ_проверки": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "допущения": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "риски": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "риск",
+            "вероятность",
+            "мера"
+          ],
+          "properties": {
+            "риск": {
+              "type": "string"
+            },
+            "вероятность": {
+              "type": "string",
+              "enum": [
+                "высокая",
+                "средняя",
+                "низкая"
+              ]
+            },
+            "мера": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "открытые_вопросы": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "вопрос",
+            "кому",
+            "срок"
+          ],
+          "properties": {
+            "вопрос": {
+              "type": "string"
+            },
+            "кому": {
+              "type": "string"
+            },
+            "срок": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "критерии_приёмки": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "критерий",
+            "требование"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "AC-1…"
+            },
+            "критерий": {
+              "type": "string"
+            },
+            "требование": {
+              "type": "string",
+              "description": "id FR/NFR"
+            }
+          }
+        }
+      },
+      "итог": {
+        "type": "string"
+      }
+    }
+  },
+  "max_tokens": 5000,
+  "inputs": {
+    "required": [
+      {
+        "from": "context",
+        "note": "задача/история/интервью под PRD"
+      }
+    ],
+    "optional": [
+      {
+        "from": "data",
+        "entity": "pm_intake",
+        "fields": [
+          "id",
+          "название",
+          "проблема"
+        ]
+      },
+      {
+        "from": "data",
+        "entity": "pm_opportunity",
+        "fields": [
+          "intake_id",
+          "находки"
+        ]
+      }
+    ]
+  },
+  "produces": [
+    {
+      "path": "требования_функциональные",
+      "key": "id",
+      "join": "требование"
+    }
+  ]
+}

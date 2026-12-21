@@ -444,6 +444,8 @@ SKILLS = {
                       "Проектируй RAG: chunking/embed/rerank под домен + метрики качества retrieval."),
     "eval-generator": ("Eval Generator", "eval-датасет и грейдеры",
                        "Строй eval: кейсы, грейдеры (code/LLM-judge/human), метрики, пороги."),
+    "infra-planner": ("План ИИ-инфраструктуры", "планирование инфраструктуры",
+                      "Считай конфигурацию, CAPEX, OPEX и TCO через mira-calc:infra_plan; укажи допущения и альтернативу."),
     "unit-economics-checker": ("Unit Economics", "проверка экономики",
                                "Считай юнит-экономику инициативы калькулятором mira-calc в трёх сценариях: "
                                "NPV/IRR, окупаемость, ARPU/CAC/LTV; называй ломающее допущение и условие остановки."),
@@ -605,6 +607,43 @@ SKILLS = {
                       "выбрасывай: лишние помечай, а не прячь."),
     "bft-draft": ("Черновик БФТ", "задача → требования",
                   "По задаче из трекера (сущность issue) составь бизнес-функциональные требования (БФТ): цель, контекст, функциональные требования списком, критерии приёмки, границы. Только из задачи, пробелы помечай явно."),
+    # ── Продуктовый отдел: недостающие навыки матрицы PM × репозиторий (21.12) ──
+    "deep-research": ("Глубокое исследование", "Глубокое исследование",
+                  "Ведёт глубокое исследование под решение: вопрос → план подвопросов → сбор источников → перекрёстная проверка → отчёт с выводами и пробелами"),
+    "market-sizing": ("Оценка размера рынка", "Оценка размера рынка TAM/SAM/SOM",
+                  "Считает TAM/SAM/SOM снизу-вверх с множителями, источниками, допущениями и чувствительностью"),
+    "competitive-analysis": ("Анализ конкурентов", "Анализ конкурентов и позиционирование",
+                  "Строит конкурентную матрицу и позиционирование: прямые и непрямые конкуренты, альтернативы и статус-кво, оси выбора клиента, цены, силы Портера"),
+    "business-canvas": ("Канва бизнес-модели", "Канва бизнес-модели — Business Model Canvas",
+                  "Заполняет Business Model Canvas из 9 блоков на фактах инициативы: сегменты, ценность, каналы, отношения, доходы, ресурсы, активности, партнёры, издержки — с гипотезами и способом проверки"),
+    "summarize-interview": ("Разбор интервью", "Разбор интервью клиента",
+                  "Разбирает реальную расшифровку интервью клиента: цитаты, боли, JTBD, текущие решения, возражения, противоречия, инсайты и пробелы"),
+    "experiment": ("Дизайн эксперимента", "Дизайн эксперимента и разбор результата",
+                  "Проектирует проверочный эксперимент/A-B: гипотеза, метрика, MDE, размер выборки, длительность, guardrail-метрики, критерий остановки и разбор результата"),
+    "prd-writer": ("PRD — документ требований к продукту", "PRD — документ требований к продукту",
+                  "Собирает PRD: проблема, цель, метрики успеха, пользователи и сценарии, функциональные и нефункциональные требования, границы, допущения, риски, критерии приёмки"),
+    "brd-nfr": ("Бизнес-требования и нефункциональные требования", "Бизнес-требования и нефункциональные требования",
+                  "Формулирует бизнес-требования и измеримые нефункциональные требования: цели, стейкхолдеры, требования с приоритетами, метрики и способы проверки, ограничения и трассировка"),
+    "acceptance-criteria": ("Критерии приёмки", "Критерии приёмки «дано — когда — тогда»",
+                  "Пишет проверяемые критерии приёмки в формате «дано — когда — тогда» к требованиям и историям, включая негативные и граничные случаи"),
+    "roadmap-update": ("Обновление дорожной карты", "Обновление дорожной карты",
+                  "Готовит обновление дорожной карты: что изменилось относительно прошлой версии, причины и основания, зависимости, риски, решения и следующий шаг"),
+    "stakeholder-update": ("Апдейт для стейкхолдеров", "Апдейт для стейкхолдеров",
+                  "Пишет краткий апдейт для заказчиков и руководителей: статус, главное, изменения, риски, решения и что нужно от читателя"),
+    "wsjf": ("Приоритизация WSJF", "Приоритизация инициатив по WSJF",
+                  "Ранжирует инициативы по WSJF: стоимость задержки (бизнес-ценность, временная критичность, снижение риска) делится на трудозатраты; числа считает calc, модель заполняет входы с основанием"),
+    "okr": ("Цели и ключевые результаты", "Цели и ключевые результаты OKR",
+                  "Формулирует OKR: амбициозную цель, 3–5 измеримых ключевых результатов с базой и целью, инициативы и контрольные точки"),
+    "metrics": ("Дерево метрик и KPI", "Дерево метрик и KPI",
+                  "Строит дерево метрик: северная звезда, input/output/guardrail метрики, формулы, источники, частоту, владельцев и целевые значения"),
+    "metrics-review": ("Ревью метрик план/факт", "Ревью метрик план/факт",
+                  "Сверяет метрики план/факт, считает отклонения инструментом, ищет причины аномалий и предлагает решения"),
+    "cjm": ("Карта пути клиента", "Карта пути клиента — Customer Journey Map",
+                  "Строит Customer Journey Map: этапы пути, действия, точки контакта, мысли, эмоции, боли, возможности и метрики этапа"),
+    "wireframe": ("Каркас экрана и потока", "Каркас экрана и потока",
+                  "Описывает каркас экрана/потока: цель, блоки и элементы, действия, состояния (пусто, загрузка, ошибка, успех), навигация и ограничения платформы"),
+    "usability-review": ("Юзабилити-ревью прототипа", "Юзабилити-ревью прототипа",
+                  "Ревьюит прототип/экран/каркас по эвристикам: находит проблемы с критичностью, свидетельством и рекомендацией"),
 }
 
 
@@ -660,6 +699,7 @@ SKILL_SAFETY = {
     "dcf-valuation": {"mode": "read", "egress": "internal", "cite": True},
     "finance-report": {"mode": "write", "egress": "internal", "cite": True},
     "budget-forecast": {"mode": "write", "egress": "internal", "cite": True},
+    "infra-planner": {"mode": "read", "egress": "internal", "cite": True},
     "unit-economics-checker": {"mode": "read", "egress": "internal", "cite": True},
     "cost-estimator": {"mode": "read", "egress": "internal", "cite": True},
     "dashboard-builder": {"mode": "write", "egress": "internal", "cite": True},
@@ -723,6 +763,25 @@ SKILL_SAFETY = {
     "roadmap-fact": {"mode": "read", "egress": "internal", "cite": True},                        # сверка по данным: только чтение
     "acceptance-check": {"mode": "read", "egress": "internal", "cite": True},                    # приёмка: только чтение решений комиссии
     "user-stories": {"mode": "write", "egress": "internal", "cite": False},                       # истории — по схеме шаблона
+    # продуктовые навыки 21.12 (матрица docs/AI_PRODUCT_DEPARTMENT.md §3)
+    "deep-research": {"mode": "read", "egress": "external", "cite": True},  # глубокое исследование: сеть снаружи, каждый факт с адресом
+    "market-sizing": {"mode": "read", "egress": "external", "cite": True},  # размер рынка: внешние источники, цифры с адресом
+    "competitive-analysis": {"mode": "read", "egress": "external", "cite": True},  # конкуренты: внешние источники, факты с адресом
+    "business-canvas": {"mode": "write", "egress": "external", "cite": True},  # канва — документ с гипотезами; факты из источников
+    "summarize-interview": {"mode": "read", "egress": "internal", "cite": True},  # разбор интервью: только цитаты респондента, без домыслов
+    "experiment": {"mode": "read", "egress": "internal", "cite": True},  # эксперимент: числа считает calc/sandbox, не голова
+    "prd-writer": {"mode": "write", "egress": "internal", "cite": True},  # PRD — документ; публикация — под HITL
+    "brd-nfr": {"mode": "write", "egress": "internal", "cite": True},  # BRD/NFR — документ требований
+    "acceptance-criteria": {"mode": "write", "egress": "internal", "cite": True},  # критерии приёмки — по требованиям, не выдуманы
+    "roadmap-update": {"mode": "write", "egress": "internal", "cite": True},  # роадмап: предложение изменений, не запись поверх
+    "stakeholder-update": {"mode": "write", "egress": "internal", "cite": True},  # апдейт — документ; рассылка/публикация — под HITL
+    "wsjf": {"mode": "read", "egress": "internal", "cite": True},  # WSJF: скоринг читает данные, считает calc
+    "okr": {"mode": "write", "egress": "internal", "cite": True},  # OKR — предложение целей; базы — из данных
+    "metrics": {"mode": "write", "egress": "internal", "cite": True},  # метрики: формулы и источники, без выдуманных значений
+    "metrics-review": {"mode": "read", "egress": "internal", "cite": True},  # ревью: отклонения считает calc, причины — гипотезы с проверкой
+    "cjm": {"mode": "write", "egress": "internal", "cite": True},  # CJM: этапы и боли — с основанием из интервью/данных
+    "wireframe": {"mode": "write", "egress": "internal", "cite": False},  # каркас — проектный документ, не факты
+    "usability-review": {"mode": "read", "egress": "internal", "cite": True},  # ревью: замечания привязаны к элементу/сценарию
 }
 
 
@@ -896,6 +955,8 @@ SKILL_DATASOURCES = {
     "dcf-valuation": [{"entity": "transaction", "kind": "postgres", "note": "исторический FCF"}],
     # Экономист отдела продукта: досье/оценка/план по intake_id, справочники цен и валют (kind json — записи Data Plane);
     # реальные проводки и клиенты — по желанию, когда они есть у заказчика
+    "infra-planner": [{"entity": "pm_assessment", "kind": "json", "note": "оценка и вердикт по инициативе"},
+                      {"entity": "pm_opportunity", "kind": "json", "note": "досье и профиль нагрузки"}],
     "unit-economics-checker": [{"entity": "pm_opportunity", "kind": "json", "note": "досье возможности: TAM/SAM/SOM с методом, ICP"},
                                 {"entity": "pm_assessment", "kind": "json", "note": "оценка инициативы: инициатива, вердикт"},
                                 {"entity": "pm_infra_plan", "kind": "json", "note": "план инфраструктуры: вложения, monthly_opex"},
@@ -1305,7 +1366,7 @@ AGENT_FAMILIES = {
         "members": {
             "product-discovery": ("Исследователь продукта", ["market-research", "jtbd-formulator", "icp-interviewer", "researcher"]),
             "initiative-assessor": ("Оценщик инициатив", ["idea-scorer", "idea-selector", "grill-me"]),
-            "ai-infra-planner": ("Планировщик инфраструктуры ИИ", ["rag-architect", "mlsdd-writer", "adr-writer", "c4-diagram"]),
+            "ai-infra-planner": ("Планировщик инфраструктуры ИИ", ["infra-planner", "rag-architect", "mlsdd-writer", "adr-writer", "c4-diagram"]),
             "product-economist": ("Экономист продукта", ["unit-economics-checker", "cost-estimator"]),
             "pm-spec-writer": ("Постановщик", ["bft-draft", "user-stories", "spec-reviewer", "to-tickets", "agent-design-writer"]),
             "pm-analyst": ("Аналитик продукта", ["dashboard-builder", "status-report"]),
@@ -5836,9 +5897,9 @@ CANONICAL_SCHEMAS = {
                             "быть правдой»)/недостающие_данные/допущения/итог/ранг в портфеле (ICE)/"
                             "artifact_id"},
     "pm_infra_plan": {"required": ["id", "intake_id"], "join": ["intake_id"],
-                    "hint": "план инфраструктуры ИИ (Планировщик): deployment_type (cloud|on-prem), "
-                            "модель, gpu_type, gpu_count, vram_gb, sla, cost_per_request, monthly_opex, "
-                            "tco, память модели, artifact_id, model_version, ref_synced_at"},
+                    "hint": "план инфраструктуры ИИ: deployment_type, модель, gpu_type, gpu_count, capex, "
+                            "monthly_opex, annual_opex, tco_5year, cost_per_inference, currency, memory, alternative, "
+                            "artifact_id, model_version; id inf-<intake_id>, расчёт mira-calc"},
     "pm_scenario": {"required": ["id", "intake_id"],   "join": ["intake_id"],
                     "hint": "сценарий экономики инициативы (Экономист; три на заявку — пессимист, база, "
                             "оптимист, id scn-<заявка>-<вид>): имя, вид, npv, npv_uncapped, irr, "

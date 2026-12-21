@@ -2,6 +2,7 @@
 name: plan-shift
 description: Готовит справку о смещении сроков проекта: что сдвинулось и почему, какие связи держат график, какие изменения дорожной карты предложить и что из сказанного на встрече уже решено, а что только предложено.
 families: [management, product]
+tools: data_query, data_get, data_schema
 safety:
   mode: read
   egress: internal

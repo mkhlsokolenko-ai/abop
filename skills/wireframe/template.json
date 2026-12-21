@@ -1,0 +1,214 @@
+{
+  "name": "Каркас экрана и потока (wireframe)",
+  "instruction": "Опиши каркас экрана/потока под сценарий задачи: цель экрана, пользователь и сценарий; блоки сверху вниз с назначением, элементами, источником данных и приоритетом; одно главное действие; состояния каждого блока (пусто, загрузка, ошибка, нет прав, успех); навигацию и возврат (вложенность не глубже 2 уровней); ограничения платформы и доступность; вопросы к дизайну. Имена, id, даты, суммы и цитаты — только из данных; у каждого факта — адрес (URL или entity:id записи Data Plane) и дата; чего нет — «не удалось определить» или пустой список. Допущения помечай явно. Ответ — JSON по схеме.",
+  "json_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "экран",
+      "блоки",
+      "навигация",
+      "ограничения",
+      "вопросы",
+      "итог"
+    ],
+    "properties": {
+      "экран": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "название",
+          "цель",
+          "пользователь",
+          "сценарий"
+        ],
+        "properties": {
+          "название": {
+            "type": "string"
+          },
+          "цель": {
+            "type": "string"
+          },
+          "пользователь": {
+            "type": "string"
+          },
+          "сценарий": {
+            "type": "string"
+          }
+        }
+      },
+      "блоки": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "блок",
+            "назначение",
+            "элементы",
+            "действие",
+            "состояния"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "B-1…"
+            },
+            "блок": {
+              "type": "string"
+            },
+            "назначение": {
+              "type": "string"
+            },
+            "элементы": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "элемент",
+                  "что_показывает",
+                  "источник_данных",
+                  "обязателен"
+                ],
+                "properties": {
+                  "элемент": {
+                    "type": "string"
+                  },
+                  "что_показывает": {
+                    "type": "string"
+                  },
+                  "источник_данных": {
+                    "type": "string"
+                  },
+                  "обязателен": {
+                    "type": "string",
+                    "enum": [
+                      "да",
+                      "нет"
+                    ]
+                  }
+                }
+              }
+            },
+            "действие": {
+              "type": "string",
+              "description": "главное действие блока"
+            },
+            "состояния": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "пусто",
+                "загрузка",
+                "ошибка",
+                "нет_прав",
+                "успех"
+              ],
+              "properties": {
+                "пусто": {
+                  "type": "string"
+                },
+                "загрузка": {
+                  "type": "string"
+                },
+                "ошибка": {
+                  "type": "string"
+                },
+                "нет_прав": {
+                  "type": "string"
+                },
+                "успех": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "навигация": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "откуда",
+            "действие",
+            "куда",
+            "как_вернуться"
+          ],
+          "properties": {
+            "откуда": {
+              "type": "string"
+            },
+            "действие": {
+              "type": "string"
+            },
+            "куда": {
+              "type": "string"
+            },
+            "как_вернуться": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ограничения": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "description": "платформа, ширина, клавиатура, права, производительность"
+        }
+      },
+      "вопросы": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "вопрос",
+            "кому"
+          ],
+          "properties": {
+            "вопрос": {
+              "type": "string"
+            },
+            "кому": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "итог": {
+        "type": "string"
+      }
+    }
+  },
+  "max_tokens": 5000,
+  "inputs": {
+    "required": [
+      {
+        "from": "context",
+        "note": "сценарий или требование, под которое проектируем экран"
+      }
+    ],
+    "optional": [
+      {
+        "from": "data",
+        "entity": "pm_intake",
+        "fields": [
+          "id",
+          "название"
+        ]
+      }
+    ]
+  },
+  "produces": [
+    {
+      "path": "блоки",
+      "key": "id",
+      "join": "блок"
+    }
+  ]
+}

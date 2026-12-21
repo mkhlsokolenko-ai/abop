@@ -1,0 +1,269 @@
+{
+  "name": "Оценка размера рынка TAM/SAM/SOM (market-sizing)",
+  "instruction": "Посчитай размер рынка снизу-вверх под гипотезу задачи: зафиксируй границы (сегмент, гео, покупатель, горизонт), собери число покупателей и чек из источников (web_search/web_reader/market_intel/open_data), разложи TAM → SAM → SOM на множители с источником, датой и допущением, дай три сценария и назови главный множитель чувствительности, сверь с ориентирами. Имена, id, даты, суммы и цитаты — только из данных; у каждого факта — адрес (URL или entity:id записи Data Plane) и дата; чего нет — «не удалось определить» или пустой список. Допущения помечай явно. Ответ — JSON по схеме.",
+  "json_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "гипотеза",
+      "границы_рынка",
+      "размер_рынка",
+      "множители_расчёта",
+      "сценарии",
+      "чувствительность",
+      "источники",
+      "допущения",
+      "проверка_здравым_смыслом",
+      "пробелы",
+      "вывод",
+      "итог"
+    ],
+    "properties": {
+      "гипотеза": {
+        "type": "string",
+        "description": "продуктовая гипотеза как в задаче"
+      },
+      "границы_рынка": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "сегмент",
+          "гео",
+          "покупатель",
+          "горизонт"
+        ],
+        "properties": {
+          "сегмент": {
+            "type": "string"
+          },
+          "гео": {
+            "type": "string"
+          },
+          "покупатель": {
+            "type": "string",
+            "enum": [
+              "B2B",
+              "B2C",
+              "B2G",
+              "смешанный"
+            ]
+          },
+          "горизонт": {
+            "type": "string",
+            "description": "год оценки"
+          }
+        }
+      },
+      "размер_рынка": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "tam",
+          "sam",
+          "som",
+          "валюта",
+          "год",
+          "метод"
+        ],
+        "properties": {
+          "tam": {
+            "type": "number",
+            "description": "в валюте оценки"
+          },
+          "sam": {
+            "type": "number"
+          },
+          "som": {
+            "type": "number"
+          },
+          "валюта": {
+            "type": "string"
+          },
+          "год": {
+            "type": "string"
+          },
+          "метод": {
+            "type": "string",
+            "description": "как считали: bottom-up / смешанный"
+          }
+        }
+      },
+      "множители_расчёта": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "уровень",
+            "множитель",
+            "значение",
+            "единица",
+            "источник",
+            "дата",
+            "класс",
+            "допущение"
+          ],
+          "properties": {
+            "уровень": {
+              "type": "string",
+              "enum": [
+                "TAM",
+                "SAM",
+                "SOM"
+              ]
+            },
+            "множитель": {
+              "type": "string",
+              "description": "что на что умножаем"
+            },
+            "значение": {
+              "type": "string"
+            },
+            "единица": {
+              "type": "string"
+            },
+            "источник": {
+              "type": "string"
+            },
+            "дата": {
+              "type": "string"
+            },
+            "класс": {
+              "type": "string",
+              "enum": [
+                "факт",
+                "оценка",
+                "гипотеза"
+              ]
+            },
+            "допущение": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "сценарии": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "сценарий",
+            "som",
+            "что_отличается",
+            "основание"
+          ],
+          "properties": {
+            "сценарий": {
+              "type": "string",
+              "enum": [
+                "пессимистичный",
+                "базовый",
+                "оптимистичный"
+              ]
+            },
+            "som": {
+              "type": "number"
+            },
+            "что_отличается": {
+              "type": "string"
+            },
+            "основание": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "чувствительность": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "главный_множитель",
+          "что_если",
+          "эффект_на_som"
+        ],
+        "properties": {
+          "главный_множитель": {
+            "type": "string"
+          },
+          "что_если": {
+            "type": "string"
+          },
+          "эффект_на_som": {
+            "type": "string"
+          }
+        }
+      },
+      "источники": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "description": "URL или entity:id с датой"
+        }
+      },
+      "допущения": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "проверка_здравым_смыслом": {
+        "type": "string",
+        "description": "сверка с ориентирами и объяснение расхождений"
+      },
+      "пробелы": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "чего_не_хватает",
+            "как_проверить"
+          ],
+          "properties": {
+            "чего_не_хватает": {
+              "type": "string"
+            },
+            "как_проверить": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "вывод": {
+        "type": "string",
+        "description": "достижим ли рынок и при каких условиях"
+      },
+      "итог": {
+        "type": "string"
+      }
+    }
+  },
+  "max_tokens": 5000,
+  "inputs": {
+    "required": [
+      {
+        "from": "context",
+        "note": "гипотеза и сегмент, рынок которых оцениваем"
+      }
+    ],
+    "optional": [
+      {
+        "from": "data",
+        "entity": "pm_intake",
+        "fields": [
+          "id",
+          "название",
+          "проблема"
+        ]
+      }
+    ]
+  },
+  "produces": [
+    {
+      "path": "множители_расчёта",
+      "key": "множитель",
+      "join": "множитель"
+    }
+  ]
+}

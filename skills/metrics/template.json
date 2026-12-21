@@ -1,0 +1,197 @@
+{
+  "name": "Дерево метрик и KPI (metrics)",
+  "instruction": "Построй дерево метрик под цель задачи: одну северную звезду (формула, источник, частота), input и output метрики (3–7 всего) со связями, guardrail-метрики с порогами; у каждой метрики — формула, источник в Data Plane, частота, владелец, база и целевое значение (или «нет базы»); назови пробелы данных и как их закрыть. Имена, id, даты, суммы и цитаты — только из данных; у каждого факта — адрес (URL или entity:id записи Data Plane) и дата; чего нет — «не удалось определить» или пустой список. Допущения помечай явно. Ответ — JSON по схеме.",
+  "json_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "цель",
+      "северная_звезда",
+      "дерево",
+      "guardrail",
+      "пробелы_данных",
+      "итог"
+    ],
+    "properties": {
+      "цель": {
+        "type": "string"
+      },
+      "северная_звезда": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "метрика",
+          "формула",
+          "единица",
+          "источник",
+          "частота",
+          "владелец",
+          "база",
+          "цель"
+        ],
+        "properties": {
+          "метрика": {
+            "type": "string"
+          },
+          "формула": {
+            "type": "string"
+          },
+          "единица": {
+            "type": "string"
+          },
+          "источник": {
+            "type": "string"
+          },
+          "частота": {
+            "type": "string"
+          },
+          "владелец": {
+            "type": "string"
+          },
+          "база": {
+            "type": "string"
+          },
+          "цель": {
+            "type": "string"
+          }
+        }
+      },
+      "дерево": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "уровень",
+            "метрика",
+            "формула",
+            "источник",
+            "частота",
+            "владелец",
+            "база",
+            "цель",
+            "влияет_на"
+          ],
+          "properties": {
+            "уровень": {
+              "type": "string",
+              "enum": [
+                "северная_звезда",
+                "input",
+                "output",
+                "guardrail"
+              ]
+            },
+            "метрика": {
+              "type": "string"
+            },
+            "формула": {
+              "type": "string"
+            },
+            "источник": {
+              "type": "string"
+            },
+            "частота": {
+              "type": "string"
+            },
+            "владелец": {
+              "type": "string"
+            },
+            "база": {
+              "type": "string"
+            },
+            "цель": {
+              "type": "string"
+            },
+            "влияет_на": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "guardrail": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "метрика",
+            "порог",
+            "почему_важно"
+          ],
+          "properties": {
+            "метрика": {
+              "type": "string"
+            },
+            "порог": {
+              "type": "string"
+            },
+            "почему_важно": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "пробелы_данных": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "метрика",
+            "чего_не_хватает",
+            "откуда_взять"
+          ],
+          "properties": {
+            "метрика": {
+              "type": "string"
+            },
+            "чего_не_хватает": {
+              "type": "string"
+            },
+            "откуда_взять": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "итог": {
+        "type": "string"
+      }
+    }
+  },
+  "max_tokens": 5000,
+  "inputs": {
+    "required": [
+      {
+        "from": "context",
+        "note": "цель/OKR/инициатива, для которой определяем метрики"
+      }
+    ],
+    "optional": [
+      {
+        "from": "data",
+        "entity": "pm_metric",
+        "fields": [
+          "intake_id",
+          "метрика"
+        ]
+      },
+      {
+        "from": "data",
+        "entity": "pm_roadmap",
+        "fields": [
+          "intake_id",
+          "пункт"
+        ]
+      }
+    ]
+  },
+  "produces": [
+    {
+      "path": "дерево",
+      "key": "метрика",
+      "join": "метрика"
+    }
+  ]
+}

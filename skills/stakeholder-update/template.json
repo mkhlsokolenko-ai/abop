@@ -1,0 +1,249 @@
+{
+  "name": "Апдейт для стейкхолдеров (stakeholder-update)",
+  "instruction": "Напиши краткий апдейт для стейкхолдеров по задаче: назови аудиторию, повод и период, дай 3–5 главных пунктов «что изменилось → почему важно читателю» и статус с основанием, выдели риски и решения (принятые и требуемые с адресатом и сроком), просьбы и следующие шаги с датами; каждое утверждение — с фактом и адресом. Публикация и рассылка — только под HITL. Имена, id, даты, суммы и цитаты — только из данных; у каждого факта — адрес (URL или entity:id записи Data Plane) и дата; чего нет — «не удалось определить» или пустой список. Допущения помечай явно. Ответ — JSON по схеме.",
+  "json_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "аудитория",
+      "период",
+      "повод",
+      "статус",
+      "основание_статуса",
+      "главное",
+      "изменения",
+      "риски",
+      "решения",
+      "просьбы",
+      "следующие_шаги",
+      "источники",
+      "итог"
+    ],
+    "properties": {
+      "аудитория": {
+        "type": "string",
+        "description": "кто читает и что для него важно"
+      },
+      "период": {
+        "type": "string"
+      },
+      "повод": {
+        "type": "string"
+      },
+      "статус": {
+        "type": "string",
+        "enum": [
+          "зелёный",
+          "жёлтый",
+          "красный"
+        ]
+      },
+      "основание_статуса": {
+        "type": "string"
+      },
+      "главное": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "что_изменилось",
+            "почему_важно",
+            "основание"
+          ],
+          "properties": {
+            "что_изменилось": {
+              "type": "string"
+            },
+            "почему_важно": {
+              "type": "string"
+            },
+            "основание": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "изменения": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "пункт",
+            "было",
+            "стало",
+            "основание"
+          ],
+          "properties": {
+            "пункт": {
+              "type": "string"
+            },
+            "было": {
+              "type": "string"
+            },
+            "стало": {
+              "type": "string"
+            },
+            "основание": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "риски": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "риск",
+            "влияние",
+            "мера",
+            "основание"
+          ],
+          "properties": {
+            "риск": {
+              "type": "string"
+            },
+            "влияние": {
+              "type": "string"
+            },
+            "мера": {
+              "type": "string"
+            },
+            "основание": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "решения": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "решение",
+            "статус",
+            "от_кого",
+            "срок"
+          ],
+          "properties": {
+            "решение": {
+              "type": "string"
+            },
+            "статус": {
+              "type": "string",
+              "enum": [
+                "принято",
+                "требуется"
+              ]
+            },
+            "от_кого": {
+              "type": "string"
+            },
+            "срок": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "просьбы": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "просьба",
+            "кому",
+            "срок",
+            "зачем"
+          ],
+          "properties": {
+            "просьба": {
+              "type": "string"
+            },
+            "кому": {
+              "type": "string"
+            },
+            "срок": {
+              "type": "string"
+            },
+            "зачем": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "следующие_шаги": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "шаг",
+            "срок",
+            "ответственный"
+          ],
+          "properties": {
+            "шаг": {
+              "type": "string"
+            },
+            "срок": {
+              "type": "string"
+            },
+            "ответственный": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "источники": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "description": "entity:id или URL с датой"
+        }
+      },
+      "итог": {
+        "type": "string"
+      }
+    }
+  },
+  "max_tokens": 5000,
+  "inputs": {
+    "required": [
+      {
+        "from": "context",
+        "note": "аудитория, повод и период апдейта"
+      }
+    ],
+    "optional": [
+      {
+        "from": "data",
+        "entity": "pm_roadmap",
+        "fields": [
+          "intake_id",
+          "пункт",
+          "период"
+        ]
+      },
+      {
+        "from": "data",
+        "entity": "pm_metric",
+        "fields": [
+          "intake_id",
+          "метрика"
+        ]
+      }
+    ]
+  },
+  "produces": [
+    {
+      "path": "главное",
+      "key": "что_изменилось",
+      "join": "изменение"
+    }
+  ]
+}

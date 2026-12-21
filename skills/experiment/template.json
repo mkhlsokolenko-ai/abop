@@ -1,0 +1,243 @@
+{
+  "name": "Дизайн эксперимента и разбор результата (experiment)",
+  "instruction": "Спроектируй проверочный эксперимент под гипотезу задачи: сформулируй гипотезу «если → то → потому что», выбери одну основную метрику и базу с источником, посчитай calc/sandbox_python размер выборки (α, мощность, MDE) и длительность, опиши группы и рандомизацию, guardrail-метрики, критерий остановки и риски валидности; если есть результат — посчитай эффект и доверительный интервал и вынеси решение по объявленному правилу. Имена, id, даты, суммы и цитаты — только из данных; у каждого факта — адрес (URL или entity:id записи Data Plane) и дата; чего нет — «не удалось определить» или пустой список. Допущения помечай явно. Ответ — JSON по схеме.",
+  "json_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "гипотеза",
+      "метрика",
+      "выборка",
+      "дизайн",
+      "критерий_остановки",
+      "анализ",
+      "риски_валидности",
+      "допущения",
+      "источники",
+      "итог"
+    ],
+    "properties": {
+      "гипотеза": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "если",
+          "то",
+          "потому_что"
+        ],
+        "properties": {
+          "если": {
+            "type": "string"
+          },
+          "то": {
+            "type": "string"
+          },
+          "потому_что": {
+            "type": "string"
+          }
+        }
+      },
+      "метрика": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "основная",
+          "формула",
+          "база",
+          "источник_базы",
+          "mde"
+        ],
+        "properties": {
+          "основная": {
+            "type": "string"
+          },
+          "формула": {
+            "type": "string"
+          },
+          "база": {
+            "type": "string"
+          },
+          "источник_базы": {
+            "type": "string"
+          },
+          "mde": {
+            "type": "string",
+            "description": "минимально обнаруживаемый эффект"
+          }
+        }
+      },
+      "выборка": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "размер_на_группу",
+          "альфа",
+          "мощность",
+          "метод_расчёта",
+          "трафик_в_неделю",
+          "длительность"
+        ],
+        "properties": {
+          "размер_на_группу": {
+            "type": "integer"
+          },
+          "альфа": {
+            "type": "number"
+          },
+          "мощность": {
+            "type": "number"
+          },
+          "метод_расчёта": {
+            "type": "string"
+          },
+          "трафик_в_неделю": {
+            "type": "string"
+          },
+          "длительность": {
+            "type": "string"
+          }
+        }
+      },
+      "дизайн": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "группы",
+          "единица_рандомизации",
+          "guardrail_метрики"
+        ],
+        "properties": {
+          "группы": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "единица_рандомизации": {
+            "type": "string"
+          },
+          "guardrail_метрики": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "критерий_остановки": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "успех_если",
+          "провал_если",
+          "досрочно_если"
+        ],
+        "properties": {
+          "успех_если": {
+            "type": "string"
+          },
+          "провал_если": {
+            "type": "string"
+          },
+          "досрочно_если": {
+            "type": "string"
+          }
+        }
+      },
+      "анализ": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "эффект",
+          "доверительный_интервал",
+          "значимость",
+          "практическая_значимость",
+          "решение",
+          "расчёт"
+        ],
+        "properties": {
+          "эффект": {
+            "type": "string"
+          },
+          "доверительный_интервал": {
+            "type": "string"
+          },
+          "значимость": {
+            "type": "string"
+          },
+          "практическая_значимость": {
+            "type": "string"
+          },
+          "решение": {
+            "type": "string"
+          },
+          "расчёт": {
+            "type": "string",
+            "description": "чем посчитано"
+          }
+        }
+      },
+      "риски_валидности": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "риск",
+            "как_снимаем"
+          ],
+          "properties": {
+            "риск": {
+              "type": "string"
+            },
+            "как_снимаем": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "допущения": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "источники": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "description": "entity:id или URL с датой"
+        }
+      },
+      "итог": {
+        "type": "string"
+      }
+    }
+  },
+  "max_tokens": 5000,
+  "inputs": {
+    "required": [
+      {
+        "from": "context",
+        "note": "гипотеза и метрика, которую проверяем"
+      }
+    ],
+    "optional": [
+      {
+        "from": "data",
+        "entity": "pm_metric",
+        "fields": [
+          "intake_id",
+          "метрика"
+        ]
+      }
+    ]
+  },
+  "produces": [
+    {
+      "path": "риски_валидности",
+      "key": "риск",
+      "join": "риск"
+    }
+  ]
+}

@@ -1,0 +1,209 @@
+{
+  "name": "Цели и ключевые результаты OKR (okr)",
+  "instruction": "Сформулируй OKR на период: 1–3 качественные цели без чисел, на каждую — 3–5 измеримых ключевых результатов с метрикой, базой, целью, сроком, владельцем и источником (KR не задачи), инициативы к каждому KR, антицели/guardrail, контрольные точки; базы — из данных или явно «неизвестно, измерим до даты». Имена, id, даты, суммы и цитаты — только из данных; у каждого факта — адрес (URL или entity:id записи Data Plane) и дата; чего нет — «не удалось определить» или пустой список. Допущения помечай явно. Ответ — JSON по схеме.",
+  "json_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "период",
+      "цели",
+      "антицели",
+      "пробелы",
+      "итог"
+    ],
+    "properties": {
+      "период": {
+        "type": "string"
+      },
+      "цели": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "цель",
+            "зачем",
+            "ключевые_результаты",
+            "инициативы",
+            "контрольные_точки"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "O-1…"
+            },
+            "цель": {
+              "type": "string"
+            },
+            "зачем": {
+              "type": "string"
+            },
+            "ключевые_результаты": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "kr",
+                  "метрика",
+                  "база",
+                  "цель",
+                  "срок",
+                  "источник",
+                  "владелец"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "description": "KR-1…"
+                  },
+                  "kr": {
+                    "type": "string"
+                  },
+                  "метрика": {
+                    "type": "string"
+                  },
+                  "база": {
+                    "type": "string"
+                  },
+                  "цель": {
+                    "type": "string"
+                  },
+                  "срок": {
+                    "type": "string"
+                  },
+                  "источник": {
+                    "type": "string"
+                  },
+                  "владелец": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "инициативы": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "инициатива",
+                  "kr",
+                  "срок"
+                ],
+                "properties": {
+                  "инициатива": {
+                    "type": "string"
+                  },
+                  "kr": {
+                    "type": "string"
+                  },
+                  "срок": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "контрольные_точки": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "дата",
+                  "что_проверяем"
+                ],
+                "properties": {
+                  "дата": {
+                    "type": "string"
+                  },
+                  "что_проверяем": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "антицели": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "что_не_должно_сломаться",
+            "порог"
+          ],
+          "properties": {
+            "что_не_должно_сломаться": {
+              "type": "string"
+            },
+            "порог": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "пробелы": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "чего_не_хватает",
+            "как_измерить"
+          ],
+          "properties": {
+            "чего_не_хватает": {
+              "type": "string"
+            },
+            "как_измерить": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "итог": {
+        "type": "string"
+      }
+    }
+  },
+  "max_tokens": 5000,
+  "inputs": {
+    "required": [
+      {
+        "from": "context",
+        "note": "стратегия/приоритеты периода, под которые ставим OKR"
+      }
+    ],
+    "optional": [
+      {
+        "from": "data",
+        "entity": "pm_roadmap",
+        "fields": [
+          "intake_id",
+          "пункт",
+          "период"
+        ]
+      },
+      {
+        "from": "data",
+        "entity": "pm_metric",
+        "fields": [
+          "intake_id",
+          "метрика"
+        ]
+      }
+    ]
+  },
+  "produces": [
+    {
+      "path": "цели",
+      "key": "id",
+      "join": "цель"
+    }
+  ]
+}
