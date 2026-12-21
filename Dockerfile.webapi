@@ -30,6 +30,8 @@ COPY demo ./demo
 # Пакеты вертикалей — поставка: без них нет ни правил, ни рецептов, ни норм в образе.
 COPY verticals ./verticals
 COPY desktop/ui ./desktop/ui
+# версия десктопа для /api/health (чип версии в верхнем рейле тонкого клиента)
+COPY desktop/package.json ./desktop/package.json
 # Ops-скрипты (перенос карты, чистка мёртвых настроек, проверка шаблонов): руководство
 # администратора зовёт их как `docker exec abop-webapi python scripts/...` — без этой строки
 # документ обещал то, чего в образе нет.

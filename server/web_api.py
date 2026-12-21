@@ -166,11 +166,23 @@ def guides() -> dict:
     return {"guides": out}
 
 
+def _desktop_version() -> str:
+    """Версия десктопа/тонкого клиента для верхнего рейла: единственный источник —
+    desktop/package.json (в контейнере его кладёт Dockerfile.webapi). Нет файла — пусто,
+    и чип версии в UI остаётся скрытым, а не показывает выдуманное число."""
+    try:
+        import json as _json
+        корень = Path(__file__).resolve().parents[1]
+        return str(_json.loads((корень / "desktop" / "package.json").read_text(encoding="utf-8")).get("version") or "")
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 @app.get("/api/health")
 def health() -> dict:
     # v9-перенос завершён 10.12: гейт ABOP_UI_SCREENS выпилен (владелец, слово
     # «убирай флаги») — все экраны v9 включены в бандле безусловно.
-    return {"ok": True, "families": len(ape.AGENT_FAMILIES), "skills": len(ape.SKILLS),
+    return {"ok": True, "version": _desktop_version(), "families": len(ape.AGENT_FAMILIES), "skills": len(ape.SKILLS),
             "adapters": sorted(ape.SOURCE_ADAPTERS)}
 
 

@@ -197,7 +197,7 @@ const feed10=[['Источник МАЙ · данные за вчера','Про
 function chrome(){
 shell()
 let nav=id('nav'),hdr=id('head')
-$('.brand').title='АБОП · Desktop v11.3.2'
+$('.brand').title='АБОП · Desktop'
 header111(hdr);hdr.querySelector('.demo').insertAdjacentHTML('beforebegin',b('departments',deptNames[dept]+' ⌄','','headDept','Сменить отдел'))
 hdr.querySelector('[data-a=theme]').insertAdjacentHTML('beforebegin',b('inbox','<span class="desktop">Сейчас</span>','watch',opened13?'on':'','Панель событий'))
 let label=nav.querySelector('#chBlock13')||nav.querySelector('.label')
@@ -734,8 +734,9 @@ function header111(h){
  title.insertAdjacentHTML('beforebegin',b('back13','','left','back111','Назад · Alt + ←'))
  let rt=route111state()
  title.insertAdjacentHTML('afterend',b('privacy111','<span>'+rt.t+'</span>','shield','privacy111 rt-'+rt.k,rt.d))
- h.querySelector('.demo').removeAttribute('title')
- h.querySelector('.demo').textContent='11.3.2'
+ // Версию в верхний рейл ставит живой слой (wire113: setVer13 из /api/health) — мокапная
+ // «11.3.2» была версией дизайна, а не приложения. До ответа чип скрыт, чтобы не врать.
+ const demo13=h.querySelector('.demo');if(demo13){demo13.removeAttribute('title');demo13.textContent='';demo13.hidden=true}
  h.querySelector('.back111').hidden=!history111.length
  let profile=$('#nav [data-a=profile] small');if(profile)profile.textContent=profiles111[role111][0]
 }

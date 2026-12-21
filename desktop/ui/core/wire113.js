@@ -2623,8 +2623,27 @@ async function livePrivacy13() {
     + help8("Права приходят из токена и проверяются на сервере каждой ручкой. Экран в десктопе — только показывает их."),
     out("close", "Закрыть"));
 }
+// Версия в верхнем рейле: мокап держал здесь «11.3.2» (версию дизайна), а человеку нужна
+// настоящая. Источник — /api/health: в приложении это сайдкар (APP_VERSION = app.getVersion()),
+// в тонком клиенте в вебе — платформа (desktop/package.json). Пусто — чип скрыт, не врём.
+let liveVer13 = "";
+function setVer13(v) {
+  liveVer13 = v ? String(v) : "";
+  const чип = document.querySelector("#head .demo");
+  if (чип) {
+    if (liveVer13) { чип.textContent = "v" + liveVer13; чип.hidden = false; }
+    else { чип.textContent = ""; чип.hidden = true; }
+  }
+  const марка = document.querySelector("#nav .brand");
+  if (марка) марка.title = "АБОП · Desktop" + (liveVer13 ? " v" + liveVer13 : "");
+}
+async function loadVer13() {
+  const h = await api("/api/health").catch(() => null);
+  setVer13(h && h.version);
+}
 function patchHeader13() {
   if (!ME || !ME.authed) return;
+  setVer13(liveVer13);
   const п = document.querySelector(".privacy111 span");
   if (п && liveRights13) п.textContent = "Права · " + (liveRights13["level"] || (liveRights13["roles"] || [])[0] || "—");
   // Кнопка проверки обновлений в шапке, рядом с «Правами» (слово владельца 14.12). Прежний
@@ -4781,7 +4800,7 @@ async function initLive() {
   // мокапа (жалоба 19.12 «вижу чужие чаты» — это была демо-лента мокапа поверх живого входа)
   await Promise.all([loadThreads(), loadAgents(), loadQueue(), loadSpend(), loadQuota13(), loadRuns(), loadSchedules(),
     loadFindings13(), loadIka13(), loadDeptTasks13(), loadSkills13(), loadPipelines13(), loadKb13(), loadRights13(),
-    loadModel13(), loadTools13(), loadNorms13(), loadCaps13()]
+    loadModel13(), loadTools13(), loadNorms13(), loadCaps13(), loadVer13()]
     .map((з) => Promise.resolve(з).catch((о) => console.warn("старт: загрузчик отказал", о))));
   loadSrc13();          // источники композера: КБ + клиенты (оба уже загружены выше)
   // Реестр уже доступен, пока остальные запросы старта догружаются.
