@@ -63,6 +63,7 @@ LIMIT_FIELDS = {
     "max_tokens": ("лимит ответа навыка со схемой", 200, 32000),
     "max_tokens_free": ("лимит ответа рассуждающего навыка", 200, 32000),
     "max_tokens_template": ("лимит ответа навыка с подробной схемой", 200, 32000),
+    "tool_max_tokens": ("бюджет токенов на шаг инструментов", 400, 32000),
     "tool_steps": ("шагов инструментов до ответа", 0, 8),
     "concurrency": ("параллельных навыков", 1, 12),
     "retries": ("повторов при сбое модели", 0, 5),
@@ -78,8 +79,8 @@ def default_limits() -> dict:
     """Умолчания: то, что задано кодом и переменными окружения этого процесса."""
     from . import skill_tools as _st
     return {"max_tokens": _LIM["max_tokens"], "max_tokens_free": _LIM["max_tokens_free"],
-            "max_tokens_template": _CUSTOM_MAX_TOKENS, "tool_steps": _st.TOOL_STEPS,
-            "concurrency": _LLM_CONCURRENCY, "retries": _LLM_RETRIES,
+            "max_tokens_template": _CUSTOM_MAX_TOKENS, "tool_max_tokens": _st.TOOL_MAX_TOKENS,
+            "tool_steps": _st.TOOL_STEPS, "concurrency": _LLM_CONCURRENCY, "retries": _LLM_RETRIES,
             "rows": _LIM["rows"], "sample": _LIM["sample"], "full_rows": _LIM["full_rows"],
             "body": _LIM["body"], "data": _LIM["data"]}
 
@@ -847,8 +848,12 @@ async def run_live(agent: dict, contract: dict, safety_of, *, data_query, skill_
                     # Срок шага: столько секунд навык волен ходить по инструментам. Это и есть
                     # граница полусвободы — делай что нужно, пока укладываешься в объявленное.
                     _deadline = node.get("max_sec") or (_custom or {}).get("max_sec")
+                    # Бюджет шага — та же лестница, что лимит ответа (код/env → Настройки → Прогон): у
+                    # reasoning-моделей «мышление» входит в max_tokens шага, и 2000 из env молча резали
+                    # JSON действия (слово владельца 20.12: «снять ограничения на размышления»).
                     _call = tool_loop(sid, _head, chat_fn, safety=(safety_of(sid) or {}),
                                       actor=actor, trace_id=trace_id, system=_sys, steps=_steps,
+                                      max_tokens=int(_lim["tool_max_tokens"]),
                                       family=str(agent.get("family") or ""), agent_id=str(agent.get("id") or ""))
                     if _deadline:
                         try:

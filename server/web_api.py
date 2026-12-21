@@ -643,6 +643,8 @@ async def _startup() -> None:
     await prefs_store.init()         # личные списки десктопа (localStorage → PG, 14.12)
     from . import desktop_state_store
     await desktop_state_store.init()  # ждущие прогоны чата и ссылки PDF веб-десктопа (20.12)
+    from . import chat_attachments_store
+    await chat_attachments_store.init()  # вложения чата веб-версии: текст файла в контексте разговора (20.12)
     from . import push_send as _push_send, push_store as _push_store
     await _push_store.init()         # подписки Web Push (слой 3 уведомлений, 20.12)
     await _push_send.init()          # VAPID-пара: env → app_config → сгенерировать

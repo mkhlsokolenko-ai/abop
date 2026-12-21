@@ -124,6 +124,47 @@ def test_tool_steps_ladder_and_honest_zero():
     assert calls[-1] == 0, "ноль не проваливается на уровень выше"
 
 
+def test_tool_step_budget_is_a_setting_and_reaches_tool_loop():
+    """(B, слово владельца 20.12 «снять ограничения на размышления») Бюджет токенов на шаг инструментов —
+    поле Настройки → Прогон, а не константа env: у reasoning-моделей «мышление» входит в max_tokens
+    шага, и 2000 молча резали JSON действия. Вне границ — подрезается, как остальные лимиты."""
+    from server import skill_tools as _st
+    base = runner.default_limits()
+    _, lo, hi = runner.LIMIT_FIELDS["tool_max_tokens"]
+    assert (lo, hi) == (400, 32000) and lo <= base["tool_max_tokens"] <= hi
+    assert base["tool_max_tokens"] == _st.TOOL_MAX_TOKENS, "умолчание — то, что задано кодом/env"
+    assert runner.effective_limits({"tool_max_tokens": 999999})["tool_max_tokens"] == hi
+    assert runner.effective_limits({"tool_max_tokens": 1})["tool_max_tokens"] == lo
+    assert runner.effective_limits({"tool_max_tokens": "много"})["tool_max_tokens"] == base["tool_max_tokens"]
+
+    seen = []
+
+    async def fake_tool_loop(sid, head, chat_fn, **kw):
+        seen.append(kw.get("max_tokens"))
+        return "", []
+
+    async def chat(messages=None, **kw):
+        return {"text": "{}", "model": "local/test", "input_tokens": 1, "output_tokens": 1}
+
+    _run(chat, tool_loop=fake_tool_loop, limits={"tool_max_tokens": 16000})
+    assert seen[-1] == 16000, "значение настройки дошло до шага инструментов"
+    _run(chat, tool_loop=fake_tool_loop)
+    assert seen[-1] == base["tool_max_tokens"], "без настройки — то, что задано кодом/env"
+
+
+def test_template_limit_is_the_floor_for_detailed_schemas():
+    """Навык с подробной схемой шаблона не получает меньше, чем задано настройкой «подробная схема»:
+    JSON такой схемы обрезался на общем лимите ответа."""
+    seen = {}
+
+    async def chat(messages=None, **kw):
+        seen["max_tokens"] = kw.get("max_tokens")
+        return {"text": "{}", "model": "local/test", "input_tokens": 1, "output_tokens": 1}
+
+    _run(chat, limits={"max_tokens": 1000, "max_tokens_template": 5000}, schemas={"s1": {"max_tokens": 1200}})
+    assert seen["max_tokens"] == 5000
+
+
 def test_sample_size_limit_applies_to_the_prompt():
     """Сколько записей уходит модели — настройка, а не константа: на больших наборах это цена прогона."""
     seen = {}

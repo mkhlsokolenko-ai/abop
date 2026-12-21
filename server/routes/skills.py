@@ -55,10 +55,12 @@ def _skill_families() -> dict:
 
 def _skill_base_card(sid: str, fam: dict, cards: list | None = None,
                      overrides: dict | None = None, outputs: dict | None = None) -> dict:
+    from .. import chat_tools
     title, short, _instr = ape.SKILLS[sid]
     parsed = ape.parse_skill_md(sid)   # секции/шаги — чтобы drawer не был пустым
     return {"id": sid, "title": title, "short": short,
             "safety": ape.skill_safety(sid, outputs=outputs), "scope": ape.skill_scope(sid),
+            "chat_triggers": list(chat_tools.слова_вызова(sid)),   # слова вызова в чате (frontmatter)
             "families": fam.get(sid, []),
             "sections": parsed["sections"], "flow": parsed["flow"],
             "when": parsed["when"], "method": parsed["method"],

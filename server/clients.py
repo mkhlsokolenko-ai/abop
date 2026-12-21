@@ -285,6 +285,40 @@ class LLMPolicyError(RuntimeError):
     не перебором провайдеров — коду выше отвечать 403, а не 502."""
 
 
+# (C, слово владельца 20.12 «снять ограничения на размышления») Эскалация бюджета reasoning-модели:
+# пустой content с finish_reason=length — «мышление» съело max_tokens, а не модель отказала. Тот же
+# маршрут повторяется с бюджетом ×4 (не выше потолка лимитов ответа — runner.LIMIT_FIELDS), и только
+# затем каскад: раньше финальный текст навыка уводило на flash/gpt, и тот писал «калькулятор недоступен»
+# вопреки записям прогона (20.12, «Экономист» 5e9a9e). Один раз на модель каскада.
+ЭСКАЛАЦИЯ_БЮДЖЕТА = 4
+БЮДЖЕТ_ПОТОЛОК = 32000
+
+
+def _бюджет_эскалация(бюджет: int) -> int | None:
+    """Бюджет ×4 до потолка; None — поднимать некуда (уже потолок или не число)."""
+    try:
+        было = int(бюджет)
+    except (TypeError, ValueError):
+        return None
+    новый = min(было * ЭСКАЛАЦИЯ_БЮДЖЕТА, БЮДЖЕТ_ПОТОЛОК)
+    return новый if новый > было else None
+
+
+def _причина_пустого(finish, бюджет: int) -> str:
+    """Причина пустого content одной строкой — одна и та же в отказе вызова и в событии каскада."""
+    return f"reasoning исчерпал max_tokens={бюджет}" if finish == "length" else f"finish_reason={finish}"
+
+
+def _событие_эскалации(m: str, base_url: str, было: int, стало: int) -> None:
+    try:
+        from . import observability as _obs
+        _obs.log_event("warning", "llm.reasoning_escalation", model=m, base_url=base_url,
+                       было=было, стало=стало)
+        _obs.inc("abop_llm_reasoning_escalation_total", model=m)
+    except Exception:  # noqa: BLE001 — событие не должно мешать повтору
+        pass
+
+
 async def chat(
     messages: list[dict],
     *,
@@ -340,6 +374,8 @@ async def chat(
         # каскад свалился на внешний резерв после локального, замены применятся к нему.
         _заменено: tuple | None = None
         пробовали: set[str] = set()
+        бюджет = max_tokens                     # эскалация (C) — на модель каскада, не на весь вызов
+        _эскалировали = False
         while True:
             if пул:
                 след = next((к for к in пул["ключи"] if к["key"] not in пробовали), None)
@@ -369,7 +405,7 @@ async def chat(
                 "model": real_model,
                 "messages": _сообщ,
                 "temperature": temperature,
-                "max_tokens": max_tokens,
+                "max_tokens": бюджет,
             }
             if response_format:
                 payload["response_format"] = response_format
@@ -418,13 +454,23 @@ async def chat(
                     # и возвращают пустой content (не ошибка). Трактуем как провал -> следующая модель.
                     if not text.strip():
                         _sp.set(**{"abop.empty_content": True})
-                        last_err = RuntimeError(f"{m}: пустой content (reasoning исчерпал max_tokens={max_tokens})")
+                        # Бюджет кончился ВНУТРИ «мышления» (finish=length) — это наша прижимка, а не
+                        # отказ модели: тот же маршрут с бюджетом ×4 раньше, чем смена модели (C).
+                        finish = choice.get("finish_reason")
+                        новый = _бюджет_эскалация(бюджет) if finish == "length" else None
+                        if новый is not None and not _эскалировали:
+                            _эскалировали, бюджет = True, новый
+                            пробовали.clear()                      # та же модель первой учёткой — снова
+                            _событие_эскалации(m, base_url, max_tokens, бюджет)
+                            continue
+                        причина = _причина_пустого(finish, бюджет)
+                        last_err = RuntimeError(f"{m}: пустой content ({причина})")
                         # уход молчал: в журнале не было ни события, ни счётчика — шаг инструментов оказывался
                         # на flash без следа (прогон 20.12 10:45). cooldown не ставим: бюджет лечится бюджетом.
                         try:
                             from . import observability as _obs0
                             _obs0.log_event("warning", "llm.cascade_fallback", model=m, base_url=base_url,
-                                            error=f"empty content: reasoning исчерпал max_tokens={max_tokens}")
+                                            error=f"empty content: {причина}")
                             _obs0.inc("abop_llm_fallback_total", model=m)
                         except Exception:  # noqa: BLE001 — событие не должно мешать каскаду
                             pass
@@ -535,6 +581,8 @@ async def chat_stream(
         except Exception:  # noqa: BLE001 — реестра нет/пуст — мир как раньше
             pass
         пробовали: set[str] = set()
+        бюджет = max_tokens                     # эскалация (C) — на модель каскада, не на весь вызов
+        _эскалировали = False
         any_text = False
         # Замены персональных данных (14.12), как в chat(): обезличиваем раз на весь каскад
         # (правила детерминированы), восстанавливаем по карте. «Внешний» решается по
@@ -563,7 +611,7 @@ async def chat_stream(
                 _сообщ = _заменено[0]
             payload: dict = {
                 "model": real_model, "messages": _сообщ, "temperature": temperature,
-                "max_tokens": max_tokens, "stream": True,
+                "max_tokens": бюджет, "stream": True,
             }
             # usage в стриме (15.12, статистика расходов чата): OpenAI-совместимые провайдеры
             # присылают usage в последнем чанке только по этому флагу. Провайдер, который флага
@@ -629,6 +677,22 @@ async def chat_stream(
                                "output_tokens": int(_usage.get("completion_tokens") or 0)}
                               if _usage else {})}
                     return
+                # Текста нет и ни одна дельта не ушла — повторить ту же модель с бюджетом ×4 можно
+                # честно (C): reasoning исчерпал max_tokens (finish=length). Раньше уход к следующей
+                # модели был здесь молчаливым — в журнале не было ни события, ни причины.
+                новый = _бюджет_эскалация(бюджет) if finish == "length" else None
+                if новый is not None and not _эскалировали:
+                    _эскалировали, бюджет = True, новый
+                    пробовали.clear()
+                    _событие_эскалации(m, base_url, max_tokens, бюджет)
+                    continue
+                try:
+                    from . import observability as _obs0
+                    _obs0.log_event("warning", "llm.cascade_fallback", model=m, base_url=base_url,
+                                    error=f"empty content: {_причина_пустого(finish, бюджет)}")
+                    _obs0.inc("abop_llm_fallback_total", model=m)
+                except Exception:  # noqa: BLE001 — событие не должно мешать каскаду
+                    pass
             except Exception as e:  # noqa: BLE001 — каскад: к следующей модели, но НЕ молча
                 # 29.11 (FR-7): стрим глушит причину падения каждой модели каскада — при
                 # «LLM недоступен (все модели)» в логах не было ПОЧЕМУ. Зеркалим log_event

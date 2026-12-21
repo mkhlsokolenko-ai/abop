@@ -9,12 +9,14 @@ from __future__ import annotations
 
 import urllib.parse
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
 
+from .. import chat_attachments_store as _вложения
 from .. import desktop_state_store as _состояние
+from ..deps import _sub, user
 from .desktop_cabinet import _РОЛИ_ПО_УМОЛЧАНИЮ, РОЛИ_АГЕНТОВ
-from .desktop_compat import (НАВЫКИ, _вырезать_команду, _деталь, _json, _json_ответ, _промпт,
+from .desktop_compat import (НАВЫКИ, _вырезать_команду, _деталь, _json, _json_ответ, _промпт, результат_прогона,
                              _система, _тело_как_json, _отказ_200)
 
 router = APIRouter()
@@ -149,10 +151,61 @@ async def автоимя_веб(thread_id: int, запрос: Request) -> Respon
     return _json_ответ({"ok": True, "title": название})
 
 
+КОНТЕКСТ_МАКС = 20000      # столько знаков контекста берёт платформа (`/api/runs`: user_context[:20000])
+
+
+# ── вложения: скрепка композера → текст файла в контексте разговора (стор — chat_attachments_store) ──
+
+@router.post("/api/modules/chat/threads/{thread_id}/attach-file")
+async def вложение_файла_веб(thread_id: int, тело: dict, запрос: Request, u: dict = Depends(user)) -> Response:
+    """Прикрепить файл (pdf/docx/xlsx/txt…): текст извлекается и кладётся в контекст разговора —
+    конверт сайдкара `{ok, id, name, chars}` (`indexed` = 0: векторизации нет и не обещается).
+    Нет треда, не извлёкся, скан без текстового слоя — `{ok:false, error}` с 200: композер читает `ok`."""
+    if await _тред(запрос, thread_id) is None:
+        return _json_ответ({"ok": False, "error": "no_thread"})
+    имя = str((тело or {}).get("name") or "документ").strip()[:255] or "документ"
+    карточка, почему = await _вложения.положить_файл(_sub(u), thread_id, имя, (тело or {}).get("data_b64"))
+    if карточка is None:
+        return _json_ответ({"ok": False, "error": почему})
+    return _json_ответ({"ok": True, **карточка, "indexed": 0, "raw_cached": False})
+
+
+@router.post("/api/modules/chat/threads/{thread_id}/attach")
+async def вложение_текста_веб(thread_id: int, тело: dict, запрос: Request, u: dict = Depends(user)) -> Response:
+    """Прикрепить документ уже текстом (`documents` склеиваются) — тот же конверт, что у файла."""
+    if await _тред(запрос, thread_id) is None:
+        return _json_ответ({"ok": False, "error": "no_thread"})
+    документы = [str(д) for д in ((тело or {}).get("documents") or []) if str(д or "").strip()]
+    if not документы:
+        return _json_ответ({"ok": False, "error": "пустой документ"})
+    имя = str((тело or {}).get("name") or "документ").strip()[:255] or "документ"
+    карточка = await _вложения.положить(_sub(u), thread_id, имя, "\n\n".join(документы))
+    return _json_ответ({"ok": True, **карточка, "indexed": 0})
+
+
+@router.get("/api/modules/chat/threads/{thread_id}/files")
+async def вложения_веб(thread_id: int, запрос: Request, u: dict = Depends(user)) -> Response:
+    """Вложения треда — что сейчас в контексте разговора; список как у сайдкара, без конверта.
+    `chunks` всегда 0: поле осталось от замысла RAG и сохранено, чтобы не ломать формат клиенту."""
+    if await _тред(запрос, thread_id) is None:
+        raise HTTPException(404, "нет такого чата")
+    return _json_ответ(await _вложения.список(_sub(u), thread_id))
+
+
+@router.delete("/api/modules/chat/threads/{thread_id}/files/{att_id}")
+async def вложение_убрать_веб(thread_id: int, att_id: int, запрос: Request, u: dict = Depends(user)) -> Response:
+    """Убрать вложение из контекста разговора — `{ok:true}`, как у сайдкара; чужой тред — no_thread."""
+    if await _тред(запрос, thread_id) is None:
+        return _json_ответ({"ok": False, "error": "no_thread"})
+    await _вложения.убрать(_sub(u), thread_id, att_id)
+    return _json_ответ({"ok": True})
+
+
 @router.post("/api/modules/chat/threads/{thread_id}/run-agent")
-async def прогон_из_чата_веб(thread_id: int, тело: dict, запрос: Request) -> Response:
+async def прогон_из_чата_веб(thread_id: int, тело: dict, запрос: Request, u: dict = Depends(user)) -> Response:
     """Запуск агента из чата — через очередь платформы (202 + job_id; UI поллит run-job). Контекст —
-    подсказка из треда или последний текст пользователя, ≤ 20 000 знаков, как режет сайдкар.
+    результат передаваемого прогона (`handover_run_id`), вложения нити и подсказка из треда или
+    последний текст пользователя, ≤ 20 000 знаков, как режет сайдкар.
     Прогон, готовый сразу (201 без очереди), — карточка в тред и `{ok, done:true, run}`."""
     тело = тело or {}
     агент = str(тело.get("agent_id") or "").strip()
@@ -162,9 +215,26 @@ async def прогон_из_чата_веб(thread_id: int, тело: dict, за
     if not контекст:
         контекст = next((str(м.get("content") or "") for м in reversed(await _сообщения(запрос, thread_id))
                          if м.get("role") == "user"), "")
+    # «Передать агенту» (карточка → «Ещё»): результат первого прогона — впереди поручения. Без этого
+    # второй агент получал только «Проверь результат №…» и работал вслепую (жалоба владельца 20.12).
+    передача = str(тело.get("handover_run_id") or "").strip()
+    шапка = ""
+    if передача:
+        try:
+            шапка = await результат_прогона(запрос, передача)
+        except Exception:  # noqa: BLE001 — прогон недоступен: поручение уходит без него, словами
+            шапка = f"=== РЕЗУЛЬТАТ ПРОГОНА №{передача} === недоступен\n\n"
+    # вложения нити — как в приложении (`_run_context`); бюджет — остаток от потолка платформы после
+    # результата и поручения: иначе она режет с конца, и выпадает сам вопрос
+    бюджет = КОНТЕКСТ_МАКС - len(шапка) - len(контекст) - 200
+    try:
+        вложения = await _вложения.контекст(_sub(u), thread_id, бюджет) if бюджет > 0 else ""
+    except Exception:  # noqa: BLE001 — стор недоступен: прогон уходит без вложений
+        вложения = ""
+    контекст = (шапка + вложения + контекст).strip()
     тело_платформы: dict = {"agent_id": агент, "async": True}
     if контекст:
-        тело_платформы["context"] = контекст[:20000]
+        тело_платформы["context"] = контекст[:КОНТЕКСТ_МАКС]
     for ключ in ("no_cache", "deliver"):
         if тело.get(ключ):
             тело_платформы[ключ] = тело[ключ]
@@ -244,18 +314,30 @@ async def работу_агента_отменить_веб(thread_id: int, job_
 
 
 @router.post("/api/modules/chat/threads/{thread_id}/send")
-async def отправка_веб(thread_id: int, тело: dict, запрос: Request) -> Response:
+async def отправка_веб(thread_id: int, тело: dict, запрос: Request, u: dict = Depends(user)) -> Response:
     """Отправка без стрима: вопрос — в стор, ответ модели (`/api/chat`: рамка CHAT_GUARD, политика
     моделей и лимиты — платформенные) — в стор с meta. Сборка промпта — та же, что в стриме ядра
-    (`_промпт`, `_система`); личная база и вложения в вебе в промпт не подмешиваются."""
+    (`_промпт`, `_система`): вложения нити и результат передаваемого прогона — в промпте; личная
+    база в вебе в промпт не подмешивается."""
     тело = тело or {}
     вопрос = str(тело.get("prompt") or "")
     тред = await _тред(запрос, thread_id)
     if тред is None:
         return _json_ответ({"ok": False, "error": "no_thread"})
     await _записать(запрос, thread_id, "user", вопрос)
+    контекст = str(тело.get("context") or "")
+    передача = str(тело.get("handover_run_id") or "").strip()
+    if передача:       # «Передать агенту» без агента: результат первого прогона — в контекст поручения
+        try:
+            контекст = (await результат_прогона(запрос, передача)) + контекст
+        except Exception:  # noqa: BLE001
+            pass
+    try:
+        вложения = await _вложения.контекст(_sub(u), thread_id)
+    except Exception:  # noqa: BLE001
+        вложения = ""
     код, ответ = await _json("POST", "/api/chat", запрос, параметры={}, тело=_тело_как_json({
-        "prompt": _промпт(await _сообщения(запрос, thread_id), вопрос, str(тело.get("context") or "")),
+        "prompt": _промпт(await _сообщения(запрос, thread_id), вопрос, контекст, вложения),
         "system": _система(list(тред.get("skills") or []), str(тело.get("persona") or "")),
         "profile": str(тред.get("profile") or "standard"), "max_tokens": 1500}))
     if код >= 400:

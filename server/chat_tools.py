@@ -17,6 +17,7 @@ import json
 import os
 import re
 import uuid
+from functools import lru_cache
 
 from . import skill_tools
 from .deps import _sub
@@ -322,6 +323,59 @@ async def тела_навыков(u: dict, навыки: list[str]) -> str:
     if not out:
         return ""
     return "\n\n=== МЕТОДИКИ НАВЫКОВ (инструкции) ===\n" + "\n\n".join(out)
+
+
+# ── навык по слову ──────────────────────────────────────────────────────────────────────────────
+
+@lru_cache(maxsize=256)   # .md статичны в образе (как ape.load_skill_body)
+def слова_вызова(sid: str) -> tuple[str, ...]:
+    """`chat_triggers:` из frontmatter SKILL.md (через запятую в [ ] или YAML-списком) — фразы, по
+    которым чат подключает навык сам. Иначе человек обязан знать про шторку «Навыки чата», а
+    «Автовыбор» уводит «оценку идеи» в прогон агента — допрос викториной не приходил никогда (20.12)."""
+    try:
+        from cli import ape
+        md = ape.load_skill_body(sid) or ""
+    except Exception:  # noqa: BLE001
+        return ()
+    if not md.startswith("---"):
+        return ()
+    end = md.find("\n---", 3)
+    fm = md[3:end] if end != -1 else ""
+    # [ \t]* вместо \s*: \s* после двоеточия съедал перевод строки, и YAML-список читался как одна
+    # строка «- первый пункт» (поймано тестом 20.12)
+    m = re.search(r"^chat_triggers:[ \t]*(.*)$", fm, re.M)
+    if not m:
+        return ()
+    строка = m.group(1).strip()
+    if строка and строка != "[]":
+        items = [x.strip(" '\"") for x in строка.strip("[]").split(",")]
+    else:  # YAML-список строками «  - grill me»
+        items = [x.strip(" '\"") for x in re.findall(r"^[ \t]*-[ \t]*(.+?)[ \t]*$", fm[m.end():], re.M)]
+    return tuple(x for x in items if x)
+
+
+async def навыки_по_слову(u: dict, текст: str) -> list[str]:
+    """Каталожные навыки, чьи слова вызова прозвучали в вопросе — только видимые человеку (ABAC
+    семей, как у /api/skills): чужой навык в промпт не попадает."""
+    from cli import ape
+    from .routes.skills import _skill_base_card, _skill_families, _skill_visible
+    низ = str(текст or "").lower()
+    if not низ.strip():
+        return []
+    out: list[str] = []
+    for sid in ape.SKILLS:
+        слова = слова_вызова(sid)
+        if not слова or not any(s.lower() in низ for s in слова):
+            continue
+        try:
+            if not _skill_visible(u, _skill_base_card(sid, _skill_families())):
+                continue
+        except Exception:  # noqa: BLE001 — видимость не решить → навык не подключаем
+            continue
+        out.append(sid)
+        if len(out) >= НАВЫКОВ_МАКС:
+            break
+    return out
 
 
 # ── цикл инструмента ───────────────────────────────────────────────────────────────────────────

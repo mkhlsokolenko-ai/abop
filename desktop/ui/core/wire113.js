@@ -256,8 +256,8 @@ function тулЖурнал13(m) {
 // в готовом ответе и рисует варианты кнопками: клик отправляет вариант текстом следующим
 // сообщением, модели не надо разгадывать «б». Форму задаёт навык и передаёт модели; чат её только
 // показывает. Пока ответ идёт стримом — текст как есть: кнопки по обрывку ложные.
-const QUIZ_HEAD13 = /^Вопрос\s+(\d+)\s+из\s+(\d+)\s*[·:.—–-]\s*(.*)$/;
-const QUIZ_OPT13 = /^([А-ЯЁA-Z])[.)]\s*(\S.*)$/;
+const QUIZ_HEAD13 = /^Вопрос\s+(\d+)\s+из\s+(\d+)(?:\s*[·:.—–-]\s*(.*))?$/;   // тема может отсутствовать
+const QUIZ_OPT13 = /^([А-ЯЁA-Zа-яё])[.)]\s*(\S.*)$/;                           // строчная «а)» — тоже вариант
 function quiz13(текст) {
   const строки = String(текст || "").replace(/\r\n?/g, "\n").split("\n");
   const чистая = (л) => л.replace(/\*\*(.+?)\*\*/g, "$1").replace(/^[\s*_>]+/, "").replace(/[*_]+$/, "").trim();   // обломки маркдауна модель всё же пишет
@@ -271,7 +271,7 @@ function quiz13(текст) {
   for (; i < строки.length; i++) {
     const м = чистая(строки[i]).match(QUIZ_OPT13);
     if (!м) break;
-    варианты.push({ буква: м[1], текст: м[2].trim() });
+    варианты.push({ буква: м[1].toUpperCase(), текст: м[2].trim() });
   }
   if (варианты.length < 2) return null;                       // одинокий «А)» — не викторина, а перечень
   const хвост = [];
@@ -1969,7 +1969,25 @@ let liveSkills13 = null;              // [{id,title,hint}] — каталог AB
 const liveThrSkills13 = new Map();    // thread_id → [skill_id] (выбор до сохранения)
 async function loadSkills13() {
   const р = await api(M + "/skills").catch(() => null);
-  if (Array.isArray(р) && р.length) liveSkills13 = р.map((с) => ({ id: String(с.id), title: String(с.title || с.id), hint: String(с.hint || "") }));
+  if (Array.isArray(р) && р.length) liveSkills13 = р.map((с) => ({ id: String(с.id), title: String(с.title || с.id), hint: String(с.hint || ""),
+    triggers: Array.isArray(с.triggers) ? с.triggers.map(String) : [] }));   // слова вызова (frontmatter chat_triggers)
+}
+// Навык по слову вызова («прожарь меня», «grill me»): вопрос идёт модели с методикой нити, а не в
+// подбор агента — «Автовыбор» уводил «оценку идеи» в прогон, и допрос викториной не приходил никогда.
+function liveSkillByWord13(q) {
+  const низ = String(q || "").toLowerCase();
+  return (liveSkills13 || []).find((с) => (с.triggers || []).some((t) => t && низ.includes(String(t).toLowerCase()))) || null;
+}
+// Допрос идёт: последний ответ нити — вопрос викториной, клик по кнопке («А) …») — ответ на него
+async function liveSkillAttach13(с) {
+  const idN = liveIds.get(c);
+  if (!idN) return;
+  const выбор = liveThrSkills13.get(idN) || [];
+  if (выбор.includes(с.id)) return;
+  liveThrSkills13.set(idN, [с.id, ...выбор]);      // слово вызова — первым: это намерение данного вопроса
+  patchSkillsChips13();
+  await api(M + "/threads/" + encodeURIComponent(idN), { method: "PATCH", body: JSON.stringify({ skills: [с.id, ...выбор] }) }).catch(() => null);
+  notify12("Навык «" + с.title + "» подключён по слову — чат отвечает по его методике");
 }
 function liveSkillsModal13() {
   if (!liveSkills13) return;
@@ -3412,7 +3430,9 @@ function liveAct(key) {
     document.querySelector("#dlg")?.close();
     c.team = false; c.agent = j; c.manual = true;
     c.draft = "Проверь результат №" + String(rid).split("-").at(-1) + " и предложи следующий шаг.";
+    c.handoverRun13 = String(rid);       // результат этого прогона поедет второму агенту контекстом
     focusChat();
+    notify12("Результат прогона уйдёт агенту вместе с этим поручением — отправьте черновик");
     return true;
   }
   if (a === "saveTpl13") {
@@ -3783,11 +3803,13 @@ let _seq = 900000;                     // живые id сообщений — �
 // ── запуск живого агента из чата (главная возвращённая ручка) ────────────────────────────────────
 // Через очередь ABOP: run-agent → 202 job_id → поллинг run-job (место в очереди, отмена),
 // готовая карточка дописывается в тред сервером. Старый ABOP отвечает done сразу.
-async function liveRun13(m, t, { agent_id, context, no_cache }) {
+async function liveRun13(m, t, { agent_id, context, no_cache, handover_run_id }) {
   liveARemember13(agent_id);         // агент использован — поднимаем в «Быстром старте»
   const thread_id = liveIds.get(t);
+  // handover_run_id: «Передать агенту» — сервер кладёт результат этого прогона в контекст поручения
   const r = await api(M + "/threads/" + thread_id + "/run-agent", {
-    method: "POST", body: JSON.stringify({ agent_id, context, no_cache: !!no_cache, deliver: "", scope: {} }),
+    method: "POST", body: JSON.stringify({ agent_id, context, no_cache: !!no_cache, deliver: "", scope: {},
+      ...(handover_run_id ? { handover_run_id } : {}) }),
   }).catch((e) => ({ ok: false, error: e && e.message }));
   if (r && r.done && r.run) return finishRun13(m, r.run);
   if (!r || (!r.ok && !r.job_id)) return failRun13(m, (r && r.error) || "сеть");
@@ -4147,16 +4169,27 @@ async function liveSend() {
     refreshChBlock13();
 
     const контекст = [liveCtx13(), m.q].filter(Boolean).join("\n\n");   // клиент/период — в промпт прогона
+    // «Передать агенту»: черновик «Проверь результат №…» — результат этого прогона едет контекстом;
+    // черновик стёрли и написали другое — передачи нет
+    const передача = (c.handoverRun13 && /Проверь результат/.test(q)) ? c.handoverRun13 : null;
+    c.handoverRun13 = null;
     if (jагент >= 0) {                          // ── прогон агента (очередь ABOP) ──
-      await liveRun13(m, c, { agent_id: liveAIds13[jагент], context: контекст, no_cache: false });
+      await liveRun13(m, c, { agent_id: liveAIds13[jагент], context: контекст, no_cache: false, handover_run_id: передача });
       return;
     }
-    // ── «Автовыбор» (-1): живой подбор по тексту — уверенно → прогон, иначе ответ модели ──
-    if (c.agent < 0 && !c.team && q) {
+    // ── «Автовыбор» (-1): живой подбор по тексту — уверенно → прогон, иначе ответ модели.
+    // Кроме двух случаев, когда вопрос — разговор с методикой нити: слово вызова навыка («прожарь
+    // меня») и открытая викторина (клик «А) …» — подбор уводил их в прогон агента.
+    const последний = c.messages.at(-2);            // m уже в списке — допросом был предыдущий ответ
+    const викторина = !!(последний && последний.status === "done" && последний.answer && quiz13(последний.answer));
+    const по_слову = (c.agent < 0 && !c.team && q) ? liveSkillByWord13(q) : null;
+    if (по_слову) {
+      await liveSkillAttach13(по_слову);
+    } else if (c.agent < 0 && !c.team && q && !викторина) {
       const j = await liveMatch13(q);
       if (j != null) {
         m.i = j;
-        await liveRun13(m, c, { agent_id: liveAIds13[j], context: контекст, no_cache: false });
+        await liveRun13(m, c, { agent_id: liveAIds13[j], context: контекст, no_cache: false, handover_run_id: передача });
         return;
       }
     }
@@ -4169,7 +4202,8 @@ async function liveSend() {
     const тулы13 = thrTools13();
     const стримТело13 = JSON.stringify(Object.assign({ prompt: m.q, deep: !!chatDeep13, context: liveCtx13(),
       sources: source111().map((i) => liveSrcIds13[i]).filter(Boolean) },
-      тулы13.length ? { tools: тулы13 } : {}));
+      тулы13.length ? { tools: тулы13 } : {},
+      передача ? { handover_run_id: передача } : {}));
     const стримЗапрос13 = () => {
       const h = { "Content-Type": "application/json" };
       if (WEB) { const { a } = tok13(); if (a) h.Authorization = "Bearer " + a; }

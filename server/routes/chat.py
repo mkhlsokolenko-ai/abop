@@ -181,6 +181,12 @@ async def chat_freeform_stream(body: dict, u: dict = Depends(user)):
     # (server/chat_tools.py: решения модели коротким JSON-шагом, исполнение через run_tool).
     from .. import chat_tools
     навыки = [str(s).strip() for s in ((body or {}).get("skills") or []) if str(s).strip()]
+    # Слово вызова навыка («grill me», «прожарь меня» — frontmatter chat_triggers): методика
+    # подключается сама, первым в составе — иначе вопрос без чипа уходил в общий ответ модели (20.12).
+    try:
+        навыки = [s for s in await chat_tools.навыки_по_слову(u, prompt) if s not in навыки] + навыки
+    except Exception:  # noqa: BLE001 — каталог недоступен: чат отвечает без методики
+        pass
     try:
         тулы = await chat_tools.разрешить(u, (body or {}).get("tools") or [], навыки)
     except Exception:  # noqa: BLE001 — каталог недоступен: чат отвечает без инструментов

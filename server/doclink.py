@@ -120,10 +120,10 @@ def _text_from(raw: bytes, ctype: str, url: str) -> tuple[str, str]:
             return f"(не удалось извлечь текст из PDF: {type(e).__name__})", "pdf"
     if name.endswith(".docx") or "wordprocessingml" in ct:
         try:
-            import io as _io
-
-            from docx import Document
-            return "\n".join(p.text for p in Document(_io.BytesIO(raw)).paragraphs), "docx"
+            # python-docx в образе webapi нет (Dockerfile.webapi): документ разбирается стандартной
+            # библиотекой — той же функцией, что и вложения чата, и таблицы Word тоже доезжают
+            from .chat_attachments_store import текст_docx
+            return текст_docx(raw), "docx"
         except Exception as e:  # noqa: BLE001
             return f"(не удалось извлечь текст из DOCX: {type(e).__name__})", "docx"
     txt = raw.decode("utf-8", "replace")

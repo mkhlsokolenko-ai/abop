@@ -245,3 +245,79 @@ def test_веб_каталог_возможности_запуск():
         запуск = c.post("/api/modules/chat/abop-tools/run", json={"тул": "нет-такого", "вход": {}})
         assert запуск.status_code == 404 and "не найден" in запуск.text
         assert c.post("/api/modules/chat/abop-tools/run", json={"вход": {}}).status_code == 422
+
+
+# ── навык по слову вызова (grill-me; слово владельца 20.12 «навык грилл-ме не приходит в чат викториной») ──
+
+АДМИН = {"sub": "u1", "name": "админ", "roles": ["admin"], "level": "admin", "department": "*"}
+ЧУЖОЙ = {"sub": "u2", "name": "бухгалтер", "roles": ["analyst"], "level": "analyst", "department": "finance"}
+СЛОВА = ["grill me", "grill-me", "прожар", "допроси", "стресс-тест заявки"]
+
+
+def test_слова_вызова_из_frontmatter(monkeypatch):
+    """`chat_triggers:` читается и из [скобок через запятую], и из YAML-списка строками; без поля — пусто."""
+    from cli import ape
+    chat_tools.слова_вызова.cache_clear()
+    assert chat_tools.слова_вызова("grill-me") == tuple(СЛОВА)
+    assert chat_tools.слова_вызова("researcher") == (), "навык без поля слова не объявляет"
+    monkeypatch.setattr(ape, "load_skill_body", lambda sid: (
+        "---\nname: x\nchat_triggers:\n  - прожарь меня\n  - 'grill'\n---\n# тело\n"
+        if sid == "x" else ("---\nname: y\nother: 1\n---\n# тело\n" if sid == "y" else "# без frontmatter\n")))
+    chat_tools.слова_вызова.cache_clear()
+    assert chat_tools.слова_вызова("x") == ("прожарь меня", "grill")
+    assert chat_tools.слова_вызова("y") == () and chat_tools.слова_вызова("z") == ()
+    chat_tools.слова_вызова.cache_clear()
+
+
+def test_навыки_по_слову_только_видимые():
+    """Слово вызова подключает навык лишь тому, кто его видит (ABAC семей — как /api/skills):
+    чужой навык в промпт не попадает; без слова — как раньше."""
+    найти = lambda u, текст: asyncio.run(chat_tools.навыки_по_слову(u, текст))  # noqa: E731
+    assert найти(АДМИН, "Прожарь меня по этой заявке") == ["grill-me"]
+    assert найти(АДМИН, "сделаем grill me?") == ["grill-me"]
+    assert найти(АДМИН, "оцени идею") == [] and найти(АДМИН, "  ") == []
+    assert найти(ЧУЖОЙ, "прожарь меня") == [], "навык чужой семьи — не подключается"
+
+
+def test_стрим_подхватывает_навык_по_слову(monkeypatch):
+    """«прожарь меня» без чипа навыка: методика grill-me едет в system сама — иначе вопрос уходил в общий
+    ответ модели, и викторина не приходила никогда."""
+    лов = _подмена_llm(monkeypatch, ['{"final":true}'])
+    with TestClient(app) as c:
+        ответ = c.post("/api/chat/stream", json={"prompt": "прожарь меня"})
+        assert ответ.status_code == 200
+        system = лов["стрим"][0][1]["content"]
+        assert "Навык «grill-me»" in system and "Вопрос N из M" in system, "методика допроса викториной"
+        c.post("/api/chat/stream", json={"prompt": "оцени идею"})
+    assert "grill-me" not in лов["стрим"][1][1]["content"], "без слова навык не навязывается"
+
+
+def test_веб_отправка_держит_слово_в_нити(monkeypatch):
+    """Веб-релей: слово вызывает навык не только в этом ответе — он остаётся в составе нити (ответы
+    «Б)» слова не несут, а допрос — разговор на много ходов)."""
+    пойманные = []
+
+    async def фейк_llm(**kw):
+        пойманные.append(kw)
+        yield {"delta": "Вопрос 1 из 7 · Режим"}
+        yield {"done": True, "model": "фейк", "input_tokens": 1, "output_tokens": 1}
+
+    monkeypatch.setattr(чат.clients, "chat_stream", фейк_llm)
+    with TestClient(app) as c:
+        tid = c.post("/api/modules/chat/threads", json={"title": "допрос", "skills": []}).json()["id"]
+        ответ = c.post(f"/api/modules/chat/threads/{tid}/send-stream", json={"prompt": "прожарь меня"})
+        assert ответ.status_code == 200 and "Вопрос 1 из 7" in ответ.text
+        нить = next(т for т in c.get("/api/chat/threads").json()["threads"] if т["id"] == tid)
+        assert нить["skills"] == ["grill-me"], "слово оставляет навык в нити"
+        c.post(f"/api/modules/chat/threads/{tid}/send-stream", json={"prompt": "Б)"})
+    assert "Навык «grill-me»" in пойманные[0]["messages"][1]["content"]
+    assert "Навык «grill-me»" in пойманные[1]["messages"][1]["content"], "ответ буквой — методика при нём"
+
+
+def test_слова_вызова_в_каталогах():
+    """Клиент берёт слова из каталогов: веб-чипы (`triggers`) и платформа (`chat_triggers`)."""
+    with TestClient(app) as c:
+        веб = {s["id"]: s for s in c.get("/api/modules/chat/skills").json()}
+        плат = {s["id"]: s for s in c.get("/api/skills", params={"all": "1"}).json()["skills"]}
+    assert веб["grill-me"]["triggers"] == СЛОВА and плат["grill-me"]["chat_triggers"] == СЛОВА
+    assert веб["researcher"]["triggers"] == [] and плат["researcher"]["chat_triggers"] == []
