@@ -22,6 +22,24 @@ const WEB = !API_PARAM13 && location.protocol.startsWith("http")
   && !["localhost", "127.0.0.1"].includes(location.hostname);
 const API = API_PARAM13 || (WEB ? "" : "http://127.0.0.1:8799");
 const M = "/api/modules/chat";
+// ── тексты ответов: маркдаун модели → аккуратный HTML без звёздочек ──────────────────────────────
+// Слово владельца 21.12: «исправь отображение вывода, убрав * знаки — уж сильно бесят».
+// Модель пишет **жирный**, *курсив*, `код`, «### заголовок» и списки «* пункт» — в чате это
+// показывалось сырым текстом (esc). Здесь только безопасная разметка поверх уже экранированного
+// текста: html из ответа не исполняется, одиночные маркеры на экране не остаются.
+function md13(t) {
+  let h = esc(String(t == null ? "" : t));
+  const коды = [];
+  h = h.replace(/```[\w+-]*\n?([\s\S]*?)```/g, (_m, c) => { коды.push(c.replace(/\n$/, "")); return "\uE000" + (коды.length - 1) + "\uE000"; });
+  h = h.replace(/`([^`\n]+)`/g, "<code>$1</code>");
+  h = h.replace(/^[ \t]{0,3}#{1,6}[ \t]+(.+)$/gm, "<b>$1</b>");
+  h = h.replace(/^([ \t]*)[*•][ \t]+/gm, "$1• ");
+  h = h.replace(/\*\*([^*\n]+?)\*\*/g, "<b>$1</b>");
+  h = h.replace(/(^|[^\w*])\*([^\s*][^*\n]*?[^\s*]|[^\s*])\*(?![\w*])/g, "$1<i>$2</i>");
+  h = h.replace(/\*\*/g, "");                                // непарные маркеры (середина стрима)
+  return h.replace(/\uE000(\d+)\uE000/g, (_m, n) => '<span style="white-space:pre-wrap;font-family:var(--mono)">' + коды[+n] + "</span>");
+}
+window.md13 = md13;
 
 // ── вход веб-версии: пароль → токены (access живёт ~5 минут, продлеваем refresh-ом) ────────────
 function tok13() { return { a: localStorage.getItem("abop113.atok") || "", r: localStorage.getItem("abop113.rtok") || "" }; }
@@ -200,7 +218,7 @@ function toMessages(list) {
 // «скопировано» — прямо на кнопке, тост не нужен.
 const superReady12 = ready12;
 ready12 = (m) => m.plain13
-  ? (quiz13(m.answer) ? викторинаКарточка13(m) : "<p class='details'>" + esc(String(m.answer || "")) + "</p>")
+  ? (quiz13(m.answer) ? викторинаКарточка13(m) : "<p class='details'>" + md13(String(m.answer || "")) + "</p>")
     // личная база повлияла на ответ — говорим это прямо, а не оставляем догадываться
     + (m.kb13 ? '<div class="thin" style="padding:1px 0 8px">Личная база · в контексте '
       + m.kb13 + " " + скл13(m.kb13, "кусок", "куска", "кусков") + " поиска</div>" : "")
@@ -233,7 +251,7 @@ function livePlainCard13(m) {      // без агента: стрим текст
   const основа = '<div class="msg12" id="msg12-' + m.id + '"><div class="reply">' + esc(m.q) + "</div>";
   if (m.status === "running")
     return основа + тулЖурнал13(m) + '<div class="bleed13">' + stepView(m) + "</div>"
-      + '<div class="plain13"><p class="details">' + esc(String(m.answer || ""))
+      + '<div class="plain13"><p class="details">' + md13(String(m.answer || ""))
       + '<span class="cursor13"></span></p></div></div>';
   return основа + тулЖурнал13(m) + '<div class="plain13">' + ready12(m) + "</div></div>";
 }
@@ -297,16 +315,16 @@ function викторинаКарточка13(m) {
   const вид = quiz13(m.answer);
   const активен = quizАктивен13(m);
   const ход = Math.min(100, Math.round(вид.n / Math.max(вид.всего, вид.n) * 100));
-  return (вид.до ? "<p class='details'>" + esc(вид.до) + "</p>" : "")
+  return (вид.до ? "<p class='details'>" + md13(вид.до) + "</p>" : "")
     + '<div class="quiz13' + (активен ? "" : " was13") + '">'
     + '<div class="qHead13"><b>Вопрос ' + вид.n + " из " + вид.всего + "</b>"
-    + (вид.тема ? "<span>" + esc(вид.тема) + "</span>" : "") + "</div>"
+    + (вид.тема ? "<span>" + md13(вид.тема) + "</span>" : "") + "</div>"
     + '<div class="roll" aria-hidden="true"><i style="width:' + ход + '%"></i></div>'
-    + (вид.вопрос ? '<p class="details qText13">' + esc(вид.вопрос) + "</p>" : "")
+    + (вид.вопрос ? '<p class="details qText13">' + md13(вид.вопрос) + "</p>" : "")
     + '<div class="qOpts13">' + вид.варианты.map((в, i) =>
-      b("quiz13:" + i + ":" + m.id, "<b>" + esc(в.буква) + ")</b><span>" + esc(в.текст) + "</span>", "", "qOpt13",
+      b("quiz13:" + i + ":" + m.id, "<b>" + esc(в.буква) + ")</b><span>" + md13(в.текст) + "</span>", "", "qOpt13",
         "Ответить: " + в.текст)).join("") + "</div>"
-    + (вид.хвост ? '<p class="details qTail13">' + esc(вид.хвост) + "</p>" : "")
+    + (вид.хвост ? '<p class="details qTail13">' + md13(вид.хвост) + "</p>" : "")
     + (активен ? '<div class="qOwn13">'
       + b("quizOwn13:" + m.id, "Свой вариант — написать в поле ответа", "", "link", "Написать свой ответ") + "</div>" : "")
     + "</div>";
