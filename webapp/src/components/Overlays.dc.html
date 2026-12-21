@@ -153,7 +153,7 @@
         <div style="display: flex; align-items: flex-start; gap: 14px;">
           <div style="flex: 1; display: flex; flex-direction: column; gap: 6px;">
             <div style="font-size: 19px; font-weight: 700;">Настройка рецепта</div>
-            <div style="font-family: 'JetBrains Mono', monospace; font-size: 11.5px; color: var(--w66);">source → map → rules → emit · без кода</div>
+            <div style="font-size: 12px; color: var(--w66);">Заполняйте по шагам: источник → поля → правила → итог. Разделы открываются по клику, код не нужен.</div>
           </div>
           <span style="padding: 5px 11px; border-radius: 9999px; background: rgba(99,102,241,.15); color: var(--acc-ink); font-family: 'JetBrains Mono', monospace; font-size: 11px;">{{ ov.recipeStatus }}</span>
           <button onClick="{{ ov.closeModal }}" aria-label="Закрыть" style="width: 30px; height: 30px; border: 1px solid var(--w12); border-radius: 9px; background: var(--w5); color: var(--ink);">✕</button>
@@ -166,64 +166,99 @@
               <input value="{{ ov.recipeTitle }}" onChange="{{ ov.setRecipeTitle }}" style="padding: 12px 14px; border-radius: 12px; border: 2px solid var(--w12); background: var(--s60); color: var(--ink); font-size: 13.5px;" style-focus="border-color: #6366f1;">
             </label>
 
-            <div style="display: flex; flex-direction: column; gap: 10px;">
-              <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--acc-ink);">source</div>
-              <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-                <sc-for list="{{ ov.adapters }}" as="a" hint-placeholder-count="4">
-                  <button onClick="{{ a.pick }}" style="padding: 9px 16px; border: 1px solid {{ a.border }}; border-radius: 10px; background: {{ a.bg }}; color: {{ a.fg }}; font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 500;" style-hover="border-color: var(--w55);">{{ a.label }}</button>
-                </sc-for>
+            <div style="display: flex; flex-direction: column; gap: 0; border: 1px solid var(--w10); border-radius: 14px; background: var(--w3); overflow: hidden;">
+              <div style="display: flex; align-items: center; gap: 10px; padding: 12px 14px;">
+                <button onClick="{{ ov.toggleRecipeSrc }}" title="Раскрыть или свернуть раздел источника" style="display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; padding: 0; border: none; background: transparent; color: var(--ink); text-align: left; cursor: pointer;">
+                  <span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--acc-ink);">{{ ov.recipeSrcArrow }}</span>
+                  <span style="font-size: 13px; font-weight: 650;">1 · Источник — откуда берём данные</span>
+                </button>
+                <span style="max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w50);">{{ ov.sourceSummary }}</span>
               </div>
-              <label style="display: flex; flex-direction: column; gap: 6px; margin-top: 4px;">
-                <span style="font-size: 11.5px; color: var(--w66);">{{ ov.sourceLabel }}</span>
-                <input value="{{ ov.sourceValue }}" onChange="{{ ov.setSource }}" style="padding: 12px 14px; border-radius: 12px; border: 2px solid var(--w12); background: var(--s60); color: var(--ink); font-family: 'JetBrains Mono', monospace; font-size: 12.5px;" style-focus="border-color: #6366f1;">
-              </label>
-              <sc-if value="{{ ov.adapterNote }}" hint-placeholder-val="{{ true }}">
-                <div style="font-size: 11.5px; color: {{ ov.adapterNoteColor }};">{{ ov.adapterNote }}</div>
-              </sc-if>
-              <label style="display: flex; flex-direction: column; gap: 6px; margin-top: 2px;">
-                <span style="font-size: 11.5px; color: var(--w66);">root — ключ массива в источнике (опц.)</span>
-                <input value="{{ ov.recipeRootVal }}" onChange="{{ ov.setRecipeRoot }}" placeholder="data / items / data.opportunities" style="padding: 11px 13px; border-radius: 12px; border: 2px solid var(--w12); background: var(--s60); color: var(--ink); font-family: 'JetBrains Mono', monospace; font-size: 12.5px;" style-focus="border-color: #6366f1;">
-              </label>
-              <label style="display: flex; flex-direction: column; gap: 6px; margin-top: 2px;">
-                <span style="font-size: 11.5px; color: var(--w66);">система из реестра</span>
-                <select value="{{ ov.recipeSystem }}" onChange="{{ ov.setRecipeSystem }}" aria-label="Система реестра для рецепта" style="padding: 11px 13px; border-radius: 12px; border: 2px solid {{ ov.recipeSystemBorder }}; background: var(--s60); color: var(--ink); font-family: 'JetBrains Mono', monospace; font-size: 12.5px;">
-                  <sc-for list="{{ ov.recipeSystemOptions }}" as="o" hint-placeholder-count="3"><option value="{{ o.value }}">{{ o.label }}</option></sc-for>
-                </select>
-                <span style="font-size: 11.5px; color: {{ ov.recipeSystemHintColor }}; line-height: 1.5;">{{ ov.recipeSystemHint }}</span>
-              </label>
-              <button onClick="{{ ov.discoverSource }}" style="align-self: flex-start; padding: 7px 13px; border: 1px solid rgba(129,140,248,.5); border-radius: 9px; background: rgba(99,102,241,.12); color: var(--acc-ink); font-size: 12px; font-weight: 600;" style-hover="background: rgba(99,102,241,.2);">🔎 Показать поля источника</button>
-              <sc-if value="{{ ov.hasCols }}" hint-placeholder-val="{{ false }}">
-                <div style="display: flex; flex-direction: column; gap: 6px;">
-                  <span style="font-size: 11px; color: var(--w66);">поля источника (клик → добавить в map):</span>
-                  <div style="display: flex; gap: 6px; flex-wrap: wrap;">
-                    <sc-for list="{{ ov.srcColumns }}" as="c" hint-placeholder-count="4">
-                      <button onClick="{{ c.add }}" style="padding: 5px 10px; border-radius: 8px; border: 1px solid rgba(16,185,129,.35); background: rgba(16,185,129,.12); color: var(--ok-ink); font-family: 'JetBrains Mono', monospace; font-size: 11px;" style-hover="background: rgba(16,185,129,.22);">{{ c.name }}</button>
+              <sc-if value="{{ ov.recipeSrcOpen }}" hint-placeholder-val="{{ false }}">
+              <div style="padding: 2px 14px 14px; display: flex; flex-direction: column; gap: 14px; border-top: 1px solid var(--w8);">
+                <div style="padding-top: 12px; display: flex; flex-direction: column; gap: 8px;">
+                  <span style="font-size: 11.5px; font-weight: 600; color: var(--w66);">Тип источника</span>
+                  <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                    <sc-for list="{{ ov.adapters }}" as="a" hint-placeholder-count="4">
+                      <button onClick="{{ a.pick }}" style="padding: 9px 16px; border: 1px solid {{ a.border }}; border-radius: 10px; background: {{ a.bg }}; color: {{ a.fg }}; font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 500;" style-hover="border-color: var(--w55);">{{ a.label }}</button>
                     </sc-for>
                   </div>
                 </div>
+                <div style="display: flex; flex-direction: column; gap: 8px;">
+                  <span style="font-size: 11.5px; font-weight: 600; color: var(--w66);">Адрес и доступ</span>
+                  <label style="display: flex; flex-direction: column; gap: 6px;">
+                    <span style="font-size: 11.5px; color: var(--w66);">{{ ov.sourceLabel }}</span>
+                    <input value="{{ ov.sourceValue }}" onChange="{{ ov.setSource }}" style="padding: 12px 14px; border-radius: 12px; border: 2px solid var(--w12); background: var(--s60); color: var(--ink); font-family: 'JetBrains Mono', monospace; font-size: 12.5px;" style-focus="border-color: #6366f1;">
+                  </label>
+                  <sc-if value="{{ ov.adapterNote }}" hint-placeholder-val="{{ true }}">
+                    <div style="font-size: 11.5px; color: {{ ov.adapterNoteColor }};">{{ ov.adapterNote }}</div>
+                  </sc-if>
+                  <label style="display: flex; flex-direction: column; gap: 6px; margin-top: 2px;">
+                    <span style="font-size: 11.5px; color: var(--w66);">Где в ответе лежит список — ключ массива (необязательно)</span>
+                    <input value="{{ ov.recipeRootVal }}" onChange="{{ ov.setRecipeRoot }}" placeholder="data / items / data.opportunities" style="padding: 11px 13px; border-radius: 12px; border: 2px solid var(--w12); background: var(--s60); color: var(--ink); font-family: 'JetBrains Mono', monospace; font-size: 12.5px;" style-focus="border-color: #6366f1;">
+                  </label>
+                </div>
+                <div style="display: flex; flex-direction: column; gap: 8px;">
+                  <span style="font-size: 11.5px; font-weight: 600; color: var(--w66);">Система в реестре — по ней считают права доступа</span>
+                  <label style="display: flex; flex-direction: column; gap: 6px;">
+                    <select value="{{ ov.recipeSystem }}" onChange="{{ ov.setRecipeSystem }}" aria-label="Система реестра для рецепта" style="padding: 11px 13px; border-radius: 12px; border: 2px solid {{ ov.recipeSystemBorder }}; background: var(--s60); color: var(--ink); font-family: 'JetBrains Mono', monospace; font-size: 12.5px;">
+                      <sc-for list="{{ ov.recipeSystemOptions }}" as="o" hint-placeholder-count="3">
+                        <option value="{{ o.value }}">{{ o.label }}</option>
+                      </sc-for>
+                    </select>
+                    <span style="font-size: 11.5px; color: {{ ov.recipeSystemHintColor }}; line-height: 1.5;">{{ ov.recipeSystemHint }}</span>
+                  </label>
+                </div>
+                <div style="display: flex; flex-direction: column; gap: 8px;">
+                  <span style="font-size: 11.5px; font-weight: 600; color: var(--w66);">Поля источника — их можно сразу добавить в шаг 2</span>
+                  <button onClick="{{ ov.discoverSource }}" style="align-self: flex-start; padding: 7px 13px; border: 1px solid rgba(129,140,248,.5); border-radius: 9px; background: rgba(99,102,241,.12); color: var(--acc-ink); font-size: 12px; font-weight: 600;" style-hover="background: rgba(99,102,241,.2);">🔎 Показать поля источника</button>
+                  <sc-if value="{{ ov.hasCols }}" hint-placeholder-val="{{ false }}">
+                    <div style="display: flex; flex-direction: column; gap: 6px;">
+                      <span style="font-size: 11px; color: var(--w66);">поля источника (клик → добавить в шаг 2):</span>
+                      <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                        <sc-for list="{{ ov.srcColumns }}" as="c" hint-placeholder-count="4">
+                          <button onClick="{{ c.add }}" style="padding: 5px 10px; border-radius: 8px; border: 1px solid rgba(16,185,129,.35); background: rgba(16,185,129,.12); color: var(--ok-ink); font-family: 'JetBrains Mono', monospace; font-size: 11px;" style-hover="background: rgba(16,185,129,.22);">{{ c.name }}</button>
+                        </sc-for>
+                      </div>
+                    </div>
+                  </sc-if>
+                </div>
+              </div>
+              </sc-if>
+            </div>
+
+            <div style="display: flex; flex-direction: column; gap: 0; border: 1px solid var(--w10); border-radius: 14px; background: var(--w3); overflow: hidden;">
+              <div style="display: flex; align-items: center; gap: 10px; padding: 12px 14px;">
+                <button onClick="{{ ov.toggleRecipeMap }}" title="Раскрыть или свернуть раздел полей" style="display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; padding: 0; border: none; background: transparent; color: var(--ink); text-align: left; cursor: pointer;">
+                  <span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--acc-ink);">{{ ov.recipeMapArrow }}</span>
+                  <span style="font-size: 13px; font-weight: 650;">2 · Поля — что взять из источника</span>
+                </button>
+                <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w50);">{{ ov.mapSummary }}</span>
+                <button onClick="{{ ov.addMapRow }}" style="padding: 5px 11px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--ink); font-size: 11.5px; font-weight: 600;" style-hover="background: var(--w10);">＋ поле</button>
+              </div>
+              <sc-if value="{{ ov.recipeMapOpen }}" hint-placeholder-val="{{ false }}">
+              <div style="padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--w8);">
+                <span style="font-size: 11.5px; color: var(--w66);">Слева — имя поля в рецепте, справа — какая колонка источника и тип.</span>
+                <sc-if value="{{ ov.mapEmpty }}" hint-placeholder-val="{{ false }}">
+                  <div style="padding: 12px; border-radius: 10px; border: 1px dashed var(--w14); font-size: 12px; color: var(--w50);">Пока ни одного поля. Нажмите «＋ поле» или выберите поля источника в шаге 1.</div>
+                </sc-if>
+                <div style="display: flex; flex-direction: column; gap: 6px;">
+                  <sc-for list="{{ ov.mapRows }}" as="mp" hint-placeholder-count="3">
+                    <div style="display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; background: var(--s50); border: 1px solid var(--w8); font-family: 'JetBrains Mono', monospace; font-size: 12px;">
+                      <input value="{{ mp.field }}" onChange="{{ mp.setField }}" placeholder="поле" style="width: 120px; min-width: 120px; padding: 7px 9px; border-radius: 8px; border: 1px solid var(--w14); background: var(--s70); color: var(--ink); font-family: 'JetBrains Mono', monospace; font-size: 12px;" style-focus="border-color: #6366f1;">
+                      <span style="color: var(--w55);">→</span>
+                      <input value="{{ mp.spec }}" onChange="{{ mp.setSpec }}" placeholder="col:колонка · cast:тип" style="flex: 1; min-width: 0; padding: 7px 9px; border-radius: 8px; border: 1px solid var(--w14); background: var(--s70); color: var(--w90); font-family: 'JetBrains Mono', monospace; font-size: 12px;" style-focus="border-color: #6366f1;">
+                      <button onClick="{{ mp.remove }}" style="border: none; background: transparent; color: var(--w55); font-size: 14px; padding: 0 4px;" style-hover="color: var(--err-ink);">✕</button>
+                    </div>
+                  </sc-for>
+                </div>
+              </div>
               </sc-if>
             </div>
 
             <div style="display: flex; flex-direction: column; gap: 10px;">
               <div style="display: flex; align-items: center; justify-content: space-between;">
-                <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--acc-ink);">map · поле → спека</span>
-                <button onClick="{{ ov.addMapRow }}" style="padding: 5px 11px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--ink); font-size: 11.5px; font-weight: 600;" style-hover="background: var(--w10);">＋ поле</button>
-              </div>
-              <div style="display: flex; flex-direction: column; gap: 6px;">
-                <sc-for list="{{ ov.mapRows }}" as="mp" hint-placeholder-count="3">
-                  <div style="display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; background: var(--s50); border: 1px solid var(--w8); font-family: 'JetBrains Mono', monospace; font-size: 12px;">
-                    <input value="{{ mp.field }}" onChange="{{ mp.setField }}" placeholder="поле" style="width: 120px; min-width: 120px; padding: 7px 9px; border-radius: 8px; border: 1px solid var(--w14); background: var(--s70); color: var(--ink); font-family: 'JetBrains Mono', monospace; font-size: 12px;" style-focus="border-color: #6366f1;">
-                    <span style="color: var(--w55);">→</span>
-                    <input value="{{ mp.spec }}" onChange="{{ mp.setSpec }}" placeholder="col:колонка · cast:тип" style="flex: 1; min-width: 0; padding: 7px 9px; border-radius: 8px; border: 1px solid var(--w14); background: var(--s70); color: var(--w90); font-family: 'JetBrains Mono', monospace; font-size: 12px;" style-focus="border-color: #6366f1;">
-                    <button onClick="{{ mp.remove }}" style="border: none; background: transparent; color: var(--w55); font-size: 14px; padding: 0 4px;" style-hover="color: var(--err-ink);">✕</button>
-                  </div>
-                </sc-for>
-              </div>
-            </div>
-
-            <div style="display: flex; flex-direction: column; gap: 10px;">
-              <div style="display: flex; align-items: center; justify-content: space-between;">
-                <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--acc-ink);">rules</span>
+                <span style="font-size: 13px; font-weight: 650;">3 · Правила проверки <span style="font-weight: 400; font-size: 11.5px; color: var(--w50);">(необязательно)</span></span>
                 <button onClick="{{ ov.addRule }}" style="padding: 5px 11px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--ink); font-size: 11.5px; font-weight: 600;" style-hover="background: var(--w10);">＋ правило</button>
               </div>
               <div style="display: flex; gap: 8px; flex-wrap: wrap;">
@@ -237,7 +272,7 @@
             </div>
 
             <div style="display: flex; flex-direction: column; gap: 8px;">
-              <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--acc-ink);">emit</span>
+              <span style="font-size: 13px; font-weight: 650;">4 · Итоговая сущность</span>
               <label style="display: flex; flex-direction: column; gap: 6px;">
                 <span style="font-size: 11.5px; color: var(--w66);">каноническая сущность</span>
                 <select value="{{ ov.recipeEntityVal }}" onChange="{{ ov.setRecipeEntity }}" aria-label="Каноническая сущность" style="padding: 11px 13px; border-radius: 12px; border: 2px solid var(--w12); background: var(--s60); color: var(--ink); font-family: 'JetBrains Mono', monospace; font-size: 12.5px;">
@@ -249,7 +284,7 @@
           </div>
 
           <div style="padding: 20px; border-radius: 14px; background: var(--w4); border: 1px solid var(--w9); display: flex; flex-direction: column; gap: 16px;">
-            <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: var(--w62);">Предпросмотр · data_run (dry-run)</div>
+            <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: var(--w62);">Проверка на выборке — ничего не сохраняется</div>
 
             <sc-if value="{{ ov.previewIdle }}" hint-placeholder-val="{{ true }}">
               <div style="padding: 36px 20px; border-radius: 12px; border: 1px dashed var(--w14); display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center;">
@@ -414,11 +449,7 @@
                   <button onClick="{{ ov.skillTpl.reset }}" title="Вернуть схему к версии из репозитория" style="padding: 6px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--w5); color: var(--w70); font-size: 11.5px; font-weight: 600;">Вернуть версию репо</button>
                 </sc-if>
               </div>
-              <div style="display: flex; gap: 6px; flex-wrap: wrap;">
-                <sc-for list="{{ ov.skillTpl.fields }}" as="fl" hint-placeholder-count="6">
-                  <span title="{{ fl.type }}" style="padding: 3px 9px; border-radius: 8px; background: var(--w6); border: 1px solid var(--w10); font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w70);">{{ fl.name }}</span>
-                </sc-for>
-              </div>
+              <div title="Поля, которые навык возвращает в результате" style="padding: 8px 11px; border-radius: 9px; background: var(--w6); border: 1px solid var(--w10); font-family: 'JetBrains Mono', monospace; font-size: 11.5px; color: var(--w70); line-height: 1.6; word-break: break-word;">{{ ov.skillTpl.fieldsLine }}</div>
               <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w45);">{{ ov.skillTpl.limit }}</span>
               <sc-if value="{{ ov.skillTpl.canTune }}" hint-placeholder-val="{{ false }}">
                 <div style="display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; padding: 11px 13px; border-radius: 11px; background: var(--s55); border: 1px solid var(--w8);">
@@ -443,13 +474,17 @@
           <sc-if value="{{ ov.contract }}" hint-placeholder-val="{{ false }}">
             <div style="display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; border-radius: 12px; background: rgba(34,197,94,.06); border: 1px solid rgba(34,197,94,.22);">
               <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-                <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: .8px; text-transform: uppercase; color: var(--w38);">контракт навыка</span>
-                <span style="font-size: 12px; color: var(--w55);">чем кормить и что отдаёт — по нему сборка проверяет, можно ли поставить навык после другого</span>
+                <button onClick="{{ ov.toggleContract }}" title="Раскрыть или свернуть контракт навыка" style="display: inline-flex; align-items: center; gap: 8px; padding: 0; border: none; background: transparent; color: var(--ink); text-align: left; cursor: pointer;">
+                  <span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--w50);">{{ ov.contractArrow }}</span>
+                  <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: .8px; text-transform: uppercase; color: var(--w38);">контракт навыка</span>
+                  <span style="font-size: 12px; color: var(--w55);">{{ ov.contract.summary }}</span>
+                </button>
                 <div style="flex: 1;"></div>
                 <sc-if value="{{ ov.contract.dirty }}" hint-placeholder-val="{{ false }}">
                   <button sc-camel-on-click="{{ ov.contract.save }}" style="padding: 6px 12px; border: 1px solid rgba(34,197,94,.4); border-radius: 9px; background: rgba(34,197,94,.16); color: #86efac; font-size: 11.5px; font-weight: 700;">Сохранить контракт</button>
                 </sc-if>
               </div>
+              <sc-if value="{{ ov.contractOpen }}" hint-placeholder-val="{{ false }}">
 
               <sc-if value="{{ ov.contract.hasErrors }}" hint-placeholder-val="{{ false }}">
                 <span style="font-size: 11.5px; color: var(--err-ink);">{{ ov.contract.errors }}</span>
@@ -523,6 +558,7 @@
               <sc-if value="{{ ov.contract.hasHints }}" hint-placeholder-val="{{ false }}">
                 <span style="font-size: 11px; color: var(--w45);">имена полей: {{ ov.contract.hints }}</span>
               </sc-if>
+              </sc-if>
             </div>
           </sc-if>
 
@@ -566,15 +602,8 @@
               </sc-for>
             </div>
           </div>
-          <div style="display: flex; flex-direction: column; gap: 8px;"><span style="font-size: 11.5px; color: var(--w50);">семьи · доступ по отделу (ABAC)</span><div style="display: flex; gap: 6px; flex-wrap: wrap;"><sc-for list="{{ ov.editFamilies }}" as="ef" hint-placeholder-count="2"><button onClick="{{ ef.remove }}" title="убрать семью" style="padding: 6px 11px; border: 1px solid rgba(124,58,237,.45); border-radius: 9999px; background: rgba(124,58,237,.2); color: var(--vio-ink); font-size: 11.5px; font-weight: 600;">{{ ef.label }} ✕</button></sc-for><sc-for list="{{ ov.famAddable }}" as="fa" hint-placeholder-count="3"><button onClick="{{ fa.add }}" title="привязать семью" style="padding: 6px 11px; border: 1px dashed var(--w20); border-radius: 9999px; background: var(--w3); color: var(--w55); font-size: 11.5px; font-weight: 600;">+ {{ fa.label }}</button></sc-for></div><div style="display: flex; gap: 6px;"><input value="{{ ov.newFamVal }}" onChange="{{ ov.setNewFam }}" placeholder="своя семья (slug, напр. sales)" style="flex: 1; padding: 7px 10px; border: 1px solid var(--w12); border-radius: 9px; background: var(--w4); color: var(--ink); font-size: 11.5px;" style-focus="border-color: #6366f1;"><button onClick="{{ ov.addNewFam }}" style="padding: 7px 12px; border: 1px solid rgba(129,140,248,.5); border-radius: 9px; background: rgba(99,102,241,.18); color: var(--acc-ink2); font-size: 11.5px; font-weight: 600;">＋ добавить</button></div></div><button onClick="{{ ov.toggleCite }}" style="padding: 9px 12px; border: 1px solid {{ ov.citeBorder }}; border-radius: 9px; background: {{ ov.citeBg }}; color: {{ ov.citeFg }}; font-size: 12px; font-weight: 600;">{{ ov.citeLabel }}</button>
+          <div style="display: flex; flex-direction: column; gap: 8px;"><span style="font-size: 11.5px; color: var(--w50);">семьи · доступ по отделу (ABAC)</span><sc-if value="{{ ov.editFamiliesN }}" hint-placeholder-val="{{ false }}"><div style="display: flex; gap: 6px; flex-wrap: wrap;"><sc-for list="{{ ov.editFamilies }}" as="ef" hint-placeholder-count="2"><button onClick="{{ ef.remove }}" title="убрать семью" style="padding: 6px 11px; border: 1px solid rgba(124,58,237,.45); border-radius: 9999px; background: rgba(124,58,237,.2); color: var(--vio-ink); font-size: 11.5px; font-weight: 600;">{{ ef.label }} ✕</button></sc-for></div></sc-if><select value="{{ ov.famPickVal }}" onChange="{{ ov.setFamPick }}" aria-label="Добавить семью" style="padding: 8px 10px; border: 1px solid var(--w12); border-radius: 9px; background: var(--s60); color: var(--ink); font-size: 11.5px;"><option value="">＋ добавить семью…</option><sc-for list="{{ ov.famPickOpts }}" as="fo" hint-placeholder-count="4"><option value="{{ fo.value }}">{{ fo.label }}</option></sc-for></select><sc-if value="{{ ov.famPickEmpty }}" hint-placeholder-val="{{ false }}"><span style="font-size: 11px; color: var(--w45);">Все семьи уже привязаны — можно вписать свою ниже.</span></sc-if><div style="display: flex; gap: 6px;"><input value="{{ ov.newFamVal }}" onChange="{{ ov.setNewFam }}" placeholder="своя семья (slug, напр. sales)" style="flex: 1; padding: 7px 10px; border: 1px solid var(--w12); border-radius: 9px; background: var(--w4); color: var(--ink); font-size: 11.5px;" style-focus="border-color: #6366f1;"><button onClick="{{ ov.addNewFam }}" style="padding: 7px 12px; border: 1px solid rgba(129,140,248,.5); border-radius: 9px; background: rgba(99,102,241,.18); color: var(--acc-ink2); font-size: 11.5px; font-weight: 600;">＋ добавить</button></div></div><button onClick="{{ ov.toggleCite }}" style="padding: 9px 12px; border: 1px solid {{ ov.citeBorder }}; border-radius: 9px; background: {{ ov.citeBg }}; color: {{ ov.citeFg }}; font-size: 12px; font-weight: 600;">{{ ov.citeLabel }}</button>
           <button onClick="{{ ov.toggleOutput }}" title="Формат вывода навыка: структурированный JSON (детекторы/списки) или свободный текст (документ/письмо/план)" style="padding: 9px 12px; border: 1px solid {{ ov.outputBorder }}; border-radius: 9px; background: {{ ov.outputBg }}; color: {{ ov.outputFg }}; font-size: 12px; font-weight: 600;">{{ ov.outputLabel }}</button>
-
-          <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: .8px; text-transform: uppercase; color: var(--w38);">семьи</span>
-          <div style="display: flex; gap: 6px; flex-wrap: wrap;">
-            <sc-for list="{{ ov.editFamilies }}" as="ef" hint-placeholder-count="4">
-              <button onClick="{{ ef.toggle }}" style="padding: 7px 11px; border: 1px solid {{ ef.border }}; border-radius: 9999px; background: {{ ef.bg }}; color: {{ ef.fg }}; font-size: 11.5px; font-weight: 600;">{{ ef.label }}</button>
-            </sc-for>
-          </div>
 
           <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: .8px; text-transform: uppercase; color: var(--w38);">источники данных (data-need · сущность → поля)</span>
           <sc-for list="{{ ov.skillSourcesEdit }}" as="src" hint-placeholder-count="2">

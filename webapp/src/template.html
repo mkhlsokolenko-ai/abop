@@ -2687,10 +2687,6 @@
                   <sc-for list="{{ wsubSvazi }}" as="w" hint-placeholder-count="2">
                     <button sc-camel-on-click="{{ w.pick }}" style="display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border: none; border-left: 3px solid {{ w.bar }}; border-radius: 0 10px 10px 0; background: {{ w.bg }}; color: {{ w.fg }}; font-size: 13px; font-weight: 600; text-align: left;"><span style="width: 7px; height: 7px; border-radius: 9999px; background: {{ w.dot }};"></span>{{ w.label }}</button>
                   </sc-for>
-                  <div style="padding: 10px 10px 6px; font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 1px; color: var(--w55);">ЕЩЁ · ЖИВЫЕ ВКЛАДКИ</div>
-                  <sc-for list="{{ legacyTabs }}" as="t" hint-placeholder-count="6">
-                    <button sc-camel-on-click="{{ t.pick }}" style="display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 12px; border: none; border-left: 3px solid {{ t.bar }}; border-radius: 0 10px 10px 0; background: {{ t.bg }}; color: {{ t.fg }}; font-size: 12.5px; font-weight: 600; text-align: left;">{{ t.label }}</button>
-                  </sc-for>
                 </nav>
 
                 <!-- Обзор: чеклист состояния инсталляции (живые источники) -->
@@ -8011,9 +8007,15 @@ class Component extends DCLogic {
           addOptional: () => this.addContractInput('optional'),
           addOutput: () => this.addContractOutput(),
           save: () => this.saveContract(), dirty: !!s.contractDirty,
-          empty: !(inp.required || []).length && !(inp.optional || []).length && !outs.length
+          empty: !(inp.required || []).length && !(inp.optional || []).length && !outs.length,
+          summary: ((inp.required || []).length + (inp.optional || []).length + outs.length)
+            ? ('вход: ' + (inp.required || []).length + ' обяз.' + ((inp.optional || []).length ? ' + ' + (inp.optional || []).length + ' опц.' : '') + ' · выход: ' + outs.length)
+            : 'пока пусто'
         };
       })(),
+      contractOpen: !!s.contractOpen,
+      toggleContract: () => this.setState({ contractOpen: !s.contractOpen }),
+      contractArrow: s.contractOpen ? '▾' : '▸',
       skillCards, agentPortfolio: (s.showLimbo ? s.limboList : s.agentsList).map(a => ({ name: a.name, open: () => this.openAgent(a), meta: (a.role || '—') + ' · ' + (a.family || '') + ' · ' + a.status + ' · ' + (a.autonomy_max || '') + ((a.engine === 'acp') ? ' · движок ACP' : ''), isLimbo: a.status === 'retired', isActive: a.status !== 'retired', retire: () => this.retireAgent(a.id), restore: () => this.restoreAgent(a.id), del: () => this.deleteAgent(a.id, a.name), fanout: () => this.openFanout(a) })), agentsBusy: !!s.agentsLoading, dataBusy: !!s.dataLoading, busyNote: 'Загружаю с сервера…', agentPortfolioEmpty: !s.agentsLoading && (s.showLimbo ? s.limboList : s.agentsList).length === 0, showLimbo: s.showLimbo, toggleLimbo: () => this.setState({ showLimbo: !s.showLimbo }), limboToggleLabel: s.showLimbo ? ('← Активные (' + s.agentsList.length + ')') : ('Лимб / архив (' + s.limboList.length + ')'), skillShown: filtered.length, skillTotal: s.skillList.length, skillsEmpty: filtered.length === 0,
       coverageLine: s.coverageTotals ? ('Со схемой ' + s.coverageTotals['схема'] + ', с контрактом входа ' + s.coverageTotals['вход'] + ', с областью данных ' + s.coverageTotals['данные'] + ', с предметом ' + s.coverageTotals['слоты'] + ', с доставкой ' + s.coverageTotals['доставка'] + '.') : '',
       modeFilters, familyFilters,
@@ -8033,6 +8035,11 @@ class Component extends DCLogic {
       drawer: { title: sk.title, id: 'id: ' + sk.id }, drawerSafety,
       drawerBody: (function(){var b=(sk.sections&&sk.sections.length)?sk.sections.slice():[{head:'Когда применять',text:sk.when},{head:'Метод',text:sk.method},{head:'Definition of Done',text:sk.dod},{head:'Анти-паттерны',text:sk.anti}];if(sk.datasources&&sk.datasources.length){b=b.concat([{head:'Источники данных (Data Plane)',text:sk.datasources.map(function(d){return d.entity+' ['+d.kind+'] — '+d.note;}).join(' · ')}]);}return b;})(),
       drawerFamilies: sk.families.map(f => ({ label: f, pick: () => this.setState({ familyFilter: f, modal: null, screen: 'skills' }) })), editFamilies: (sk.famIds||[]).map(fid => ({ label: ((s.famCatalog||[]).filter(c=>c.id===fid).map(c=>c.label)[0]||fid), id: fid, remove: () => this.editSkill(sk.id, { famIds: (sk.famIds||[]).filter(x=>x!==fid) }) })), famAddable: (s.famCatalog||[]).filter(c => (sk.famIds||[]).indexOf(c.id)<0).map(c => ({ label: c.label, id: c.id, add: () => this.editSkill(sk.id, { famIds: (sk.famIds||[]).concat([c.id]) }) })), newFamVal: s.newFamVal || '', setNewFam: (e) => this.setState({ newFamVal: e.target.value }), addNewFam: () => { var v=(this.state.newFamVal||'').trim().toLowerCase().replace(/[^a-z0-9_-]/g,''); if(!v) return; var cur=sk.famIds||[]; if(cur.indexOf(v)<0){ this.editSkill(sk.id, { famIds: cur.concat([v]) }); } this.setState({ newFamVal: '' }); },
+      editFamiliesN: !!((sk.famIds || []).length),
+      famPickVal: s.famPick || '',
+      famPickOpts: (s.famCatalog || []).filter(c => (sk.famIds || []).indexOf(c.id) < 0).map(c => ({ value: c.id, label: c.label })),
+      famPickEmpty: !(s.famCatalog || []).filter(c => (sk.famIds || []).indexOf(c.id) < 0).length,
+      setFamPick: (e) => { var v = e.target.value; if (!v) return; var cur = sk.famIds || []; if (cur.indexOf(v) < 0) this.editSkill(sk.id, { famIds: cur.concat([v]) }); this.setState({ famPick: '' }); },
       skillTpl: (function(){
         var t = s.skillTpl; if (!t || !t.id) return null;
         var props = ((t.json_schema || {}).properties) || {};
@@ -8041,6 +8048,7 @@ class Component extends DCLogic {
                  fields: Object.keys(props).slice(0, 14).map(function(k){
                    var v = props[k] || {}; return { name: k, type: (v.type || '') + (v.enum ? ' ∈ ' + v.enum.slice(0, 4).join('|') : '') }; }),
                  fieldsMore: Math.max(0, Object.keys(props).length - 14),
+                 fieldsLine: Object.keys(props).join(', ') || '—',
                  limit: t.max_tokens ? (t.max_tokens + ' токенов на ответ') : 'лимит по умолчанию',
                  // Лимит ответа и шаги инструментов правятся здесь же: раньше число показывалось
                  // только для чтения, и было непонятно, где его менять.
@@ -8110,16 +8118,6 @@ class Component extends DCLogic {
       outputFg: (((sk.output || (sk.safety && sk.safety.output) || 'structured') === 'freeform') ? 'var(--acc-ink)' : 'var(--ok-ink)'),
       outputBorder: (((sk.output || (sk.safety && sk.safety.output) || 'structured') === 'freeform') ? 'rgba(99,102,241,.4)' : 'rgba(16,185,255,.12)'),
       toggleOutput: () => this.editSkill(sk.id, { output: ((sk.output || (sk.safety && sk.safety.output) || 'structured') === 'freeform' ? 'structured' : 'freeform') }),
-      editFamilies: Object.keys(FAMILIES).map(fam => {
-        const on = sk.families.indexOf(fam) >= 0;
-        return {
-          label: fam,
-          toggle: () => this.editSkill(sk.id, { families: on ? sk.families.filter(x => x !== fam) : sk.families.concat([fam]) }),
-          bg: on ? 'rgba(124,58,237,.2)' : 'var(--w3)',
-          fg: on ? 'var(--vio-ink)' : 'var(--w50)',
-          border: on ? 'rgba(124,58,237,.45)' : 'var(--w10)'
-        };
-      }),
       skillDirty: !!s.skillEdits[sk.id],
       saveSkill: () => this.commitSkill(sk),
       resetSkill: () => { const e = Object.assign({}, s.skillEdits); delete e[sk.id]; this.setState({ skillEdits: e }); },
@@ -8399,8 +8397,17 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
       adapters, sourceLabel: adapter.srcLabel, sourceValue: s.sourceValue,
       adapterNote: adapter.note, adapterNoteColor: adapter.noteColor,
       setSource: (e) => this.setState({ sourceValue: e.target.value }),
+      recipeSrcOpen: !!s.recipeSrcOpen,
+      toggleRecipeSrc: () => this.setState({ recipeSrcOpen: !s.recipeSrcOpen }),
+      recipeSrcArrow: s.recipeSrcOpen ? '▾' : '▸',
+      recipeMapOpen: !!s.recipeMapOpen,
+      toggleRecipeMap: () => this.setState({ recipeMapOpen: !s.recipeMapOpen }),
+      recipeMapArrow: s.recipeMapOpen ? '▾' : '▸',
+      sourceSummary: ((adapter && adapter.label) ? adapter.label : 'источник не выбран') + (s.sourceValue ? ' · ' + s.sourceValue : ''),
+      mapSummary: (s.mapRows || []).length ? ('полей: ' + s.mapRows.length) : 'не настроены',
+      mapEmpty: !(s.mapRows || []).length,
       mapRows: s.mapRows.map((m, i) => ({ field: m.field, spec: m.spec, setField: (e) => { var n = s.mapRows.slice(); n[i] = Object.assign({}, n[i], { field: e.target.value }); this.setState({ mapRows: n }); }, setSpec: (e) => { var n = s.mapRows.slice(); n[i] = Object.assign({}, n[i], { spec: e.target.value }); this.setState({ mapRows: n }); }, remove: () => this.setState({ mapRows: s.mapRows.filter((_, j) => j !== i) }) })),
-      addMapRow: () => this.setState({ mapRows: s.mapRows.concat([{ field: 'field_' + (s.mapRows.length + 1), spec: 'col:? · cast:string' }]) }), srcColumns: (s.srcColumns || []).map(c => ({ name: c, add: () => this.setState({ mapRows: s.mapRows.concat([{ field: c, spec: 'col:' + c }]) }) })), hasCols: (s.srcColumns || []).length > 0, discoverSource: () => { var self = this; fetch('/api/data/connectors/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ adapter: s.adapter, target: s.sourceValue, headers: s.recipeHeaders || {}, root: s.recipeRoot || '' }) }).then(function(r){ return r.json(); }).then(function(d){ if (d.ok) { self.setState({ srcColumns: d.columns || [] }); self.showToast('Поля источника: ' + (d.columns || []).length); } else { self.setState({ srcColumns: [] }); self.showToast('Источник недоступен: ' + (d.error || '')); } }).catch(function(){ self.showToast('Ошибка чтения источника'); }); },
+      addMapRow: () => this.setState({ mapRows: s.mapRows.concat([{ field: 'field_' + (s.mapRows.length + 1), spec: 'col:? · cast:string' }]), recipeMapOpen: true }), srcColumns: (s.srcColumns || []).map(c => ({ name: c, add: () => this.setState({ mapRows: s.mapRows.concat([{ field: c, spec: 'col:' + c }]), recipeMapOpen: true }) })), hasCols: (s.srcColumns || []).length > 0, discoverSource: () => { var self = this; fetch('/api/data/connectors/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ adapter: s.adapter, target: s.sourceValue, headers: s.recipeHeaders || {}, root: s.recipeRoot || '' }) }).then(function(r){ return r.json(); }).then(function(d){ if (d.ok) { self.setState({ srcColumns: d.columns || [] }); self.showToast('Поля источника: ' + (d.columns || []).length); } else { self.setState({ srcColumns: [] }); self.showToast('Источник недоступен: ' + (d.error || '')); } }).catch(function(){ self.showToast('Ошибка чтения источника'); }); },
       rules: s.rules.map((r, i) => ({ text: r, setText: (e) => { var n = s.rules.slice(); n[i] = e.target.value; this.setState({ rules: n }); }, remove: () => this.setState({ rules: s.rules.filter((_, j) => j !== i) }) })),
       addRule: () => this.setState({ rules: s.rules.concat(['assert not null(field_' + (s.rules.length + 1) + ')']) }),
       previewIdle: s.previewState === 'idle', previewLoading: s.previewState === 'loading',
@@ -10558,13 +10565,6 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
         bg: (s.settingsSub || 'over') === w[0] ? 'rgba(99,102,241,.18)' : 'transparent',
         fg: (s.settingsSub || 'over') === w[0] ? 'var(--ink)' : 'var(--w62)',
         dot: (s.settingsSub || 'over') === w[0] ? '#34d399' : 'var(--w35)'
-      })),
-      legacyTabs: Object.keys(SETTINGS).filter(t => ['Модели', 'Подключения'].indexOf(t) < 0).map(t => ({
-        label: t, pick: () => this.setLegacyTab(t),
-        active: (s.settingsSub === 'tab') && s.settingsTab === t,
-        bar: (s.settingsSub === 'tab' && s.settingsTab === t) ? '#818cf8' : 'transparent',
-        bg: (s.settingsSub === 'tab' && s.settingsTab === t) ? 'rgba(99,102,241,.18)' : 'transparent',
-        fg: (s.settingsSub === 'tab' && s.settingsTab === t) ? 'var(--ink)' : 'var(--w55)'
       })),
       isWsubOver: (s.settingsSub || 'over') === 'over',
       isWsubLook: s.settingsSub === 'look',
