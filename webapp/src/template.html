@@ -3064,14 +3064,14 @@
         <!-- v9 #11 «Инструменты» (гейт tools): реестр тулов отдела на живой /api/tools,
              «тест» — живой POST run; §5.9 (завести/лицензия) ручек не имеет -->
         <sc-if value="{{ isToolsScreen }}" hint-placeholder-val="{{ false }}">
-          <div style="min-width: 0; overflow-wrap: anywhere; min-width: 0; overflow-wrap: anywhere; display: flex; flex-direction: column; gap: 20px; animation: ab-in .35s ease-out;">
+          <div style="min-width: 0; overflow-wrap: anywhere; display: flex; flex-direction: column; gap: 20px; animation: ab-in .35s ease-out;">
             <div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; flex-wrap: wrap;">
               <div>
                 <h1 style="margin: 0; font-size: 32px; font-weight: 800; letter-spacing: -.8px; color: var(--ink);">Инструменты</h1>
                 <p style="margin: 6px 0 0; font-size: 13px; color: var(--w62); max-width: 720px;">Докер-тулы отдела: расчёты, разбор файлов, конвертация, веб-запросы. Песочница эфемерна — контейнер поднимается на одно выполнение и умирает (ADR-101).</p>
               </div>
-              <div style="display: flex; flex-wrap: wrap; flex-wrap: wrap; align-items: center; gap: 10px;">
-                <span style="padding: 6px 12px; border-radius: 9999px; background: var(--w4); border: 1px solid var(--w12); color: var(--w72); font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600;">{{ toolsCountLine }}</span>
+              <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px;">
+                <span style="display: inline-flex; align-items: center; flex: none; white-space: nowrap; line-height: 16px; padding: 6px 12px; border-radius: 9999px; background: var(--w4); border: 1px solid var(--w12); color: var(--w72); font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600;">{{ toolsCountLine }}</span>
                 <!-- v9 §5.9: «＋ Завести инструмент» (мокап scr-tools) — живая ручка POST /api/tools:
                      рукописный тул методолога дописывается в сущность «тул» без reset, сид каталога
                      (recipe «каталог-тулов») его не трогает. Manager — свой отдел, общий — admin. -->
@@ -3080,17 +3080,17 @@
             </div>
 
             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 16px;">
-              <div style="min-width: 0; overflow-wrap: anywhere; min-width: 0; overflow-wrap: anywhere; padding: 18px; border-radius: 16px; background: var(--w5); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 8px;">
+              <div style="min-width: 0; overflow-wrap: anywhere; padding: 18px; border-radius: 16px; background: var(--w5); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 8px;">
                 <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase; color: var(--w62);">1 · исполнение</div>
                 <div style="font-family: 'JetBrains Mono', monospace; font-size: 12.5px; color: var(--ink); line-height: 1.55;">эфемерный docker-контейнер</div>
                 <div style="font-size: 12px; color: var(--w55);">поднимается на время вызова и умирает; аргументы — JSON в stdin (не в argv, их видно в ps)</div>
               </div>
-              <div style="min-width: 0; overflow-wrap: anywhere; min-width: 0; overflow-wrap: anywhere; padding: 18px; border-radius: 16px; background: var(--w5); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 8px;">
+              <div style="min-width: 0; overflow-wrap: anywhere; padding: 18px; border-radius: 16px; background: var(--w5); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 8px;">
                 <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase; color: var(--w62);">2 · периметр</div>
                 <div style="font-family: 'JetBrains Mono', monospace; font-size: 12.5px; color: var(--ink); line-height: 1.55;">сеть наружу выключена</div>
                 <div style="font-size: 12px; color: var(--w55);">исключение — «веб-запрос»: домены задаёт методолог в записи тулa (ADR-102), остальным файлы приносят аргументами</div>
               </div>
-              <div style="min-width: 0; overflow-wrap: anywhere; min-width: 0; overflow-wrap: anywhere; padding: 18px; border-radius: 16px; background: var(--w5); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 8px;">
+              <div style="min-width: 0; overflow-wrap: anywhere; padding: 18px; border-radius: 16px; background: var(--w5); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 8px;">
                 <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase; color: var(--w62);">3 · доступ</div>
                 <div style="font-family: 'JetBrains Mono', monospace; font-size: 12.5px; color: var(--ink); line-height: 1.55;">общие + тулы вашего отдела</div>
                 <div style="font-size: 12px; color: var(--w55);">чужие не проходят фильтр вовсе: для отдела их не существует, а не «запрещены»</div>
@@ -3100,13 +3100,13 @@
             <!-- каталог: живые записи сущности «тул» (Data Plane) -->
             <div style="display: flex; flex-direction: column; gap: 10px;">
               <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: var(--w62);">каталог · что отделу видно</span>
-              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px;">
+              <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 16px;">
                 <sc-for list="{{ toolRows }}" as="t" hint-placeholder-count="7">
-                  <div style="min-width: 0; overflow-wrap: anywhere; min-width: 0; overflow-wrap: anywhere; padding: 16px 18px; border-radius: 14px; background: var(--w5); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 8px;">
+                  <div style="min-width: 0; overflow-wrap: anywhere; padding: 16px 18px; border-radius: 14px; background: var(--w5); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 8px;">
                     <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; overflow-wrap: anywhere;">
                       <span style="font-family: 'JetBrains Mono', monospace; font-size: 11.5px; font-weight: 700; color: var(--acc-ink2);">{{ t.id }}</span>
-                      <span style="flex: 1; font-size: 13px; font-weight: 700;">{{ t.name }}</span>
-                      <button onClick="{{ t.runTest }}" title="Запустить в песочнице без входных данных. Обработка файла не проверяется." style="padding: 7px 12px; border: 1px solid var(--w14); border-radius: 9px; background: var(--w5); color: var(--ink); font-size: 11.5px; font-weight: 600; cursor: pointer;">{{ t.testLabel }}</button>
+                      <span style="flex: 1 1 150px; min-width: 0; font-size: 13px; font-weight: 700;">{{ t.name }}</span>
+                      <button onClick="{{ t.runTest }}" title="Запустить в песочнице без входных данных. Обработка файла не проверяется." style="display: inline-flex; align-items: center; justify-content: center; flex: none; max-width: 100%; line-height: 16px; padding: 7px 12px; border: 1px solid var(--w14); border-radius: 9px; background: var(--w5); color: var(--ink); font-size: 11.5px; font-weight: 600; cursor: pointer;">{{ t.testLabel }}</button>
                     </div>
                     <div style="font-size: 12.5px; line-height: 1.5; color: var(--w62);">{{ t.desc }}</div>
                     <div style="font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: var(--w45); line-height: 1.55;">{{ t.contract }}</div>
