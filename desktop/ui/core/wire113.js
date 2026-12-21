@@ -260,16 +260,26 @@ function livePlainCard13(m) {      // без агента: стрим текст
 // с какими входом, чем кончилось, что за данные принёс (свёрнуто) и какие артефакты остались.
 // Пока инструмент работает — строка «работает…»; событие tool_done превращает её в итог.
 const ИСХОД_ТУЛА13 = { ok: "готово", dry_run: "подготовлено, не выполнено", blocked: "заблокировано", denied: "не разрешён", error: "ошибка" };
+// png_base64 тира 2 (QR): тул отдаёт картинку рядом с текстом — событие tool_done несёт её
+// ОТДЕЛЬНЫМ полем, в текст ответа она не попадает. В src уходит только валидный base64
+// (алфавит и потолок длины) — чужая строка не рвёт разметку и не раздувает карточку.
+function qrImg13(б64) {
+  if (typeof б64 !== "string" || !б64) return "";
+  const д = б64.replace(/\s+/g, "");
+  return (д.length >= 64 && д.length <= 2e6 && /^[A-Za-z0-9+/]+={0,2}$/.test(д))
+    ? '<img class="qrImg13" alt="QR-код" loading="lazy" src="data:image/png;base64,' + д + '">' : "";
+}
 function тулСтрока13(з) {
   const args = Object.entries(з.args || {}).map(([k, v]) => k + ": " + (typeof v === "string" ? v : JSON.stringify(v))).join(" · ").slice(0, 140);
   const bad = !з.идёт && ["error", "blocked", "denied"].includes(з.исход);
+  const png = qrImg13(з.png_base64);
   const рез = (!з.идёт && з.результат)
     ? '<details class="tlDet13"><summary>данные инструмента</summary><pre class="v8box">' + esc(String(з.результат).slice(0, 1200)) + "</pre></details>" : "";
   const арты = (з.артефакты || []).map((а) => entry("toolSave13:" + encodeURIComponent(а.id) + ":" + encodeURIComponent(String(а.имя || а.id)),
     String(а.имя || а.id), "артефакт · в «Загрузки»", "download")).join("");
   return '<div class="tlRow13' + (bad ? " bad13" : "") + '">' + ic(з.иконка || "gear") + '<span class="col"><b>' + esc(з.название || з.tool || "")
     + "</b><small>" + esc(з.идёт ? "работает…" : (ИСХОД_ТУЛА13[з.исход] || з.исход || "")) + (args ? " · " + esc(args) : "")
-    + "</small></span></div>" + рез + арты;
+    + "</small></span></div>" + (png ? '<div class="tlImg13">' + png + "</div>" : "") + рез + арты;
 }
 function тулЖурнал13(m) {
   return (m.tools13 && m.tools13.length) ? '<div class="toolLog13">' + m.tools13.map(тулСтрока13).join("") + "</div>" : "";
@@ -2142,8 +2152,9 @@ async function loadChatTools13() {
   const р = await api(M + "/abop-tools?чат=1" + (ключ ? "&навыки=" + encodeURIComponent(ключ) : "")).catch(() => null);
   // сайдкар отдаёт массив, веб-релей — {tools}; старый сайдкар параметр теряет — фильтр по «чат» держит подмножество
   const список = Array.isArray(р) ? р : (р && Array.isArray(р.tools) ? р.tools : []);
+  // тир 2: карточка несёт external (внешний API) и example — чипам нужен только внешний, пример живёт в шторке
   liveChatTools13 = список.filter((т) => т && т.id && т.чат).map((т) => ({ id: String(т.id), title: String(т.название || т.id),
-    desc: String(т.описание || ""), иконка: String(т.иконка || "") }));
+    desc: String(т.описание || ""), иконка: String(т.иконка || ""), внешний: т.external === true }));
   chatToolsKey13 = ключ;
   return liveChatTools13;
 }
@@ -2187,11 +2198,11 @@ async function liveToolPick13() {
   const выбрано = thrTools13();
   const on = (idT) => выбрано.includes(idT);
   display8("Инструменты разговора" + (выбрано.length ? " · подключено: " + выбрано.length : ""),
-    help8("Подключённый инструмент модель вызывает сама, когда он нужен для ответа: посчитает, прочитает источник, сверит с данными. Из чата доступны только чтение и расчёты. Выбор действует на весь разговор — снимите отметку, чтобы отключить.")
+    help8("Подключённый инструмент модель вызывает сама, когда он нужен для ответа: посчитает, прочитает источник, сверит с данными. Выбор действует на весь разговор — снимите отметку, чтобы отключить. Инструмент с меткой «внешний API» передаёт параметры вопроса интернет-сервису: подключая его, вы согласны на эту передачу.")
     + (список.some(x => x.id === "таблицы-сводка")
       ? entry("summary13", "Сделать сводку", "Выбрать одну таблицу и получить CSV", "board") : "")
     + (список.length
-      ? список.map((т, i) => entry("toolOn13:" + i, т.title, (т.desc || "").slice(0, 130), т.иконка || "gear", "", on(т.id) ? "on" : "")).join("")
+      ? список.map((т, i) => entry("toolOn13:" + i, т.title, ((т.desc || "").slice(0, 130) || "инструмент") + (т.внешний ? " · внешний API" : ""), т.иконка || "gear", "", on(т.id) ? "on" : "")).join("")
       : empty("Подключать нечего: у вашего отдела и навыков чата нет инструментов чтения и расчёта.")),
     out("close", "Готово"));
 }
@@ -2787,9 +2798,13 @@ async function loadTools13() {
   // сайдкар отдаёт массив, веб-релей — {tools}; без второго формата шторка в тонком клиенте была пуста
   const список = Array.isArray(р) ? р : (р && Array.isArray(р.tools) ? р.tools : null);
   if (!список) return;
+  // тир 2: карточки каталога добавляют example (dict аргументов — предзаполнение формы) и
+  // external (bool — параметры уходят сервису за пределы ABOP, запуск только после согласия)
   liveTools13 = список.map((т) => ({ id: String(т["id"] || ""), title: String(т["название"] || т["id"] || "тул"),
     desc: String(т["описание"] || ""), контракт: String(т["контракт"] || ""), иконка: String(т["иконка"] || ""),
-    чат: т["чат"] === true, форма: (т && typeof т["args_schema"] === "object" && т["args_schema"]) || {} }));
+    чат: т["чат"] === true, форма: (т && typeof т["args_schema"] === "object" && т["args_schema"]) || {},
+    внешний: !!(т && т["external"] === true),
+    пример: (т && typeof т["example"] === "object" && т["example"]) || null }));
 }
 async function liveToolsModal13() {
   liveRoute13("toolList");
@@ -2800,7 +2815,7 @@ async function liveToolsModal13() {
     help8("Клик по инструменту — карточка и запуск в песочнице. У чат-тулов переключатель «В чат» подключает инструмент к этому разговору (как «Навыки»): модель вызывает его сама, когда он нужен; выбор живёт весь разговор.")
     + (список.length
       ? список.map((т, i) => {
-        const строка = entry("tool13:" + i, т.title, ((т.desc || "").slice(0, 130) || "тул отдела"), т.иконка || "control");
+        const строка = entry("tool13:" + i, т.title, ((т.desc || "").slice(0, 130) || "тул отдела") + (т.внешний ? " · внешний API" : ""), т.иконка || "control");
         if (!(т.чат && liveCaps13.tools)) return строка;
         const вЧате = выбрано.includes(т.id);
         return '<div class="toolRow13">' + строка
@@ -2851,6 +2866,8 @@ async function liveToolCard13(i) {
   const вЧате = thrTools13().includes(т.id);
   display8("Тул · " + т.title,
     (т.desc ? help8(т.desc) : "")
+    + (т.внешний ? help8("Инструмент обращается к внешнему API: параметры и файлы уйдут сервису за пределы ABOP — перед запуском покажем, что именно передаётся, и спросим согласие.") : "")
+    + (т.пример && Object.keys(т.пример).length ? help8("Форма заполнена примером из каталога — поправьте значения под вашу задачу.") : "")
     + ((т.чат && liveCaps13.tools)
       ? row10(b("toolAttach13:" + i, вЧате ? "В чате — отключить" : "Подключить к разговору", вЧате ? "check" : "plus",
         вЧате ? "chip13" : "outline", "Действует на весь текущий разговор"))
@@ -2868,21 +2885,26 @@ async function liveToolCard13(i) {
 }
 // Поля тула — форма из контракта каталога (args_schema: {ключ: {тип, название, пример, обязательно,
 // варианты}}), его держит платформа: новый тул получает форму без правки клиента. Тул без схемы
-// открывает запасное JSON-поле — контракт не теряется.
+// открывает запасное JSON-поле — контракт не теряется. Тир 2: example каталога (dict аргументов)
+// предзаполняет поля — человеку видно, как выглядит рабочий вызов, а не пустая форма.
 function toolFields13(т) {
+  const пример = (т && typeof т.пример === "object" && т.пример) || {};
   const ряд = Object.entries(т.форма || {});
   if (!ряд.length)
     return "<label>Параметры (JSON) — что сделать с данными и файлами"
-      + "<textarea id='toolIn13' rows='2' spellcheck='false' placeholder='{&quot;период&quot;: &quot;ноябрь&quot;}'>{}</textarea></label>";
+      + "<textarea id='toolIn13' rows='2' spellcheck='false' placeholder='{&quot;период&quot;: &quot;ноябрь&quot;}'>"
+      + esc(Object.keys(пример).length ? JSON.stringify(пример, null, 1) : "{}") + "</textarea></label>";
   return ряд.map(([k, ф], i) => {
     const метка = esc(ф.название || k) + (ф.обязательно ? " · нужно" : "");
     const ph = esc(ф.пример == null ? "" : (typeof ф.пример === "string" ? ф.пример : JSON.stringify(ф.пример)));
     const fid = "toolF13_" + i;
+    const зн = пример[k];   // значение примера тира 2 (если каталог его принёс)
+    const вл = зн == null ? "" : (ф.тип === "json" || ф.тип === "code" ? JSON.stringify(зн) : String(зн));
     if (ф.тип === "choice")
-      return "<label>" + метка + "<select id='" + fid + "'>" + (ф.варианты || []).map((o) => "<option value='" + esc(String(o)) + "'>" + esc(String(o)) + "</option>").join("") + "</select></label>";
+      return "<label>" + метка + "<select id='" + fid + "'>" + (ф.варианты || []).map((o) => "<option value='" + esc(String(o)) + "'" + (вл && String(o) === вл ? " selected" : "") + ">" + esc(String(o)) + "</option>").join("") + "</select></label>";
     if (ф.тип === "json" || ф.тип === "code")
-      return "<label>" + метка + "<textarea id='" + fid + "' rows='2' spellcheck='false' placeholder='" + ph + "'></textarea></label>";
-    return "<label>" + метка + "<input id='" + fid + "' placeholder='" + ph + "'></label>";
+      return "<label>" + метка + "<textarea id='" + fid + "' rows='2' spellcheck='false' placeholder='" + ph + "'>" + esc(вл) + "</textarea></label>";
+    return "<label>" + метка + "<input id='" + fid + "' placeholder='" + ph + "'" + (вл ? " value='" + esc(вл) + "'" : "") + "></label>";
   }).join("");
 }
 // Вход тула из формы: тип поля из контракта говорит, как читать значение (json — разобрать,
@@ -2966,20 +2988,62 @@ async function liveToolRun13(т) {
     return;
   }
   if (box !== id("toolFiles13") || !modal.open || t !== c) { delete box.dataset.busy; return; }
+  // Тир 2, внешний API: сначала явное согласие — человек видит, КАКИЕ поля уйдут сервису,
+  // и только кнопка «Передать» доезжает до POST (в теле — external_confirmed).
+  if (т.внешний) {
+    liveToolExt13 = { т, вход, файлы, chosen, thread: t };
+    delete box.dataset.busy;
+    liveToolConfirm13(т, вход, файлы);
+    return;
+  }
+  await liveToolPost13(т, вход, файлы, summary, chosen, box);
+}
+// Согласие на внешний вызов: перечень полей и файлов, «Передать» — да, «Отмена» — нет.
+// Согласие одноразовое: следующий запуск спросит снова.
+let liveToolExt13 = null;
+function liveToolConfirm13(т, вход, файлы) {
+  liveRoute13("toolExt13");
+  const поля = Object.entries(вход || {});
+  const строки = поля.slice(0, 12).map(([k, v]) =>
+    '<div class="extRow13"><span>' + esc(k) + '</span><code>' + esc(String(typeof v === "string" ? v : JSON.stringify(v))) + "</code></div>").join("");
+  const имена = Object.keys(файлы || {});
+  display8("Тул · " + т.title + " — внешний API",
+    help8("Параметры ниже уйдут внешнему сервису за пределы ABOP. Проверьте их: нажатие «Передать» — согласие на эту передачу.")
+    + "<b>Поля запроса</b>" + (строки || "<p class='details'>без параметров</p>")
+    + (поля.length > 12 ? help8("…и ещё полей: " + (поля.length - 12)) : "")
+    + (имена.length ? "<b>Файлы</b>" + имена.map((имя) => "<p class='details'>" + esc(имя) + "</p>").join("") : ""),
+    primary("toolExtGo13", "Передать внешнему API") + out("close", "Отмена"));
+}
+async function liveToolPost13(т, вход, файлы, summary, chosen, box) {
+  const t = c;
   notify12("Пускаю тул — песочница и распознавание могут занять десятки секунд");
   const р = await api(M + "/abop-tools/run", {
     method: "POST",
-    body: JSON.stringify(Object.assign({ тул: т.id, вход }, Object.keys(файлы).length ? { файлы } : {})),
+    // external_confirmed — только для внешнего тула и только после согласия (тул.внешний ⇒
+    // кнопка «Передать» уже была); внутренние тулы поля не несут
+    body: JSON.stringify(Object.assign({ тул: т.id, вход },
+      т.внешний ? { external_confirmed: true } : {},
+      Object.keys(файлы).length ? { файлы } : {})),
   }).catch((e) => e);
-  delete box.dataset.busy;
-  if (box !== id("toolFiles13") || !modal.open || t !== c) return;
+  if (box) delete box.dataset.busy;
+  // устаревание: нить сменилась, модалку закрыли или форму перерисовали (внешний путь — без box:
+  // страничкой согласия форма уже заменена, её свежесть проверять нечем)
+  if (t !== c || !modal.open || (box && box !== id("toolFiles13"))) return;
   if (р instanceof Error || !р || р["ok"] === false) return warn(р?.message || р?.ошибка || "Не удалось выполнить расчёт");
   liveRoute13("toolGo13");
   const арты = р["артефакты"] || [];
   const потеряны = р["потеряны"] || [];
+  // png_base64 (QR тира 2) — картинкой, а не простынёй base64 в JSON-выводе
+  const рез = р["результат"];
+  const словарь = !!рез && typeof рез === "object" && !Array.isArray(рез);
+  const png = словарь ? qrImg13(рез["png_base64"]) : "";
+  const показ = словарь ? { ...рез } : рез;
+  if (словарь && "png_base64" in рез) delete показ["png_base64"];
   display8("Тул · " + т.title + " — результат",
     (summary ? help8("Исходный файл: " + chosen[0].name + (арты.length ? "" : " · CSV недоступен, показано только превью")) : "")
-    + "<pre class='v8box'>" + esc(JSON.stringify(р["результат"] ?? {}, null, 1).slice(0, 1600)) + "</pre>"
+    + (png ? '<div class="tlImg13">' + png + "</div>"
+      : (словарь && рез["png_base64"] ? help8("QR не показан: данные не в формате base64-PNG") : ""))
+    + "<pre class='v8box'>" + esc(JSON.stringify(показ ?? {}, null, 1).slice(0, 1600)) + "</pre>"
     + (арты.length ? "<b>Артефакты</b>" + арты.map((а) => entry("toolSave13:" + encodeURIComponent(а["id"]) + ":" + encodeURIComponent(String(а["имя"] || а["id"])),
       String(а["имя"] || а["id"]), а["размер"] != null ? (+а["размер"] < 1024 ? +а["размер"] + " Б" : Math.round(+а["размер"] / 1024) + " КБ") + " · в «Загрузки»" : "в «Загрузки»", "download")).join("") : "")
     + (потеряны.length ? help8("Потеряны (превысили кап песочницы): " + потеряны.join(", ")) : ""),
@@ -3963,6 +4027,11 @@ function liveAct(key) {
   if (a === "toolFile13") { liveToolFilePick13(); return true; }
   if (a === "toolDel13") { liveToolFiles13.delete(decodeURIComponent(n)); toolFilesDraw13(); return true; }
   if (a === "toolGo13" && liveTools13) { void liveToolRun13(liveTools13[+n]); return true; }
+  if (a === "toolExtGo13") {   // согласие дано: собранный вход уходит в POST с external_confirmed
+    const с = liveToolExt13; liveToolExt13 = null;
+    if (с && с.thread === c) void liveToolPost13(с.т, с.вход, с.файлы, false, с.chosen || [], null);
+    return true;
+  }
   if (a === "toolAttach13" && liveTools13 && liveTools13[+n]) {
     const т = liveTools13[+n];
     const вкл = thrToolToggle13(т.id);

@@ -99,6 +99,10 @@ class ToolRunIn(BaseModel):
     тул: str
     вход: dict = {}
     файлы: dict = {}   # {имя: base64} — UI кодирует FileReader-ом
+    # тир 2, внешний API: согласие человека на передачу полей сервису за пределы ABOP.
+    # Клиент ставит true ТОЛЬКО после явного «Передать внешнему API»; сервер без него внешний
+    # вызов не делает. Внутренние тулы поле не несут.
+    external_confirmed: bool = False
 
 
 class ExportIn(BaseModel):
@@ -357,9 +361,11 @@ def abop_tools(запрос: Request) -> list[dict] | dict:
 @router.post("/abop-tools/run")
 def abop_tool_run(body: ToolRunIn) -> dict:
     """Запуск тулa отдела человеком: та же песочница, гейт и артефакты, что у агентов.
-    Таймаут большой: скан и PDF распознаются десятки секунд."""
+    Таймаут большой: скан и PDF распознаются десятки секунд. external_confirmed — согласие на
+    внешний API (тир 2): сайдкар передаёт его платформе как есть, решение — на сервере."""
     try:
-        return abop.tool_run(body.тул, body.вход or {}, body.файлы or None, timeout=300)
+        return abop.tool_run(body.тул, body.вход or {}, body.файлы or None,
+                             external_confirmed=body.external_confirmed, timeout=300)
     except abop.AbopError as ex:
         return {"ok": False, "артефакты": [],
                 "ошибка": f"нужен вход в ABOP ({ex.status or 'сеть'})" if ex.status in (401, 403)

@@ -19,7 +19,7 @@ import re
 import uuid
 from functools import lru_cache
 
-from . import skill_tools
+from . import skill_tools, tier2
 from .deps import _sub
 
 ШАГИ = max(0, int(os.getenv("ABOP_CHAT_TOOL_STEPS", "3")))   # вызовов инструментов на один вопрос
@@ -28,7 +28,8 @@ from .deps import _sub
 ТЕЛО_ПРЕДЕЛ, ТЕЛО_ВСЕГО = 12000, 24000                    # знаков: на навык и на все (SKILL.md отдела 7–12 КБ)
 
 # Ядро, которое можно подключить к вопросу: общие расчёты, источники отдела и чтение Data Plane.
-ЧАТ_ЯДРА = [*skill_tools.COMMON, "web_search", "web_reader", "market_intel", "open_data", *skill_tools.READ_BASE]
+ОБЩИЕ = [*skill_tools.COMMON, *tier2.SPECS]
+ЧАТ_ЯДРА = [*ОБЩИЕ, "web_search", "web_reader", "market_intel", "open_data", *skill_tools.READ_BASE]
 
 # Формы и иконки каталогных тулов — переехали из panel.js (19.12): контракт инструмента ведёт
 # платформа, клиент только рисует. Рукописный тул несёт свою args_schema/иконку в записи — они и выигрывают.
@@ -207,7 +208,13 @@ _JSON_START = re.compile(r'\{\s*"')
 
 def карточка_ядра(name: str) -> dict:
     оп = skill_tools.DESCRIPTIONS.get(name, "")
-    return {"id": name, "название": _НАЗВАНИЯ_ЯДРА.get(name, name),
+    extra = {}
+    if name in tier2.SPECS:
+        title, _, example = tier2.SPECS[name]
+        extra = {"example": example, "external": name in tier2.EXTERNAL}
+    else:
+        title = _НАЗВАНИЯ_ЯДРА.get(name, name)
+    return {"id": name, "название": title, **extra,
             "описание": _ОПИСАНИЯ_ЯДРА.get(name) or оп.split(" — args:")[0][:300], "контракт": оп[:400],
             "источник": "ядро", "иконка": _ИКОНКИ_ЯДРА.get(name, "gear"),
             "args_schema": _схема_из_описания(оп), "чат": name in ЧАТ_ЯДРА, "артефакты": [],
@@ -229,12 +236,12 @@ def _карточка_в_каталог(name: str) -> dict:
 
 
 def каталог(семья: str) -> list[dict]:
-    """Записи «тул» отдела и общие инструменты тира 1 (skill_tools.COMMON) с контрактами —
+    """Записи «тул» отдела и общие инструменты обоих уровней с контрактами —
     шторка «Инструменты» и диалог запуска обеих поверхностей."""
     from . import department_tools
     реестр = [карточка_тула(t) for t in department_tools.тулы_для(семья)]
     занято = {к["id"] for к in реестр}
-    return реестр + [_карточка_в_каталог(n) for n in skill_tools.COMMON if n not in занято]
+    return реестр + [_карточка_в_каталог(n) for n in ОБЩИЕ if n not in занято]
 
 
 def чат_каталог(семья: str, навыки: list[str] | None = None) -> list[dict]:
@@ -242,7 +249,7 @@ def чат_каталог(семья: str, навыки: list[str] | None = None
     (навык объявляет инструменты во frontmatter; без навыка — общие расчёты и чтение Data Plane)."""
     return [к for к in каталог(семья) if к["чат"]] + [
         карточка_ядра(n) for n in ЧАТ_ЯДРА
-        if n not in skill_tools.COMMON and n in _разрешенное_ядро(навыки or [])]
+        if n not in ОБЩИЕ and n in _разрешенное_ядро(навыки or [])]
 
 
 async def разрешить(u: dict, тулы, навыки: list[str]) -> list[dict]:
@@ -466,9 +473,15 @@ async def шаги(*, u: dict, profile: str, allow, messages: list[dict], тул
         out = await skill_tools.run_tool(карточка["sid"], name, args, actor=actor, trace_id=trace_id,
                                          safety={"источник": "пользователь", "аудитория": "internal", "mode": "read"},
                                          family=семья)
+        extra = {}
+        if name == 'qr' and карточка.get('источник') == 'ядро':
+            qr = tier2.response(out).get('результат', {})
+            if qr.get('png_base64'):
+                extra['png_base64'] = qr['png_base64']
+                out = qr['текст']
         исход, артефакты = _исход(out), _артефакты(out)
         yield {"tool_done": {"n": n, "tool": name, "название": карточка["название"], "иконка": карточка["иконка"],
-                             "args": args, "исход": исход, "результат": str(out)[:1500], "артефакты": артефакты}}
+                             "args": args, "исход": исход, "результат": str(out)[:1500], "артефакты": артефакты, **extra}}
         журнал.append({"n": n, "tool": name, "args": args, "исход": исход})
         messages.append({"role": "assistant", "content": json.dumps({"tool": name, "args": args}, ensure_ascii=False)})
         observe = safety.data_block(f"РЕЗУЛЬТАТ ИНСТРУМЕНТА «{name}»", out, 4000)
