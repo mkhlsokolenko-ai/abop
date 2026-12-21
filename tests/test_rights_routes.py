@@ -227,6 +227,28 @@ def test_менеджер_сужает_своего_агента_не_выше_�
     assert _client(ANALYST).put("/api/rights/subjects/agent/ag1", json={"rows": [{"id": "system:1c", "st": "on", "till": 7}], "basis": "п"}).status_code == 403
 
 
+def test_сузить_модели_наследующей_строки_без_срока_и_основания(env):
+    """D1 (мокап «Права агента», m2): пересечение со списком выше ничего не выдаёт — без срока и без основания;
+    выдача (весь список, любая другая строка «вкл») как раньше — основание и срок обязательны."""
+    _ceiling()
+    for kind, sid, act, sc in (("org", "", "allow", {}), ("dept", "audit", "narrow", {"list": ["a", "b", "c"]})):   # потолок: org → отдел
+        run(store.add_grant(subject_kind=kind, subject_id=sid, resource_kind="models", resource_id="", action=act,
+                            scope=sc, source="migration", granted_by="migration"))
+    c, m = _client(ADMIN), _client(MANAGER)
+    assert _row(c.get("/api/rights/subjects/agent/ag1").json(), "models:")["st"] == "inh"
+    r = c.put("/api/rights/subjects/agent/ag1", json={"rows": [{"id": "models:", "st": "on", "seg": ["a", "b"]}]})
+    assert r.status_code == 200 and r.json()["notes"] == ["сужено: Модели"]
+    g = run(store.list_grants(subject_kind="agent", subject_id="ag1"))[0]
+    assert (g["action"], g["scope"], g["till"], g["never"], g["basis"]) == ("narrow", {"list": ["a", "b"]}, None, True, "сужение: пересечение со списком выше")
+    row = _row(r.json()["card"], "models:")
+    assert (row["st"], row["seg"], row["never"], row["till"]) == ("on", ["a", "b"], True, None)
+    assert _code(c.put("/api/rights/subjects/agent/ag1", json={"rows": [{"id": "models:", "st": "on", "seg": ["a", "b", "c"]}]})) == "basis_required"
+    r = m.put("/api/rights/subjects/agent/ag1", json={"rows": [{"id": "models:", "st": "on", "seg": ["b"]}]})
+    assert r.status_code == 200, r.text
+    assert run(store.list_grants(subject_kind="agent", subject_id="ag1"))[0]["scope"] == {"list": ["b"]}   # изменено, не выдано
+    assert m.put("/api/rights/subjects/agent/ag2", json={"rows": [{"id": "models:", "st": "on", "seg": ["b"]}]}).status_code == 403
+
+
 def test_строка_выключить_отзывает_свою_и_запрещает_унаследованную(env):
     _ceiling(resource_kind="system", resource_id="1c", action="write")
     _ceiling(resource_kind="system", resource_id="crm", action="read")

@@ -676,9 +676,6 @@ async def _apply_rows(kind: str, sid: str, rows: list[dict], *, own_by: dict, ef
             notes.append(("сужено до пустого: " if limited else "запрещено: ") + c["name"])
             continue
         # st == on
-        if not str(basis or "").strip():
-            raise _err(422, "basis_required", f"основание обязательно: {c['name']}")
-        till, never = _term(row.get("till"), who=c["name"])
         op = row.get("op") if row.get("op") in OP else "read"
         scope: dict = {}
         if rkind == "models":
@@ -691,6 +688,14 @@ async def _apply_rows(kind: str, sid: str, rows: list[dict], *, own_by: dict, ef
         if isinstance(row.get("off"), list) and row["off"]:
             scope["off"] = list(row["off"])
         action = "narrow" if "list" in scope else op
+        # «сузить» (мокап «Права агента», m2): пересечение со списком выше ничего не выдаёт — без срока и без
+        # основания (слово владельца 18.12: срок — для всякой выдачи); в журнал — стандартная формулировка
+        if action == "narrow":
+            till, never, basis = None, True, basis or "сужение: пересечение со списком выше"
+        else:
+            if not str(basis or "").strip():
+                raise _err(422, "basis_required", f"основание обязательно: {c['name']}")
+            till, never = _term(row.get("till"), who=c["name"])
         e = eff.res.get((rkind, resid)) if eff is not None else None
         inherited = bool(e) and e.get("action") != "deny"
         if limited:
@@ -721,9 +726,9 @@ async def _apply_rows(kind: str, sid: str, rows: list[dict], *, own_by: dict, ef
                                           dept_id=dept_id, till=till, never=never, actor_sub=by)
                 except ValueError as ex:
                     raise _err(422, "bad_request", str(ex))
-                notes.append("выдано: " + c["name"])
+                notes.append(("сужено: " if action == "narrow" else "выдано: ") + c["name"])
         else:
-            notes.append(("изменено: " if own else "выдано: ") + c["name"])
+            notes.append(("изменено: " if own else ("сужено: " if action == "narrow" else "выдано: ")) + c["name"])
     return notes
 
 

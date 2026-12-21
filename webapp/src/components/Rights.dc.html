@@ -544,15 +544,18 @@ class Component extends DCLogic {
   _need(s) {
     const d = this.state.draft[s.id];
     if (!d || !this._isDirty(s.id)) return false;
-    return !d.till && (d.st === 'on' || (d.st === 'off' && s.st === 'inh'));
+    return !d.till && (d.st === 'on' ? !this._narrow(s) : (d.st === 'off' && s.st === 'inh'));
   }
+  // «сузить» (мокап «Права агента», m2): включённая строка моделей с непустым списком — пересечение с наследством,
+  // ничего не выдаёт: без срока и без основания
+  _narrow(s) { const d = s && this.state.draft[s.id]; return !!(s && s.kind === 'models' && d && d.st === 'on' && (d.seg || []).length > 0); }
   _pending() { return Object.keys(this.state.draft).map(id => this._find(id)).filter(s => s && this._need(s)).map(s => s.name); }
   _rows() {
     const out = [];
     Object.keys(this.state.draft).forEach(id => {
       const s = this._find(id); if (!s || !this._isDirty(id)) return;
       const d = this.state.draft[id];
-      out.push(d.st === 'on' ? { id, st: 'on', op: d.op, seg: d.seg, lim: d.lim, off: d.off, till: d.till } : { id, st: 'off', till: d.till || '' });
+      out.push(d.st === 'on' ? { id, st: 'on', op: d.op, seg: d.seg, lim: d.lim, off: d.off, till: this._narrow(s) ? '' : d.till } : { id, st: 'off', till: d.till || '' });
     });
     if (this._lvlDirty()) {
       const lv = this.state.dlevel;   // сервер: новая уровневая строка сама снимает прежнюю
@@ -576,10 +579,18 @@ class Component extends DCLogic {
   chip(id, t) {
     const s = this._find(id), c = this.state.draft[id] || s; if (!s) return;
     const models = s.kind === 'models';
-    const seg = (c.seg || []).slice(), off = (c.off || []).slice();
+    // унаследованные модели: чипы только сужают («сузить» без срока) — список наследства, а если его нет — весь каталог
+    const всё = models && s.st === 'inh' ? ((s.seg || []).length ? s.seg : (s.segs || [])) : null;
+    const seg = (всё && !(c.seg || []).length ? всё : (c.seg || [])).slice(), off = (c.off || []).slice();
     const on = models ? seg.indexOf(t) >= 0 : off.indexOf(t) < 0;
     if (models) { const i = seg.indexOf(t); if (on && seg.length > 1) seg.splice(i, 1); else if (!on) seg.push(t); }
     else { const i = off.indexOf(t); if (on) off.push(t); else off.splice(i, 1); }
+    // черновик становится строкой «вкл · список»; все чипы возвращены — черновик снимается, строка снова наследует
+    if (всё) {
+      if (!seg.length || seg.length >= всё.length) { const dr = Object.assign({}, this.state.draft); delete dr[id]; this.setState({ draft: dr }); return; }
+      this._touch(id, { st: 'on', till: '', days: null, date: false, pick: false, seg, off });
+      return;
+    }
     this._touch(id, { seg, off });
   }
   cancelEdit() { this.setState({ draft: {}, dlevel: null, basis: '', regHead: undefined, regStatus: '', regKey: undefined, budVal: undefined }); }
@@ -592,8 +603,9 @@ class Component extends DCLogic {
     const rows = this._rows(), reg = c.dept ? this._regPatch() : {}, hasReg = Object.keys(reg).length > 0;
     if (!rows.length && !hasReg) return;
     const basis = st.basis.trim();
-    if ((rows.some(r => r.st === 'on') || reg.status === 'archived') && !basis) {
-      this._note('warn', reg.status === 'archived' && !rows.some(r => r.st === 'on') ? 'Укажите основание — отдел уходит в архив с записью в журнале' : 'Укажите основание — без основания право не выдаётся'); return; }
+    const выдаёт = rows.some(r => r.st === 'on' && !(r.seg && r.seg.length && !r.till));   // «сузить» (список без срока) — не выдача
+    if ((выдаёт || reg.status === 'archived') && !basis) {
+      this._note('warn', reg.status === 'archived' && !выдаёт ? 'Укажите основание — отдел уходит в архив с записью в журнале' : 'Укажите основание — без основания право не выдаётся'); return; }
     this.setState({ busy: true });
     const hdr = { 'Content-Type': 'application/json', 'If-Match': String(c.revision) };
     const finish = (j) => {   // отдел: сервер отвечает заметками без карточки — перечитываем
@@ -805,7 +817,9 @@ class Component extends DCLogic {
     // (личная строка со сроком), остальные подают заявку; ждущая заявка и чужие режимы — закрыто
     const togDis = isReq || (!o.full && !o.lim) || (stt === 'inh' ? !o.lim : (stt === 'off' && !o.full && !dirty));
     let txt = '', tone = 'mut', cardBg = 'var(--w4)', cardBd = 'var(--w8)', nameFg = 'var(--ink)';
+    const узко = s.kind === 'models' && stt === 'on' && (cur.seg || []).length > 0 && (cur.seg || []).length < (s.segs || []).length;   // «сузить» — без срока
     if (isReq) { txt = 'заявка у админа · ' + ru(q.requested_at); tone = 'warn'; }
+    else if (узко) { txt = (dirty ? 'сузить · ' : 'сужено · ') + (cur.seg || []).length + ' из ' + (s.segs || []).length; tone = 'ok'; }
     else if (live) { txt = (dirty ? (s.st === 'on' ? 'изменить · ' : 'включить · ') : '') + (OP[cur.op] || '') + (need ? ' · выберите срок' : (cur.till ? ' · ' + tillText(cur) : '')); tone = need ? 'warn' : 'ok'; }
     else if (stt === 'off') {
       if (dirty) { txt = st.card.dept ? 'снять с потолка' : (s.st === 'inh' ? 'запретить' + (need ? ' · выберите срок' : '') : 'отозвать'); tone = need ? 'warn' : 'bad'; }
@@ -816,9 +830,13 @@ class Component extends DCLogic {
     const togOn = stt === 'on' || stt === 'inh';
     const ops = live && (s.ops || []).length > 1 ? s.ops.map(op => segBtn(OP[op] || op, (cur.op || 'read') === op, () => this.setOp(s.id, op))) : [];
     const models = s.kind === 'models';
-    const chips = live && (s.segs || []).length ? s.segs.map(t => {
-      const on = models ? (cur.seg || []).indexOf(t) >= 0 : (cur.off || []).indexOf(t) < 0;
-      const dis = models && !on && (s.seg || []).indexOf(t) < 0;
+    // чипы моделей у наследующей строки — «сузить» (admin и manager своего агента, мокап m2): что получает сверху —
+    // список наследства, а если его нет — весь каталог; вне наследства чип погашен («добавить нельзя»)
+    const верх = s.st === 'inh' ? ((s.seg || []).length ? s.seg : (s.segs || [])) : (s.seg || []);
+    const mark = (cur.seg || []).length || s.st !== 'inh' ? (cur.seg || []) : верх;
+    const chips = (live || (models && stt === 'inh' && (o.full || o.lim))) && (s.segs || []).length ? s.segs.map(t => {
+      const on = models ? mark.indexOf(t) >= 0 : (cur.off || []).indexOf(t) < 0;
+      const dis = models && !on && верх.indexOf(t) < 0;
       return { t, fn: () => this.chip(s.id, t), title: models ? (dis ? 'Модели нет у отдела: сузить можно, добавить нельзя' : 'Сузить список моделей') : 'Выключить инструмент',
         bg: on ? 'rgba(99,102,241,.16)' : 'var(--w5)', bd: on ? 'rgba(129,140,248,.4)' : 'var(--w12)', fg: on ? 'var(--acc-ink2)' : 'var(--w55)', pe: dis ? 'none' : 'auto' };
     }) : [];
@@ -832,7 +850,8 @@ class Component extends DCLogic {
       dotTitle: s.live ? (s.live.on ? 'подключено сейчас' : 'не подключено сейчас') : '',
       togOn, togBg: stt === 'inh' ? inh.bg : (live ? ACC : 'var(--w12)'), togBd: stt === 'inh' ? inh.bd : (live ? 'transparent' : 'var(--w14)'),
       knobBg: stt === 'inh' ? inh.knob : (live ? '#fff' : 'var(--w60)'), knob: togOn ? '18px' : '2px', togPe: togDis ? 'none' : 'auto',
-      togTitle: stt === 'inh' ? (o.lim ? 'Наследует: выключение сузит наследство — со сроком' : 'Наследует: тумблер не переключается, запрет — ссылкой «запретить»')
+      togTitle: stt === 'inh' ? (models && (o.full || o.lim) ? 'Наследует: сузить — чипами моделей, без срока' + (o.lim ? '; выключение — со сроком' : '; запрет — ссылкой «запретить»')
+          : (o.lim ? 'Наследует: выключение сузит наследство — со сроком' : 'Наследует: тумблер не переключается, запрет — ссылкой «запретить»'))
         : (togDis ? 'Недоступно' : (togOn ? (st.card.dept ? 'Снять с потолка' : 'Выключить')
           : (st.card.dept ? 'Добавить в потолок' : (isLock ? 'Нет в наследстве: включение выдаст личную строку — со сроком и основанием' : 'Включить')))),
       togFn: () => this.tog(s.id),
@@ -840,7 +859,7 @@ class Component extends DCLogic {
       hasCtl: live || ask || (!!q && o.canAsk) || (o.full && stt === 'inh' && !dirty),
       hasOps: ops.length > 0, ops,
       hasLim: live && s.kind === 'llm_key', lim: cur.lim == null ? '' : cur.lim, limFn: (e) => this.setLim(s.id, e),
-      hasTill: live && !need && !st.card.dept, tillTxt: tillText(cur), tillFn: () => this.togPick(s.id),   // потолок — без срока
+      hasTill: live && !need && !узко && !st.card.dept, tillTxt: tillText(cur), tillFn: () => this.togPick(s.id),   // потолок и «сузить» — без срока
       hasAsk: ask, askFn: () => this.askOpen(s.id), askOpen: ask && st.reqFor === s.id, askVal: st.reqText, askSet: (e) => this.askText(e), askSend: () => this.sendAsk(s.id),
       hasUn: !!q && o.canAsk && isReq, unFn: () => this.unask(q.id),
       hasDeny: o.full && stt === 'inh' && !dirty, denyFn: () => this.deny(s.id),

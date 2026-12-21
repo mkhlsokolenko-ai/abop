@@ -48,9 +48,22 @@ def test_отделы_редактор_потолка():
     assert "'/api/rights/departments/' + encodeURIComponent(s.id) + '/ceiling'" in r, "карточка отдела не пишет в ручку потолка"
     assert "edit: this._canGrant() ? 'full' : 'none'" in r, "потолок отдела правит только admin"
     assert "_lvlDirty()" in r and "dlevel: null" in r, "уровень лестницы — сегмент с черновиком, а не строка"
-    assert "hasTill: live && !need && !st.card.dept" in r and "till: this.state.card.dept ? 'never' : ''" in r, "потолок отдела — без срока"
+    assert "hasTill: live && !need && !узко && !st.card.dept" in r and "till: this.state.card.dept ? 'never' : ''" in r, "потолок отдела — без срока"
     assert 'aria-pressed="{{ o.on }}"' in r and "eBase: full, eCeil: dept" in r, "нет сегмента уровня или у отдела показана база Keycloak"
     assert "const full = isFull && !dept" in r, "у отдела не должно быть кнопок «отозвать доступ / сессии»"
+
+
+def test_сузить_модели_без_срока():
+    # D1 (слово владельца 21.12 «пункт 2 — права»): мокап «Права агента», m2 — «сузить» и наследование без срока;
+    # чипы моделей у наследующей строки (admin и manager своего агента) сужают без лестницы срока и без основания
+    r = _read("src/components/Rights.dc.html")
+    assert "d.st === 'on' ? !this._narrow(s) : (d.st === 'off' && s.st === 'inh')" in r, "строка «вкл · список» не должна требовать срок"
+    assert "live || (models && stt === 'inh' && (o.full || o.lim))" in r, "у наследующей строки моделей нет чипов «сузить»"
+    assert "this._touch(id, { st: 'on', till: '', days: null, date: false, pick: false, seg, off })" in r, "чип наследства не делает черновик строкой «вкл · список»"
+    assert "seg.length >= всё.length" in r and "delete dr[id]" in r, "все чипы возвращены — черновик должен сниматься"
+    assert "hasTill: live && !need && !узко && !st.card.dept" in r and "'сужено · '" in r, "у суженной строки не должно быть кнопки срока"
+    assert "rows.some(r => r.st === 'on' && !(r.seg && r.seg.length && !r.till))" in r, "«сузить» не должно требовать основание при сохранении"
+    assert "const выдаёт = " in r and "!выдаёт" in r, "сохранение не различает выдачу и сужение"
 
 
 def test_сборка_несёт_экран_прав():
