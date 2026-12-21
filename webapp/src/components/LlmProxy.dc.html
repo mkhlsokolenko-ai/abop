@@ -59,6 +59,7 @@
       <div style="display: grid; grid-template-columns: {{ gridM }}; align-items: center; padding: 10px 16px; background: var(--w5); font-size: 11px; color: var(--w55); font-weight: 600;">
         <span>Модель</span><span>Провайдер</span><span>Контур</span><span>Вход / выход · ₽/млн</span><span>Профили</span><span>Статус</span><span></span>
       </div>
+      <sc-if value="{{ mEmpty }}" hint-placeholder-val="{{ false }}"><div style="padding: 16px; border-top: 1px solid var(--w10); font-size: 12.5px; color: var(--w55);">Модели не найдены — измените поиск или добавьте подключение.</div></sc-if>
       <sc-for list="{{ mRows }}" as="r" hint-placeholder-count="6">
         <div onClick="{{ r.open }}" style="display: grid; grid-template-columns: {{ gridM }}; align-items: center; padding: 13px 16px; border-top: 1px solid var(--w10); cursor: pointer;">
           <span style="display: flex; align-items: center; gap: 10px; min-width: 0;">
@@ -134,6 +135,7 @@
       <div style="display: grid; grid-template-columns: {{ gridPool }}; align-items: center; padding: 10px 16px; background: var(--w5); font-size: 11px; color: var(--w55); font-weight: 600;">
         <span>Профиль</span><span>Каскад</span><span>Бюджет</span><span>Использование</span><span>Статус</span><span></span>
       </div>
+      <sc-if value="{{ poolEmpty }}" hint-placeholder-val="{{ false }}"><div style="padding: 16px; border-top: 1px solid var(--w10); font-size: 12.5px; color: var(--w55);">Профилей ещё нет — создайте первый.</div></sc-if>
       <sc-for list="{{ poolRows }}" as="r" hint-placeholder-count="4">
         <div onClick="{{ r.open }}" style="display: grid; grid-template-columns: {{ gridPool }}; align-items: center; padding: 13px 16px; border-top: 1px solid var(--w10); cursor: pointer;">
           <span style="display: flex; align-items: center; gap: 10px; min-width: 0;">
@@ -223,6 +225,7 @@
       <div style="display: grid; grid-template-columns: {{ gridKey }}; align-items: center; padding: 10px 16px; background: var(--w5); font-size: 11px; color: var(--w55); font-weight: 600;">
         <span>Ключ</span><span>Владелец</span><span>Профиль</span><span>Лимит</span><span>Статус</span><span></span>
       </div>
+      <sc-if value="{{ keyEmpty }}" hint-placeholder-val="{{ false }}"><div style="padding: 16px; border-top: 1px solid var(--w10); font-size: 12.5px; color: var(--w55);">{{ keyEmptyTxt }}</div></sc-if>
       <sc-for list="{{ keyRows }}" as="r" hint-placeholder-count="3">
         <div onClick="{{ r.open }}" style="display: grid; grid-template-columns: {{ gridKey }}; align-items: center; padding: 13px 16px; border-top: 1px solid var(--w10); cursor: pointer;">
           <span style="display: flex; align-items: center; gap: 10px; min-width: 0;">
@@ -934,15 +937,15 @@ class Component extends DCLogic {
   }
 
   /* ── действия ──────────────────────────────────────────────────── */
-  testProv(pid, base) {
+  testProv(pid, base, key) {
     if (!base) { this._note('warn', 'эндпоинт не задан — нечего проверять'); return; }
-    send('POST', '/api/admin/providers/test', { base_url: base, api_key: '' }).then(({ ok, j }) => {
+    send('POST', '/api/admin/providers/test', { base_url: base, api_key: key || '' }).then(({ ok, j }) => {
       if (!ok) { this._fail(j); return; }
       this.setState({ test: { id: pid, 'доступен': !!j['доступен'], 'код': j['код'], 'моделей': j['моделей'], 'причина': j['причина'] } });
       this._note(j['доступен'] ? 'ok' : 'warn', j['доступен'] ? 'Соединение есть · ' + (j['моделей'] || 0) + ' ' + plural(j['моделей'] || 0, 'модель', 'модели', 'моделей') : 'Недоступен: ' + (j['причина'] || ('код ' + (j['код'] || '—'))));
     });
   }
-  testProvDrawer() { this.testProv(this.state.sel && this.state.sel.id ? this.state.sel.id : 'new', (this.state.f || {}).base_url || ''); }
+  testProvDrawer() { const f = this.state.f || {}; this.testProv(this.state.sel && this.state.sel.id ? this.state.sel.id : 'new', f.base_url || '', f.api_key || ''); }
   saveProv() {
     const st = this.state, f = st.f, id = st.sel && st.sel.id;
     const name = String(f.name || '').trim(), base = String(f.base_url || '').trim();
@@ -1293,7 +1296,7 @@ class Component extends DCLogic {
       modelQ: st.modelQ, modelQFn: (e) => this.setState({ modelQ: e.target.value }),
       provF: st.provF, provFFn: (e) => this.setState({ provF: e.target.value }),
       provOpts: [{ v: 'all', t: 'Все провайдеры' }].concat(provNames.map(n => ({ v: n, t: n }))),
-      gridM: GRID_M, mRows,
+      gridM: GRID_M, mRows, mEmpty: mRows.length === 0,
       mCount: mRows.length + ' из ' + models.length + ' ' + (models.length % 10 === 1 && models.length % 100 !== 11 ? 'модели' : 'моделей'),
       gridP: GRID_P, provRows,
       provCountTxt: provRows.length + ' ' + plural(provRows.length, 'подключение', 'подключения', 'подключений'),
@@ -1303,7 +1306,7 @@ class Component extends DCLogic {
       profTabs: [['profiles', 'Профили · ' + poolRows.length], ['assign', 'Назначения · ' + asgRows.length]].map(([id, t]) => ({ t, fn: () => this.setState({ profView: id }), bg: st.profView === id ? 'var(--w12)' : 'transparent', fg: st.profView === id ? 'var(--ink)' : 'var(--w62)' })),
       canRoute: canA, rtToggleFn: () => this.rtToggle(), rtOnTxt: rt.on ? 'вкл' : 'выкл',
       showPoolNew: canM && st.profView === 'profiles', poolNewFn: () => this.openPool(''),
-      gridPool: GRID_POOL, poolRows, gridAssign: GRID_ASSIGN, asgRows,
+      gridPool: GRID_POOL, poolRows, poolEmpty: poolRows.length === 0, gridAssign: GRID_ASSIGN, asgRows,
       // доступы
       canA, noAdmin: !canA, failFn: () => this.failToggle(), failTxt: pol.failClosed ? 'вкл' : 'выкл',
       failBd: pol.failClosed ? 'rgba(245,158,11,.45)' : 'var(--w14)', failBg: pol.failClosed ? 'rgba(245,158,11,.14)' : 'var(--w5)', failFg: pol.failClosed ? 'var(--warn-ink)' : 'var(--w62)',
@@ -1313,6 +1316,8 @@ class Component extends DCLogic {
       noKeyBd: st.noKey ? 'rgba(245,158,11,.45)' : 'var(--w14)', noKeyFg: st.noKey ? 'var(--warn-ink)' : 'var(--w62)',
       keyQ: st.keyQ, keyQFn: (e) => this.setState({ keyQ: e.target.value }),
       keyCountTxt: keys.filter(x => x.active && !x['истёк']).length + ' активных из ' + keys.length,
+      keyEmpty: keyRows.length === 0,
+      keyEmptyTxt: String(st.keyQ || '').trim() ? 'Нет ключей по заданному фильтру.' : 'Ключей нет — создайте первый.',
       gridKey: GRID_KEY, keyRows,
       // панель
       dOpen: !!dr, closeFn: () => this.close(), dKick, dTitle, dSub, dTabHas: dTabs.length > 0, dTabs, dBtns,

@@ -274,6 +274,12 @@ async def удалить(pid: str) -> None:
         except Exception as ex:  # noqa: BLE001
             from . import observability as _obs
             _obs.log_event("warn", "secrets.delete_failed", provider=pid, error=str(ex)[:120])
+    await перезагрузить()
+    try:
+        from . import cachebus
+        await cachebus.notify("providers")
+    except Exception:  # noqa: BLE001 — кэш-шина опциональна
+        pass
     for а in учётки:
         if _sec.это_ссылка(а[1]):
             try:
@@ -345,12 +351,6 @@ async def учётка_удалить(pid: str, aid: str) -> None:
         from . import cachebus
         await cachebus.notify("providers")
     except Exception:  # noqa: BLE001 — кэш-шина опциональна
-        pass
-    await перезагрузить()
-    try:
-        from . import cachebus
-        await cachebus.notify("providers")
-    except Exception:  # noqa: BLE001
         pass
 
 
