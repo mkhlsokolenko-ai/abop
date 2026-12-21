@@ -1,0 +1,16 @@
+{
+  "capability_request": {
+    "schema":"luda.capability_request/1.0", "audit_id":"product-infra-2026", "family":"product", "segment":"Сравнение размещения ИИ и расчёт инфраструктуры",
+    "skills":[{"id":"infra-planner"},{"id":"rag-architect"},{"id":"adr-writer"}],
+    "modules":[{"id":"Заявки · pm_intake","access":"read"},{"id":"Оценки · pm_assessment","access":"read"},{"id":"Модели · ref_model_catalog","access":"read"},{"id":"Тарифы · ref_api_price","access":"read"},{"id":"Замеры · ref_infra_benchmark","access":"read"},{"id":"Калькулятор · mira-calc:infra_plan","access":"read"},{"id":"Планы инфраструктуры · pm_infra_plan","access":"write"}],
+    "evidence":[]
+  },
+  "deployment_contract": {
+    "schema":"luda.deployment_contract/1.0", "audit_id":"product-infra-2026", "segment":"Сравнение размещения ИИ и расчёт инфраструктуры",
+    "autonomy_level":"A1", "criticality":"T2", "limiting_axis":"Только расчёт по подтверждённым параметрам, без закупок и развёртывания",
+    "hitl_points":[{"id":"нагрузка-и-sla"},{"id":"ревью-adr"}],
+    "boundaries":["Стоимость берётся из результата калькулятора, не из текста модели", "Публикацию подтверждает владелец"]
+  },
+  "baseline_measurement":{"schema":"luda.baseline_measurement/1.0","audit_id":"product-infra-2026","methodology_version":"2026.12-infra","metrics":{},"как_измерено":"До первого прогона базовая линия не измерена"},
+  "evidence_pack":[]
+}

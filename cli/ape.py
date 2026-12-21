@@ -444,6 +444,8 @@ SKILLS = {
                       "Проектируй RAG: chunking/embed/rerank под домен + метрики качества retrieval."),
     "eval-generator": ("Eval Generator", "eval-датасет и грейдеры",
                        "Строй eval: кейсы, грейдеры (code/LLM-judge/human), метрики, пороги."),
+    "infra-planner": ("План ИИ-инфраструктуры", "планирование инфраструктуры",
+                      "Считай конфигурацию, CAPEX, OPEX и TCO через mira-calc:infra_plan; укажи допущения и альтернативу."),
     "unit-economics-checker": ("Unit Economics", "проверка экономики",
                                "Считай юнит-экономику инициативы калькулятором mira-calc в трёх сценариях: "
                                "NPV/IRR, окупаемость, ARPU/CAC/LTV; называй ломающее допущение и условие остановки."),
@@ -697,6 +699,7 @@ SKILL_SAFETY = {
     "dcf-valuation": {"mode": "read", "egress": "internal", "cite": True},
     "finance-report": {"mode": "write", "egress": "internal", "cite": True},
     "budget-forecast": {"mode": "write", "egress": "internal", "cite": True},
+    "infra-planner": {"mode": "read", "egress": "internal", "cite": True},
     "unit-economics-checker": {"mode": "read", "egress": "internal", "cite": True},
     "cost-estimator": {"mode": "read", "egress": "internal", "cite": True},
     "dashboard-builder": {"mode": "write", "egress": "internal", "cite": True},
@@ -952,6 +955,11 @@ SKILL_DATASOURCES = {
     "dcf-valuation": [{"entity": "transaction", "kind": "postgres", "note": "исторический FCF"}],
     # Экономист отдела продукта: досье/оценка/план по intake_id, справочники цен и валют (kind json — записи Data Plane);
     # реальные проводки и клиенты — по желанию, когда они есть у заказчика
+    "infra-planner": [{"entity": "pm_assessment", "kind": "json", "note": "оценка и вердикт по инициативе"},
+                      {"entity": "pm_intake", "kind": "json", "note": "профиль нагрузки и SLA"},
+                      {"entity": "ref_model_catalog", "kind": "json", "note": "параметры модели"},
+                      {"entity": "ref_api_price", "kind": "json", "note": "тарифы API"},
+                      {"entity": "ref_infra_benchmark", "kind": "json", "note": "замеры производительности"}],
     "unit-economics-checker": [{"entity": "pm_opportunity", "kind": "json", "note": "досье возможности: TAM/SAM/SOM с методом, ICP"},
                                 {"entity": "pm_assessment", "kind": "json", "note": "оценка инициативы: инициатива, вердикт"},
                                 {"entity": "pm_infra_plan", "kind": "json", "note": "план инфраструктуры: вложения, monthly_opex"},
@@ -1361,7 +1369,7 @@ AGENT_FAMILIES = {
         "members": {
             "product-discovery": ("Исследователь продукта", ["market-research", "jtbd-formulator", "icp-interviewer", "researcher"]),
             "initiative-assessor": ("Оценщик инициатив", ["idea-scorer", "idea-selector", "grill-me"]),
-            "ai-infra-planner": ("Планировщик инфраструктуры ИИ", ["rag-architect", "mlsdd-writer", "adr-writer", "c4-diagram"]),
+            "ai-infra-planner": ("Планировщик инфраструктуры ИИ", ["infra-planner", "rag-architect", "mlsdd-writer", "adr-writer", "c4-diagram"]),
             "product-economist": ("Экономист продукта", ["unit-economics-checker", "cost-estimator"]),
             "pm-spec-writer": ("Постановщик", ["bft-draft", "user-stories", "spec-reviewer", "to-tickets", "agent-design-writer", "prd-writer", "brd-nfr", "acceptance-criteria", "wireframe", "usability-review", "cjm", "summarize-interview"]),
             "pm-analyst": ("Аналитик продукта", ["dashboard-builder", "status-report", "metrics", "metrics-review", "okr", "experiment", "stakeholder-update", "market-sizing", "competitive-analysis", "deep-research", "business-canvas"]),
@@ -5892,9 +5900,9 @@ CANONICAL_SCHEMAS = {
                             "быть правдой»)/недостающие_данные/допущения/итог/ранг в портфеле (ICE)/"
                             "artifact_id"},
     "pm_infra_plan": {"required": ["id", "intake_id"], "join": ["intake_id"],
-                    "hint": "план инфраструктуры ИИ (Планировщик): deployment_type (cloud|on-prem), "
-                            "модель, gpu_type, gpu_count, vram_gb, sla, cost_per_request, monthly_opex, "
-                            "tco, память модели, artifact_id, model_version, ref_synced_at"},
+                    "hint": "план инфраструктуры ИИ: deployment_type, модель, gpu_type, gpu_count, capex, "
+                            "monthly_opex, annual_opex, tco_5year, cost_per_inference, currency, memory, alternative, "
+                            "artifact_id, model_version; id inf-<intake_id>, расчёт mira-calc"},
     "pm_scenario": {"required": ["id", "intake_id"],   "join": ["intake_id"],
                     "hint": "сценарий экономики инициативы (Экономист; три на заявку — пессимист, база, "
                             "оптимист, id scn-<заявка>-<вид>): имя, вид, npv, npv_uncapped, irr, "

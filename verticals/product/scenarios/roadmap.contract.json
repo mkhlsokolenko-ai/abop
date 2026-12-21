@@ -1,0 +1,15 @@
+{
+  "capability_request":{
+    "schema":"luda.capability_request/1.0","audit_id":"product-roadmap-2026","family":"product","segment":"Сверка дорожной карты и планирование изменений",
+    "skills":[{"id":"roadmap-fact"},{"id":"plan-portfolio"},{"id":"plan-shift"}],
+    "modules":[{"id":"Заявки · pm_intake","access":"read"},{"id":"Оценки · pm_assessment","access":"read"},{"id":"Роадмап · pm_roadmap","access":"read"},{"id":"Пункты · roadmap_item","access":"read"},{"id":"Отчёты · contractor_report","access":"read"},{"id":"Проекты · project","access":"read"},{"id":"Портфель · portfolio_line","access":"read"},{"id":"План · plan_line","access":"read"},{"id":"Задачи · issue","access":"read"}],"evidence":[]
+  },
+  "deployment_contract":{
+    "schema":"luda.deployment_contract/1.0","audit_id":"product-roadmap-2026","segment":"Сверка дорожной карты и планирование изменений",
+    "autonomy_level":"A1","criticality":"T2","limiting_axis":"Сроки и изменение обязательств подтверждает человек",
+    "hitl_points":[{"id":"подтвердить-факт"},{"id":"согласовать-перенос"}],
+    "boundaries":["Не менять планы и сроки в трекере", "Отсутствие отчёта не означает исполнение"]
+  },
+  "baseline_measurement":{"schema":"luda.baseline_measurement/1.0","audit_id":"product-roadmap-2026","methodology_version":"2026.12-roadmap","metrics":{},"как_измерено":"До первого прогона базовая линия не измерена"},
+  "evidence_pack":[]
+}

@@ -1,0 +1,26 @@
+{
+  "name": "План ИИ-инфраструктуры (infra-planner)",
+  "instruction": "Сверь intake_id, положительную оценку и подтверждённые нагрузку, SLA и размещение. Вызови mcp:mira-calc:infra_plan с detail: true. По result опиши конфигурацию, альтернативу и ограничения, приведи адреса источников, версию, предупреждения и допущения. Нет расчёта — назови недостающие данные, не придумывай числа.",
+  "json_schema": {
+    "type": "object", "additionalProperties": false,
+    "required": ["intake_id", "инициатива", "sla", "конфигурация", "альтернатива", "допущения", "источники", "итог"],
+    "properties": {
+      "intake_id": {"type": "string"}, "инициатива": {"type": "string"}, "sla": {"type": "string"},
+      "конфигурация": {"type": "string"}, "альтернатива": {"type": "string"},
+      "допущения": {"type": "array", "items": {"type": "string"}},
+      "источники": {"type": "array", "items": {"type": "string"}}, "итог": {"type": "string"}
+    }
+  },
+  "max_tokens": 2400,
+  "inputs": {
+    "required": [{"from": "context", "note": "intake_id и профиль нагрузки"}],
+    "optional": [
+      {"from": "data", "entity": "pm_intake", "fields": ["id"]},
+      {"from": "data", "entity": "pm_assessment", "fields": ["intake_id", "вердикт"]},
+      {"from": "data", "entity": "ref_model_catalog", "fields": ["id"]},
+      {"from": "data", "entity": "ref_api_price", "fields": ["id"]},
+      {"from": "data", "entity": "ref_infra_benchmark", "fields": ["id"]}
+    ]
+  },
+  "produces": [{"path": "конфигурация"}, {"path": "альтернатива"}, {"path": "итог"}]
+}

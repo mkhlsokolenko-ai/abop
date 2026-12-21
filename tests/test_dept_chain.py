@@ -1,0 +1,133 @@
+"""Событийная передача без PG, сети, моделей и реальных очередей."""
+import asyncio
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+import pytest
+from fastapi import HTTPException
+
+from server import blackboard, dept_chain, dept_tasks, run_queue, run_store, supervisor, tenancy
+from server.rights import gates
+from server.routes import departments as api
+
+
+@pytest.fixture
+def стенд(monkeypatch):
+    for mod, names in [(dept_tasks, ['_MEM_T', '_MEM_S']), (blackboard, ['_MEM'])]:
+        monkeypatch.setattr(mod, '_has_pg', lambda: False)
+        for name in names:
+            monkeypatch.setattr(mod, name, {})
+    from server import slava
+    monkeypatch.setattr(slava, 'query', AsyncMock(return_value={'sources': []}))
+    jobs, runs = {}, {}
+
+    async def enqueue(**kw):
+        key = str(len(jobs) + 1)
+        jobs[key] = dict(kw, id=key, status='queued', run_id='r' + key)
+        return jobs[key]
+
+    async def исполнитель(fid, skill):
+        return {'id': fid + '-' + skill, 'family': fid, 'status': 'deployed'}
+
+    async def суп(fid, actor):
+        return {'id': 'sup-' + fid}
+
+    async def done(n, skill, **чек):
+        job = jobs[str(n)]
+        job['status'] = 'done'
+        runs[job['run_id']] = {'verdict': {'ok': True}, 'skill_outputs': [
+            {'skill': skill, 'structured': {'итог': 'вывод-' + str(n)}},
+            {'skill': 'посторонний', 'structured': {'итог': 'не пересылать'}}],
+            'skill_records': [dict(чек, skill=skill)]}
+        await supervisor.событие_завершения(job)
+
+    monkeypatch.setattr(run_queue, 'enqueue', enqueue)
+    monkeypatch.setattr(run_queue, 'get', AsyncMock(side_effect=jobs.get))
+    monkeypatch.setattr(run_store, 'get', AsyncMock(side_effect=runs.get))
+    monkeypatch.setattr(supervisor, '_исполнитель_для', исполнитель)
+    monkeypatch.setattr(supervisor, 'супервайзер_отдела', суп)
+    monkeypatch.setattr(supervisor, '_заявка_слияния', AsyncMock())
+    monkeypatch.setattr(supervisor.run_bus, 'bus', lambda: SimpleNamespace(publish_request=AsyncMock()))
+    monkeypatch.setattr(api.audit_store, 'record', AsyncMock())
+    monkeypatch.setattr(api, 'can_see_family', lambda u, fid: fid in u['families'])
+    monkeypatch.setattr(api, 'require_level', lambda u, level: None)
+    monkeypatch.setattr(gates, 'run_allowed', AsyncMock(return_value=SimpleNamespace(allow=True)))
+    u = {'sub': 'owner', 'families': ['product', 'finance']}
+
+    async def start(plan):
+        return await api.task_create('product', {'текст': 'исходная задача', 'цепочка': plan,
+                                                'предмет': {'intake_id': 'a'}}, u)
+    return SimpleNamespace(jobs=jobs, done=done, start=start, u=u)
+
+
+def test_последовательно_не_веером(стенд):
+    async def check():
+        res = await стенд.start('competition')
+        tid = res['задача']['id']
+        assert len(стенд.jobs) == 1
+        with pytest.raises(HTTPException) as e:
+            await api.subtask_retry('product', tid, res['подзадачи'][1]['id'], стенд.u)
+        assert e.value.status_code == 409
+        await стенд.done(1, 'researcher')
+        await supervisor.событие_завершения(стенд.jobs['1'])
+        assert len(стенд.jobs) == 2
+        await стенд.done(2, 'competitive-analysis')
+        p = стенд.jobs['3']['payload']
+        assert p['actor_sub'] == 'owner'
+        assert all(x in p['user_context'] for x in [tid, 'исходная задача', 'вывод-1', 'вывод-2'])
+        assert 'не пересылать' not in p['user_context']
+        with tenancy.с_арендатором('other'):
+            assert await dept_tasks.задача(tid) is None
+    asyncio.run(check())
+
+
+@pytest.mark.parametrize('ids,вердикт', [([], 'go'), (['asm-b'], 'go'), (['asm-a'], 'no-go'), (['asm-a'], 'go')])
+def test_проверка_артефакта_и_оценки(стенд, ids, вердикт):
+    async def check():
+        await стенд.start('decision')
+        await стенд.done(1, 'researcher', entity='pm_opportunity', ids=['opp-a'])
+        await стенд.done(2, 'idea-scorer', entity='pm_assessment', ids=ids, вердикт=вердикт)
+        if ids != ['asm-a'] or вердикт != 'go':
+            assert len(стенд.jobs) == 2
+            return
+        await стенд.done(3, 'infra-planner', entity='pm_infra_plan', ids=['inf-a'],
+                         расчёт={'capex': 0, 'monthly_opex': 25, 'deployment_type': 'cloud'})
+        assert '"monthly_opex": 25' in стенд.jobs['4']['payload']['user_context']
+    asyncio.run(check())
+
+
+def test_межотдельный_возврат(стенд, monkeypatch):
+    async def check():
+        res = await стенд.start('meeting')
+        tid = res['задача']['id']
+        await стенд.done(1, 'meeting-action-items')
+        body = {'шаг': res['подзадачи'][0]['id'], 'ключ': 'brief', 'отдел': 'finance', 'поручение': 'проверить'}
+        with pytest.raises(HTTPException) as e:
+            await api.task_handoff('product', tid, body, dict(стенд.u, families=['product']))
+        assert e.value.status_code == 403
+        for слой in ['working', 'cross']:
+            await blackboard.put_fact(blackboard.family_scope('product'), 'brief', 'для проверки',
+                                      author='owner', run_id='r1', слой=слой)
+            if слой == 'working':
+                with pytest.raises(HTTPException) as e:
+                    await api.task_handoff('product', tid, body, стенд.u)
+                assert e.value.status_code == 409
+        monkeypatch.setattr(supervisor, 'декомпозировать', AsyncMock(return_value={
+            'ок': True, 'подзадачи': [{'навык': 'review'}]}))
+        out = await api.task_handoff('product', tid, body, стенд.u)
+        assert out['кому'] == 'sup-finance' and out['от'] == 'sup-product'
+        text = стенд.jobs['2']['payload']['user_context']
+        assert 'для проверки' in text and 'исходная задача' not in text and 'вывод-1' not in text
+        await стенд.done(2, 'review')
+        await blackboard.put_fact(blackboard.family_scope('finance'), 'answer', 'сверено',
+                                  author='owner', run_id='r2', слой='cross')
+        step, = await dept_tasks.подзадачи(out['задача'])
+        back = await api.task_handoff('finance', out['задача'], {'шаг': step['id'], 'ключ': 'answer',
+                                                               'отдел': 'other'}, стенд.u)
+        assert back['ответ'] and back['задача'] == tid
+        fact, = await blackboard.load(blackboard.family_scope('product'), слой='working')
+        card = await api.task_card('product', tid, стенд.u)
+        assert card['результаты'][0]['run_id'] == 'r1'
+        assert card['ответы'] == [{'поручение': out['задача'], 'результат': 'сверено', 'run_id': 'r2'}]
+        assert fact['author'] == 'sup-product'
+    asyncio.run(check())

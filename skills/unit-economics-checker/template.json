@@ -319,8 +319,12 @@
         "from": "data",
         "entity": "pm_infra_plan",
         "fields": [
+          "intake_id",
+          "deployment_type",
+          "currency",
+          "capex",
           "monthly_opex",
-          "tco"
+          "tco_5year"
         ]
       },
       {

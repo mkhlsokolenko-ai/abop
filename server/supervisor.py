@@ -180,6 +180,20 @@ async def запустить_подзадачу(отдел: str, task_id: str, �
         return {"статус": "эскалация", "почему": "нет исполнителя с навыком"}
     задача = await dept_tasks.задача(task_id) or {}
     контекст = _контекст_подзадачи(задача.get("текст") or "", предмет, под.get("вид") or "")
+    if под.get("маршрут"):
+        from . import dept_chain
+        from .rights import gates
+        try:
+            if (not actor_sub or исп.get("family") != отдел or исп.get("role") == "supervisor"
+                    or not (await gates.run_allowed("run_start", actor_sub, исп)).allow):
+                raise ValueError("нет права запуска исполнителя")
+            контекст += await dept_chain.контекст(под)
+        except ValueError as ex:
+            await dept_tasks.обновить_подзадачу(под["id"], статус="эскалация", причины=[str(ex)])
+            return {"статус": "эскалация", "почему": str(ex)}
+    if отдел == "product":
+        from . import dept_memory
+        контекст += await dept_memory.инструкции(отдел, под["навык"])
     репо = str((предмет or {}).get("репо") or (предмет or {}).get("repo") or "").strip()
     if репо:
         from . import worktrees
@@ -213,9 +227,9 @@ async def запустить_подзадачу(отдел: str, task_id: str, �
                                           # P0-5: объяснение прогона называет источник правды.
                                           "источник": f"подзадача отдела «{отдел}»",
                                           "trace_id": current_trace_id()})
-    await run_bus.bus().publish_request(job, current_trace_id())
     await dept_tasks.обновить_подзадачу(под["id"], агент=исп["id"], прогон=job["id"],
                                         попытка=int(под.get("попытка") or 0) + 1, статус="в очереди")
+    await run_bus.bus().publish_request(job, current_trace_id())
     return {"статус": "в очереди", "агент": исп["id"], "job_id": job["id"]}
 
 
@@ -248,10 +262,18 @@ async def проверить_подзадачу(под: dict) -> dict:
                            "или входа (живой цикл 25.11: период предмета вырезал снапшот)")
         elif not any(o.get("structured") for o in выходы):
             причины.append("выход навыка не структурирован — артефакта на доске нет")
+        if not причины and под.get("маршрут"):
+            from . import dept_chain
+            try:
+                dept_chain.результат(под, full)
+            except ValueError as ex:
+                причины.append(str(ex))
         if причины:
             причины.append("run_id: " + (run_id or "—"))
     if not причины:
-        row = await dept_tasks.обновить_подзадачу(под["id"], статус="выполнено")
+        row = await dept_tasks.обновить_подзадачу(под["id"], статус="выполнено", причины=[])
+        if под.get("маршрут"):
+            await dept_chain.следующий(под, job)
         await audit_store.record("супервайзер", "dept.dod.ok", под["id"],
                                  {"задача": под["task_id"], "прогон": job_id})
         await _заявка_слияния(под, job_id)
@@ -273,6 +295,9 @@ async def возобновить(под: dict, отдел: str, предмет: 
         await dept_tasks.обновить_подзадачу(под["id"], статус="эскалация",
                                             причины=под.get("причины") or ["попытки исчерпаны"])
         return {"статус": "эскалация"}
+    if под.get("маршрут"):
+        from . import dept_chain
+        return await dept_chain.запуск(await dept_tasks.задача(под["task_id"]), под, actor, actor_sub)
     return await запустить_подзадачу(отдел, под["task_id"], под, предмет, actor, actor_sub)
 
 
