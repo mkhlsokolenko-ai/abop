@@ -174,11 +174,16 @@ async def delete(user_sub: str, thread_id: int) -> bool:
     if not await owns(user_sub, thread_id):
         return False
     if not _has_pg():
+        from . import chat_attachments_store as attachments
+        for item in await attachments.список(user_sub, thread_id):
+            await attachments.убрать(user_sub, thread_id, item["id"])
         _MEM_THREADS.pop(int(thread_id), None)
         _MEM_MSGS.pop(int(thread_id), None)
         return True
     from .db import _conn
     async with _conn() as conn:
+        await conn.execute("DELETE FROM web_chat_attachment WHERE thread_id=%s AND owner=%s",
+                           (int(thread_id), user_sub))
         await conn.execute("DELETE FROM chat_threads WHERE id=%s AND user_sub=%s AND tenant=%s",
                            (int(thread_id), user_sub, tenancy.текущий()))
     return True

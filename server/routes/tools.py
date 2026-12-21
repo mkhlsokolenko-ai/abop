@@ -177,7 +177,7 @@ async def tool_run(id: str, body: dict, u: dict = Depends(user)) -> dict:
     должен увидеть текст, а не 500.
     """
     семья = str(u.get("department") or "")
-    from .. import common_tools, skill_tools
+    from .. import chat_tools, common_tools, skill_tools
     if id in skill_tools.COMMON:
         # тир 1 — в процессе, без песочницы и сети: мгновенный расчётный ответ человеку
         вход = dict(body.get("вход") if isinstance(body.get("вход"), dict) else {})
@@ -197,6 +197,8 @@ async def tool_run(id: str, body: dict, u: dict = Depends(user)) -> dict:
         out = await asyncio.to_thread(department_tools.вызвать_эфемерно, тул, вход)
     except RuntimeError as ex:
         return {"ok": False, "ошибка": str(ex)[:800], "артефакты": []}
+    if ошибка := chat_tools.ошибка_ответа(out):
+        return {"ok": False, "ошибка": ошибка, "артефакты": []}
     вых = out.pop("файлы", None) or {}
     карточки, потеряны = [], []
     if вых:

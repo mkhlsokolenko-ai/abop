@@ -392,6 +392,11 @@ async def _учёт(u: dict, resp: dict) -> None:
         pass
 
 
+def ошибка_ответа(out: dict) -> str:
+    причина = out.get("ошибка") or out.get("error")
+    return str(причина or ("Инструмент не выполнил операцию" if out.get("ok") is False else ""))[:800]
+
+
 def _исход(out: str) -> str:
     """Исход по тексту наблюдения — те же признаки, что run_tool ставит в спан (abop.tool.outcome)."""
     s = str(out).lstrip()
@@ -401,7 +406,16 @@ def _исход(out: str) -> str:
         return "dry_run"
     if "не разрешён" in s:
         return "denied"
-    if s.startswith(("ошибка инструмента", "тул «", '{"error"')):
+    if s.startswith("{"):
+        try:
+            data = json.loads(s)
+        except ValueError:
+            if s.startswith(('{"error"', '{"ошибка"')):
+                return "error"
+        else:
+            if isinstance(data, dict) and ошибка_ответа(data):
+                return "error"
+    if s.startswith(("ошибка инструмента", "тул «")):
         return "error"
     return "ok"
 

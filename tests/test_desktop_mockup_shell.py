@@ -207,7 +207,7 @@ def test_личные_списки_избранное_шаблоны_проек�
     живут в браузере); вёрстка и места — мокаповские."""
     for кусок in ("abop113.stars", "lstar13", "handover13", "pass13", "abop113.tpl",
                   "saveTpl13", "tpl13", "abop113.projects", "assignP13", "projectChat13",
-                  "pendProject13"):
+                  "t.projectDraft13", "c.projectDraft13"):
         assert кусок in WIRE, "личные списки потеряли: " + кусок
     assert "liveStars13.has(String(m.id))" in WIRE, "вкладка «Избранное» не фильтрует живые прогоны"
     assert "Проверь результат №" in WIRE, "«Передать агенту» не готовит черновик поручения"

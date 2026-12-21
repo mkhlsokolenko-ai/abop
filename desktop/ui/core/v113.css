@@ -311,6 +311,10 @@ nav .chBlock .history.on{background:var(--soft)}
 nav .chMore{color:var(--accent-ink);background:var(--accent-dim);justify-content:center;margin:4px 0 6px;min-height:32px;font-weight:600}
 nav .chMore:hover,nav .chMore:focus-visible{background:color-mix(in srgb,var(--accent) 24%,transparent)}
 nav .history .col{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#chBlock13 .history,#chList13 .history{display:flex;align-items:center}
+#chBlock13 .history .col,#chList13 .history .col{flex:1;min-width:0;text-align:left;padding-inline:4px}
+#chBlock13 .history .mark{opacity:1;gap:2px}
+#chBlock13 .history .mark .rename13{display:none}
 .history .mark{display:inline-flex;gap:6px;margin-left:auto;flex:none;color:var(--text-3);opacity:0;transition:opacity .15s}
 nav .history:hover .mark,nav .history:focus-visible .mark,nav .history.on .mark,nav .history:has(.mark [data-a].on) .mark{opacity:1}
 nav .history .mark [data-a]{display:inline-flex;align-items:center;padding:2px 4px;min-height:22px;color:var(--text-3);font-size:12px;line-height:1;border-radius:6px;cursor:pointer}

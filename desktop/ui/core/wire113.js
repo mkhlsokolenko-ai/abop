@@ -141,9 +141,9 @@ function liveARemember13(agent_id) {
 }
 const liveMsgRun13 = new Map();     // id сообщения → {run_id, agent_id, agent_name} (карточка прогона)
 const liveJob13 = new Map();        // id сообщения → {job_id, agent_id, thread_id} (идущий прогон)
-const liveAttIds13 = new Map();     // имя файла → id вложения (DELETE при снятии чипа)
+const preparing13 = new WeakSet();
 const pendFiles13 = new Map();      // черновик без нити → [{name, file}] (загрузятся с первым поручением)
-let pendProject13 = null;           // проект, прицепленный к будущему чату (найдёт нить при первой отправке)
+let deleteTarget13 = null;
 
 // Конверсия живых сущностей в форму мокапа. Мокап рисует как умеет — наша задача,
 // чтобы поля совпали, а не чтобы рисовалось по-своему.
@@ -742,7 +742,8 @@ let liveRuns = null;                     // null — не грузили; [] —
 let liveRunsRunning = [];                // задания в очереди/в работе (сводка /runs/list, running)
 async function loadRuns() {
   const р = await api("/api/modules/runs/list?limit=60").catch(() => null);
-  liveRunsRunning = (р && р["running"]) || [];
+  if (!Array.isArray(р) && !Array.isArray(р?.runs)) return false;
+  if (Array.isArray(р["running"])) liveRunsRunning = р["running"];
   const список = (р && (Array.isArray(р) ? р : р["runs"])) || [];
   liveRuns = список.map((r) => ({
     _live: true, id: r.id, aid: r.agent_name || r.agent_id || "агент",
@@ -755,6 +756,7 @@ async function loadRuns() {
     org: 0, per: 0, src: [], files: [], model: 0,
     created: r.created_at || "",
   }));
+  return true;
 }
 const superRunsList13 = runsList13;
 runsList13 = () => {
@@ -774,7 +776,7 @@ runsList13 = () => {
     return (бег ? '<b class="row">Выполняется</b>' + бег : "")
       + (ф.map((m) => log13("detail:" + m.id, m.title,
       "№" + но(m.id) + " · " + m.aid + (дата(m.created) ? " · " + дата(m.created) : ""),
-      m.runState === "partial" ? "gold13" : "green13",
+      m.runState === "clean" ? "green13" : "gold13",
       badge(m) + '<span class="currency">' + money(m.cost) + "</span>"
       // хвост паритета 15.12: у строки мокапа было действие справа («Скачать PDF» готовому) —
       // живой журнал рисовал строки без действий, PDF прятался в карточке
@@ -1083,12 +1085,12 @@ const superFilterRows = filterRows;
 filterRows = () => {
   if (view !== "results" || !liveRuns) return superFilterRows();
   let ms = liveRuns.filter((m) => [m.q, m.id, m.aid].join(" ").toLowerCase().includes(rquery.toLowerCase()));
-  if (tab === 1) ms = ms.filter((m) => m.runState !== "partial");
+  if (tab === 1) ms = ms.filter((m) => m.runState === "clean");
   if (tab === 2) ms = ms.filter((m) => m.runState === "partial");
   if (tab === 3) ms = ms.filter((m) => liveStars13.has(String(m.id)));
   return ms.map((m) => entry("result:" + m.id, m.title,
     m.aid + " · №" + String(m.id).split("-").at(-1) + (дата(m.created) ? " · " + дата(m.created) : ""),
-    "doc", m.runState === "partial" ? tag("Неполные данные") : tag("Проверено"))).join("")
+    "doc", m.runState === "partial" ? tag("Есть замечания") : tag(m.runState === "clean" ? "Проверено" : "Без проверки"))).join("")
     || empty(tab === 3 ? "В избранном пусто — звезда ставится в карточке прогона." : "Результатов нет — запустите агента в чате.");
 };
 
@@ -1490,7 +1492,7 @@ health14 = () => {
     ["Обнаружено сегодня", fresh.length, "Новые группы находок", "metric:fresh"],
     ["Решено сегодня", done.length, "по реестру находок", "metric:done"],
     ["Открыто на конец дня", active.length, "Остаётся в работе", "metric:active"],
-    ["Отчёты", (liveRuns || []).filter((m) => m.runState !== "partial").length, "готовые прогоны", "go:results"],
+    ["Отчёты", (liveRuns || []).filter((m) => m.runState === "clean").length, "готовые прогоны", "go:results"],
   ];
   return '<div class="health14" style="--cards:' + line.length + '">'
     + line.map(([l, n, d, k], i) => b(k, "<span>" + l + "</span><strong>" + n + "</strong>" + (i === 0 ? "<i></i>" : "") + "<small>" + d + "</small>")).join("") + "</div>";
@@ -1993,10 +1995,10 @@ async function liveMethApply13(i) {
 // и шторка висела: без содержимого, без кнопки «Закрыть» и без автоскладывания.
 const superGroup13 = group13;
 group13 = (i) => {
-  if (i === 1 && liveRuns) return liveRuns.slice(0, 8).map((m) => log13("detail:" + m.id, m.title, "№" + String(m.id).split("-").at(-1) + " · " + m.aid, m.runState === "partial" ? "gold13" : "green13"));
+  if (i === 1 && liveRuns) return liveRuns.slice(0, 8).map((m) => log13("detail:" + m.id, m.title, "№" + String(m.id).split("-").at(-1) + " · " + m.aid, m.runState === "clean" ? "green13" : "gold13"));
   if (i === 2 && liveFindings13) return liveFindings13.items.slice(0, 8).map((c, x) => log13("find13:" + x, String(c["check"] || "находка"), [c["cls"], c["severity"]].filter(Boolean).join(" · "), c["severity"] === "высокая" ? "gold13" : "green13"));
   if (i === 5 && liveQueue) return liveQueue.slice(0, 8).map((з) => gateCard(з));
-  if (i === 4 && liveRuns) return liveRuns.filter((m) => m.runState !== "partial").slice(0, 8).map((m) => log13("result:" + m.id, m.title, m.aid + " · №" + String(m.id).split("-").at(-1), "green13"));
+  if (i === 4 && liveRuns) return liveRuns.filter((m) => m.runState === "clean").slice(0, 8).map((m) => log13("result:" + m.id, m.title, m.aid + " · №" + String(m.id).split("-").at(-1), "green13"));
   return superGroup13(i);
 };
 // Страховка складывания: даже если будущая правка снова уронит рендер панели, show13 не
@@ -2098,13 +2100,13 @@ let liveCaps13 = { tools: false };      // что умеет релей чата
 let liveThrTools13 = ls13("abop113.chattools", {}) || {};   // разговор → [id тулов]: на весь разговор
 let liveChatTools13 = null, chatToolsKey13 = "";   // каталог чат-тулов (быстрый список и чипы)
 function thrToolsKey13() { return liveIds.has(c) ? String(liveIds.get(c)) : "draft"; }
-function thrTools13(t) { return liveThrTools13[t && liveIds.has(t) ? String(liveIds.get(t)) : thrToolsKey13()] || []; }
+function thrTools13(t = c) { return liveIds.has(t) ? liveThrTools13[String(liveIds.get(t))] || [] : t.draftTools13 || []; }
 function thrToolCard13(ид) {
   return (liveTools13 || []).find((x) => x.id === ид) || (liveChatTools13 || []).find((x) => x.id === ид) || null;
 }
 function thrToolToggle13(ид) {
   const ключ = thrToolsKey13();
-  const выбор = liveThrTools13[ключ] || (liveThrTools13[ключ] = []);
+  const выбор = liveIds.has(c) ? (liveThrTools13[ключ] ||= []) : (c.draftTools13 ||= []);
   const k = выбор.indexOf(ид);
   if (k >= 0) выбор.splice(k, 1); else выбор.push(ид);
   prefSave13("abop113.chattools", liveThrTools13);
@@ -2919,7 +2921,7 @@ function liveDay13() {
       || empty("Сегодня тихо — очередь пуста."))
     + box10("Прогоны · " + прог.length,
       прог.slice(0, 8).map((m) => log13("detail:" + m.id, m.title, "№" + но(m.id) + " · " + m.aid,
-        m.runState === "partial" ? "gold13" : "green13")).join("")
+        m.runState === "clean" ? "green13" : "gold13")).join("")
       || empty("Прогонов сегодня не было."))
     + box10("Расход за сутки",
       help8(spend ? "₽ " + факт + " по вашим прогонам, из них в облако — ₽ " + Math.round(spend["уход_руб"] || 0)
@@ -3255,16 +3257,29 @@ async function livePoll13() {
   await livePollRuns13();
 }
 // прогон завершился, пока вкладка была открыта: был в «Выполняется» — ушёл из очереди
+const watchJobs13 = new Map();
+let pollingJobs13 = false;
 async function livePollRuns13() {
-  if (!liveRuns) return;
-  const бежали = new Map((liveRunsRunning || []).map((j) => [String(j["job_id"]), String(j["agent_name"] || j["agent_id"] || "агент")]));
-  await loadRuns();
-  if (!бежали.size) return;
-  const теперь = new Set((liveRunsRunning || []).map((j) => String(j["job_id"])));
-  const готово = [...бежали].filter(([id]) => !теперь.has(id)).map(([, имя]) => имя);
-  if (готово.length) известить13("прогон",
-    готово.length === 1 ? "Прогон завершён · " + готово[0] : "Прогонов завершено: " + готово.length,
-    готово.slice(0, 3).join(", ") + " · журнал «Прогоны»", "go:runs", "green13");
+  if (pollingJobs13) return;
+  pollingJobs13 = true;
+  try {
+    for (const j of liveRunsRunning) if (j.job_id) watchJobs13.set(String(j.job_id), j.agent_name || j.agent_id || "агент");
+    if (!await loadRuns()) return;
+    const active = new Set(liveRunsRunning.map(j => String(j.job_id)));
+    for (const [id, name] of watchJobs13) {
+      if (active.has(id)) continue;
+      const job = await api("/api/modules/agents/jobs/" + encodeURIComponent(id)).catch(e => ({ok: false, missing: [403, 404].includes(e.status)}));
+      if (!job || job.ok === false) {
+        if (job?.missing) watchJobs13.delete(id);
+        continue;
+      }
+      if (!["done", "failed", "cancelled"].includes(job.status)) continue;
+      watchJobs13.delete(id);
+      const ok = job.status === "done" && !job.error;
+      const title = ok ? "Прогон завершён" : job.status === "cancelled" ? "Прогон отменён" : "Ошибка прогона";
+      известить13("прогон", title + " · " + name, name, job.run_id ? "detail:" + job.run_id : "go:runs", ok ? "green13" : "gold13");
+    }
+  } finally { pollingJobs13 = false; }
 }
 
 // ── живые действия (перехват роутера мокапа) ────────────────────────────────────────────────────
@@ -3330,7 +3345,7 @@ function liveAct(key) {
   if (key === "csv13" && liveRuns) {
     const строки = [["id", "агент", "дата", "стоимость, ₽", "итог"]]
       .concat(liveRuns.map((m) => [m.id, m.aid, m.created, m.cost,
-        m.runState === "partial" ? "замечания" : "проверено"]));
+        m.runState === "partial" ? "замечания" : m.runState === "clean" ? "проверено" : "без проверки"]));
     const csv = "﻿" + строки.map((r) => r.map((v) => '"' + String(v).replaceAll('"', '""') + '"').join(";")).join("\n");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
@@ -3432,14 +3447,11 @@ function liveAct(key) {
   }
   // ── вложения: скрепка и снятие чипа (файл уходит из контекста диалога на сервере) ──
   if (a === "file" && ME && ME.authed) { liveAttachPick13(); return true; }
+  if (a === "retryFiles13") { if (!preparing13.has(c)) void flushFiles13(c); return true; }
   if (a === "rm") {
-    const имя = c.files && c.files[+n];
-    const id = имя != null ? liveAttIds13.get(имя) : undefined;
-    if (id === undefined && !(pendFiles13.get(c) || []).some((x) => x.name === имя)) return false;  // демо-чип — мокап сам
-    if (id != null) void api(M + "/threads/" + liveIds.get(c) + "/files/" + id, { method: "DELETE" }).catch(() => {});
-    else { const q = pendFiles13.get(c); const k = q.findIndex((x) => x.name === имя); if (k >= 0) q.splice(k, 1); }
-    c.files.splice(+n, 1);
-    if (view === "chat") render("chat");
+    const t = c, item = t.attachments13?.[+n];
+    if (!item) return false;
+    if (!t.uploading13 && !preparing13.has(t)) void removeFile13(t, item);
     return true;
   }
   // ── остановка живого прогона: подтверждение рисует мокап, отмену задания делаем мы ──
@@ -3573,9 +3585,8 @@ function liveAct(key) {
   }
   if (a === "project" && liveRuns) { liveProject13(+n); return true; }
   if (a === "projectChat13") {                   // новый чат проекта: нить родится с первым поручением
-    pendFiles13.delete(c);
-    superAct("new");
-    pendProject13 = +n;
+    liveAct("new");
+    c.projectDraft13 = +n;
     document.querySelector("#dlg")?.close();
     focusChat();
     notify12("Новый чат проекта «" + (projectNames[+n] || "проект") + "» — напишите поручение");
@@ -3585,13 +3596,19 @@ function liveAct(key) {
   if (a === "renCh" && threads[+n] && liveIds.has(threads[+n])) { liveRenameModal13(+n); return true; }
   if (a === "autotitle13" && threads[+n] && liveIds.has(threads[+n])) { void liveAutotitle13(+n); return true; }
   if (a === "renSave13" && threads[+n] && liveIds.has(threads[+n])) { void liveRename13(+n); return true; }
-  if (a === "delCh" && threads[+n] && liveIds.has(threads[+n])) {
-    display8("Удалить чат?",
-      help8("«" + (threads[+n].title || "Новый чат") + "» и вся переписка будут удалены безвозвратно."),
-      b("delSure13:" + n, "Удалить", "close", "warnBtn13") + out("close", "Отмена"));
+  if (a === "delCh") {
+    const t = threads[+n];
+    if (!t) return true;
+    deleteTarget13 = t;
+    display8("Удалить чат?", help8("«" + (t.title || "Новый чат") + "» и вся переписка будут удалены безвозвратно."),
+      b("delSure13", "Удалить", "close", "warnBtn13") + out("close", "Отмена"));
     return true;
   }
-  if (a === "delSure13" && threads[+n] && liveIds.has(threads[+n])) { void liveDelete13(+n); return true; }
+  if (a === "delSure13") {
+    const t = deleteTarget13;
+    if (t && threads.includes(t)) void liveDelete13(t);
+    return true;
+  }
   // звезда/булавка живого чата — личные, переживают перезагрузку (мокап держал их в памяти)
   if ((a === "starCh" || a === "pinCh") && threads[+n] && liveIds.has(threads[+n])) {
     const t = threads[+n]; const f = liveChFlags13[liveIds.get(t)] || (liveChFlags13[liveIds.get(t)] = {});
@@ -3609,11 +3626,9 @@ function liveAct(key) {
   // новый чат: чистый разговор с Ассистентом (без демо-команды и «подключённого» клиента),
   // черновик без нити и его неприкаянные файлы уходят вместе
   if ((a === "new" || a === "clear") && ME && ME.authed) {
-    pendFiles13.delete(c);
     superAct(key);                        // мокап: черновик в threads + fresh()
     c.team = false; c.agent = -1; c.org = liveNoOrg13; c.per = liveAnyPer13;
     c.src = []; c.manual = false;
-    if (liveThrTools13["draft"]) { delete liveThrTools13["draft"]; prefSave13("abop113.chattools", liveThrTools13); }
     return true;
   }
   if (a === "detail" && liveRuns && liveRuns.some((m) => String(m.id) === n)) {
@@ -3881,15 +3896,16 @@ async function openThread(i) {
   const дог = await api(M + "/threads/" + id + "/catchup").catch(() => null);
   const [история, файлы] = await Promise.all([
     api(M + "/threads/" + id + "/messages").catch(() => []),
-    api(M + "/threads/" + id + "/files").catch(() => []),
+    api(M + "/threads/" + id + "/files").catch(() => null),
   ]);
-  if (actSeq13 !== тик) return;         // человек уже щёлкнул дальше — не затираем его экран
+  if (actSeq13 !== тик || !threads.includes(t)) return;         // человек уже щёлкнул дальше — не затираем его экран
   // сайдкар отдаёт список сообщений, веб-версия (платформенный /api/chat) — конверт {messages}
   t.messages = toMessages(Array.isArray(история) ? история : ((история && история.messages) || []));
   // вложения нити = то, что сейчас в контексте разговора (чипы в композере)
-  t.files = (файлы || []).map((f) => f.name);
-  liveAttIds13.clear();
-  (файлы || []).forEach((f) => liveAttIds13.set(f.name, f.id));
+  if (Array.isArray(файлы) && !t.uploading13 && !preparing13.has(t)) {
+    t.attachments13 = [...файлы.map(f => ({ name: f.name, id: f.id, state: "Принят" })), ...(pendFiles13.get(t) || [])];
+    t.files = t.attachments13.map(x => x.name);
+  }
   c = t; render("chat");
 }
 
@@ -3964,26 +3980,33 @@ function runText13(run) {
 }
 
 // ── вложения: скрепка композера → attach-file (текст файла уходит в контекст диалога) ────────────
-const b64_13 = (blob) => new Promise((ok) => {
-  const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(",")[1] || ""); fr.readAsDataURL(blob);
+const b64_13 = (blob) => new Promise((ok, fail) => {
+  const fr = new FileReader();
+  fr.onerror = fr.onabort = () => fail(new Error("Не удалось прочитать файл"));
+  fr.onload = () => ok(String(fr.result).split(",")[1] || ""); fr.readAsDataURL(blob);
 });
-async function liveAttachFiles13(files) {
-  let счёт = 0;
-  for (const f of files) {
-    if (liveIds.has(c)) {
-      const r = await api(M + "/threads/" + liveIds.get(c) + "/attach-file", {
-        method: "POST", body: JSON.stringify({ name: f.name, data_b64: await b64_13(f) }),
-      }).catch(() => null);
-      if (!r || !r.ok) { notify12("Файл «" + f.name + "» не прикрепился: " + ((r && r.error) || "сеть")); continue; }
-      liveAttIds13.set(f.name, r.id);
-    } else {                                  // нити ещё нет — файлы доедут с первым поручением
-      if (!pendFiles13.has(c)) pendFiles13.set(c, []);
-      pendFiles13.get(c).push({ name: f.name, file: f });
+async function removeFile13(t, item) {
+  t.uploading13 = true;
+  try {
+    if (item.id != null) {
+      const r = await api(M + "/threads/" + liveIds.get(t) + "/files/" + item.id, { method: "DELETE" });
+      if (r?.ok === false) throw new Error("отказ сервера");
     }
-    c.files.push(f.name); счёт++;
-  }
-  if (счёт) notify12(счёт > 1 ? "Прикреплено файлов: " + счёт : "Файл в контексте диалога");
-  if (view === "chat") render("chat");
+    t.attachments13 = t.attachments13.filter(x => x !== item);
+    t.files = t.attachments13.map(x => x.name);
+    pendFiles13.set(t, (pendFiles13.get(t) || []).filter(x => x !== item));
+  } catch { notify12("Не удалось убрать файл. Повторите удаление"); }
+  finally { t.uploading13 = false; if (c === t && view === "chat") render("chat"); }
+}
+async function liveAttachFiles13(files) {
+  const t = c;
+  if (t.uploading13 || preparing13.has(t)) return notify12("Дождитесь загрузки файлов");
+  const items = Array.from(files, file => ({ name: file.name, file, state: "К отправке" }));
+  (t.attachments13 ||= []).push(...items);
+  t.files = t.attachments13.map(x => x.name);
+  pendFiles13.set(t, [...(pendFiles13.get(t) || []), ...items]);
+  if (liveIds.has(t)) await flushFiles13(t);
+  else if (view === "chat") render("chat");
 }
 function liveAttachPick13() {
   const inp = document.createElement("input");
@@ -4013,16 +4036,29 @@ document.addEventListener("drop", (e) => {
   e.preventDefault();
   void liveAttachFiles13(files);
 });
-async function flushFiles13(id) {
-  const очередь = pendFiles13.get(c) || [];
-  pendFiles13.delete(c);
-  for (const { name, file } of очередь) {
-    const r = await api(M + "/threads/" + id + "/attach-file", {
-      method: "POST", body: JSON.stringify({ name, data_b64: await b64_13(file) }),
-    }).catch(() => null);
-    if (r && r.ok) liveAttIds13.set(name, r.id);
-    else notify12("Файл «" + name + "» не прикрепился: " + ((r && r.error) || "сеть"));
-  }
+async function flushFiles13(t) {
+  const queue = pendFiles13.get(t) || [];
+  if (!queue.length) return !t.uploading13;
+  if (t.uploading13) return false;
+  t.uploading13 = true;
+  try {
+    for (const item of queue) {
+      item.state = "Загружается";
+      if (c === t && view === "chat") render("chat");
+      try {
+        const r = await api(M + "/threads/" + liveIds.get(t) + "/attach-file", {
+          method: "POST", body: JSON.stringify({ name: item.name, data_b64: await b64_13(item.file) }),
+        });
+        if (!r?.ok || r.id == null) throw new Error("нет подтверждения");
+        item.id = r.id; item.state = "Принят"; delete item.file;
+      } catch { item.state = "Не загрузился"; }
+    }
+    const failed = queue.filter(x => x.id == null);
+    if (!failed.length) { pendFiles13.delete(t); return true; }
+    pendFiles13.set(t, failed);
+    if (c === t) notify12("Не загружено файлов: " + failed.length + ". Повторите отправку или уберите их крестиком");
+    return false;
+  } finally { t.uploading13 = false; if (c === t && view === "chat") render("chat"); }
 }
 
 // ── PDF прогона и «Сделать регулярным» — живые аналоги демо-кнопок мокапа ────────────────────────
@@ -4075,24 +4111,16 @@ async function liveSchedGo13() {
   if (view === "cabinet") render("cabinet");
 }
 
-// ── треды: переименование/удаление в панели «Все чаты» (возврат утерянного) ──────────────────────
-const superChRender13 = chRender13;
-chRender13 = () => {
-  superChRender13();
-  // поверх мокаповских строк: ✎ и ✕ только у живых чатов
-  const список = document.querySelector("#chList13");
-  if (!список) return;
-  список.querySelectorAll(".history").forEach((строка) => {
-    const btn = строка.querySelector('[data-a^="thread:"]');
-    const mark = строка.querySelector(".mark");
-    if (!btn || !mark) return;
-    const j = +btn.dataset.a.split(":")[1];
-    const t = threads[j];
-    if (!t || !liveIds.has(t)) return;
-    mark.insertAdjacentHTML("afterbegin",
-      '<span data-a="renCh:' + j + '" role="button" tabindex="-1" class="star13" title="Переименовать чат">✎</span>'
-      + '<span data-a="delCh:' + j + '" role="button" tabindex="-1" class="star13" title="Удалить чат">✕</span>');
-  });
+// Общая строка «Недавних» и поиска: действия рядом с кнопкой открытия, не внутри неё.
+chRow13 = (t) => {
+  const j = threads.indexOf(t);
+  const name = t.title || "Новый чат";
+  return '<div class="history' + (view === 'chat' && t === c ? ' on' : '') + '">'
+    + b('thread:' + j, esc(name), '', 'col', name) + '<span class="mark">'
+    + (liveIds.has(t) ? b('renCh:' + j, '✎', '', 'rename13', 'Переименовать чат') : '')
+    + b('pinCh:' + j, pinIcon, '', t.pin ? 'on' : '', t.pin ? 'Открепить чат' : 'Закрепить чат')
+    + b('starCh:' + j, t.star ? '★' : '☆', '', t.star ? 'on' : '', t.star ? 'Снять отметку' : 'Отметить чат')
+    + b('delCh:' + j, '✕', '', 'delete13', 'Удалить чат «' + name + '»') + '</span></div>';
 };
 function liveRenameModal13(j) {
   const t = threads[j];
@@ -4120,15 +4148,33 @@ async function liveAutotitle13(j) {
   if (r && r.ok && поле) { поле.value = r.title; notify12("Название предложено — можно поправить и сохранить"); }
   else notify12("Не вышло предложить название");
 }
-async function liveDelete13(j) {
-  const t = threads[j];
-  try { await api(M + "/threads/" + liveIds.get(t), { method: "DELETE" }); }
-  catch (e) { return notify12("Не вышло: " + (e && e.message || "сеть")); }
+async function liveDelete13(t) {
+  if (preparing13.has(t) || t.uploading13 || t.messages.some(m => m.status === "running")) {
+    return notify12("Дождитесь окончания загрузки или остановите выполнение перед удалением");
+  }
+  deleteTarget13 = null;
   const tid = liveIds.get(t);
-  if (tid != null && liveThrTools13[String(tid)]) { delete liveThrTools13[String(tid)]; prefSave13("abop113.chattools", liveThrTools13); }
-  document.querySelector("#dlg")?.close();
-  threads = threads.filter((x) => x !== t);
-  if (c === t) { c = threads[0] || fresh(); render(view === "chat" ? "chat" : view); }
+  if (tid != null) {
+    try {
+      const r = await api(M + "/threads/" + encodeURIComponent(tid), { method: "DELETE" });
+      if (!r || r.ok !== true) throw new Error("сервер не подтвердил удаление");
+    } catch (e) {
+      if (!deleteTarget13) deleteTarget13 = t;
+      return notify12("Чат не удалён: " + e.message);
+    }
+    for (const [key, map] of [["chflags", liveChFlags13], ["chattools", liveThrTools13], ["projects", liveProj13.t]]) {
+      if (Object.hasOwn(map, tid)) { delete map[tid]; prefSave13("abop113." + key, key === "projects" ? liveProj13 : map); }
+    }
+    liveThrSkills13.delete(tid);
+  }
+  pendFiles13.delete(t);
+  if (!deleteTarget13 && document.querySelector('#dlg [data-a="delSure13"]')) document.querySelector("#dlg").close();
+  threads = threads.filter(x => x !== t);
+  for (let i = history111.length - 1; i >= 0; i--) if (history111[i].thread === t) history111.splice(i, 1);
+  if (c === t) {
+    c = fresh(); c.team = false; c.org = liveNoOrg13; c.per = liveAnyPer13;
+    render(view);
+  }
   refreshChBlock13();
   if (chOpen13) chRender13();
   notify12("Чат удалён");
@@ -4444,6 +4490,7 @@ function liveПоказатьПодбор13(m, t, q, d) {
 async function livePickRun13(mid, agentId) {
   const з = liveMsg13(mid); if (!з) return;
   const { m, t } = з;
+  if (!m.pick13 || m.pick13.закрыта) return;
   const idАгента = decodeURIComponent(String(agentId || ""));
   const j = liveAIds13.indexOf(idАгента);
   if (j < 0) { notify12("Агент «" + idАгента + "» не в вашем каталоге — выберите другого в «Исполнителе»"); return; }
@@ -4489,6 +4536,8 @@ async function livePickBuild13(mid) {
   await liveRun13(m, t, { agent_id: String(r.agent_id), context: [liveCtx13(t), p.текст || m.q].filter(Boolean).join("\n\n"), no_cache: false });
 }
 async function liveSend() {
+  const t = c;
+  if (preparing13.has(t) || t.uploading13) return notify12("Дождитесь загрузки файлов");
   const q = (c.draft || "").trim();
   if (/^\/(report|отчет|отчёт)$/i.test(q)) {    // «/отчёт» — PDF последнего живого прогона
     c.draft = ""; render("chat"); return liveLastReport13();
@@ -4504,35 +4553,42 @@ async function liveSend() {
   if (!q && !c.files.length) return;
   // 15.12 · поле ввода НЕ блокируется на время работы агента: сообщения уходят параллельно,
   // каждое со своей строкой размышления (слово владельца «чат не блокируется»)
+  preparing13.add(t);
+  let sent13;
   try {
     // нить: если живой id ещё нет — создаём (заголовок из первых слов поручения)
-    if (!liveIds.has(c)) {
-      const т = await api(M + "/threads", { method: "POST", body: JSON.stringify({ title: (q || c.files.join(", ")).slice(0, 48) }) });
-      liveIds.set(c, т.id);
-      const скиллы = liveThrSkills13.get(c);    // выбранные до создания нити — доезжают с ней
+    if (!liveIds.has(t)) {
+      const т = await api(M + "/threads", { method: "POST", body: JSON.stringify({ title: (q || t.files.join(", ")).slice(0, 48) }) });
+      liveIds.set(t, т.id);
+      const скиллы = liveThrSkills13.get(t);    // выбранные до создания нити — доезжают с ней
       if (скиллы && скиллы.length) {
         liveThrSkills13.set(т.id, [...скиллы]);
-        liveThrSkills13.delete(c);
+        liveThrSkills13.delete(t);
         await api(M + "/threads/" + encodeURIComponent(т.id), { method: "PATCH", body: JSON.stringify({ skills: скиллы }) }).catch(() => null);
       }
-      const тулы = liveThrTools13["draft"];      // инструменты разговора, выбранные до создания нити
+      const тулы = t.draftTools13;      // инструменты разговора, выбранные до создания нити
       if (тулы && тулы.length) {
         liveThrTools13[String(т.id)] = [...тулы];
-        delete liveThrTools13["draft"];
+        delete t.draftTools13;
         prefSave13("abop113.chattools", liveThrTools13);
       }
-      if (pendProject13 != null) {               // чат родился внутри проекта — привязываем
-        liveProj13.t[т.id] = pendProject13; prefSave13("abop113.projects", liveProj13);
-        pendProject13 = null;
+      if (t.projectDraft13 != null) {               // чат родился внутри проекта — привязываем
+        liveProj13.t[т.id] = t.projectDraft13; prefSave13("abop113.projects", liveProj13);
+        t.projectDraft13 = null;
       }
     }
-    await flushFiles13(liveIds.get(c));          // вложения, прицепленные до создания нити
+    if (!await flushFiles13(t) || c !== t || (t.draft || "").trim() !== q) {
+      if (!threads.includes(t)) { t.title ||= q.slice(0, 48) || "Черновик"; threads.unshift(t); refreshChBlock13(); }
+      return;
+    }
+    preparing13.delete(t);
     // живой агент выбран → настоящий прогон; «Без агента»/супервайзер → ответ модели стримом
     const jагент = (!c.team && c.agent >= 0 && liveAIds13[c.agent] != null) ? c.agent : -1;
     const m = { id: ++_seq, i: Math.max(jагент, 0), org: c.org, per: c.per, src: [...(c.src || [])],
       files: [...c.files], model: 0, q: q || c.files.join(", "), answer: "", status: "running",
       team: false, dept: dept, stage: 0, title: (q || c.files.join(", ")).slice(0, 55), cost: 0,
       started: Date.now(), phase13: 0, step13: (q || "").slice(0, 48) };
+    sent13 = m;
     c.messages.push(m);
     liveThinkStart13(m);               // таймер тонкой строки размышления (без полного рендера)
     if (c.messages.length === 1) c.title = m.title;
@@ -4562,22 +4618,23 @@ async function liveSend() {
     } else if (c.agent < 0 && !c.team && q && !викторина) {
       // вопрос — переписка, не работа: чистый ответ модели, оркестратор не нужен
       if (!выглядитВопросом13(q)) {
-        const d = await liveOrchestrate13(q, c);
-        if (d && liveПоказатьПодбор13(m, c, q, d)) return;   // карточка: видно, кто подобран
+        const d = await liveOrchestrate13(q, t);
+        if (d && liveПоказатьПодбор13(m, t, q, d)) return;   // карточка: видно, кто подобран
         if (!d) {            // оркестратора нет — прежний путь /agents-match
           const j = await liveMatch13(q);
           if (j != null) {
             m.i = j;
-            await liveRun13(m, c, { agent_id: liveAIds13[j], context: контекст, no_cache: false, handover_run_id: передача });
+            liveПоказатьПодбор13(m, t, q, { kind: "agent", agent_id: liveAIds13[j], agent_name: A[j][0] });
             return;
           }
         }
       }
     }
 
-    await liveStream13(m, c, передача);
+    await liveStream13(m, t, передача);
   } catch (e) {
-    const последний = c.messages.at(-1);
+    const последний = sent13;
+    if (!последний) notify12("Не удалось отправить поручение. Повторите попытку");
     if (последний && последний.status === "running") {
       последний.status = "done";
       последний.answer = "Не вышло: " + (e && e.message || "сеть");
@@ -4586,7 +4643,7 @@ async function liveSend() {
       последний.plain13 = 1;    // без прогона — без демо-ручек «Как получено?»
     }
     if (view === "chat") render("chat");
-  }
+  } finally { if (!sent13) preparing13.delete(t); }
 }
 
 // ── старт живого слоя ────────────────────────────────────────────────────────────────────────────
