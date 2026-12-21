@@ -1,0 +1,1508 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>McpGateway</title>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <style>
+  </style>
+</helmet>
+<!-- MCP Gateway — перенос мокапа 21.12 на живое API: вкладки Шлюзы · Реестр серверов · Клиенты и вход,
+     строка → правая панель «Что получает / Настроить», тоглы и группы инструментов. Ручки:
+     /api/mcp/gateways (+ /tools, /journal), /api/mcp/gw-settings, /api/mcp/servers (+ discover/submit/approve/
+     reject/revoke/DELETE), /api/mcp/clients (+ token/revoke), /api/rights/catalog (отделы). Политика мокапа
+     (лимиты, HITL, журнал-выключатель, шлюз по умолчанию) ручек не имеет и сюда не переносится.
+     Компонент всегда смонтирован, экран гасится стилем в шаблоне. -->
+<sc-if value="{{ screenOn }}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-direction: column; gap: 18px; max-width: 1510px; animation: ab-in .35s ease-out;">
+  <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap;">
+    <div style="display: flex; flex-direction: column; gap: 4px;">
+      <h1 style="margin: 0; font-size: 28px; font-weight: 800; letter-spacing: -.7px; color: var(--ink);">MCP Gateway</h1>
+      <p style="margin: 0; font-size: 13px; color: var(--w55);">Шлюзы отделов, инструменты и подключение клиентов</p>
+    </div>
+    <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+      <span style="display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: var(--w55); white-space: nowrap;"><i style="display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: {{ mcpDot }};"></i>{{ mcpStatusTxt }}</span>
+    </div>
+  </div>
+  <nav aria-label="MCP Gateway" style="display: flex; gap: 24px; border-bottom: 1px solid var(--w12); flex-wrap: wrap;">
+    <sc-for list="{{ tabs }}" as="t" hint-placeholder-count="3">
+      <button onClick="{{ t.fn }}" style="padding: 13px 2px; border: none; border-bottom: 2px solid {{ t.bar }}; background: transparent; color: {{ t.fg }}; font-size: 13px; font-weight: 600; cursor: pointer;">{{ t.t }}</button>
+    </sc-for>
+  </nav>
+  <sc-if value="{{ noteHas }}" hint-placeholder-val="{{ false }}"><div role="status" style="padding: 10px 14px; border-radius: 10px; border: 1px solid {{ noteBd }}; background: {{ noteBg }}; color: {{ noteFg }}; font-size: 12.5px;">{{ noteText }}</div></sc-if>
+  <sc-if value="{{ loadErrHas }}" hint-placeholder-val="{{ false }}"><div role="status" style="padding: 10px 14px; border-radius: 10px; border: 1px solid rgba(239,68,68,.35); background: rgba(239,68,68,.12); color: var(--err-ink); font-size: 12.5px;">{{ loadErr }}</div></sc-if>
+
+  <!-- ══ ШЛЮЗЫ ══ -->
+  <sc-if value="{{ isGw }}" hint-placeholder-val="{{ true }}">
+  <div style="display: flex; flex-direction: column; gap: 16px;">
+    <div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+      <div style="display: flex; flex-direction: column; gap: 4px;">
+        <h2 style="margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -.25px; color: var(--ink);">Шлюзы</h2>
+        <p style="margin: 0; font-size: 12.5px; color: var(--w55);">Шлюзы отделов: endpoint /mcp/{id}, тир и инструменты.</p>
+      </div>
+      <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+        <sc-if value="{{ canManage }}" hint-placeholder-val="{{ false }}">
+          <button onClick="{{ newGwFn }}" style="padding: 8px 12px; border: 1px solid #7477f4; border-radius: 10px; background: #6265e8; color: #fff; font-size: 12px; font-weight: 600; white-space: nowrap;">＋ Создать шлюз</button>
+        </sc-if>
+      </div>
+    </div>
+    <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+      <sc-for list="{{ kpis }}" as="k" hint-placeholder-count="3">
+        <div style="flex: 1; min-width: 150px; display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--w10); background: var(--w4);">
+          <span style="font-size: 11px; color: var(--w50);">{{ k.k }}</span>
+          <span style="font-size: 20px; font-weight: 700; color: var(--ink);">{{ k.v }}</span>
+        </div>
+      </sc-for>
+    </div>
+    <div style="border: 1px solid var(--w12); border-radius: 10px; overflow: hidden; background: var(--w4);">
+      <div style="display: grid; grid-template-columns: {{ gridGw }}; align-items: center; padding: 10px 16px; background: var(--w5); font-size: 11px; color: var(--w55); font-weight: 600;">
+        <span>Шлюз</span><span>Отдел</span><span>Тир</span><span>Инструменты</span><span>Создан</span><span></span>
+      </div>
+      <sc-if value="{{ gwEmpty }}" hint-placeholder-val="{{ false }}"><div style="padding: 16px; font-size: 12.5px; color: var(--w55);">Шлюзов нет — создайте первый.</div></sc-if>
+      <sc-for list="{{ gwRows }}" as="r" hint-placeholder-count="4">
+        <div onClick="{{ r.open }}" style="display: grid; grid-template-columns: {{ gridGw }}; align-items: center; padding: 13px 16px; border-top: 1px solid var(--w10); cursor: pointer;">
+          <span style="display: flex; align-items: center; gap: 10px; min-width: 0;">
+            <span style="width: 36px; height: 36px; flex: none; display: flex; align-items: center; justify-content: center; border: 1px solid var(--w12); border-radius: 9px; background: rgba(99,102,241,.09); font-weight: 700; font-size: 12px; color: var(--acc-ink2);">GW</span>
+            <span style="display: flex; flex-direction: column; gap: 2px; min-width: 0;">
+              <span style="display: flex; align-items: center; gap: 6px; min-width: 0;"><span style="font-size: 13px; font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ r.name }}</span><span style="padding: 2px 7px; border-radius: 9999px; background: var(--w8); color: var(--w62); font-size: 10.5px; font-weight: 600; white-space: nowrap;">{{ r.auto }}</span></span>
+              <span style="font-size: 11px; color: var(--w55); font-family: 'JetBrains Mono', monospace;">{{ r.sub }}</span>
+            </span>
+          </span>
+          <span style="font-size: 12px; color: var(--w72); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ r.dept }}</span>
+          <span><span style="padding: 3px 8px; border-radius: 9999px; background: {{ r.tierBg }}; color: {{ r.tierFg }}; font-size: 11px; font-weight: 600; white-space: nowrap;">{{ r.tier }}</span></span>
+          <span style="display: flex; align-items: center; gap: 6px; min-width: 0;">
+            <span style="font-size: 12px; color: {{ r.modeFg }}; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ r.tools }}</span>
+            <span style="padding: 2px 7px; border-radius: 9999px; background: rgba(245,158,11,.14); color: var(--warn-ink); font-size: 10.5px; font-weight: 600; white-space: nowrap;">{{ r.emptyTxt }}</span>
+          </span>
+          <span style="display: flex; flex-direction: column; gap: 2px; min-width: 0;">
+            <span style="font-size: 12px; color: var(--w72);">{{ r.created }}</span>
+            <span style="font-size: 11px; color: var(--w55); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ r.by }}</span>
+          </span>
+          <button onClick="{{ r.open }}" aria-label="Открыть шлюз" style="justify-self: end; padding: 4px 8px; border: none; border-radius: 7px; background: transparent; color: var(--w62); font-size: 15px;">···</button>
+        </div>
+      </sc-for>
+    </div>
+    <div style="font-size: 11px; color: var(--w45);">{{ gwCountTxt }}</div>
+    <sc-if value="{{ canAdmin }}" hint-placeholder-val="{{ false }}">
+    <div style="display: flex; flex-direction: column; gap: 12px; margin-top: 6px;">
+      <div style="display: flex; flex-direction: column; gap: 4px;">
+        <h2 style="margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -.25px; color: var(--ink);">Настройки витрины</h2>
+        <p style="margin: 0; font-size: 12.5px; color: var(--w55);">Тир по умолчанию и каталог MCP для новых шлюзов.</p>
+      </div>
+      <div style="display: flex; flex-direction: column; border: 1px solid var(--w10); border-radius: 10px; background: var(--w4); overflow: hidden;">
+        <div style="display: flex; align-items: center; gap: 12px; padding: 12px 14px; flex-wrap: wrap;">
+          <div style="flex: 1; min-width: 240px; display: flex; flex-direction: column; gap: 2px;">
+            <b style="font-size: 12.5px; font-weight: 600; color: var(--ink);">Тир шлюза по умолчанию</b>
+            <span style="font-size: 11.5px; color: var(--w55);">S — чтение · M — запись с гейтом · L — долгие задачи</span>
+          </div>
+          <span style="display: flex; gap: 4px; padding: 3px; border-radius: 10px; background: var(--w5); border: 1px solid var(--w10);">
+            <sc-for list="{{ tierSetOpts }}" as="o" hint-placeholder-count="3"><button onClick="{{ o.fn }}" style="padding: 5px 12px; border: none; border-radius: 7px; background: {{ o.bg }}; color: {{ o.fg }}; font-size: 11.5px; font-weight: 600; font-family: 'JetBrains Mono', monospace;">{{ o.t }}</button></sc-for>
+          </span>
+        </div>
+        <div style="display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-top: 1px solid var(--w10); flex-wrap: wrap;">
+          <div style="flex: 1; min-width: 240px; display: flex; flex-direction: column; gap: 2px;">
+            <b style="font-size: 12.5px; font-weight: 600; color: var(--ink);">Каталог MCP</b>
+            <span style="font-size: 11.5px; color: var(--w55);">{{ catalogDesc }}</span>
+          </div>
+          <button onClick="{{ catalogFn }}" role="switch" aria-checked="{{ catalogOn }}" style="padding: 7px 12px; border: 1px solid {{ catalogBd }}; border-radius: 9px; background: {{ catalogBg }}; color: {{ catalogFg }}; font-size: 11.5px; font-weight: 600; white-space: nowrap;">{{ catalogTxt }}</button>
+        </div>
+      </div>
+    </div>
+    </sc-if>
+  </div>
+  </sc-if>
+
+  <!-- ══ РЕЕСТР СЕРВЕРОВ ══ -->
+  <sc-if value="{{ isReg }}" hint-placeholder-val="{{ false }}">
+  <div style="display: flex; flex-direction: column; gap: 14px;">
+    <div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+      <div style="display: flex; flex-direction: column; gap: 4px;">
+        <h2 style="margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -.25px; color: var(--ink);">Реестр серверов</h2>
+        <p style="margin: 0; font-size: 12.5px; color: var(--w55);">Серверы и их инструменты: заявка → ревью → утверждение.</p>
+      </div>
+      <sc-if value="{{ canManage }}" hint-placeholder-val="{{ false }}">
+        <button onClick="{{ newSrvFn }}" style="padding: 8px 12px; border: 1px solid #7477f4; border-radius: 10px; background: #6265e8; color: #fff; font-size: 12px; font-weight: 600; white-space: nowrap;">＋ Заявить сервер</button>
+      </sc-if>
+    </div>
+    <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+      <div style="display: flex; gap: 3px; padding: 3px; border-radius: 8px; background: var(--w5); border: 1px solid var(--w10);">
+        <sc-for list="{{ regTabs }}" as="t" hint-placeholder-count="4">
+          <button onClick="{{ t.fn }}" style="padding: 7px 10px; border: none; border-radius: 5px; background: {{ t.bg }}; color: {{ t.fg }}; font-size: 12px; font-weight: 600;">{{ t.t }}</button>
+        </sc-for>
+      </div>
+      <span style="flex: 1;"></span>
+      <span style="font-size: 11px; color: var(--w45);">{{ regCountTxt }}</span>
+    </div>
+    <div style="border: 1px solid var(--w12); border-radius: 10px; overflow: hidden; background: var(--w4);">
+      <div style="display: grid; grid-template-columns: {{ gridReg }}; align-items: center; padding: 10px 16px; background: var(--w5); font-size: 11px; color: var(--w55); font-weight: 600;">
+        <span>Сервер</span><span>Адрес / секрет</span><span>Отделы</span><span>Инструменты</span><span>Статус</span><span></span>
+      </div>
+      <sc-if value="{{ regEmpty }}" hint-placeholder-val="{{ false }}"><div style="padding: 16px; font-size: 12.5px; color: var(--w55);">Нет записей по заданному фильтру</div></sc-if>
+      <sc-for list="{{ regRows }}" as="r" hint-placeholder-count="4">
+        <div onClick="{{ r.open }}" style="display: grid; grid-template-columns: {{ gridReg }}; align-items: center; padding: 13px 16px; border-top: 1px solid var(--w10); cursor: pointer;">
+          <span style="display: flex; align-items: center; gap: 10px; min-width: 0;">
+            <span style="width: 36px; height: 36px; flex: none; display: flex; align-items: center; justify-content: center; border: 1px solid var(--w12); border-radius: 9px; background: rgba(99,102,241,.09); font-weight: 700; font-size: 10px; color: var(--acc-ink2);">SRV</span>
+            <span style="display: flex; flex-direction: column; gap: 2px; min-width: 0;">
+              <span style="font-size: 13px; font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ r.title }}</span>
+              <span style="font-size: 11px; color: var(--w55); font-family: 'JetBrains Mono', monospace;">{{ r.id }}</span>
+            </span>
+          </span>
+          <span style="display: flex; flex-direction: column; gap: 2px; min-width: 0;">
+            <span style="font-size: 12px; color: var(--w72); font-family: 'JetBrains Mono', monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ r.url }}</span>
+            <span style="font-size: 11px; color: var(--w55); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ r.meta }}</span>
+          </span>
+          <span><span style="padding: 3px 8px; border-radius: 9999px; background: var(--w8); color: var(--w62); font-size: 11px; font-weight: 600; white-space: nowrap;">{{ r.scopeTxt }}</span></span>
+          <span style="display: flex; flex-direction: column; gap: 2px; min-width: 0;">
+            <span style="font-size: 12px; color: var(--w72);">{{ r.toolsTxt }}</span>
+            <span style="font-size: 11px; color: var(--w55); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ r.ctxTxt }}</span>
+          </span>
+          <span><span style="padding: 3px 8px; border-radius: 9999px; background: {{ r.statusBg }}; color: {{ r.statusFg }}; font-size: 11px; font-weight: 600; white-space: nowrap;">{{ r.statusTxt }}</span></span>
+          <button onClick="{{ r.open }}" aria-label="Открыть сервер" style="justify-self: end; padding: 4px 8px; border: none; border-radius: 7px; background: transparent; color: var(--w62); font-size: 15px;">···</button>
+        </div>
+      </sc-for>
+    </div>
+    <div style="font-size: 11px; color: var(--w45);">Правка утверждённого запрещена — сначала отзыв.</div>
+  </div>
+  </sc-if>
+
+  <!-- ══ КЛИЕНТЫ И ВХОД ══ -->
+  <sc-if value="{{ isCli }}" hint-placeholder-val="{{ false }}">
+  <div style="display: flex; flex-direction: column; gap: 16px;">
+    <div style="display: flex; flex-direction: column; gap: 12px;">
+      <div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+        <div style="display: flex; flex-direction: column; gap: 4px;">
+          <h2 style="margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -.25px; color: var(--ink);">Endpoint</h2>
+          <p style="margin: 0; font-size: 12.5px; color: var(--w55);">Streamable HTTP · OAuth 2.1 · Keycloak realm {{ realm }}</p>
+        </div>
+        <select value="{{ epGw }}" onChange="{{ epGwFn }}" aria-label="Шлюз" style="padding: 8px 10px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w4); color: var(--ink); font-size: 12px;">
+          <sc-for list="{{ epOpts }}" as="o" hint-placeholder-count="3"><option value="{{ o.v }}">{{ o.t }}</option></sc-for>
+        </select>
+      </div>
+      <div style="display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--w8); background: var(--w4);">
+        <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px;"><span style="font-size: 11px; color: var(--w50);">Адрес шлюза</span><code style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--ink); word-break: break-all;">{{ epUrl }}</code></div>
+        <button onClick="{{ copyEpFn }}" style="padding: 7px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--w5); color: var(--ink); font-size: 11.5px; font-weight: 600; white-space: nowrap;">Копировать</button>
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px;">
+        <div style="display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--w8); background: var(--w4);"><b style="font-size: 12px; color: var(--ink);">1 · Токен</b><span style="font-size: 11.5px; color: var(--w55); line-height: 1.45;">client_credentials в realm {{ realm }}: client_id mcp-…, секрет выдаётся один раз</span></div>
+        <div style="display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--w8); background: var(--w4);"><b style="font-size: 12px; color: var(--ink);">2 · Заголовок</b><span style="font-size: 11.5px; color: var(--w55); line-height: 1.45; font-family: 'JetBrains Mono', monospace; word-break: break-all;">Authorization: Bearer &lt;access_token&gt;</span></div>
+        <div style="display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--w8); background: var(--w4);"><b style="font-size: 12px; color: var(--ink);">3 · Вызов</b><span style="font-size: 11.5px; color: var(--w55); line-height: 1.45;"><code style="font-family: 'JetBrains Mono', monospace;">mcp_servers</code> — витрина · <code style="font-family: 'JetBrains Mono', monospace;">mcp_tool</code> — вызов тула</span></div>
+      </div>
+      <div style="font-size: 11.5px; color: var(--w55); line-height: 1.5;">Базовый вход организации — <code style="font-family: 'JetBrains Mono', monospace;">/mcp</code>, шлюз отдела — <code style="font-family: 'JetBrains Mono', monospace;">/mcp/{gid}</code>. Чужие и неутверждённые серверы неотличимы от несуществующих.</div>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 12px;">
+      <div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+        <div style="display: flex; flex-direction: column; gap: 4px;">
+          <h2 style="margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -.25px; color: var(--ink);">OAuth-клиенты шлюза</h2>
+          <p style="margin: 0; font-size: 12.5px; color: var(--w55);">Keycloak service accounts mcp-* · срок ≤ 365 дней.</p>
+        </div>
+        <sc-if value="{{ canAdmin }}" hint-placeholder-val="{{ false }}">
+          <button onClick="{{ newCliFn }}" style="padding: 8px 12px; border: 1px solid #7477f4; border-radius: 10px; background: #6265e8; color: #fff; font-size: 12px; font-weight: 600; white-space: nowrap;">＋ Выпустить клиента</button>
+        </sc-if>
+      </div>
+      <sc-if value="{{ cliErrHas }}" hint-placeholder-val="{{ false }}"><div role="status" style="padding: 10px 14px; border-radius: 10px; border: 1px solid rgba(245,158,11,.35); background: rgba(245,158,11,.12); color: var(--warn-ink); font-size: 12.5px;">{{ cliErr }}</div></sc-if>
+      <sc-if value="{{ cliNoAccess }}" hint-placeholder-val="{{ false }}"><div style="padding: 10px 14px; border-radius: 10px; border: 1px solid var(--w10); background: var(--w4); font-size: 12.5px; color: var(--w55);">OAuth-клиенты доступны manager и выше.</div></sc-if>
+      <sc-if value="{{ cliLoading }}" hint-placeholder-val="{{ false }}"><div style="padding: 10px 14px; border-radius: 10px; border: 1px solid var(--w10); background: var(--w4); font-size: 12.5px; color: var(--w55);">Загружаю OAuth-клиентов…</div></sc-if>
+      <sc-if value="{{ cliTableOn }}" hint-placeholder-val="{{ false }}">
+      <div style="border: 1px solid var(--w12); border-radius: 10px; overflow: hidden; background: var(--w4);">
+        <div style="display: grid; grid-template-columns: {{ gridCli }}; align-items: center; padding: 10px 16px; background: var(--w5); font-size: 11px; color: var(--w55); font-weight: 600;">
+          <span>Клиент</span><span>Отдел</span><span>Уровень</span><span>Срок</span><span>Состояние</span><span></span>
+        </div>
+        <sc-if value="{{ cliEmpty }}" hint-placeholder-val="{{ false }}"><div style="padding: 16px; font-size: 12.5px; color: var(--w55);">Клиентов mcp-* в realm нет.</div></sc-if>
+        <sc-for list="{{ cliRows }}" as="r" hint-placeholder-count="3">
+          <div onClick="{{ r.open }}" style="display: grid; grid-template-columns: {{ gridCli }}; align-items: center; padding: 13px 16px; border-top: 1px solid var(--w10); cursor: pointer;">
+            <span style="display: flex; align-items: center; gap: 10px; min-width: 0;">
+              <span style="width: 36px; height: 36px; flex: none; display: flex; align-items: center; justify-content: center; border: 1px solid var(--w12); border-radius: 9px; background: rgba(99,102,241,.09); font-weight: 700; font-size: 10px; color: var(--acc-ink2);">CL</span>
+              <span style="display: flex; flex-direction: column; gap: 2px; min-width: 0;">
+                <span style="font-size: 13px; font-weight: 600; color: var(--ink); font-family: 'JetBrains Mono', monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ r.id }}</span>
+                <span style="font-size: 11px; color: var(--w55);">realm {{ realm }} · client_credentials</span>
+              </span>
+            </span>
+            <span style="font-size: 12px; color: var(--w72);">{{ r.dept }}</span>
+            <span style="font-size: 12px; color: var(--w72);">{{ r.level }}</span>
+            <span style="font-size: 12px; color: var(--w72);">{{ r.till }}</span>
+            <span><span style="padding: 3px 8px; border-radius: 9999px; background: {{ r.statusBg }}; color: {{ r.statusFg }}; font-size: 11px; font-weight: 600; white-space: nowrap;">{{ r.statusTxt }}</span></span>
+            <button onClick="{{ r.open }}" aria-label="Открыть клиента" style="justify-self: end; padding: 4px 8px; border: none; border-radius: 7px; background: transparent; color: var(--w62); font-size: 15px;">···</button>
+          </div>
+        </sc-for>
+      </div>
+      <div style="font-size: 11px; color: var(--w45);">{{ cliCountTxt }}</div>
+      <div style="font-size: 11px; color: var(--w45);">Секрет и токен показываются один раз · уровень не выше создателя, никогда admin (G8).</div>
+      </sc-if>
+    </div>
+  </div>
+  </sc-if>
+</div>
+</sc-if>
+
+<!-- Правая панель: строка → «Что получает / Настроить»; Esc и клик по затемнению закрывают -->
+<sc-if value="{{ dOpen }}" hint-placeholder-val="{{ false }}">
+<div style="position: fixed; inset: 0; z-index: 72; display: flex; justify-content: flex-end;">
+  <div onClick="{{ closeFn }}" style="position: absolute; inset: 0; background: var(--scrim); backdrop-filter: blur(5px);"></div>
+  <div role="dialog" aria-modal="true" aria-label="{{ dTitle }}" style="position: relative; width: 680px; max-width: 96vw; height: 100%; display: flex; flex-direction: column; background: var(--bg2); border-left: 1px solid var(--w10); animation: ab-slide-in .28s cubic-bezier(.4,0,.2,1);">
+    <div style="display: flex; align-items: flex-start; gap: 12px; padding: 22px 26px 0;">
+      <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px;">
+        <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: .8px; text-transform: uppercase; color: var(--w45);">{{ dKick }}</span>
+        <span style="font-size: 20px; font-weight: 800; letter-spacing: -.4px; color: var(--ink); word-break: break-word;">{{ dTitle }}</span>
+        <span style="font-size: 12.5px; color: var(--w55); line-height: 1.5;">{{ dSub }}</span>
+      </div>
+      <button onClick="{{ closeFn }}" title="Закрыть (Esc)" style="width: 30px; height: 30px; border: 1px solid var(--w12); border-radius: 9px; background: var(--w5); color: var(--ink);">✕</button>
+    </div>
+    <sc-if value="{{ dTabHas }}" hint-placeholder-val="{{ false }}">
+    <div style="display: flex; gap: 6px; padding: 14px 26px 0; border-bottom: 1px solid var(--w8);">
+      <sc-for list="{{ dTabs }}" as="t" hint-placeholder-count="2">
+        <button onClick="{{ t.fn }}" style="padding: 8px 14px; border: none; border-bottom: 2px solid {{ t.bar }}; background: transparent; color: {{ t.fg }}; font-size: 12.5px; font-weight: 600;">{{ t.t }}</button>
+      </sc-for>
+    </div>
+    </sc-if>
+    <sc-if value="{{ dNoteHas }}" hint-placeholder-val="{{ false }}"><div role="status" style="margin: 12px 26px 0; padding: 10px 14px; border-radius: 10px; border: 1px solid {{ noteBd }}; background: {{ noteBg }}; color: {{ noteFg }}; font-size: 12.5px;">{{ noteText }}</div></sc-if>
+    <sc-if value="{{ dErrHas }}" hint-placeholder-val="{{ false }}"><div role="alert" style="margin: 12px 26px 0; padding: 10px 14px; border-radius: 10px; border: 1px solid rgba(239,68,68,.35); background: rgba(239,68,68,.12); color: var(--err-ink); font-size: 12.5px;">{{ dErr }}</div></sc-if>
+    <div style="flex: 1; overflow-y: auto; padding: 18px 26px 24px; display: flex; flex-direction: column; gap: 16px;">
+
+      <!-- ══ шлюз: что получает ══ -->
+      <sc-if value="{{ dGwGet }}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+          <sc-for list="{{ gMeta }}" as="p" hint-placeholder-count="4">
+            <span style="padding: 3px 8px; border-radius: 9999px; background: {{ p.bg }}; color: {{ p.fg }}; font-size: 11.5px; font-weight: 600; white-space: nowrap;">{{ p.t }}</span>
+          </sc-for>
+        </div>
+        <div style="display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--w8); background: var(--w4);">
+          <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px;"><span style="font-size: 11px; color: var(--w50);">Endpoint</span><code style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--ink); word-break: break-all;">{{ gEndpoint }}</code></div>
+          <button onClick="{{ gCopyFn }}" style="padding: 7px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--w5); color: var(--ink); font-size: 11.5px; font-weight: 600; white-space: nowrap;">Копировать</button>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 4px;">
+          <h2 style="margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -.25px; color: var(--ink);">Инструменты · {{ gToolsN }}</h2>
+          <p style="margin: 0; font-size: 12.5px; color: var(--w55); line-height: 1.5;">{{ gModeNote }}</p>
+        </div>
+        <sc-if value="{{ gToolsHas }}" hint-placeholder-val="{{ false }}">
+        <div style="border: 1px solid var(--w12); border-radius: 10px; overflow: hidden; background: var(--w4);">
+          <div style="display: grid; grid-template-columns: minmax(0,1.3fr) 170px; align-items: center; padding: 9px 14px; background: var(--w5); font-size: 11px; color: var(--w55); font-weight: 600;"><span>Инструмент</span><span>Доступ</span></div>
+          <sc-for list="{{ gTools }}" as="x" hint-placeholder-count="4">
+            <div style="display: grid; grid-template-columns: minmax(0,1.3fr) 170px; align-items: center; padding: 10px 14px; border-top: 1px solid var(--w10);">
+              <span style="display: flex; flex-direction: column; gap: 2px; min-width: 0;"><b style="font-size: 12.5px; color: var(--ink); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ x.name }}</b><span style="font-size: 11px; color: var(--w55); font-family: 'JetBrains Mono', monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ x.sub }}</span></span>
+              <span><span style="padding: 3px 8px; border-radius: 9999px; background: {{ x.accBg }}; color: {{ x.accFg }}; font-size: 11px; font-weight: 600; white-space: nowrap;">{{ x.access }}</span></span>
+            </div>
+          </sc-for>
+        </div>
+        </sc-if>
+        <sc-if value="{{ gToolsEmpty }}" hint-placeholder-val="{{ false }}"><div style="padding: 10px 14px; border-radius: 10px; border: 1px solid rgba(245,158,11,.35); background: rgba(245,158,11,.10); color: var(--warn-ink); font-size: 12.5px; line-height: 1.5;">{{ gToolsEmptyTxt }}</div></sc-if>
+        <sc-if value="{{ gTierS }}" hint-placeholder-val="{{ false }}"><div style="padding: 10px 14px; border-radius: 10px; border: 1px solid rgba(245,158,11,.35); background: rgba(245,158,11,.10); color: var(--warn-ink); font-size: 12.5px; line-height: 1.5;">Тир S — только чтение: вызовы тулов запрещены, витрина <code style="font-family: 'JetBrains Mono', monospace;">mcp_servers</code> доступна.</div></sc-if>
+        <div style="display: flex; flex-direction: column; gap: 4px;">
+          <h2 style="margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -.25px; color: var(--ink);">Журнал вызовов</h2>
+          <p style="margin: 0; font-size: 12.5px; color: var(--w55);">Кольцевой буфер последних вызовов шлюза, свежие сверху.</p>
+        </div>
+        <sc-if value="{{ jHas }}" hint-placeholder-val="{{ false }}">
+        <div style="border: 1px solid var(--w12); border-radius: 10px; overflow: hidden; background: var(--w4);">
+          <div style="display: grid; grid-template-columns: 108px minmax(90px,1fr) minmax(140px,1.2fr) 110px; align-items: center; padding: 9px 14px; background: var(--w5); font-size: 11px; color: var(--w55); font-weight: 600;"><span>Когда</span><span>Кто</span><span>Инструмент</span><span>Итог</span></div>
+          <sc-for list="{{ jRows }}" as="j" hint-placeholder-count="4">
+            <div style="display: grid; grid-template-columns: 108px minmax(90px,1fr) minmax(140px,1.2fr) 110px; align-items: center; padding: 10px 14px; border-top: 1px solid var(--w10);">
+              <span style="font-size: 11.5px; color: var(--w72);">{{ j.ts }}</span>
+              <span style="font-size: 12px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ j.actor }}</span>
+              <span style="font-size: 11.5px; color: var(--w72); font-family: 'JetBrains Mono', monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ j.tool }}</span>
+              <span style="display: flex; flex-direction: column; gap: 2px; align-items: flex-start;"><span style="padding: 2px 7px; border-radius: 9999px; background: {{ j.bg }}; color: {{ j.fg }}; font-size: 10.5px; font-weight: 600; white-space: nowrap;">{{ j.okTxt }}</span><span style="font-size: 10.5px; color: var(--w55); line-height: 1.35;">{{ j.note }}</span></span>
+            </div>
+          </sc-for>
+        </div>
+        </sc-if>
+        <sc-if value="{{ jEmpty }}" hint-placeholder-val="{{ false }}"><div style="font-size: 12.5px; color: var(--w55);">Вызовов не было — журнал пуст.</div></sc-if>
+      </sc-if>
+
+      <!-- ══ шлюз: настроить ══ -->
+      <sc-if value="{{ dGwEdit }}" hint-placeholder-val="{{ false }}">
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+          <sc-for list="{{ gInfo }}" as="x" hint-placeholder-count="6">
+            <div style="display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 10px; background: var(--w4); border: 1px solid var(--w8);"><span style="font-size: 11px; color: var(--w50);">{{ x.k }}</span><span style="font-size: 12.5px; color: {{ x.fg }}; word-break: break-word; line-height: 1.4;">{{ x.v }}</span></div>
+          </sc-for>
+        </div>
+        <sc-if value="{{ gCanEdit }}" hint-placeholder-val="{{ false }}">
+        <div style="font-size: 11.5px; color: var(--w55); line-height: 1.5;">Имя, отдел и тир фиксируются при создании — здесь меняются только режим и привязка инструментов (<code style="font-family: 'JetBrains Mono', monospace;">PUT /api/mcp/gateways/{gid}/tools</code>).</div>
+        <div style="display: flex; flex-direction: column; gap: 4px;">
+          <h2 style="margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -.25px; color: var(--ink);">Режим инструментов</h2>
+          <p style="margin: 0; font-size: 12.5px; color: var(--w55); line-height: 1.5;">Что агенты шлюза видят в <code style="font-family: 'JetBrains Mono', monospace;">mcp_servers</code> и могут вызвать через <code style="font-family: 'JetBrains Mono', monospace;">mcp_tool</code>.</p>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 8px;">
+          <sc-for list="{{ modeOpts }}" as="o" hint-placeholder-count="2">
+            <button type="button" onClick="{{ o.fn }}" style="display: flex; align-items: flex-start; gap: 10px; text-align: left; padding: 11px 12px; border-radius: 10px; border: 1px solid {{ o.bd }}; background: {{ o.bg }}; cursor: pointer;">
+              <span style="width: 14px; height: 14px; margin-top: 2px; border-radius: 50%; border: 2px solid {{ o.dot }}; background: {{ o.dotBg }}; flex: none; display: inline-block; box-sizing: border-box;"></span>
+              <span style="display: flex; flex-direction: column; gap: 2px;"><b style="font-size: 12.5px; color: var(--ink); font-weight: 600;">{{ o.title }}</b><span style="font-size: 11.5px; color: var(--w55); line-height: 1.45;">{{ o.desc }}</span></span>
+            </button>
+          </sc-for>
+        </div>
+        <sc-if value="{{ selMode }}" hint-placeholder-val="{{ false }}">
+          <sc-if value="{{ visHas }}" hint-placeholder-val="{{ false }}">
+            <div style="display: flex; flex-direction: column; gap: 4px;">
+              <h2 style="margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -.25px; color: var(--ink);">Привязка инструментов</h2>
+              <p style="margin: 0; font-size: 12.5px; color: var(--w55);">Отмечено {{ toolCountN }} из {{ visCount }} · только утверждённые серверы отдела.</p>
+            </div>
+            <div style="display: flex; flex-direction: column; border: 1px solid var(--w8); border-radius: 10px; background: var(--w4); overflow: hidden;">
+              <sc-for list="{{ toolRows }}" as="r" hint-placeholder-count="4">
+                <button type="button" onClick="{{ r.fn }}" style="width: 100%; display: flex; align-items: center; gap: 10px; text-align: left; border: none; border-top: {{ r.bt }}; background: {{ r.bg }}; padding: {{ r.pad }}; cursor: pointer; box-sizing: border-box;">
+                  <sc-if value="{{ r.isHead }}" hint-placeholder-val="{{ false }}">
+                    <span style="width: 12px; font-size: 10px; color: var(--w45); flex: none;">{{ r.chev }}</span>
+                    <span style="display: flex; align-items: baseline; gap: 8px; min-width: 0; flex: 1;"><b style="font-size: 12.5px; font-weight: 600; color: var(--ink); font-family: 'JetBrains Mono', monospace;">{{ r.title }}</b><span style="font-size: 11.5px; color: var(--w50); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ r.meta }}</span></span>
+                    <span style="padding: 3px 8px; border-radius: 9999px; background: {{ r.cntBg }}; color: {{ r.cntFg }}; font-size: 11px; font-weight: 600; white-space: nowrap;">{{ r.cnt }}</span>
+                  </sc-if>
+                  <sc-if value="{{ r.isTool }}" hint-placeholder-val="{{ false }}">
+                    <span style="display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1;"><b style="font-size: 12.5px; font-weight: 600; color: var(--ink);">{{ r.name }}</b><span style="font-size: 11.5px; color: var(--w50); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ r.desc }}</span></span>
+                    <span style="position: relative; display: block; width: 34px; height: 19px; border-radius: 9999px; background: {{ r.swBg }}; flex: none;"><span style="position: absolute; top: 2px; left: {{ r.knX }}px; width: 13px; height: 13px; border-radius: 50%; background: {{ r.knBg }}; display: block;"></span></span>
+                  </sc-if>
+                </button>
+              </sc-for>
+            </div>
+            <div style="font-size: 11.5px; color: var(--w55); line-height: 1.5;">Тогл включает и выключает привязку: выключенный инструмент агентам не виден. Новые инструменты заводятся заявкой сервера в реестре, не здесь.</div>
+            <sc-if value="{{ zeroWarn }}" hint-placeholder-val="{{ false }}"><div style="padding: 10px 14px; border-radius: 10px; border: 1px solid rgba(245,158,11,.35); background: rgba(245,158,11,.10); color: var(--warn-ink); font-size: 12.5px; line-height: 1.5;">Ноль выбранных — агенты не увидят ни одного инструмента. Это осознанный ноль, не возврат к отделу.</div></sc-if>
+          </sc-if>
+          <sc-if value="{{ noVis }}" hint-placeholder-val="{{ false }}"><div style="padding: 10px 14px; border-radius: 10px; border: 1px solid rgba(245,158,11,.35); background: rgba(245,158,11,.10); color: var(--warn-ink); font-size: 12.5px; line-height: 1.5;">В реестре нет утверждённых серверов для отдела «{{ gDeptName }}» — привязывать нечего, агенты получат ноль инструментов.</div></sc-if>
+        </sc-if>
+        <sc-if value="{{ allMode }}" hint-placeholder-val="{{ false }}"><div style="font-size: 12px; color: var(--w55); line-height: 1.5;">Отдел {{ gDeptName }}: {{ visSrvN }} {{ visSrvTxt }} · {{ visCount }} {{ visToolTxt }} — агенты видят их все.</div></sc-if>
+        <sc-if value="{{ delConfirm }}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 14px; border-radius: 10px; border: 1px solid rgba(239,68,68,.35); background: rgba(239,68,68,.08);">
+            <div style="flex: 1; min-width: 220px; display: flex; flex-direction: column; gap: 2px;"><b style="font-size: 12.5px; color: var(--ink);">Удалить шлюз «{{ gName }}»?</b><span style="font-size: 11.5px; color: var(--w55); line-height: 1.45;">Endpoint /mcp/{{ gId }} перестанет отвечать; привязки инструментов удаляются.</span></div>
+            <button type="button" onClick="{{ cancelPendingFn }}" style="padding: 8px 12px; border: 1px solid var(--w14); border-radius: 9px; background: var(--w5); color: var(--ink); font-size: 12px; font-weight: 600;">Отмена</button>
+            <button type="button" onClick="{{ confirmDelGwFn }}" style="padding: 8px 12px; border: 1px solid rgba(239,68,68,.35); border-radius: 9px; background: rgba(239,68,68,.12); color: var(--err-ink); font-size: 12px; font-weight: 600;">Удалить шлюз</button>
+          </div>
+        </sc-if>
+        <sc-if value="{{ delIdle }}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--w10); background: var(--w4);">
+            <span style="flex: 1; min-width: 220px; font-size: 11.5px; color: var(--w55); line-height: 1.45;">Удаление размонтирует endpoint /mcp/{{ gId }} и очистит привязки.</span>
+            <button type="button" onClick="{{ askDelGwFn }}" style="padding: 8px 12px; border: 1px solid rgba(239,68,68,.35); border-radius: 9px; background: rgba(239,68,68,.12); color: var(--err-ink); font-size: 12px; font-weight: 600;">Удалить шлюз</button>
+          </div>
+        </sc-if>
+        </sc-if>
+      </sc-if>
+
+      <!-- ══ новый шлюз ══ -->
+      <sc-if value="{{ dNewGw }}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; flex-direction: column; gap: 6px;">
+          <span style="font-size: 11px; color: var(--w50);">Название</span>
+          <input value="{{ f.name }}" onInput="{{ setName }}" maxlength="120" placeholder="Шлюз отдела" style="height: 34px; box-sizing: border-box; padding: 0 10px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--ink); font-size: 12.5px;" />
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 6px;">
+          <span style="font-size: 11px; color: var(--w50);">Отдел</span>
+          <select value="{{ f.department }}" onChange="{{ setDept }}" style="height: 34px; box-sizing: border-box; padding: 0 10px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--ink); font-size: 12.5px;">
+            <sc-for list="{{ deptOpts }}" as="o" hint-placeholder-count="4"><option value="{{ o.v }}">{{ o.t }}</option></sc-for>
+          </select>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 4px;">
+          <h2 style="margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -.25px; color: var(--ink);">Тир</h2>
+          <p style="margin: 0; font-size: 12.5px; color: var(--w55);">Что разрешено агенту шлюза.</p>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 8px;">
+          <sc-for list="{{ tierOpts }}" as="o" hint-placeholder-count="3">
+            <button type="button" onClick="{{ o.fn }}" style="display: flex; align-items: flex-start; gap: 10px; text-align: left; padding: 11px 12px; border-radius: 10px; border: 1px solid {{ o.bd }}; background: {{ o.bg }}; cursor: pointer;">
+              <span style="width: 14px; height: 14px; margin-top: 2px; border-radius: 50%; border: 2px solid {{ o.dot }}; background: {{ o.dotBg }}; flex: none; display: inline-block; box-sizing: border-box;"></span>
+              <span style="display: flex; flex-direction: column; gap: 2px;"><b style="font-size: 12.5px; color: var(--ink); font-weight: 600;">{{ o.title }}</b><span style="font-size: 11.5px; color: var(--w55); line-height: 1.45;">{{ o.desc }}</span></span>
+            </button>
+          </sc-for>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 4px;">
+          <h2 style="margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -.25px; color: var(--ink);">Инструменты</h2>
+          <p style="margin: 0; font-size: 12.5px; color: var(--w55); line-height: 1.5;">Что агенты видят в <code style="font-family: 'JetBrains Mono', monospace;">mcp_servers</code> и могут вызвать.</p>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 8px;">
+          <sc-for list="{{ modeOpts }}" as="o" hint-placeholder-count="2">
+            <button type="button" onClick="{{ o.fn }}" style="display: flex; align-items: flex-start; gap: 10px; text-align: left; padding: 11px 12px; border-radius: 10px; border: 1px solid {{ o.bd }}; background: {{ o.bg }}; cursor: pointer;">
+              <span style="width: 14px; height: 14px; margin-top: 2px; border-radius: 50%; border: 2px solid {{ o.dot }}; background: {{ o.dotBg }}; flex: none; display: inline-block; box-sizing: border-box;"></span>
+              <span style="display: flex; flex-direction: column; gap: 2px;"><b style="font-size: 12.5px; color: var(--ink); font-weight: 600;">{{ o.title }}</b><span style="font-size: 11.5px; color: var(--w55); line-height: 1.45;">{{ o.desc }}</span></span>
+            </button>
+          </sc-for>
+        </div>
+        <sc-if value="{{ selMode }}" hint-placeholder-val="{{ false }}">
+          <sc-if value="{{ visHas }}" hint-placeholder-val="{{ false }}">
+            <div style="font-size: 12px; color: var(--w55);">Отмечено {{ toolCountN }} из {{ visCount }} · только утверждённые серверы отдела</div>
+            <div style="display: flex; flex-direction: column; border: 1px solid var(--w8); border-radius: 10px; background: var(--w4); overflow: hidden;">
+              <sc-for list="{{ toolRows }}" as="r" hint-placeholder-count="4">
+                <button type="button" onClick="{{ r.fn }}" style="width: 100%; display: flex; align-items: center; gap: 10px; text-align: left; border: none; border-top: {{ r.bt }}; background: {{ r.bg }}; padding: {{ r.pad }}; cursor: pointer; box-sizing: border-box;">
+                  <sc-if value="{{ r.isHead }}" hint-placeholder-val="{{ false }}">
+                    <span style="width: 12px; font-size: 10px; color: var(--w45); flex: none;">{{ r.chev }}</span>
+                    <span style="display: flex; align-items: baseline; gap: 8px; min-width: 0; flex: 1;"><b style="font-size: 12.5px; font-weight: 600; color: var(--ink); font-family: 'JetBrains Mono', monospace;">{{ r.title }}</b><span style="font-size: 11.5px; color: var(--w50); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ r.meta }}</span></span>
+                    <span style="padding: 3px 8px; border-radius: 9999px; background: {{ r.cntBg }}; color: {{ r.cntFg }}; font-size: 11px; font-weight: 600; white-space: nowrap;">{{ r.cnt }}</span>
+                  </sc-if>
+                  <sc-if value="{{ r.isTool }}" hint-placeholder-val="{{ false }}">
+                    <span style="display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1;"><b style="font-size: 12.5px; font-weight: 600; color: var(--ink);">{{ r.name }}</b><span style="font-size: 11.5px; color: var(--w50); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ r.desc }}</span></span>
+                    <span style="position: relative; display: block; width: 34px; height: 19px; border-radius: 9999px; background: {{ r.swBg }}; flex: none;"><span style="position: absolute; top: 2px; left: {{ r.knX }}px; width: 13px; height: 13px; border-radius: 50%; background: {{ r.knBg }}; display: block;"></span></span>
+                  </sc-if>
+                </button>
+              </sc-for>
+            </div>
+            <sc-if value="{{ zeroWarn }}" hint-placeholder-val="{{ false }}"><div style="padding: 10px 14px; border-radius: 10px; border: 1px solid rgba(245,158,11,.35); background: rgba(245,158,11,.10); color: var(--warn-ink); font-size: 12.5px; line-height: 1.5;">Ноль выбранных — агенты не получат ни одного инструмента. Это осознанный ноль, не возврат к отделу.</div></sc-if>
+          </sc-if>
+          <sc-if value="{{ noVis }}" hint-placeholder-val="{{ false }}"><div style="padding: 10px 14px; border-radius: 10px; border: 1px solid rgba(245,158,11,.35); background: rgba(245,158,11,.10); color: var(--warn-ink); font-size: 12.5px; line-height: 1.5;">В реестре нет утверждённых серверов для отдела «{{ gDeptName }}» — привязывать нечего.</div></sc-if>
+        </sc-if>
+        <div style="display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--w10); background: var(--w4);">
+          <b style="font-size: 12.5px; color: var(--ink);">Что получат агенты</b>
+          <span style="font-size: 12px; color: var(--w72);">{{ impactTxt }}</span>
+          <sc-if value="{{ impactWarnHas }}" hint-placeholder-val="{{ false }}"><span style="font-size: 11.5px; color: var(--warn-ink); line-height: 1.45;">{{ impactWarn }}</span></sc-if>
+        </div>
+        <div style="font-size: 11.5px; color: var(--w55); line-height: 1.5;">Endpoint вида <code style="font-family: 'JetBrains Mono', monospace;">/mcp/gw-XXXXXXXX</code> появится после создания и смонтируется сразу, без рестарта.</div>
+      </sc-if>
+
+      <!-- ══ сервер: что получает ══ -->
+      <sc-if value="{{ dSrvGet }}" hint-placeholder-val="{{ false }}">
+        <sc-for list="{{ srvMeta }}" as="p" hint-placeholder-count="3">
+          <span style="padding: 3px 8px; border-radius: 9999px; background: {{ p.bg }}; color: {{ p.fg }}; font-size: 11.5px; font-weight: 600; white-space: nowrap;">{{ p.t }}</span>
+        </sc-for>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+          <sc-for list="{{ srvKv }}" as="x" hint-placeholder-count="8">
+            <div style="display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 10px; background: var(--w4); border: 1px solid var(--w8);"><span style="font-size: 11px; color: var(--w50);">{{ x.k }}</span><span style="font-size: 12.5px; color: {{ x.fg }}; word-break: break-word; line-height: 1.4;">{{ x.v }}</span></div>
+          </sc-for>
+        </div>
+        <sc-if value="{{ srvNoteHas }}" hint-placeholder-val="{{ false }}"><div style="padding: 10px 12px; border-radius: 10px; border: 1px solid var(--w8); background: var(--w4); font-size: 12.5px; color: var(--w72); line-height: 1.5;">{{ srvNote }}</div></sc-if>
+        <div style="display: flex; flex-direction: column; gap: 4px;">
+          <h2 style="margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -.25px; color: var(--ink);">Инструменты · {{ srvToolsN }}</h2>
+        </div>
+        <sc-if value="{{ srvToolsHas }}" hint-placeholder-val="{{ false }}">
+        <div style="border: 1px solid var(--w12); border-radius: 10px; overflow: hidden; background: var(--w4);">
+          <div style="display: grid; grid-template-columns: minmax(0,.9fr) minmax(0,1.6fr); align-items: center; padding: 9px 14px; background: var(--w5); font-size: 11px; color: var(--w55); font-weight: 600;"><span>Инструмент</span><span>Описание</span></div>
+          <sc-for list="{{ srvTools }}" as="t" hint-placeholder-count="4">
+            <div style="display: grid; grid-template-columns: minmax(0,.9fr) minmax(0,1.6fr); align-items: start; gap: 10px; padding: 10px 14px; border-top: 1px solid var(--w10);">
+              <b style="font-size: 12.5px; color: var(--ink); font-weight: 600; word-break: break-word;">{{ t.name }}</b>
+              <span style="font-size: 11.5px; color: var(--w55); line-height: 1.45;">{{ t.desc }}</span>
+            </div>
+          </sc-for>
+        </div>
+        </sc-if>
+        <sc-if value="{{ srvToolsEmpty }}" hint-placeholder-val="{{ false }}"><div style="padding: 10px 14px; border-radius: 10px; border: 1px solid rgba(245,158,11,.35); background: rgba(245,158,11,.10); color: var(--warn-ink); font-size: 12.5px; line-height: 1.5;">Тулы не обнаружены: отправка на ревью недоступна, пока <code style="font-family: 'JetBrains Mono', monospace;">discover</code> не покажет список.</div></sc-if>
+        <div style="display: flex; flex-direction: column; gap: 4px;">
+          <h2 style="margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -.25px; color: var(--ink);">Кто получает</h2>
+          <p style="margin: 0; font-size: 12.5px; color: var(--w55);">Шлюзы, которые получают сервер.</p>
+        </div>
+        <sc-if value="{{ srvLinksHas }}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; flex-direction: column; gap: 6px;">
+          <sc-for list="{{ srvLinks }}" as="l" hint-placeholder-count="3">
+            <div style="display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--w8); background: var(--w4); flex-wrap: wrap;">
+              <button onClick="{{ l.openGw }}" style="padding: 0; border: none; background: transparent; color: var(--acc-ink2); font-size: 12.5px; font-weight: 600; cursor: pointer;">{{ l.name }}</button>
+              <span style="font-size: 11.5px; color: var(--w55);">{{ l.txt }}</span>
+            </div>
+          </sc-for>
+        </div>
+        </sc-if>
+        <sc-if value="{{ srvLinksEmpty }}" hint-placeholder-val="{{ false }}"><div style="font-size: 12.5px; color: var(--w55);">Ни один шлюз не получает инструменты этого сервера.</div></sc-if>
+        <div style="font-size: 11.5px; color: var(--w55); line-height: 1.5;">Отзыв и права отдела проверяются на каждом вызове (G12, G8).</div>
+      </sc-if>
+
+      <!-- ══ сервер: настроить ══ -->
+      <sc-if value="{{ dSrvEdit }}" hint-placeholder-val="{{ false }}">
+        <sc-if value="{{ srvEditable }}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; flex-direction: column; gap: 10px;">
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+            <div style="display: flex; flex-direction: column; gap: 6px;">
+              <span style="font-size: 11px; color: var(--w50);">Идентификатор</span>
+              <sc-if value="{{ srvIdFix }}" hint-placeholder-val="{{ false }}"><div style="height: 34px; display: flex; align-items: center; padding: 0 10px; border: 1px solid var(--w10); border-radius: 8px; background: var(--w4); color: var(--ink); font-size: 12.5px; font-family: 'JetBrains Mono', monospace;">{{ f.id }}</div></sc-if>
+              <sc-if value="{{ srvIdFree }}" hint-placeholder-val="{{ false }}"><input value="{{ f.id }}" onInput="{{ setSrvId }}" maxlength="64" placeholder="erp-tools" style="height: 34px; box-sizing: border-box; padding: 0 10px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--ink); font-size: 12.5px; font-family: 'JetBrains Mono', monospace;" /></sc-if>
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 6px;">
+              <span style="font-size: 11px; color: var(--w50);">Название</span>
+              <input value="{{ f.title }}" onInput="{{ setSrvTitle }}" maxlength="120" placeholder="ERP · заявки и отчёты" style="height: 34px; box-sizing: border-box; padding: 0 10px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--ink); font-size: 12.5px;" />
+            </div>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 6px;">
+            <span style="font-size: 11px; color: var(--w50);">URL</span>
+            <input value="{{ f.url }}" onInput="{{ setSrvUrl }}" placeholder="http://127.0.0.1:8792/mcp" style="height: 34px; box-sizing: border-box; padding: 0 10px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--ink); font-size: 12.5px; font-family: 'JetBrains Mono', monospace;" />
+          </div>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+            <div style="display: flex; flex-direction: column; gap: 6px;">
+              <span style="font-size: 11px; color: var(--w50);">Транспорт</span>
+              <select value="{{ f.transport }}" onChange="{{ setSrvTransport }}" style="height: 34px; box-sizing: border-box; padding: 0 10px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--ink); font-size: 12.5px;">
+                <sc-for list="{{ transportOpts }}" as="o" hint-placeholder-count="2"><option value="{{ o.v }}">{{ o.t }}</option></sc-for>
+              </select>
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 6px;">
+              <span style="font-size: 11px; color: var(--w50);">Ссылка на секрет · не значение</span>
+              <input value="{{ f.auth_ref }}" onInput="{{ setSrvAuth }}" placeholder="vault:mcp/имя или ИМЯ_ENV" style="height: 34px; box-sizing: border-box; padding: 0 10px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--ink); font-size: 12.5px; font-family: 'JetBrains Mono', monospace;" />
+            </div>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 6px;">
+            <span style="font-size: 11px; color: var(--w50);">Отделы · scope (кому виден утверждённый сервер; пусто — всем)</span>
+            <div style="display: flex; flex-wrap: wrap; gap: 6px;">
+              <sc-for list="{{ scopeChips }}" as="c" hint-placeholder-count="6">
+                <button type="button" onClick="{{ c.fn }}" style="padding: 4px 10px; border: 1px solid {{ c.bd }}; border-radius: 9999px; background: {{ c.bg }}; color: {{ c.fg }}; font-size: 11px; font-weight: 600;">{{ c.t }}</button>
+              </sc-for>
+            </div>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 6px;">
+            <span style="font-size: 11px; color: var(--w50);">Заметка</span>
+            <textarea value="{{ f.note }}" onChange="{{ setSrvNote }}" rows="2" placeholder="Назначение, владелец, где живёт сервис" style="padding: 8px 10px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--ink); font-size: 12.5px; line-height: 1.45; resize: vertical;"></textarea>
+          </div>
+        </div>
+        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+          <button type="button" onClick="{{ discoverFn }}" style="padding: 7px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--w5); color: var(--ink); font-size: 11.5px; font-weight: 600;">Обнаружить тулы</button>
+          <button type="button" onClick="{{ submitFn }}" style="padding: 7px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--w5); color: var(--ink); font-size: 11.5px; font-weight: 600; opacity: {{ submitOp }};">Отправить на ревью</button>
+          <span style="font-size: 11.5px; color: var(--w55);">{{ srvDiscoverHint }}</span>
+        </div>
+        </sc-if>
+        <sc-if value="{{ srvReadonly }}" hint-placeholder-val="{{ false }}">
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+          <sc-for list="{{ srvInfo }}" as="x" hint-placeholder-count="7">
+            <div style="display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 10px; background: var(--w4); border: 1px solid var(--w8);"><span style="font-size: 11px; color: var(--w50);">{{ x.k }}</span><span style="font-size: 12.5px; color: {{ x.fg }}; word-break: break-word; line-height: 1.4;">{{ x.v }}</span></div>
+          </sc-for>
+        </div>
+        <sc-if value="{{ srvStatusNoteHas }}" hint-placeholder-val="{{ false }}"><div style="padding: 10px 14px; border-radius: 10px; border: 1px solid rgba(245,158,11,.35); background: rgba(245,158,11,.10); color: var(--warn-ink); font-size: 12.5px; line-height: 1.5;">{{ srvStatusNote }}</div></sc-if>
+        </sc-if>
+        <sc-if value="{{ srvReview }}" hint-placeholder-val="{{ false }}">
+          <sc-if value="{{ canAdmin }}" hint-placeholder-val="{{ false }}">
+            <div style="display: flex; flex-direction: column; gap: 6px;">
+              <span style="font-size: 11px; color: var(--w50);">Решение ревьюера · причина при отклонении</span>
+              <textarea value="{{ f.decnote }}" onChange="{{ setDecnote }}" rows="2" placeholder="Почему утверждаем или отклоняем" style="padding: 8px 10px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--ink); font-size: 12.5px; line-height: 1.45; resize: vertical;"></textarea>
+            </div>
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+              <button type="button" onClick="{{ rejectFn }}" style="padding: 7px 11px; border: 1px solid rgba(239,68,68,.35); border-radius: 9px; background: rgba(239,68,68,.12); color: var(--err-ink); font-size: 11.5px; font-weight: 600;">Отклонить</button>
+              <span style="font-size: 11.5px; color: var(--w55);">Отклонение требует причины. Утверждение — кнопкой внизу.</span>
+            </div>
+          </sc-if>
+          <sc-if value="{{ srvReviewNoAdmin }}" hint-placeholder-val="{{ false }}"><div style="font-size: 11.5px; color: var(--w55); line-height: 1.5;">Решение принимает ревьюер (admin).</div></sc-if>
+        </sc-if>
+        <sc-if value="{{ srvApproved }}" hint-placeholder-val="{{ false }}">
+          <sc-if value="{{ canAdmin }}" hint-placeholder-val="{{ false }}">
+            <sc-if value="{{ pendingRevsrv }}" hint-placeholder-val="{{ false }}">
+              <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 14px; border-radius: 10px; border: 1px solid rgba(239,68,68,.35); background: rgba(239,68,68,.08);">
+                <div style="flex: 1; min-width: 200px; display: flex; flex-direction: column; gap: 2px;"><b style="font-size: 12.5px; color: var(--ink);">Отозвать сервер «{{ srvTitle }}»?</b><span style="font-size: 11.5px; color: var(--w55); line-height: 1.45;">Он исчезнет из витрины и со всех шлюзов; агенты получат отказ на вызов.</span></div>
+                <button type="button" onClick="{{ cancelPendingFn }}" style="padding: 8px 12px; border: 1px solid var(--w14); border-radius: 9px; background: var(--w5); color: var(--ink); font-size: 12px; font-weight: 600;">Отмена</button>
+                <button type="button" onClick="{{ confirmRevSrvFn }}" style="padding: 8px 12px; border: 1px solid rgba(239,68,68,.35); border-radius: 9px; background: rgba(239,68,68,.12); color: var(--err-ink); font-size: 12px; font-weight: 600;">Отозвать</button>
+              </div>
+            </sc-if>
+            <sc-if value="{{ revIdle }}" hint-placeholder-val="{{ false }}">
+              <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--w10); background: var(--w4);">
+                <span style="flex: 1; min-width: 200px; font-size: 11.5px; color: var(--w55); line-height: 1.45;">Отзыв не удаляет историю и тулы, но закрывает вызовы и витрину.</span>
+                <button type="button" onClick="{{ askRevSrvFn }}" style="padding: 8px 12px; border: 1px solid rgba(239,68,68,.35); border-radius: 9px; background: rgba(239,68,68,.12); color: var(--err-ink); font-size: 12px; font-weight: 600;">Отозвать</button>
+              </div>
+            </sc-if>
+          </sc-if>
+        </sc-if>
+        <sc-if value="{{ srvDeletable }}" hint-placeholder-val="{{ false }}">
+          <sc-if value="{{ canAdmin }}" hint-placeholder-val="{{ false }}">
+            <sc-if value="{{ pendingDelsrv }}" hint-placeholder-val="{{ false }}">
+              <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 14px; border-radius: 10px; border: 1px solid rgba(239,68,68,.35); background: rgba(239,68,68,.08);">
+                <div style="flex: 1; min-width: 200px; display: flex; flex-direction: column; gap: 2px;"><b style="font-size: 12.5px; color: var(--ink);">Удалить «{{ srvId }}» из реестра?</b><span style="font-size: 11.5px; color: var(--w55); line-height: 1.45;">Строка реестра исчезнет целиком.</span></div>
+                <button type="button" onClick="{{ cancelPendingFn }}" style="padding: 8px 12px; border: 1px solid var(--w14); border-radius: 9px; background: var(--w5); color: var(--ink); font-size: 12px; font-weight: 600;">Отмена</button>
+                <button type="button" onClick="{{ confirmDelSrvFn }}" style="padding: 8px 12px; border: 1px solid rgba(239,68,68,.35); border-radius: 9px; background: rgba(239,68,68,.12); color: var(--err-ink); font-size: 12px; font-weight: 600;">Удалить</button>
+              </div>
+            </sc-if>
+            <sc-if value="{{ delIdle }}" hint-placeholder-val="{{ false }}">
+              <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--w10); background: var(--w4);">
+                <span style="flex: 1; min-width: 200px; font-size: 11.5px; color: var(--w55); line-height: 1.45;">Удаление убирает строку реестра целиком.</span>
+                <button type="button" onClick="{{ askDelSrvFn }}" style="padding: 8px 12px; border: 1px solid rgba(239,68,68,.35); border-radius: 9px; background: rgba(239,68,68,.12); color: var(--err-ink); font-size: 12px; font-weight: 600;">Удалить из реестра</button>
+              </div>
+            </sc-if>
+          </sc-if>
+        </sc-if>
+      </sc-if>
+
+      <!-- ══ новый сервер ══ -->
+      <sc-if value="{{ dNewSrv }}" hint-placeholder-val="{{ false }}">
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+          <div style="display: flex; flex-direction: column; gap: 6px;">
+            <span style="font-size: 11px; color: var(--w50);">Идентификатор</span>
+            <input value="{{ f.id }}" onInput="{{ setSrvId }}" maxlength="64" placeholder="erp-tools" style="height: 34px; box-sizing: border-box; padding: 0 10px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--ink); font-size: 12.5px; font-family: 'JetBrains Mono', monospace;" />
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 6px;">
+            <span style="font-size: 11px; color: var(--w50);">Название</span>
+            <input value="{{ f.title }}" onInput="{{ setSrvTitle }}" maxlength="120" placeholder="ERP · заявки и отчёты" style="height: 34px; box-sizing: border-box; padding: 0 10px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--ink); font-size: 12.5px;" />
+          </div>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 6px;">
+          <span style="font-size: 11px; color: var(--w50);">URL</span>
+          <input value="{{ f.url }}" onInput="{{ setSrvUrl }}" placeholder="http://127.0.0.1:8792/mcp" style="height: 34px; box-sizing: border-box; padding: 0 10px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--ink); font-size: 12.5px; font-family: 'JetBrains Mono', monospace;" />
+        </div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+          <div style="display: flex; flex-direction: column; gap: 6px;">
+            <span style="font-size: 11px; color: var(--w50);">Транспорт</span>
+            <select value="{{ f.transport }}" onChange="{{ setSrvTransport }}" style="height: 34px; box-sizing: border-box; padding: 0 10px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--ink); font-size: 12.5px;">
+              <sc-for list="{{ transportOpts }}" as="o" hint-placeholder-count="2"><option value="{{ o.v }}">{{ o.t }}</option></sc-for>
+            </select>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 6px;">
+            <span style="font-size: 11px; color: var(--w50);">Ссылка на секрет</span>
+            <input value="{{ f.auth_ref }}" onInput="{{ setSrvAuth }}" placeholder="vault:mcp/имя" style="height: 34px; box-sizing: border-box; padding: 0 10px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--ink); font-size: 12.5px; font-family: 'JetBrains Mono', monospace;" />
+          </div>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 6px;">
+          <span style="font-size: 11px; color: var(--w50);">Отделы · scope (пусто — видят все отделы)</span>
+          <div style="display: flex; flex-wrap: wrap; gap: 6px;">
+            <sc-for list="{{ scopeChips }}" as="c" hint-placeholder-count="6">
+              <button type="button" onClick="{{ c.fn }}" style="padding: 4px 10px; border: 1px solid {{ c.bd }}; border-radius: 9999px; background: {{ c.bg }}; color: {{ c.fg }}; font-size: 11px; font-weight: 600;">{{ c.t }}</button>
+            </sc-for>
+          </div>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 6px;">
+          <span style="font-size: 11px; color: var(--w50);">Заметка</span>
+          <textarea value="{{ f.note }}" onChange="{{ setSrvNote }}" rows="2" placeholder="Назначение, владелец, где живёт сервис" style="padding: 8px 10px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--ink); font-size: 12.5px; line-height: 1.45; resize: vertical;"></textarea>
+        </div>
+        <div style="font-size: 11.5px; color: var(--w55); line-height: 1.5;">После сохранения — «Обнаружить тулы» и «Отправить на ревью». Утверждает ревьюер; правка утверждённого запрещена.</div>
+      </sc-if>
+
+      <!-- ══ клиент: что получает / настроить ══ -->
+      <sc-if value="{{ dCli }}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+          <sc-for list="{{ cliMeta }}" as="p" hint-placeholder-count="4">
+            <span style="padding: 3px 8px; border-radius: 9999px; background: {{ p.bg }}; color: {{ p.fg }}; font-size: 11.5px; font-weight: 600; white-space: nowrap;">{{ p.t }}</span>
+          </sc-for>
+        </div>
+        <sc-if value="{{ cliSecretHas }}" hint-placeholder-val="{{ false }}">
+          <div style="padding: 12px 14px; border-radius: 12px; border: 1px solid rgba(245,158,11,.35); background: rgba(245,158,11,.10); color: var(--warn-ink); font-size: 12.5px; line-height: 1.5;">{{ cliSecretHint }}</div>
+          <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+            <code style="flex: 1; min-width: 200px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--w14); background: var(--s70); color: var(--ink); font-family: 'JetBrains Mono', monospace; font-size: 12px; word-break: break-all;">{{ cliSecret }}</code>
+            <button onClick="{{ copySecretFn }}" style="padding: 8px 12px; border: 1px solid var(--w14); border-radius: 9px; background: var(--w5); color: var(--ink); font-size: 12px; font-weight: 600;">Скопировать</button>
+          </div>
+        </sc-if>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+          <sc-for list="{{ cliInfo }}" as="x" hint-placeholder-count="6">
+            <div style="display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 10px; background: var(--w4); border: 1px solid var(--w8);"><span style="font-size: 11px; color: var(--w50);">{{ x.k }}</span><span style="font-size: 12.5px; color: {{ x.fg }}; word-break: break-word; line-height: 1.4;">{{ x.v }}</span></div>
+          </sc-for>
+        </div>
+        <sc-if value="{{ dCliGet }}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; flex-direction: column; gap: 4px;">
+            <h2 style="margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -.25px; color: var(--ink);">Что видит клиент</h2>
+            <p style="margin: 0; font-size: 12.5px; color: var(--w55); line-height: 1.5;">Шлюзы отдела и «*», инструменты — по привязке шлюза и правам отдела (G8).</p>
+          </div>
+          <sc-if value="{{ cliVisHas }}" hint-placeholder-val="{{ false }}">
+            <div style="font-size: 12px; color: var(--w55);">Доступно {{ cliVisN }} {{ cliVisToolTxt }} в {{ cliVisGwN }} {{ cliVisGwTxt }}</div>
+            <div style="border: 1px solid var(--w12); border-radius: 10px; overflow: hidden; background: var(--w4);">
+              <div style="display: grid; grid-template-columns: minmax(120px,1fr) minmax(0,1.4fr); align-items: center; padding: 9px 14px; background: var(--w5); font-size: 11px; color: var(--w55); font-weight: 600;"><span>Шлюз</span><span>Инструмент</span></div>
+              <sc-for list="{{ cliVis }}" as="v" hint-placeholder-count="3">
+                <div style="display: grid; grid-template-columns: minmax(120px,1fr) minmax(0,1.4fr); align-items: center; padding: 10px 14px; border-top: 1px solid var(--w10);">
+                  <span style="display: flex; flex-direction: column; gap: 2px; min-width: 0;"><b style="font-size: 12.5px; color: var(--ink); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ v.gw }}</b><span style="font-size: 11px; color: var(--w55);">{{ v.dept }}</span></span>
+                  <span style="display: flex; flex-direction: column; gap: 2px; min-width: 0;"><b style="font-size: 12.5px; color: var(--ink); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ v.tool }}</b><span style="font-size: 11px; color: var(--w55); font-family: 'JetBrains Mono', monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ v.sub }}</span></span>
+                </div>
+              </sc-for>
+            </div>
+          </sc-if>
+          <sc-if value="{{ cliVisEmpty }}" hint-placeholder-val="{{ false }}"><div style="padding: 10px 14px; border-radius: 10px; border: 1px solid rgba(245,158,11,.35); background: rgba(245,158,11,.10); color: var(--warn-ink); font-size: 12.5px; line-height: 1.5;">Клиент не видит ни одного инструмента: в шлюзах его отдела нет утверждённых серверов, разрешённых правами (fail-closed).</div></sc-if>
+          <div style="font-size: 11.5px; color: var(--w55); line-height: 1.5;">OAuth-клиенту — минимальный scope его агента, а не копия ролей администратора (G8). Операция «с подтверждением» уходит через согласование человека (HITL).</div>
+        </sc-if>
+        <sc-if value="{{ dCliEdit }}" hint-placeholder-val="{{ false }}">
+          <div style="font-size: 11.5px; color: var(--w55); line-height: 1.5;">Отдел, уровень и срок фиксируются при выпуске; изменение — новым клиентом. Секрет клиента хранится в Keycloak и в витрине не отображается — здесь только выпуск access_token (client_credentials, показывается один раз) или отзыв клиента.</div>
+          <sc-if value="{{ canAdmin }}" hint-placeholder-val="{{ false }}">
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+              <sc-if value="{{ cliEnabled }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ tokenFn }}" style="padding: 8px 12px; border: 1px solid #7477f4; border-radius: 9px; background: #6265e8; color: #fff; font-size: 12px; font-weight: 600;">Выпустить токен</button></sc-if>
+              <sc-if value="{{ cliEnabled }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ askRevCliFn }}" style="padding: 8px 12px; border: 1px solid rgba(239,68,68,.35); border-radius: 9px; background: rgba(239,68,68,.12); color: var(--err-ink); font-size: 12px; font-weight: 600;">Отозвать клиента</button></sc-if>
+            </div>
+            <sc-if value="{{ pendingRevCli }}" hint-placeholder-val="{{ false }}">
+              <div style="display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border-radius: 10px; border: 1px solid rgba(239,68,68,.35); background: rgba(239,68,68,.08);">
+                <div style="display: flex; flex-direction: column; gap: 2px;"><b style="font-size: 12.5px; color: var(--ink);">Отозвать клиент «{{ cliId }}»?</b><span style="font-size: 11.5px; color: var(--w55); line-height: 1.45;">Сервис-аккаунт realm {{ realm }} отключается; новые токены не выдаются, вызовы получат 401.</span></div>
+                <div style="display: flex; flex-direction: column; gap: 6px;">
+                  <span style="font-size: 11px; color: var(--w50);">Причина отзыва</span>
+                  <input value="{{ f.reason }}" onInput="{{ setReason }}" placeholder="Например: контур выведен из эксплуатации" style="height: 34px; box-sizing: border-box; padding: 0 10px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--ink); font-size: 12.5px;" />
+                </div>
+                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                  <button type="button" onClick="{{ cancelPendingFn }}" style="padding: 8px 12px; border: 1px solid var(--w14); border-radius: 9px; background: var(--w5); color: var(--ink); font-size: 12px; font-weight: 600;">Отмена</button>
+                  <button type="button" onClick="{{ confirmRevCliFn }}" style="padding: 8px 12px; border: 1px solid rgba(239,68,68,.35); border-radius: 9px; background: rgba(239,68,68,.12); color: var(--err-ink); font-size: 12px; font-weight: 600;">Отозвать</button>
+                </div>
+              </div>
+            </sc-if>
+          </sc-if>
+          <sc-if value="{{ cliNoAdmin }}" hint-placeholder-val="{{ false }}"><div style="font-size: 11.5px; color: var(--w55); line-height: 1.5;">Выпуск токена и отзыв доступны admin.</div></sc-if>
+        </sc-if>
+      </sc-if>
+
+      <!-- ══ новый клиент ══ -->
+      <sc-if value="{{ dNewCli }}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; flex-direction: column; gap: 6px;">
+          <span style="font-size: 11px; color: var(--w50);">Имя клиента · префикс mcp- добавит сервер</span>
+          <input value="{{ f.name }}" onInput="{{ setName }}" maxlength="64" placeholder="bi-product" style="height: 34px; box-sizing: border-box; padding: 0 10px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--ink); font-size: 12.5px; font-family: 'JetBrains Mono', monospace;" />
+        </div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+          <div style="display: flex; flex-direction: column; gap: 6px;">
+            <span style="font-size: 11px; color: var(--w50);">Отдел-владелец</span>
+            <select value="{{ f.department }}" onChange="{{ setCliDept }}" style="height: 34px; box-sizing: border-box; padding: 0 10px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--ink); font-size: 12.5px;">
+              <sc-for list="{{ cliDeptOpts }}" as="o" hint-placeholder-count="4"><option value="{{ o.v }}">{{ o.t }}</option></sc-for>
+            </select>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 6px;">
+            <span style="font-size: 11px; color: var(--w50);">Уровень</span>
+            <select value="{{ f.level }}" onChange="{{ setCliLevel }}" style="height: 34px; box-sizing: border-box; padding: 0 10px; border: 1px solid var(--w14); border-radius: 8px; background: var(--w5); color: var(--ink); font-size: 12.5px;">
+              <sc-for list="{{ levelOpts }}" as="o" hint-placeholder-count="3"><option value="{{ o.v }}">{{ o.t }}</option></sc-for>
+            </select>
+          </div>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 4px;">
+          <h2 style="margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -.25px; color: var(--ink);">Срок аккаунта</h2>
+          <p style="margin: 0; font-size: 12.5px; color: var(--w55);">Обязателен, максимум 365 дней · до {{ cliTillHint }}</p>
+        </div>
+        <span style="display: inline-flex; gap: 4px; padding: 3px; border-radius: 10px; background: var(--w5); border: 1px solid var(--w10); align-self: flex-start;">
+          <sc-for list="{{ termOpts }}" as="o" hint-placeholder-count="4"><button onClick="{{ o.fn }}" style="padding: 5px 12px; border: none; border-radius: 7px; background: {{ o.bg }}; color: {{ o.fg }}; font-size: 11.5px; font-weight: 600;">{{ o.t }}</button></sc-for>
+        </span>
+        <div style="font-size: 11.5px; color: var(--w55); line-height: 1.5;">Секрет клиента генерирует Keycloak при выпуске — вводить его здесь не нужно; секрет и access_token показываются один раз. Префикс <code style="font-family: 'JetBrains Mono', monospace;">mcp-</code> обязателен. Уровень клиента — не выше создателя и никогда admin; отдел и срок — атрибуты сервис-аккаунта в realm (G8).</div>
+      </sc-if>
+    </div>
+    <div style="display: flex; align-items: center; gap: 8px; justify-content: flex-end; padding: 14px 26px; border-top: 1px solid var(--w12); background: var(--s80); flex-wrap: wrap;">
+      <sc-for list="{{ dBtns }}" as="b" hint-placeholder-count="3">
+        <button onClick="{{ b.fn }}" style="padding: 9px 14px; border: 1px solid {{ b.bd }}; border-radius: 10px; background: {{ b.bg }}; color: {{ b.fg }}; font-size: 12.5px; font-weight: 600; opacity: {{ b.op }};">{{ b.t }}</button>
+      </sc-for>
+    </div>
+  </div>
+</div>
+</sc-if>
+<script data-dc-script type="text/plain" data-props='{"mg":{"editor":null,"tsType":"object"}}'>
+/* MCP Gateway: состояние в state, данные — живые ручки /api/mcp/*. Строка → правая панель (state.drawer).
+   Каждое действие: запрос → loadAll() → note. Секрет/токен клиента показываются один раз. */
+const ACC = 'linear-gradient(135deg,#6366f1,#8b5cf6)';
+const PRI = '#6265e8';
+const TIERS = ['S', 'M', 'L'];
+const TIER_SHORT = { S: 'чтение · вызовы запрещены', M: 'запись с гейтом', L: 'долгие задачи' };
+const TIER_HINT = {
+  S: 'S — чтение: вызовы тулов запрещены, витрина mcp_servers доступна',
+  M: 'M — запись с гейтом: вызовы разрешены, изменяющие операции — через подтверждение (HITL)',
+  L: 'L — долгие задачи: расширенный тир, тяжёлые сценарии и длинные прогоны'
+};
+const TABS = [['gw', 'Шлюзы'], ['reg', 'Реестр серверов'], ['cli', 'Клиенты и вход']];
+const RFLT = [['all', 'Все'], ['approved', 'Утверждённые'], ['review', 'На ревью'], ['draft', 'Черновики']];
+const LEVELS = [['analyst', 'analyst · лестница ниже'], ['manager', 'manager · старший менеджер'], ['support', 'support · сквозной доступ']];
+const TERMS = [30, 90, 180, 365];
+const ST = {
+  approved: ['утверждён', 'rgba(16,185,129,.14)', 'var(--ok-ink)'],
+  review: ['на ревью', 'rgba(245,158,11,.14)', 'var(--warn-ink)'],
+  draft: ['черновик', 'var(--w8)', 'var(--w62)'],
+  rejected: ['отклонён', 'rgba(239,68,68,.12)', 'var(--err-ink)'],
+  revoked: ['отозван', 'rgba(239,68,68,.12)', 'var(--err-ink)']
+};
+const P_OK = ['rgba(16,185,129,.14)', 'var(--ok-ink)'];
+const P_WARN = ['rgba(245,158,11,.14)', 'var(--warn-ink)'];
+const P_BAD = ['rgba(239,68,68,.12)', 'var(--err-ink)'];
+const P_MUT = ['var(--w8)', 'var(--w62)'];
+const P_ACC = ['rgba(99,102,241,.16)', 'var(--acc-ink2)'];
+const GRID_GW = 'minmax(220px,1.6fr) 130px 90px minmax(170px,1.4fr) 130px 40px';
+const GRID_REG = 'minmax(200px,1.4fr) minmax(200px,1.5fr) minmax(110px,.9fr) 130px 110px 40px';
+const GRID_CLI = 'minmax(200px,1.6fr) 130px 110px 120px 110px 40px';
+
+function plural(n, a, b, c) { n = Math.abs(Number(n) || 0) % 100; const m = n % 10; if (n > 10 && n < 20) return c; if (m > 1 && m < 5) return b; if (m === 1) return a; return c; }
+function fmtTs(s) { if (!s) return '—'; const p = String(s).split('T'); const d = (p[0] || '').split('-'); if (d.length < 3) return String(s); return d[2] + '.' + d[1] + (p[1] ? ' ' + p[1].slice(0, 5) : ''); }
+function fmtDate(s) { if (!s) return '—'; const d = String(s).slice(0, 10).split('-'); return d.length === 3 ? d[2] + '.' + d[1] + '.' + d[0] : String(s); }
+function addDaysIso(n) { const d = new Date(); d.setDate(d.getDate() + Number(n || 0)); return d.toISOString().slice(0, 10); }
+function get(u, o) { return fetch(u, o).then(r => r.json().catch(() => ({})).then(j => ({ ok: r.ok, j }))); }
+function send(method, u, b) { return get(u, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b || {}) }); }
+function whyOf(j) {
+  const d = j && j.detail;
+  if (Array.isArray(d)) return d.map(x => (x && (x.msg || x.detail)) || JSON.stringify(x)).join(' · ');
+  if (d && typeof d === 'object') return String(d.why && d.why.join ? d.why.join(' · ') : (d.code || d.msg || JSON.stringify(d)));
+  if (typeof d === 'string') return d;
+  if (j && j.error) return String(j.error);
+  return 'ошибка запроса';
+}
+
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = {
+      tab: 'gw', gw: [], gs: { default_tier: 'M', catalog: true }, mcpOn: false, myDept: '', depts: [], servers: [],
+      clients: [], realm: 'abop', cliErr: '', cliLoaded: false, cliLoading: false, loadErr: '',
+      regFilter: 'all', epGw: '',
+      drawer: '', sel: '', ptab: 'get', f: {}, draftMode: 'all', draftTools: [], tcOpen: {}, pending: '', secret: '', journal: null,
+      note: null, err: ''
+    };
+    this._n = 0; this._uid = '';
+  }
+  _me() { return (this.props.mg && this.props.mg.me) || {}; }
+  _lvl() { return this._me().level || ''; }
+  _canManage() { const l = this._lvl(); return l === 'admin' || l === 'support' || l === 'manager'; }
+  _canAdmin() { return this._lvl() === 'admin'; }
+  _note(kind, text, at) { clearTimeout(this._n); this.setState({ note: { kind, text, at: at === undefined ? (this.state.drawer || '') : at } }); this._n = setTimeout(() => this.setState({ note: null }), 7000); }
+  _sv(k) { return (e) => { const nf = Object.assign({}, this.state.f); nf[k] = e.target.value; this.setState({ f: nf, err: '' }); }; }
+  _togF(k, v) { const nf = Object.assign({}, this.state.f); const a = (nf[k] || []).slice(); const i = a.indexOf(v); if (i >= 0) a.splice(i, 1); else a.push(v); nf[k] = a; this.setState({ f: nf, err: '' }); }
+  _deptName(id) { if (id === '*') return 'Организация'; const d = (this.state.depts || []).find(x => x.id === id); return d ? (d.name || d.id) : (id || '—'); }
+  _gw(id) { return (this.state.gw || []).find(x => x.id === id); }
+  _srv(id) { return (this.state.servers || []).find(x => x.id === id); }
+  _cli(id) { return (this.state.clients || []).find(x => x.client_id === id); }
+
+  componentDidMount() {
+    this._esc = (e) => { if (e.key === 'Escape' && this.state.drawer) { e.stopPropagation(); this.close(); } };
+    window.addEventListener('keydown', this._esc, true);
+    if (this.props.mg && this.props.mg.active) this.enter();
+  }
+  componentWillUnmount() { window.removeEventListener('keydown', this._esc, true); }
+  componentDidUpdate(prev) {
+    const a = this.props.mg && this.props.mg.active, b = prev.mg && prev.mg.active;
+    const m = this.props.mg && this.props.mg.me, pm = prev.mg && prev.mg.me;
+    const uid = m && (m.sub || m.id || ''), puid = pm && (pm.sub || pm.id || '');
+    if (a && !b) { this._uid = ''; this.enter(); }
+    else if (a && uid !== puid && uid) { this._uid = ''; this.enter(); }
+  }
+  enter() {
+    const uid = this._me().sub || this._me().id || '';
+    if (!uid) return;
+    if (uid !== this._uid || !this.state.gw.length) { this._uid = uid; this.loadAll(); }
+  }
+  loadAll() {
+    const reqs = [
+      get('/api/mcp/gateways').then(r => ['gw', r]),
+      get('/api/mcp/servers').then(r => ['srv', r]),
+      get('/api/rights/catalog?kind=dept').then(r => ['cat', r])
+    ];
+    Promise.all(reqs).then(arr => {
+      const out = {}, st = this.state;
+      arr.forEach(([k, r]) => {
+        const j = r.j || {};
+        if (k === 'gw') {
+          if (r.ok) {
+            out.gw = j.gateways || [];
+            out.gs = j.settings || { default_tier: 'M', catalog: true };
+            out.mcpOn = !!j.mcp_enabled;
+            out.myDept = j.department || '';
+            out.loadErr = '';
+            const ids = (out.gw || []).map(g => g.id);
+            if (!st.epGw || ids.indexOf(st.epGw) < 0) out.epGw = (out.gw[0] || {}).id || '';
+          } else out.loadErr = whyOf(j);
+        } else if (k === 'srv') {
+          if (r.ok) out.servers = j.servers || [];
+        } else if (k === 'cat') {
+          if (r.ok) out.depts = (j.items || []).filter(c => c.kind === 'dept').map(c => ({ id: c.id, name: c.name || c.id }));
+        }
+      });
+      this.setState(out);
+    }).catch(() => this.setState({ loadErr: 'ABOP недоступен' }));
+  }
+  _loadClients() {
+    if (!this._canManage() || this.state.cliLoading) return;
+    this.setState({ cliLoading: true });
+    get('/api/mcp/clients').then(r => {
+      if (r.ok) {
+        const j = r.j || {};
+        this.setState({ clients: j.clients || [], realm: j.realm || 'abop', cliErr: '', cliLoaded: true, cliLoading: false });
+      } else {
+        this.setState({ clients: [], cliErr: whyOf(r.j), cliLoaded: true, cliLoading: false });
+      }
+    }).catch(() => this.setState({ cliErr: 'ABOP недоступен', cliLoaded: true, cliLoading: false }));
+  }
+  _setTab(id) {
+    this.setState({ tab: id });
+    if (id === 'cli' && this._canManage() && !this.state.cliLoaded) this._loadClients();
+  }
+  close() { this.setState({ drawer: '', sel: '', ptab: 'get', f: {}, secret: '', err: '', pending: '', journal: null }); }
+  _copy(t) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(t).then(() => this._note('ok', 'Скопировано')).catch(() => this._note('warn', 'Скопируйте вручную: ' + t)); return; }
+    } catch (e) {}
+    this._note('info', 'Скопируйте вручную: ' + t);
+  }
+
+  /* ── правила шлюза (повторяют живой mcp_server / mcp_gateways) ─────────── */
+  _gwMode(g) { return g && g.tools_mode === 'selected' ? 'selected' : 'all'; }
+  _visServers(dept) {
+    return (this.state.servers || []).filter(s => s.status === 'approved' && (!(s.scope || []).length || dept === '*' || (s.scope || []).indexOf(dept) >= 0));
+  }
+  _visCount(dept) { return this._visServers(dept).reduce((a, s) => a + (s.tools || []).length, 0); }
+  _gateTools(g) {
+    const vis = this._visServers(g.department), sel = this._gwMode(g) === 'selected';
+    const bound = new Set(((g.tools) || []).map(t => String(t.server) + '|' + String(t.tool)));
+    const out = [];
+    vis.forEach(s => (s.tools || []).forEach(t => {
+      if (sel && !bound.has(s.id + '|' + t.name)) return;
+      out.push({ srv: s, tool: t, access: sel ? 'сужено шлюзом' : (g.department === '*' ? 'общий · права R-04' : 'наследует отдел') });
+    }));
+    return out;
+  }
+  _gwCanEdit(g) {
+    if (!g || !this._canManage()) return false;
+    const canA = this._canAdmin(), my = this.state.myDept || '', dep = String(g.department || '');
+    if (dep === '') return canA;
+    if (dep === '*') return true;
+    return canA || dep === my;
+  }
+  _loadJournal(id) {
+    get('/api/mcp/gateways/' + encodeURIComponent(id) + '/journal').then(r => {
+      if (this.state.sel !== id) return;
+      this.setState({ journal: r.ok ? ((r.j || {}).journal || []) : [] });
+    }).catch(() => { if (this.state.sel === id) this.setState({ journal: [] }); });
+  }
+
+  /* ── открытие панелей ──────────────────────────────────────────────────── */
+  openGw(id) {
+    const g = this._gw(id); if (!g) return;
+    this.setState({ drawer: 'gw', sel: id, ptab: 'get', err: '', pending: '', secret: '', journal: null });
+    this._loadJournal(id);
+  }
+  openSrv(id) {
+    const s = this._srv(id); if (!s) return;
+    this.setState({ drawer: 'srv', sel: id, ptab: 'get', err: '', pending: '', secret: '', f: this._srvF(s) });
+  }
+  openCli(id) {
+    const c = this._cli(id); if (!c) return;
+    this.setState({ drawer: 'cli', sel: id, ptab: 'get', err: '', pending: '', secret: '', f: { reason: '' } });
+  }
+  _srvF(s) {
+    s = s || {};
+    return { id: s.id || '', title: s.title || '', url: s.url || '', transport: s.transport || 'http', auth_ref: s.auth_ref || '', scope: (s.scope || []).slice(), note: s.note || '', decnote: '', reason: '' };
+  }
+  _openNewGw() {
+    const canA = this._canAdmin(), my = this.state.myDept || '', depts = this.state.depts || [];
+    const firstDept = (depts[0] || {}).id || my || '';
+    const dept = canA ? (my || '*') : (my || firstDept);
+    const tier = (this.state.gs && this.state.gs.default_tier) || 'M';
+    this.setState({ drawer: 'newgw', sel: '', ptab: 'get', f: { name: '', department: dept, tier }, draftMode: 'all', draftTools: [], tcOpen: {}, err: '', pending: '', secret: '' });
+  }
+  _openNewSrv() {
+    this.setState({ drawer: 'newsrv', sel: '', ptab: 'get', f: this._srvF({}), err: '', pending: '', secret: '' });
+  }
+  _openNewCli() {
+    const my = this.state.myDept || '', depts = (this.state.depts || []).filter(d => d.id && d.id !== '*');
+    const has = depts.some(d => d.id === my);
+    const def = has ? my : ((depts[0] || {}).id || '');
+    this.setState({ drawer: 'newcli', sel: '', ptab: 'get', f: { name: '', department: def, level: 'analyst', term: 30, reason: '' }, err: '', pending: '', secret: '' });
+  }
+  _ptab(t) {
+    const st = this.state, d = st.drawer, id = st.sel, p = { ptab: t, err: '', pending: '', f: Object.assign({}, st.f) };
+    if (d === 'gw') {
+      if (t === 'edit') {
+        const g = this._gw(id);
+        if (g) { p.draftMode = this._gwMode(g); p.draftTools = (g.tools || []).map(x => x.server + '|' + x.tool); p.tcOpen = {}; }
+      }
+    } else if (d === 'srv') {
+      if (t === 'edit') { const s = this._srv(id); if (s) p.f = this._srvF(s); }
+    }
+    this.setState(p);
+  }
+
+  /* ── инструменты: черновик групп ───────────────────────────────────────── */
+  _toolsPayload() { return (this.state.draftTools || []).map(k => { const i = k.indexOf('|'); return { server: k.slice(0, i), tool: k.slice(i + 1) }; }); }
+  _togOpen(sid, isOpen) { const m = Object.assign({}, this.state.tcOpen); m[sid] = !isOpen; this.setState({ tcOpen: m }); }
+  _togTool(k) {
+    if (this.state.draftMode !== 'selected') return;
+    const a = (this.state.draftTools || []).slice(); const i = a.indexOf(k); if (i >= 0) a.splice(i, 1); else a.push(k);
+    this.setState({ draftTools: a, err: '' });
+  }
+  _setMode(m) { this.setState({ draftMode: m === 'selected' ? 'selected' : 'all', tcOpen: {}, err: '' }); }
+  _toolRowsFor(dept, mode, toolsArr) {
+    const vis = this._visServers(dept), sel = mode === 'selected';
+    const bound = new Set(sel ? (toolsArr || []) : []);
+    let total = 0; vis.forEach(s => (s.tools || []).forEach(t => { if (bound.has(s.id + '|' + t.name)) total++; }));
+    const opens = this.state.tcOpen || {}, out = [];
+    vis.forEach((s, gi) => {
+      const tools = s.tools || [];
+      const n = tools.filter(t => bound.has(s.id + '|' + t.name)).length;
+      const isOpen = opens[s.id] !== undefined ? !!opens[s.id] : (n > 0 || (total === 0 && gi === 0));
+      const short = String(s.title || '').replace(/\s*\([^)]*\)\s*$/, '');
+      out.push({
+        key: 'h:' + s.id, isHead: true, isTool: false, title: s.id,
+        meta: tools.length + ' ' + plural(tools.length, 'инструмент', 'инструмента', 'инструментов') + (short ? ' · ' + short : ''),
+        cnt: n + ' из ' + tools.length, cntBg: n ? P_ACC[0] : P_MUT[0], cntFg: n ? P_ACC[1] : P_MUT[1],
+        chev: isOpen ? '▾' : '▸', bt: gi === 0 ? 'none' : '1px solid var(--w8)', pad: '10px 12px', bg: 'transparent',
+        fn: () => this._togOpen(s.id, isOpen)
+      });
+      if (isOpen) tools.forEach(t => {
+        const k = s.id + '|' + t.name, on = bound.has(k);
+        out.push({
+          key: 't:' + k, isHead: false, isTool: true, name: t.name, desc: t.description || '',
+          swBg: on ? ACC : 'var(--w12)', knBg: on ? '#fff' : 'var(--w60)', knX: on ? 15 : 2,
+          bt: '1px solid var(--w8)', pad: '9px 12px 9px 30px', bg: 'transparent',
+          fn: () => this._togTool(k)
+        });
+      });
+    });
+    return out;
+  }
+
+  /* ── шлюзы: действия ───────────────────────────────────────────────────── */
+  _setTier(t) {
+    if (!this._canAdmin()) return;
+    send('PUT', '/api/mcp/gw-settings', { default_tier: t }).then(r => {
+      if (!r.ok) { this._note('bad', whyOf(r.j)); return; }
+      this._note('ok', 'Тир шлюза по умолчанию: ' + t, ''); this.loadAll();
+    });
+  }
+  _togCatalog() {
+    if (!this._canAdmin()) return;
+    const cur = !!(this.state.gs || {}).catalog;
+    send('PUT', '/api/mcp/gw-settings', { catalog: !cur }).then(r => {
+      if (!r.ok) { this._note('bad', whyOf(r.j)); return; }
+      this._note('ok', 'Каталог MCP ' + (!cur ? 'включён' : 'выключен'), ''); this.loadAll();
+    });
+  }
+  _setDept(e) {
+    const v = e.target.value, ok = new Set();
+    this._visServers(v).forEach(s => (s.tools || []).forEach(t => ok.add(s.id + '|' + t.name)));
+    const nf = Object.assign({}, this.state.f); nf.department = v;
+    this.setState({ f: nf, draftTools: (this.state.draftTools || []).filter(k => ok.has(k)), tcOpen: {}, err: '' });
+  }
+  _createGw() {
+    const f = this.state.f, name = String(f.name || '').trim(), dept = String(f.department || '');
+    if (name.length < 2 || name.length > 120) { this.setState({ err: 'имя шлюза: 2–120 символов' }); return; }
+    if (!dept) { this.setState({ err: 'укажите отдел шлюза' }); return; }
+    const tier = f.tier || (this.state.gs || {}).default_tier || 'M';
+    send('POST', '/api/mcp/gateways', { name, department: dept, tier }).then(r => {
+      if (!r.ok) { this.setState({ err: whyOf(r.j) }); return; }
+      const gid = String(((r.j || {}).gateway || {}).id || '');
+      const mode = this.state.draftMode === 'selected' ? 'selected' : 'all';
+      const tools = mode === 'selected' ? this._toolsPayload() : [];
+      const after = mode === 'selected' ? send('PUT', '/api/mcp/gateways/' + encodeURIComponent(gid) + '/tools', { tools_mode: 'selected', tools }) : Promise.resolve({ ok: true, j: {} });
+      after.then(r2 => {
+        if (!r2.ok) this._note('warn', 'Шлюз создан, но привязка не сохранена: ' + whyOf(r2.j), 'gw');
+        else this._note('ok', 'Шлюз создан · endpoint /mcp/' + gid, 'gw');
+        this.setState({ drawer: 'gw', sel: gid, ptab: 'get', err: '', pending: '', secret: '', journal: null });
+        this.loadAll(); this._loadJournal(gid);
+      });
+    });
+  }
+  _saveGw() {
+    const g = this._gw(this.state.sel); if (!g) return;
+    const mode = this.state.draftMode === 'selected' ? 'selected' : 'all';
+    const tools = mode === 'selected' ? this._toolsPayload() : [];
+    send('PUT', '/api/mcp/gateways/' + encodeURIComponent(g.id) + '/tools', { tools_mode: mode, tools }).then(r => {
+      if (!r.ok) { this.setState({ err: whyOf(r.j) }); return; }
+      this.setState({ ptab: 'get', err: '', pending: '' });
+      this.loadAll(); this._loadJournal(g.id);
+      this._note('ok', mode === 'selected'
+        ? ('Привязано ' + tools.length + ' ' + plural(tools.length, 'инструмент', 'инструмента', 'инструментов'))
+        : 'Режим «все, включая новые»: привязок нет, витрина следует отделу', 'gw');
+    });
+  }
+  _confirmDelGw() {
+    const gid = this.state.sel;
+    send('DELETE', '/api/mcp/gateways/' + encodeURIComponent(gid)).then(r => {
+      if (!r.ok) { this.setState({ err: whyOf(r.j) }); return; }
+      this.close(); this.loadAll(); this._note('ok', 'Шлюз удалён', '');
+    });
+  }
+
+  /* ── реестр: действия ──────────────────────────────────────────────────── */
+  _saveSrv() {
+    const f = this.state.f, st = this.state;
+    const body = { id: String(f.id || '').trim().toLowerCase(), title: String(f.title || '').trim(), url: String(f.url || '').trim(), transport: f.transport || 'http', auth_ref: String(f.auth_ref || '').trim(), scope: (f.scope || []).slice(), note: String(f.note || '').trim() };
+    if (st.drawer === 'newsrv') {
+      send('POST', '/api/mcp/servers', body).then(r => {
+        if (!r.ok) { this.setState({ err: whyOf(r.j) }); return; }
+        const card = r.j || {};
+        const sid = card.id || body.id;
+        this.setState({ drawer: 'srv', sel: sid, ptab: 'edit', f: this._srvF(card), err: '', pending: '' });
+        this.loadAll(); this._note('ok', 'Черновик заявки создан', 'srv');
+      });
+    } else {
+      send('POST', '/api/mcp/servers', body).then(r => {
+        if (!r.ok) { this.setState({ err: whyOf(r.j) }); return; }
+        const card = r.j || {};
+        this.setState({ f: this._srvF(card), err: '' });
+        this.loadAll(); this._note('ok', 'Черновик сохранён', 'srv');
+      });
+    }
+  }
+  _discoverSrv() {
+    const sid = this.state.sel; if (!sid) return;
+    send('POST', '/api/mcp/servers/' + encodeURIComponent(sid) + '/discover', {}).then(r => {
+      if (!r.ok) { this.setState({ err: whyOf(r.j) }); return; }
+      const j = r.j || {};
+      this.loadAll();
+      if (j.error) this._note('bad', 'Обнаружение: ' + j.error, 'srv');
+      else this._note('ok', 'Обнаружено ' + ((j.tools || []).length) + ' ' + plural((j.tools || []).length, 'инструмент', 'инструмента', 'инструментов'), 'srv');
+    });
+  }
+  _submitSrv() {
+    const sid = this.state.sel; if (!sid) return;
+    const s = this._srv(sid);
+    if (s && !(s.tools || []).length) { this.setState({ err: 'сначала выполните проверку сервера (discover): ревьюер должен видеть, какие тулы сервер открывает' }); return; }
+    send('POST', '/api/mcp/servers/' + encodeURIComponent(sid) + '/submit', {}).then(r => {
+      if (!r.ok) { this.setState({ err: whyOf(r.j) }); return; }
+      this.loadAll(); this._note('ok', 'Заявка отправлена на ревью', 'srv');
+    });
+  }
+  _approveSrv() {
+    const sid = this.state.sel; if (!sid) return;
+    send('POST', '/api/mcp/servers/' + encodeURIComponent(sid) + '/approve', { note: String(this.state.f.decnote || '') }).then(r => {
+      if (!r.ok) { this.setState({ err: whyOf(r.j) }); return; }
+      this.loadAll(); this._note('ok', 'Сервер утверждён', 'srv');
+    });
+  }
+  _rejectSrv() {
+    const sid = this.state.sel; if (!sid) return;
+    const note = String(this.state.f.decnote || '').trim();
+    if (!note) { this.setState({ err: 'отклонение требует причины (note)' }); return; }
+    send('POST', '/api/mcp/servers/' + encodeURIComponent(sid) + '/reject', { note }).then(r => {
+      if (!r.ok) { this.setState({ err: whyOf(r.j) }); return; }
+      this.loadAll(); this._note('ok', 'Сервер отклонён', 'srv');
+    });
+  }
+  _revokeSrv() {
+    const sid = this.state.sel; if (!sid) return;
+    send('POST', '/api/mcp/servers/' + encodeURIComponent(sid) + '/revoke', { note: String(this.state.f.decnote || '') }).then(r => {
+      if (!r.ok) { this.setState({ err: whyOf(r.j) }); return; }
+      this.setState({ pending: '' });
+      this.loadAll(); this._note('ok', 'Сервер отозван', 'srv');
+    });
+  }
+  _delSrv() {
+    const sid = this.state.sel;
+    send('DELETE', '/api/mcp/servers/' + encodeURIComponent(sid)).then(r => {
+      if (!r.ok) { this.setState({ err: whyOf(r.j) }); return; }
+      this.close(); this.loadAll(); this._note('ok', 'Сервер удалён из реестра', '');
+    });
+  }
+
+  /* ── клиенты: действия ─────────────────────────────────────────────────── */
+  _createCli() {
+    const f = this.state.f;
+    const name = String(f.name || '').trim().toLowerCase().replace(/^mcp-/, '');
+    if (!/^[\w\-.а-яё]{2,64}$/.test(name)) { this.setState({ err: 'имя клиента: латиница/цифры/тире/точка, 2–64 символа (префикс mcp- добавит сервер)' }); return; }
+    const dept = String(f.department || '').trim();
+    if (!dept || dept === '*') { this.setState({ err: 'укажите отдел-владелец: у клиента обязан быть отдел из реестра' }); return; }
+    const level = f.level || 'analyst', days = Number(f.term) || 30;
+    send('POST', '/api/mcp/clients', { name, department: dept, level, days }).then(r => {
+      if (!r.ok) { this.setState({ err: whyOf(r.j) }); return; }
+      const j = r.j || {}, cid = j.client_id || ('mcp-' + name);
+      this.setState({ drawer: 'cli', sel: cid, ptab: 'get', secret: j.secret || '', err: '', pending: '', f: { reason: '' } });
+      this._loadClients(); this._note('ok', 'Клиент выпущен · секрет показан один раз', 'cli');
+    });
+  }
+  _tokenCli() {
+    const cid = this.state.sel; if (!cid) return;
+    send('POST', '/api/mcp/clients/' + encodeURIComponent(cid) + '/token', {}).then(r => {
+      if (!r.ok) { this.setState({ err: whyOf(r.j) }); return; }
+      const j = r.j || {};
+      this.setState({ secret: j.access_token || '', err: '' });
+      this._note('ok', 'Токен выпущен' + (j.expires_in ? ' · действует ' + j.expires_in + ' с' : '') + ' · показан один раз', 'cli');
+    });
+  }
+  _revokeCli() {
+    const cid = this.state.sel; if (!cid) return;
+    const reason = String(this.state.f.reason || '').trim();
+    if (!reason) { this.setState({ err: 'укажите причину отзыва' }); return; }
+    send('POST', '/api/mcp/clients/' + encodeURIComponent(cid) + '/revoke', { reason }).then(r => {
+      if (!r.ok) { this.setState({ err: whyOf(r.j) }); return; }
+      this.setState({ pending: '', err: '', secret: '', ptab: 'get', f: { reason: '' } });
+      this._loadClients(); this._note('ok', 'Клиент отозван', 'cli');
+    });
+  }
+
+  renderVals() {
+    const st = this.state, f = st.f || {}, canM = this._canManage(), canA = this._canAdmin();
+    const note = st.note, dr = st.drawer;
+    const NB = { ok: ['rgba(52,211,153,.4)', 'rgba(52,211,153,.12)', 'var(--ok-ink)'], warn: ['rgba(245,158,11,.35)', 'rgba(245,158,11,.12)', 'var(--warn-ink)'], bad: ['rgba(239,68,68,.35)', 'rgba(239,68,68,.12)', 'var(--err-ink)'], info: ['var(--w12)', 'var(--w5)', 'var(--w62)'] };
+    const nb = NB[note ? note.kind : ''] || NB.ok;
+    const btn = (t, kind, fn, dis) => ({
+      t, fn, op: dis ? .45 : 1,
+      bg: kind === 'pri' ? PRI : kind === 'dang' ? 'rgba(239,68,68,.12)' : 'var(--w5)',
+      fg: kind === 'pri' ? '#fff' : kind === 'dang' ? 'var(--err-ink)' : 'var(--ink)',
+      bd: kind === 'pri' ? '#7477f4' : kind === 'dang' ? 'rgba(239,68,68,.35)' : 'var(--w14)'
+    });
+    const pill = (t, c) => ({ t, bg: (c || P_MUT)[0], fg: (c || P_MUT)[1] });
+    const gs = st.gs || { default_tier: 'M', catalog: true };
+    const gws = st.gw || [], srvs = st.servers || [], clis = st.clients || [];
+    const selectedG = dr === 'gw' ? this._gw(st.sel) : null;
+    const selectedS = (dr === 'srv' || dr === 'newsrv') && st.sel ? this._srv(st.sel) : null;
+    const selectedC = dr === 'cli' ? this._cli(st.sel) : null;
+
+    /* ── вкладка «Шлюзы» ── */
+    const ap = srvs.filter(s => s.status === 'approved'), totalTools = ap.reduce((a, s) => a + (s.tools || []).length, 0);
+    const kpis = [
+      { k: 'Шлюзов', v: String(gws.length) },
+      { k: 'Утверждённых серверов', v: String(ap.length) },
+      { k: 'Инструментов в реестре', v: String(totalTools) }
+    ];
+    const gwRows = gws.map(g => {
+      const tools = this._gateTools(g), vis = this._visCount(g.department), m = this._gwMode(g);
+      const modeTxt = m === 'selected' ? ('только выбранные · ' + tools.length + ' из ' + vis) : ('все отдела · ' + tools.length);
+      const tc = g.tier === 'S' ? P_WARN : P_ACC;
+      return {
+        name: g.name || g.id, sub: '/mcp/' + g.id, auto: g.auto ? 'авто · семья' : '',
+        dept: this._deptName(g.department), tier: 'тир ' + (g.tier || 'M'), tierBg: tc[0], tierFg: tc[1],
+        tools: modeTxt, modeFg: m === 'selected' ? 'var(--acc-ink2)' : 'var(--w62)',
+        emptyTxt: tools.length === 0 ? 'пусто' : '', created: fmtTs(g.created), by: g.createdBy || '—',
+        open: () => this.openGw(g.id)
+      };
+    });
+    const tierSetOpts = TIERS.map(t => ({ t: 'тир ' + t, fn: () => this._setTier(t), bg: gs.default_tier === t ? ACC : 'transparent', fg: gs.default_tier === t ? '#fff' : 'var(--w62)' }));
+    const catalogOn = gs.catalog !== false;
+
+    /* ── вкладка «Реестр серверов» ── */
+    const cntR = { approved: ap.length, review: srvs.filter(s => s.status === 'review').length, draft: srvs.filter(s => s.status === 'draft').length };
+    const regTabs = RFLT.map(([id, t]) => ({
+      t: t + ' · ' + (id === 'all' ? srvs.length : cntR[id]), fn: () => this.setState({ regFilter: id }),
+      bg: st.regFilter === id ? 'var(--w12)' : 'transparent', fg: st.regFilter === id ? 'var(--ink)' : 'var(--w62)'
+    }));
+    const regList = st.regFilter === 'all' ? srvs : srvs.filter(s => s.status === st.regFilter);
+    const regRows = regList.map(s => {
+      const sc = ST[s.status] || [s.status, P_MUT[0], P_MUT[1]];
+      const scopeTxt = (s.scope || []).length ? (s.scope || []).map(x => this._deptName(x)).join(', ') : 'все отделы';
+      const nt = (s.tools || []).length, ct = s.ctx && s.ctx.ctx_tokens ? ('≈' + s.ctx.ctx_tokens + ' токенов') : (nt ? 'тулы обнаружены' : 'не обнаружены');
+      return {
+        id: s.id, title: s.title || s.id, url: s.url || '—',
+        meta: (s.transport || 'http') + ' · ' + (s.auth_ref || 'без секрета'),
+        scopeTxt, toolsTxt: nt + ' ' + plural(nt, 'инструмент', 'инструмента', 'инструментов'), ctxTxt: ct,
+        statusTxt: sc[0], statusBg: sc[1], statusFg: sc[2], open: () => this.openSrv(s.id)
+      };
+    });
+
+    /* ── вкладка «Клиенты и вход» ── */
+    const epGw = st.epGw || (gws[0] || {}).id || '';
+    const epOpts = gws.map(g => ({ v: g.id, t: (g.name || g.id) + ' · ' + this._deptName(g.department) + ' · тир ' + (g.tier || 'M') }));
+    const epUrl = ((typeof window !== 'undefined' && window.location ? window.location.origin : '') + '/mcp/' + epGw);
+    const cliRows = clis.map(c => ({
+      id: c.client_id, dept: this._deptName(c.department), level: c.level || '—', till: fmtDate(c.till),
+      statusTxt: c.enabled ? 'активен' : 'отозван', statusBg: c.enabled ? P_OK[0] : P_BAD[0], statusFg: c.enabled ? P_OK[1] : P_BAD[1],
+      open: () => this.openCli(c.client_id)
+    }));
+
+    /* ── панель: заголовок, вкладки, кнопки ── */
+    let dKick = '', dTitle = '', dSub = '', dTabs = [], dBtns = [];
+    const tGet = { t: 'Что получает', fn: () => this._ptab('get'), bar: st.ptab === 'get' ? '#818cf8' : 'transparent', fg: st.ptab === 'get' ? 'var(--ink)' : 'var(--w55)' };
+    const tEdit = { t: 'Настроить', fn: () => this._ptab('edit'), bar: st.ptab === 'edit' ? '#818cf8' : 'transparent', fg: st.ptab === 'edit' ? 'var(--ink)' : 'var(--w62)' };
+
+    if (dr === 'gw' && selectedG) {
+      const g = selectedG;
+      dKick = 'MCP Gateway · шлюз';
+      dTitle = st.ptab === 'get' ? 'Что получает' : 'Настроить';
+      dSub = (g.name || g.id) + ' · ' + g.id + ' · ' + this._deptName(g.department) + ' · тир ' + (g.tier || 'M');
+      dTabs = [tGet, tEdit];
+      if (st.ptab === 'get') dBtns = [btn('Закрыть', 'sec', () => this.close()), btn('Настроить ›', 'pri', () => this._ptab('edit'))];
+      else if (this._gwCanEdit(g)) dBtns = [btn('Отмена', 'sec', () => this.close()), btn('Сохранить', 'pri', () => this._saveGw())];
+      else dBtns = [btn('Закрыть', 'sec', () => this.close())];
+    } else if (dr === 'newgw') {
+      dKick = 'MCP Gateway · новый шлюз'; dTitle = 'Новый шлюз'; dSub = 'manager — свой отдел, admin — любой';
+      dBtns = [btn('Отмена', 'sec', () => this.close()), btn('Создать шлюз', 'pri', () => this._createGw())];
+    } else if (dr === 'srv' && selectedS) {
+      const s = selectedS;
+      dKick = 'MCP Gateway · сервер реестра';
+      dTitle = st.ptab === 'get' ? 'Что получает' : 'Настроить';
+      dSub = (s.title || s.id) + ' · ' + s.id;
+      dTabs = [tGet, tEdit];
+      if (st.ptab === 'get') dBtns = [btn('Закрыть', 'sec', () => this.close()), btn('Настроить ›', 'pri', () => this._ptab('edit'))];
+      else if (s.status === 'review') dBtns = canA ? [btn('Отмена', 'sec', () => this.close()), btn('Утвердить', 'pri', () => this._approveSrv())] : [btn('Закрыть', 'sec', () => this.close())];
+      else if (s.status === 'draft' || s.status === 'rejected') dBtns = [btn('Отмена', 'sec', () => this.close()), btn('Сохранить', 'pri', () => this._saveSrv())];
+      else dBtns = [btn('Закрыть', 'sec', () => this.close())];
+    } else if (dr === 'newsrv') {
+      dKick = 'MCP Gateway · сервер в реестр'; dTitle = 'Новый сервер'; dSub = 'Заявка в реестр · черновик → ревью → утверждение';
+      dBtns = [btn('Отмена', 'sec', () => this.close()), btn('Сохранить черновик', 'pri', () => this._saveSrv())];
+    } else if (dr === 'cli' && selectedC) {
+      const c = selectedC;
+      dKick = 'MCP Gateway · клиент';
+      dTitle = st.ptab === 'get' ? 'Что получает' : 'Настроить';
+      dSub = c.client_id + ' · ' + this._deptName(c.department) + ' · ' + (c.level || '—') + ' · до ' + fmtDate(c.till);
+      dTabs = [tGet, tEdit];
+      dBtns = st.ptab === 'get' ? [btn('Закрыть', 'sec', () => this.close()), btn('Настроить ›', 'pri', () => this._ptab('edit'))] : [btn('Закрыть', 'sec', () => this.close())];
+    } else if (dr === 'newcli') {
+      dKick = 'MCP Gateway · новый клиент'; dTitle = 'Новый OAuth-клиент'; dSub = 'Keycloak service account · срок обязателен · G8';
+      dBtns = [btn('Отмена', 'sec', () => this.close()), btn('Выпустить клиента', 'pri', () => this._createCli())];
+    }
+
+    /* ── шлюз: «Что получает» ── */
+    const dGwGet = dr === 'gw' && !!selectedG && st.ptab === 'get';
+    const dGwEdit = dr === 'gw' && !!selectedG && st.ptab === 'edit';
+    const g = selectedG;
+    let gMeta = [], gEndpoint = '', gTools = [], gModeNote = '', gToolsEmptyTxt = '', gInfo = [];
+    if (g) {
+      const tools = this._gateTools(g), vis = this._visCount(g.department), m = this._gwMode(g);
+      const tc = g.tier === 'S' ? P_WARN : P_ACC;
+      gMeta = [pill('тир ' + (g.tier || 'M'), tc), pill(m === 'selected' ? 'только выбранные' : 'наследует отдел', m === 'selected' ? P_ACC : P_MUT), pill('создан ' + fmtTs(g.created) + ' · ' + (g.createdBy || '—'), P_MUT)];
+      if (g.auto) gMeta.push(pill('поднят автоматически с семьёй', P_MUT));
+      gEndpoint = ((typeof window !== 'undefined' && window.location ? window.location.origin : '') + '/mcp/' + g.id);
+      gTools = tools.map(x => ({ name: x.tool.name, sub: x.srv.id + ':' + x.tool.name, access: x.access, accBg: /сужено/.test(x.access) ? P_ACC[0] : P_MUT[0], accFg: /сужено/.test(x.access) ? P_ACC[1] : P_MUT[1] }));
+      gModeNote = m === 'selected'
+        ? ('Режим «только выбранные»: привязано ' + tools.length + ' из ' + vis + ' доступных отделу · ноль выбранных = доступ закрыт.')
+        : ('Привязок нет: витрина следует отделу ' + this._deptName(g.department) + ', новый тул реестра виден сразу.');
+      gToolsEmptyTxt = tools.length === 0
+        ? ('Агенты шлюза не получают ни одного инструмента: ' + (vis === 0 ? ('в реестре нет утверждённых серверов для отдела «' + this._deptName(g.department) + '»') : 'ни один инструмент не привязан (режим «только выбранные»)') + '.')
+        : '';
+      gInfo = [
+        { k: 'Название', v: g.name || '—', fg: 'var(--ink)' },
+        { k: 'Отдел', v: this._deptName(g.department) + (g.department === '*' ? ' · *' : ''), fg: 'var(--ink)' },
+        { k: 'Тир', v: 'тир ' + (g.tier || 'M') + ' · ' + (TIER_SHORT[g.tier] || ''), fg: g.tier === 'S' ? 'var(--warn-ink)' : 'var(--ink)' },
+        { k: 'Endpoint', v: '/mcp/' + g.id, fg: 'var(--ink)' },
+        { k: 'Создан', v: fmtTs(g.created) + ' · ' + (g.createdBy || '—'), fg: 'var(--ink)' },
+        { k: 'Режим', v: m === 'selected' ? 'только выбранные · ' + ((g.tools || []).length) : 'все, включая новые', fg: 'var(--ink)' }
+      ];
+    }
+    const jRows = (st.journal || []).map(j => ({
+      ts: fmtTs(j.ts), actor: j.actor || '—', tool: (j.server || '') + ':' + (j.tool || ''),
+      okTxt: j.ok ? 'ок' : 'отказ', bg: j.ok ? P_OK[0] : P_BAD[0], fg: j.ok ? P_OK[1] : P_BAD[1], note: j.ok ? '' : (j.note || '')
+    }));
+
+    /* ── шлюз: «Настроить» / новый шлюз (общие опции режима) ── */
+    const isGwForm = dGwEdit || dr === 'newgw';
+    const formDept = dr === 'newgw' ? String(f.department || '') : (g ? g.department : '');
+    const formMode = dr === 'newgw' ? (st.draftMode || 'all') : (st.draftMode || 'all');
+    const visServers = this._visServers(formDept), visCount = this._visCount(formDept);
+    const boundN = formMode === 'selected' ? (st.draftTools || []).length : visCount;
+    const modeOpts = [
+      { title: 'Все, включая новые', desc: 'наследует отдел: привязок нет, витрина следует утверждённым серверам отдела ' + this._deptName(formDept) + ' · новый тул реестра виден сразу', on: formMode === 'all', fn: () => this._setMode('all') },
+      { title: 'Только выбранные', desc: 'осознанный ноль: пустой список — доступ закрыт, а не «весь отдел»; снятие галочки не расширяет доступ', on: formMode === 'selected', fn: () => this._setMode('selected') }
+    ].map(o => ({ title: o.title, desc: o.desc, fn: o.fn, bg: o.on ? 'rgba(99,102,241,.10)' : 'var(--w4)', bd: o.on ? 'rgba(129,140,248,.55)' : 'var(--w12)', dot: o.on ? '#818cf8' : 'var(--w30)', dotBg: o.on ? '#818cf8' : 'transparent' }));
+    const tierOpts = TIERS.map(t => {
+      const on = (f.tier || 'M') === t;
+      return { title: 'Тир ' + t + ' · ' + TIER_SHORT[t], desc: TIER_HINT[t], on, fn: () => { const nf = Object.assign({}, this.state.f); nf.tier = t; this.setState({ f: nf, err: '' }); }, bg: on ? 'rgba(99,102,241,.10)' : 'var(--w4)', bd: on ? 'rgba(129,140,248,.55)' : 'var(--w12)', dot: on ? '#818cf8' : 'var(--w30)', dotBg: on ? '#818cf8' : 'transparent' };
+    });
+    const deptOptsGw = (() => {
+      const out = [];
+      if (canA || st.myDept === '*') out.push({ v: '*', t: 'Организация · *' });
+      (st.depts || []).forEach(d => { if (!canA && st.myDept && st.myDept !== '*' && d.id !== st.myDept) return; out.push({ v: d.id, t: d.name || d.id }); });
+      if (!out.length && st.myDept) out.push({ v: st.myDept, t: this._deptName(st.myDept) });
+      return out;
+    })();
+    const toolRows = isGwForm && formMode === 'selected' ? this._toolRowsFor(formDept, 'selected', st.draftTools || []) : [];
+    const selMode = formMode === 'selected';
+    let impactTxt = '', impactWarn = '', impactWarnHas = false;
+    if (dr === 'newgw') {
+      const nT = selMode ? (st.draftTools || []).filter(k => { const sid = k.slice(0, k.indexOf('|')); return visServers.some(s => s.id === sid && (s.tools || []).some(t => sid + '|' + t.name === k)); }).length : visCount;
+      const nS = selMode ? new Set((st.draftTools || []).map(k => k.slice(0, k.indexOf('|')))).size : visServers.length;
+      impactTxt = nT + ' ' + plural(nT, 'инструмент', 'инструмента', 'инструментов') + ' из ' + nS + ' ' + plural(nS, 'сервера', 'серверов', 'серверов') + ' · тир ' + (f.tier || 'M');
+      if ((f.tier || 'M') === 'S') { impactWarnHas = true; impactWarn = 'Тир S — вызовы тулов запрещены: агенты увидят витрину mcp_servers, но не смогут вызвать ни один инструмент.'; }
+      else if (selMode && nT === 0) { impactWarnHas = true; impactWarn = 'Ноль выбранных — агенты не получат ни одного инструмента.'; }
+    }
+
+    /* ── сервер: панель ── */
+    const srvEditable = !!selectedS && (selectedS.status === 'draft' || selectedS.status === 'rejected');
+    const srvReadonly = dr === 'srv' && !!selectedS && st.ptab === 'edit' && !srvEditable;
+    const srvReview = !!selectedS && selectedS.status === 'review' && st.ptab === 'edit';
+    const srvApproved = !!selectedS && selectedS.status === 'approved' && st.ptab === 'edit';
+    const srvDeletable = !!selectedS && (selectedS.status === 'revoked' || selectedS.status === 'rejected') && st.ptab === 'edit';
+    const srvStatusNoteHas = srvReadonly && !!selectedS && (selectedS.status === 'approved' || selectedS.status === 'revoked');
+    const srvStatusNote = selectedS && selectedS.status === 'approved'
+      ? 'Правка утверждённого запрещена — сначала отзыв (revoke), затем заявка заново.'
+      : 'Сервер отозван: в витрине и на шлюзах не существует (fail-closed).';
+    const srvInfo = selectedS ? [
+      { k: 'Идентификатор', v: selectedS.id, fg: 'var(--ink)' },
+      { k: 'Название', v: selectedS.title || selectedS.id, fg: 'var(--ink)' },
+      { k: 'URL', v: selectedS.url || '—', fg: 'var(--ink)' },
+      { k: 'Транспорт', v: selectedS.transport || 'http', fg: 'var(--ink)' },
+      { k: 'Ссылка на секрет', v: selectedS.auth_ref || '—', fg: 'var(--ink)' },
+      { k: 'Отделы · scope', v: (selectedS.scope || []).length ? (selectedS.scope || []).map(x => this._deptName(x)).join(', ') : 'все отделы', fg: 'var(--ink)' },
+      { k: 'Заметка', v: selectedS.note || '—', fg: 'var(--ink)' }
+    ] : [];
+    const scopeChips = (st.depts || []).map(d => {
+      const on = (f.scope || []).indexOf(d.id) >= 0;
+      return { t: d.name || d.id, fn: () => this._togF('scope', d.id), bg: on ? 'rgba(99,102,241,.20)' : 'var(--w4)', fg: on ? 'var(--acc-ink2)' : 'var(--w62)', bd: on ? 'rgba(129,140,248,.5)' : 'var(--w12)' };
+    });
+
+    /* ── клиент: панель ── */
+    const dCli = dr === 'cli' && !!selectedC;
+    const dCliGet = dCli && st.ptab === 'get';
+    const dCliEdit = dCli && st.ptab === 'edit';
+    let cliMeta = [], cliInfo = [], cliVis = [], cliVisGw = 0;
+    if (selectedC) {
+      const c = selectedC, comp = this._deptName(c.department);
+      cliMeta = [c.enabled ? pill('активен', P_OK) : pill('отозван', P_BAD), pill('realm ' + st.realm, P_MUT), pill('OAuth 2.1 · client_credentials', P_MUT)];
+      cliInfo = [
+        { k: 'Клиент', v: c.client_id, fg: 'var(--ink)' },
+        { k: 'Отдел', v: comp + (c.department === '*' ? ' · *' : ''), fg: 'var(--ink)' },
+        { k: 'Уровень', v: c.level || '—', fg: 'var(--ink)' },
+        { k: 'Срок', v: fmtDate(c.till), fg: 'var(--ink)' },
+        { k: 'Состояние', v: c.enabled ? 'активен' : 'отозван', fg: c.enabled ? 'var(--ok-ink)' : 'var(--err-ink)' },
+        { k: 'Описание', v: c.description || '—', fg: 'var(--ink)' }
+      ];
+      const seen = new Set();
+      gws.forEach(gw => {
+        if (!(gw.department === '*' || gw.department === c.department)) return;
+        this._gateTools(gw).forEach(x => {
+          const sc = x.srv.scope || [];
+          if (sc.length && c.department !== '*' && sc.indexOf(c.department) < 0) return;
+          cliVis.push({ gw: gw.name || gw.id, dept: this._deptName(gw.department), tool: x.tool.name, sub: x.srv.id + ':' + x.tool.name });
+          seen.add(gw.id);
+        });
+      });
+      cliVisGw = seen.size;
+    }
+    const cliDeptOpts = (st.depts || []).filter(d => d.id && d.id !== '*').map(d => ({ v: d.id, t: d.name || d.id }));
+    const levelOpts = LEVELS.map(([v, t]) => ({ v, t }));
+    const termOpts = TERMS.map(d => {
+      const on = Number(f.term || 30) === d;
+      return { t: d + ' дн', fn: () => { const nf = Object.assign({}, this.state.f); nf.term = d; this.setState({ f: nf, err: '' }); }, bg: on ? ACC : 'transparent', fg: on ? '#fff' : 'var(--w62)' };
+    });
+    const cliTillHint = fmtDate(addDaysIso(f.term || 30));
+    const srvLinks = selectedS ? gws.map(gw => {
+      const n = this._gateTools(gw).filter(x => x.srv.id === selectedS.id).length;
+      const tot = (selectedS.tools || []).length;
+      return n ? { name: gw.name || gw.id, txt: this._deptName(gw.department) + ' · ' + n + ' из ' + tot + ' ' + plural(tot, 'инструмента', 'инструментов', 'инструментов'), openGw: () => this.openGw(gw.id) } : null;
+    }).filter(Boolean) : [];
+
+    return {
+      screenOn: true,
+      tabs: TABS.map(([id, t]) => ({ t, fn: () => this._setTab(id), bar: st.tab === id ? '#818cf8' : 'transparent', fg: st.tab === id ? 'var(--ink)' : 'var(--w62)' })),
+      mcpDot: st.mcpOn ? 'var(--ok-ink)' : 'var(--w55)', mcpStatusTxt: st.mcpOn ? 'MCP включён' : 'MCP выключен',
+      noteHas: !!note && (dr ? note.at === dr : true), noteText: note ? note.text : '', noteBd: nb[0], noteBg: nb[1], noteFg: nb[2],
+      loadErrHas: !!st.loadErr, loadErr: st.loadErr || '',
+      canManage: canM, canAdmin: canA,
+      isGw: st.tab === 'gw', isReg: st.tab === 'reg', isCli: st.tab === 'cli',
+      /* шлюзы */
+      gridGw: GRID_GW, kpis, gwRows, gwEmpty: gws.length === 0,
+      gwCountTxt: gws.length + ' ' + plural(gws.length, 'шлюз', 'шлюза', 'шлюзов'),
+      newGwFn: () => this._openNewGw(),
+      tierSetOpts, catalogOn, catalogTxt: catalogOn ? 'включён' : 'выключен',
+      catalogDesc: catalogOn ? 'включён · опция доступна в мастере заявки' : 'выключен — опция каталога скрыта в мастере заявки',
+      catalogFn: () => this._togCatalog(),
+      catalogBd: catalogOn ? 'rgba(99,102,241,.45)' : 'var(--w14)', catalogBg: catalogOn ? 'rgba(99,102,241,.14)' : 'var(--w5)', catalogFg: catalogOn ? 'var(--acc-ink2)' : 'var(--w62)',
+      /* реестр */
+      gridReg: GRID_REG, regTabs, regRows, regEmpty: regRows.length === 0,
+      regCountTxt: regRows.length + ' из ' + srvs.length,
+      newSrvFn: () => this._openNewSrv(),
+      /* клиенты */
+      realm: st.realm || 'abop', epGw, epOpts, epUrl, epGwFn: (e) => this.setState({ epGw: e.target.value }),
+      copyEpFn: () => this._copy(epUrl),
+      gridCli: GRID_CLI, cliRows, cliEmpty: st.cliLoaded && clis.length === 0, cliTableOn: canM && st.cliLoaded && !st.cliErr,
+      cliErrHas: !!st.cliErr, cliErr: st.cliErr || '', cliNoAccess: !canM, cliLoading: canM && !!st.cliLoading && !st.cliLoaded,
+      cliCountTxt: clis.filter(c => c.enabled).length + ' активных из ' + clis.length,
+      newCliFn: () => this._openNewCli(),
+      /* панель */
+      dOpen: !!dr, closeFn: () => this.close(), dKick, dTitle, dSub,
+      dTabHas: dTabs.length > 0, dTabs, dBtns,
+      dNoteHas: !!note && note.at === dr, dErrHas: !!st.err, dErr: st.err || '',
+      dGwGet, dGwEdit, dNewGw: dr === 'newgw',
+      /* шлюз: что получает */
+      gMeta, gEndpoint, gCopyFn: () => this._copy(gEndpoint),
+      gTools, gToolsN: gTools.length, gToolsHas: gTools.length > 0, gToolsEmpty: !!(g && gTools.length === 0), gToolsEmptyTxt, gModeNote, gTierS: !!(g && g.tier === 'S'),
+      jRows, jHas: jRows.length > 0, jEmpty: !!g && jRows.length === 0,
+      /* шлюз: настроить / новый */
+      gInfo, gName: g ? (g.name || '') : '', gId: g ? g.id : '', gDeptName: this._deptName(formDept),
+      gCanEdit: !!(g && this._gwCanEdit(g)), gNoEdit: !!(g && !this._gwCanEdit(g)),
+      selMode, allMode: !selMode,
+      modeOpts, tierOpts, deptOpts: deptOptsGw,
+      setName: this._sv('name'), setDept: (e) => this._setDept(e),
+      toolRows, toolCountN: boundN, visCount, visHas: visServers.length > 0, noVis: selMode && visServers.length === 0,
+      zeroWarn: selMode && visServers.length > 0 && boundN === 0,
+      visSrvN: visServers.length, visSrvTxt: plural(visServers.length, 'сервер', 'сервера', 'серверов'),
+      visToolTxt: plural(visCount, 'инструмент', 'инструмента', 'инструментов'),
+      impactTxt, impactWarn, impactWarnHas,
+      pending: st.pending, delConfirm: st.pending === 'delgw', delIdle: st.pending !== 'delgw' && st.pending !== 'revsrv' && st.pending !== 'delsrv' && st.pending !== 'revcli',
+      pendingRevsrv: st.pending === 'revsrv', revIdle: st.pending !== 'revsrv',
+      pendingDelsrv: st.pending === 'delsrv', askDelGwFn: () => this.setState({ pending: 'delgw', err: '' }), confirmDelGwFn: () => this._confirmDelGw(),
+      cancelPendingFn: () => this.setState({ pending: '', err: '' }),
+      /* сервер */
+      dSrvGet: dr === 'srv' && !!selectedS && st.ptab === 'get',
+      dSrvEdit: dr === 'srv' && !!selectedS && st.ptab === 'edit',
+      dNewSrv: dr === 'newsrv',
+      srvMeta: selectedS ? [pill((ST[selectedS.status] || [selectedS.status, P_MUT[0], P_MUT[1]])[0], [ST[selectedS.status][1], ST[selectedS.status][2]]), ...(selectedS.author ? [pill('автор ' + selectedS.author, P_MUT)] : [])] : [],
+      srvKv: selectedS ? [
+        { k: 'URL', v: (selectedS.url || '—') + ' · ' + (selectedS.transport || 'http'), fg: 'var(--ink)' },
+        { k: 'Секрет', v: selectedS.auth_ref || '—', fg: 'var(--ink)' },
+        { k: 'Отделы · scope', v: (selectedS.scope || []).length ? (selectedS.scope || []).map(x => this._deptName(x)).join(', ') : 'все отделы', fg: 'var(--ink)' },
+        { k: 'Проверен', v: selectedS.checked_at ? fmtTs(selectedS.checked_at) : '—', fg: 'var(--ink)' },
+        { k: 'Автор', v: selectedS.author || '—', fg: 'var(--ink)' },
+        { k: 'Ревьюер', v: selectedS.reviewer || '—', fg: 'var(--ink)' },
+        { k: 'Инструменты', v: String((selectedS.tools || []).length) + (selectedS.ctx && selectedS.ctx.ctx_tokens ? ' · ≈' + selectedS.ctx.ctx_tokens + ' токенов' : ''), fg: 'var(--ink)' },
+        { k: 'Решение', v: selectedS.decision_note || '—', fg: 'var(--ink)' }
+      ] : [],
+      srvNoteHas: !!(selectedS && selectedS.note), srvNote: selectedS ? (selectedS.note || '') : '',
+      srvToolsN: selectedS ? (selectedS.tools || []).length : 0,
+      srvTools: selectedS ? (selectedS.tools || []).map(t => ({ name: t.name, desc: t.description || '—' })) : [],
+      srvToolsHas: !!(selectedS && (selectedS.tools || []).length), srvToolsEmpty: !!(selectedS && !(selectedS.tools || []).length),
+      srvLinks, srvLinksHas: srvLinks.length > 0, srvLinksEmpty: srvLinks.length === 0,
+      srvTitle: selectedS ? (selectedS.title || selectedS.id) : '', srvId: selectedS ? selectedS.id : '',
+      srvEditable, srvReadonly, srvReview, srvReviewNoAdmin: srvReview && !canA, srvApproved, srvDeletable,
+      srvStatusNoteHas, srvStatusNote, srvInfo,
+      srvIdFix: dr === 'srv', srvIdFree: dr === 'newsrv',
+      transportOpts: [{ v: 'http', t: 'http · streamable HTTP' }, { v: 'sse', t: 'sse' }],
+      setSrvId: this._sv('id'), setSrvTitle: this._sv('title'), setSrvUrl: this._sv('url'), setSrvTransport: this._sv('transport'), setSrvAuth: this._sv('auth_ref'), setSrvNote: this._sv('note'), setDecnote: this._sv('decnote'),
+      scopeChips,
+      submitOp: selectedS && (selectedS.tools || []).length ? 1 : .45,
+      srvDiscoverHint: selectedS && (selectedS.tools || []).length ? ('тулы обнаружены: ' + (selectedS.tools || []).length) : 'сначала «Обнаружить тулы» — ревьюер должен видеть список до утверждения',
+      discoverFn: () => this._discoverSrv(), submitFn: () => this._submitSrv(),
+      rejectFn: () => this._rejectSrv(), confirmRevSrvFn: () => this._revokeSrv(),
+      askRevSrvFn: () => this.setState({ pending: 'revsrv', err: '' }), askDelSrvFn: () => this.setState({ pending: 'delsrv', err: '' }), confirmDelSrvFn: () => this._delSrv(),
+      /* клиент */
+      dCli, dCliGet, dCliEdit, dNewCli: dr === 'newcli',
+      cliMeta, cliInfo, cliVis, cliVisN: cliVis.length, cliVisHas: cliVis.length > 0, cliVisEmpty: cliVis.length === 0,
+      cliVisGwN: cliVisGw, cliVisToolTxt: plural(cliVis.length, 'инструмент', 'инструмента', 'инструментов'), cliVisGwTxt: plural(cliVisGw, 'шлюзе', 'шлюзах', 'шлюзах'),
+      cliId: selectedC ? selectedC.client_id : '', cliEnabled: !!(selectedC && selectedC.enabled),
+      cliNoAdmin: !canA,
+      cliSecretHas: !!st.secret, cliSecret: st.secret || '', cliSecretHint: 'Одноразовый показ — скопируйте сейчас: дальше значение не отображается.',
+      copySecretFn: () => this._copy(st.secret || ''),
+      tokenFn: () => this._tokenCli(), askRevCliFn: () => this.setState({ pending: 'revcli', err: '' }), confirmRevCliFn: () => this._revokeCli(),
+      pendingRevCli: st.pending === 'revcli',
+      setReason: this._sv('reason'), setCliDept: this._sv('department'), setCliLevel: this._sv('level'),
+      cliDeptOpts, levelOpts, termOpts, cliTillHint,
+      f
+    };
+  }
+  render() { return this.renderVals(); }
+}
+</script>
+</x-dc>
+</body>
+</html>

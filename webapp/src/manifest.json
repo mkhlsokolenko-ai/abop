@@ -39,6 +39,11 @@
     "mime": "text/html",
     "compressed": true
   },
+  "c41f7a8e-2b93-4d65-9e18-7a6c5d0b3f24": {
+    "file": "components/McpGateway.dc.html",
+    "mime": "text/html",
+    "compressed": true
+  },
   "6a17d5f0-d936-4860-aa7f-7b4aeddee6b0": {
     "file": "vendor/react.production.min.js",
     "mime": "text/javascript",
