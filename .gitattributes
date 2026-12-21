@@ -22,3 +22,6 @@ desktop/ui/** text eol=lf
 # ...но шрифты — бинарники: text eol=lf выше перекрывал *.woff2 binary, и woff2 с парой
 # байтов 0D 0A в сжатых данных тихо портился при git add (коммит fb01980, 16.12).
 desktop/ui/fonts/** binary
+# ...и картинки в assets — по той же причине: mascot.png с парой байтов 0D 0A в данных тихо
+# терял байт при git add (21.12), знак в шапке переставал декодироваться.
+desktop/ui/assets/**/*.png binary

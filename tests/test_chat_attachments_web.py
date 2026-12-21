@@ -14,6 +14,7 @@ from __future__ import annotations
 import base64
 import io
 import os
+import sys
 import zipfile
 from pathlib import Path
 
@@ -22,6 +23,12 @@ from fastapi.testclient import TestClient
 
 os.environ["ABOP_DEV_AUTH"] = "1"
 os.environ["ABOP_RUN_WORKERS"] = "0"
+
+# в полном прогоне cli/ в sys.path кладёт более ранний по сборке тест (test_workspace.py и др.);
+# одиночный прогон (pytest tests/test_chat_attachments_web.py) падал на import checks — кладём сами
+КОРЕНЬ = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(КОРЕНЬ))
+sys.path.insert(0, str(КОРЕНЬ / "cli"))
 
 from server import chat_attachments_store as стор  # noqa: E402
 from server.routes import chat as чат  # noqa: E402

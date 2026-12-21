@@ -10,10 +10,11 @@
    в светлой теме выглядела бы плоской;
 3. раздел в рейле — строка маршрута (плашка знака, подпись, полоса слева), как в навигации веба;
 4. свёрнутый рейл переживает перезапуск: это выбор человека, а не состояние по умолчанию;
-5. знак ABOP в десктопе — тот же, что в вебе: тёмная плашка и градиентное кольцо.
+5. знак ABOP один в десктопе, тонком клиенте и вебе: маскот владельца (assets/brand/mascot.png).
 """
 from __future__ import annotations
 
+import base64
 import re
 from pathlib import Path
 
@@ -65,9 +66,20 @@ def test_свёрнутый_рейл_запоминается():
 
 
 def test_знак_совпадает_с_вебом():
-    logo = APE.split("export function apeLogo")[1][:2200]
-    assert 'rx="20"' in logo and "stroke-width=" in logo, "у знака нет плашки с кольцом, как в вебе"
-    assert "#34d399" in logo and "#8b5cf6" in logo, "кольцо знака потеряло градиент веба"
+    """21.12, слово владельца «поменяй везде иконку ABOP в левом верхнем углу на нового маскота»:
+    знак — картинка. Десктоп, тонкий клиент (каркас boot113) и запасной каркас (ape.js) берут один
+    файл; веб вшивает те же байты в бандл (data:) — расхождение молчащей копии исключено."""
+    mascot = ROOT / "desktop" / "ui" / "assets" / "brand" / "mascot.png"
+    байты = mascot.read_bytes()
+    assert байты[:8] == b"\x89PNG\r\n\x1a\n", "файл маскота не PNG"
+    logo = APE.split("export function apeLogo")[1][:600]
+    assert "assets/brand/mascot.png" in logo and "<svg" not in logo, "запасной каркас рисует старого робота"
+    boot = (ROOT / "desktop" / "ui" / "core" / "boot113.js").read_text(encoding="utf-8")
+    assert "assets/brand/mascot.png" in boot, "каркас (boot113) не берёт маскота"
+    css = (ROOT / "desktop" / "ui" / "core" / "v113.css").read_text(encoding="utf-8")
+    assert ".brand #apeLogo img" in css, "размер знака задан только для svg"
+    b64 = base64.b64encode(байты).decode("ascii")
+    assert 'src="data:image/png;base64,' + b64 + '"' in WEB, "веб показывает не те байты, что десктоп"
 
 
 def test_учётная_запись_не_занимает_шапку():
