@@ -528,3 +528,38 @@
 - Отчёт владельцу (пункты 1–3, чистка, «деплой не нужен», D1 как умолчание, `system` SHADOW_ONLY).
 - Коммит пунктов 1 и 2 — только по слову владельца мне (файлы: `server/routes/families.py`, `server/prefs_store.py`, `desktop/sidecar/app.py`, `desktop/ui/core/wire113.js`, `desktop/ui/modules/verticals/panel.js`, `server/rights/routes.py`, `webapp/src/components/Rights.dc.html`, `webapp/index.html`, тесты и доки выше). Перед выкатом: полный pytest на экспорте HEAD с `ABOP_TEST_PG_DSN`, конверт от `_deploy_<хеш abop-16>.tar`.
 - Известное ограничение пункта 1: `начальный_экран` профиля места в живом рейле не читается (только в спящем `app.js`); гость видит чип мокапа. Enforce гейтов — ≥ 28.12 по слову. HITL-pdf — по слову.
+
+## 2026-12-21 10:48 · session-20261221-1048.md
+
+### Решения
+- (21.12 10:15) Знак ABOP — растр-маскот, один файл; веб вшивает байты `data:` (бандл самодостаточен). Отклонено: трассировка в SVG, общий файл через `/desktop-ui`. Не тронуто до слова: заставка веба `__bundler_thumbnail`, герой и `apeMascot`, иконка окна/трея.
+- (21.12 10:24) Наложение цвета «маячка» на антенну маскота не делаем (слово «нет не надо»); `--beacon` в `brandMark` остаётся без потребителя.
+- Окно выката 10:40–11:05 согласовано с abop-44 и abop-6b, старт ровно в 10:40; отбой дан 10:44.
+
+### Исправления
+- Испорченный PNG в первом коммите (`ba98453`): `desktop/ui/** text eol=lf` перекрывал `*.png binary`, байты `0D 0A` резались при `git add` → правило `.gitattributes:27`, `git rm --cached` + `git add`, amend → `879e92a`; блоб HEAD = файл (md5 сверен).
+- `tests/test_chat_attachments_web.py` в одиночном прогоне падал на `import checks` → вставка `cli/` в sys.path (ранние по сборке тесты кладут его только в полном прогоне).
+- `test_знак_совпадает_с_вебом` переписан с кусков SVG на сверку байтов PNG.
+
+### Саммери
+# Сессия abop-16 — 2026-12-21 09:52 → 10:48: знак ABOP = маскот владельца (веб, десктоп, тонкий клиент): коммит `879e92a` и выкат на прод
+
+## Goal
+- Слово владельца 21.12 ~10:05 «поменяй везде иконку ABOP в верхнем левом углу на нашего нового маскота — в веб платформе, десктопе и тонком клиенте»; 10:24 «нет не надо (маячок), делай коммит и деплой, согласуй выкат с соседями».
+
+## Done
+- `desktop/ui/assets/brand/mascot.png` — новый, 160×160, 27 707 Б, md5 `c9c847b6` (вырезан по кругу из PNG владельца в Downloads; скрипт `C:\Temp\abopops\_mascot\apply_logo.py`, снимки Playwright `shot_logo.py` — знак 30×30 рядом с «ABOP» в десктопе и вебе).
+- Десктоп/тонкий клиент: `desktop/ui/core/boot113.js:79,83` (`kitAssets.logo` = `<img src="assets/brand/mascot.png">`, brandMark больше не пересоздаёт картинку на каждой смене состояния), `desktop/ui/core/ape.js` `apeLogo()` — тот же файл; размер для img — `desktop/ui/core/v113.css:235`, `design113.css:226`.
+- Веб: `webapp/src/template.html:796` — те же байты `data:image/png;base64`; `webapp/index.html` пересобран (в коммите — чистая сборка из `git archive HEAD webapp` + свой template, md5 `16eeda71`).
+- `.gitattributes:27` — `desktop/ui/assets/**/*.png binary`. Тесты: `tests/test_desktop_premium_ui.py::test_знак_совпадает_с_вебом` сверяет байты файла в вебе и десктопе; `tests/test_chat_attachments_web.py` — sys.path для `cli/`.
+- Коммит `879e92a` (11 файлов) + журнал выката `350143c` (`docs/DEPLOY.md:996`; строка решения 10:15 — `:997`). Память: `brand-mascot-raster-logo.md`, `prod-drift-check.md`, индекс MEMORY.md.
+- **Выкат на прод**: ворота `_gate16_879e92a.sh` — 4200 passed / 12 skipped / 1 xfailed, `_startup()` 81 таблица, upgrade fresh dbe7cf1 → keep 879e92a (81 → 81); конверт `_deploy_879e92a.tar` md5 `418379b8f2d09b475c7af38c3272cf40` (878 записей); контейнер пересоздан 10:42:24 МСК (StartedAt `2026-12-21T07:42:24.780491064Z`, образ `8e1f6a48c45b`), health 200, restarts 0, tracebacks 0, md5 хост = контейнер по 7 файлам, env 78, секреты прежние, диск 78 %, `.deployed-commit` = 879e92a. Живьём: `/desktop-ui/assets/brand/mascot.png` 200, бандл UI `f423fd59c807` (binary 31 → 32, ключ `assets/brand/mascot.png`), веб-индекс с `data:image/png`, старого знака-SVG нет. Откат: `rollback_879e92a.lf.sh` (`prev-dbe7cf1` + `_rollback_dbe7cf1.tar`).
+
+## In progress
+- У меня ничего не идёт: ни ворот, ни прогонов, ни рук на проде (только чтение).
+- abop-44 по своему слову (10:35) катит `68636de` + `5504923` поверх моего `879e92a`: конверт от `_deploy_879e92a.tar` (локально `C:\Temp\abopops`), old StartedAt `2026-12-21T07:42:24.780491064Z`; после него прод = его хеш. Мой `rollback_879e92a` действителен до его пересборки.
+
+## Next steps
+- После отбоя abop-44: сверить прод с его хешем (только чтение), обновить `prod-drift-check.md` и строку индекса MEMORY.md (сейчас там прод = 879e92a).
+- Push — только по слову: локальный main впереди `origin/main` = `c579a8b` на 4 коммита (`879e92a`, `68636de`, `5504923`, `350143c`).
+- Заставка/герой/иконка окна на новом маскоте — по слову владельца (нужен растр 512+ px из исходника).
