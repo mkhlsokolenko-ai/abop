@@ -177,7 +177,15 @@ async def tool_run(id: str, body: dict, u: dict = Depends(user)) -> dict:
     должен увидеть текст, а не 500.
     """
     семья = str(u.get("department") or "")
-    from .. import chat_tools, common_tools, skill_tools
+    from .. import chat_tools, common_tools, skill_tools, tier2
+    if id in tier2.SPECS and not department_tools.найти(id, семья):
+        if id in tier2.EXTERNAL and body.get('external_confirmed') is not True:
+            raise HTTPException(403, 'Подтвердите передачу аргументов внешнему источнику')
+        вход = body.get('вход') or {}
+        if not isinstance(вход, dict):
+            raise HTTPException(422, 'Ожидается объект аргументов')
+        text = await skill_tools.run_tool('чат', id, вход, actor=str(u.get('sub') or 'чат'), family=семья)
+        return tier2.response(text)
     if id in skill_tools.COMMON:
         # тир 1 — в процессе, без песочницы и сети: мгновенный расчётный ответ человеку
         вход = dict(body.get("вход") if isinstance(body.get("вход"), dict) else {})

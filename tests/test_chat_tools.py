@@ -182,6 +182,15 @@ def test_цикл_инструмента_до_стрима(monkeypatch):
     assert "Теперь ответь человеку текстом" in финал["content"]
 
 
+def test_qr_в_событии_но_не_в_контексте_модели(monkeypatch):
+    лог = _подмена_llm(monkeypatch, ['{"tool":"qr","args":{"текст":"пример"}}', '{"final":true}'])
+    with TestClient(app) as c:
+        ответ = c.post('/api/chat/stream', json={'prompt': 'QR для примера', 'tools': ['qr']})
+    итог = _СОБЫТИЯ(ответ.text)[1]['tool_done']
+    assert итог['png_base64'].startswith('iVBOR') and итог['результат'] == 'QR-код создан'
+    assert 'iVBOR' not in str(лог['стрим'])
+
+
 def test_не_подключённый_инструмент_не_исполняется(monkeypatch):
     """Модель назвала то, чего человек не подключал (действие!) — не исполняем: отказ наблюдением
     в следующий шаг, лимит шагов держится, промпт ответа не меняется."""

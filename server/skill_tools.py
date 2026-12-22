@@ -20,7 +20,7 @@ import re
 import threading
 from functools import lru_cache
 
-from . import run_bus
+from . import run_bus, tier2
 from . import safety as safety_mod
 
 TOOL_STEPS = max(0, int(os.getenv("ABOP_TOOL_STEPS", "2")))
@@ -122,6 +122,10 @@ DESCRIPTIONS = {
     "text": 'текст: статистика, diff, json (проверка и форматирование), base64, извлечение e-mail/телефонов/ИНН/сумм — args: {"операция":"статистика|diff|json|base64|извлечь","текст":"…","а":"…","б":"…","формат":"pretty|compact|sort","действие":"encode|decode"}',
 }
 
+DESCRIPTIONS.update({name: desc + (" (внешний API, только публичные данные)" if name in tier2.EXTERNAL else "")
+                     + " — args:" + json.dumps(example, ensure_ascii=False)
+                     for name, (_, desc, example) in tier2.SPECS.items()})
+
 # дефолты по классу навыка (когда во frontmatter нет tools:)
 _DEFAULTS = {
     "audit1c-extract": READ_BASE + ["audit1c_graph"],
@@ -182,6 +186,8 @@ def _с_общими(тулы: list) -> list:
 @lru_cache(maxsize=256)
 def tools_for(sid: str) -> list[str]:
     """Инструменты навыка: frontmatter → дефолт класса → базовое чтение (+rag для cite-навыков) + общие туры."""
+    if sid == 'чат':
+        return _с_общими(READ_BASE) + list(tier2.SPECS)
     fm = _frontmatter_tools(sid)
     if fm is not None:
         return _с_общими(fm)
@@ -363,7 +369,15 @@ async def _run_tool_core(sid: str, name: str, args: dict, *, actor: str = "", tr
                                     контекст=f"навык {sid}")
     if not гр.get("allowed"):
         return json.dumps({"guardrail": "заблокировано", **гр}, ensure_ascii=False)[:ПРЕДЕЛ_НАБЛЮДЕНИЯ]
-    # общие расчётные туры — без сети и без действия
+    if name in tier2.SPECS and not свой_тул:
+        try:
+            result = await asyncio.to_thread(tier2.execute, name, args)
+            if name == 'qr' and sid != 'чат':
+                return result['текст']
+            return json.dumps(result, ensure_ascii=False)
+        except ValueError as exc:
+            return f'ошибка инструмента {name}: {exc}'
+    # общие расчётные инструменты — без сети и без действия
     if name in common_tools.TOOLS:
         return common_tools.run(name, args, sid=sid, actor=actor, trace_id=trace_id, family=family)
     if name in source_tools.TOOLS:

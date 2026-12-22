@@ -464,6 +464,8 @@ async def запуск_тула_веб(тело: dict, запрос: Request) ->
     if not тул:
         raise HTTPException(422, "нужен тул")
     payload = {"вход": (тело or {}).get("вход") if isinstance((тело or {}).get("вход"), dict) else {}}
+    if тело.get("external_confirmed") is True:
+        payload["external_confirmed"] = True
     if isinstance((тело or {}).get("файлы"), dict) and тело["файлы"]:
         payload["файлы"] = тело["файлы"]
     заголовки = {к: запрос.headers[к] for к in ("authorization", "content-type") if запрос.headers.get(к)}

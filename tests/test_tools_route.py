@@ -108,7 +108,8 @@ def test_каталог_несёт_тир1_и_запуск_считает_без
     cli = _стенд(monkeypatch, отдел="audit")
     карточки = cli.get("/api/tools").json()["tools"]
     тир1 = [t for t in карточки if t["источник"] == "ядро"]
-    assert {t["id"] for t in тир1} == {"calc", "dates", "convert", "validate", "text"}
+    assert {t["id"] for t in тир1} == {"calc", "dates", "convert", "validate", "text",
+        "wiki", "geo", "domain", "speller", "macro", "moex", "sci", "crypto", "github", "rss", "qr", "ip_info", "weather"}
     for т in тир1:
         assert all(п in т for п in ("название", "описание", "контракт", "иконка", "args_schema", "чат", "артефакты"))
         assert "sid" not in т and "промпт" not in т and т["чат"] is True

@@ -201,15 +201,20 @@ def tools(чат: bool = False, навыки: list[str] | None = None) -> list:
     return (r or {}).get("tools", []) if isinstance(r, dict) else []
 
 
-def tool_run(tool_id: str, вход: dict, файлы: dict | None = None, timeout: int = 300) -> dict:
+def tool_run(tool_id: str, вход: dict, файлы: dict | None = None, timeout: int = 300,
+             external_confirmed: bool = False) -> dict:
     """Запустить тул: вход — параметры JSON, файлы — {имя: base64}.
 
     Ответ — наблюдение без байтов + карточки артефактов; сами файлы — artifact_file,
     отдельно: артефакт бывает мегабайтным, и в JSON наблюдения ему не место.
+    external_confirmed (тир 2): согласие человека на передачу полей внешнему API — сервер
+    без него внешний вызов не делает; ставится только после явного «Передать» в клиенте.
     """
     тело = {"вход": вход or {}}
     if файлы:
         тело["файлы"] = файлы
+    if external_confirmed:
+        тело["external_confirmed"] = True
     return _req("POST", "/api/tools/" + urllib.request.quote(tool_id) + "/run", тело, timeout=timeout)
 
 
