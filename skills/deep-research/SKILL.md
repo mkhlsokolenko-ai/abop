@@ -1,7 +1,7 @@
 ---
 name: deep-research
 description: Ведёт глубокое исследование под решение: вопрос → план подвопросов → сбор источников → перекрёстная проверка → отчёт с выводами и пробелами. Вызывать, когда нужен обоснованный ответ на сложный вопрос (рынок, технология, регулирование, go/no-go), а не дайджест фактов.
-families: [product, research, analytics]
+families: [product]
 tools: web_search, web_reader, market_intel, open_data, data_query, data_get, data_schema
 ---
 

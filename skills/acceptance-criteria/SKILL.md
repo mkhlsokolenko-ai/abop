@@ -1,7 +1,7 @@
 ---
 name: acceptance-criteria
 description: Пишет проверяемые критерии приёмки в формате «дано — когда — тогда» к требованиям и историям, включая негативные и граничные случаи. Вызывать, когда историю/фичу нужно превратить в понятные критерии готовности для разработки и тестирования.
-families: [product, management, engineering]
+families: [product]
 tools: data_query, data_get, data_schema
 ---
 

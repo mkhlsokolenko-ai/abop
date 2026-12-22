@@ -1,7 +1,7 @@
 ---
 name: metrics-review
 description: Сверяет метрики план/факт, считает отклонения инструментом, ищет причины аномалий и предлагает решения. Вызывать, когда нужно разобрать, почему метрика не в плане и что с этим делать.
-families: [product, analytics, management]
+families: [product]
 tools: data_query, data_get, data_schema, calc
 ---
 

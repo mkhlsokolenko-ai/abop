@@ -1,7 +1,7 @@
 ---
 name: wsjf
 description: Ранжирует инициативы по WSJF: стоимость задержки (бизнес-ценность, временная критичность, снижение риска) делится на трудозатраты; числа считает calc, модель заполняет входы с основанием. Вызывать, когда нужно выбрать порядок работ из нескольких инициатив.
-families: [product, management, analytics, finance]
+families: [product]
 tools: data_query, data_get, data_schema, calc
 ---
 
