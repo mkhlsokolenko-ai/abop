@@ -32,6 +32,31 @@ async def итоги(задача, шаги):
 }
 
 
+async def решение(intake_id, task_id):
+    задача = await dept_tasks.задача(task_id)
+    if not задача or задача['отдел'] != 'product' or задача['предмет'] != {'intake_id': intake_id}:
+        raise ValueError('нет решения по этой инициативе')
+    шаги = await dept_tasks.подзадачи(task_id)
+    план = ПЛАНЫ['decision']
+    if len(шаги) != len(план):
+        raise ValueError('решение не завершено')
+    прогоны, после = [], []
+    for навык in план:
+        шаг = next((s for s in шаги if s['навык'] == навык), None)
+        маршрут = (шаг or {}).get('маршрут') or {}
+        if (маршрут.get('план') != 'decision' or маршрут.get('tenant') != tenancy.текущий()
+                or маршрут.get('intake_id') != intake_id or маршрут.get('после') != после
+                or шаг['статус'] != 'выполнено'):
+            raise ValueError('решение не завершено')
+        job = await run_queue.get(шаг['прогон'])
+        if not job or job['status'] != 'done' or not job.get('run_id'):
+            raise ValueError('нет завершённого прогона решения')
+        результат(шаг, await run_store.get(job['run_id']) or {})
+        прогоны.append(job['run_id'])
+        после.append(шаг['id'])
+    return прогоны
+
+
 def результат(под, full):
     навык = под['навык']
     выход = next((o.get('structured') for o in reversed(full.get('skill_outputs') or [])
@@ -73,6 +98,13 @@ async def контекст(под):
         raise ValueError('маршрут другой организации')
     шаги = {s['id']: s for s in await dept_tasks.подзадачи(под['task_id'])}
     блоки = []
+    if маршрут.get('план') == 'delivery':
+        if not маршрут.get('одобрил') or not маршрут.get('решение'):
+            raise ValueError('нет подтверждения руководителя')
+        прогоны = await решение(маршрут['intake_id'], маршрут['решение'])
+        if прогоны != маршрут.get('прогоны'):
+            raise ValueError('результаты решения изменились')
+        блоки.append({'решение': маршрут['решение'], 'прогоны': прогоны})
     for sid in маршрут.get('после', []):
         s = шаги.get(sid)
         if not s or s['статус'] != 'выполнено':

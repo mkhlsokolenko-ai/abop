@@ -57,10 +57,30 @@ async def task_create(fid: str, body: dict, u: dict = Depends(user)) -> dict:
         raise HTTPException(422, "нет такой цепочки отдела")
     if план and (not u.get("sub") or set(предмет) != {"intake_id"}):
         raise HTTPException(422, "для цепочки нужны инициатор и предмет intake_id")
+    связь = {}
+    if план == 'delivery':
+        решение = body.get('решение')
+        if u.get('service') or u.get('bot_id') or not isinstance(решение, dict) or решение.get('одобряю') is not True:
+            raise HTTPException(403, 'переход к delivery подтверждает руководитель')
+        tid = str(решение.get('задача') or '')
+        try:
+            прогоны = await dept_chain.решение(предмет['intake_id'], tid)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        if решение.get('прогоны') != прогоны:
+            raise HTTPException(409, 'проверьте актуальные результаты решения')
+        связь = {'решение': tid, 'прогоны': прогоны, 'одобрил': _sub(u)}
+    if план:
+        доступные = {s for a in await supervisor._агенты_исполнители(fid) for s in supervisor._навыки_агента(a)}
+        отсутствуют = [s for s in dept_chain.ПЛАНЫ[план] if s not in доступные]
+        if отсутствуют:
+            raise HTTPException(409, 'Нет исполнителей для цепочки: ' + ', '.join(отсутствуют))
     суп = await supervisor.супервайзер_отдела(fid, actor)
     задача = await dept_tasks.создать_задачу(fid, текст, предмет, actor)
     if план:
-        шаги = await dept_chain.создать(задача, план, dept_chain.ПЛАНЫ[план], _sub(u), **предмет)
+        if связь:
+            await audit_store.record(_sub(u), 'dept.delivery.approve', задача['id'], {**связь, **предмет})
+        шаги = await dept_chain.создать(задача, план, dept_chain.ПЛАНЫ[план], _sub(u), **предмет, **связь)
         await audit_store.record(actor, "dept.chain.create", задача["id"], {"план": план, "отдел": fid})
         return {"задача": задача, "супервайзер": суп["id"], "подзадачи": шаги}
     разбор = await supervisor.декомпозировать(fid, текст, предмет)

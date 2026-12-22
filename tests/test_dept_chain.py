@@ -44,6 +44,9 @@ def стенд(monkeypatch):
     monkeypatch.setattr(run_queue, 'enqueue', enqueue)
     monkeypatch.setattr(run_queue, 'get', AsyncMock(side_effect=jobs.get))
     monkeypatch.setattr(run_store, 'get', AsyncMock(side_effect=runs.get))
+    навыки = set().union(*dept_chain.ПЛАНЫ.values())
+    граф = {'nodes': [{'kind': 'skill', 'skill': s} for s in навыки]}
+    monkeypatch.setattr(supervisor, '_агенты_исполнители', AsyncMock(return_value=[{'graph': граф}]))
     monkeypatch.setattr(supervisor, '_исполнитель_для', исполнитель)
     monkeypatch.setattr(supervisor, 'супервайзер_отдела', суп)
     monkeypatch.setattr(supervisor, '_заявка_слияния', AsyncMock())
@@ -58,6 +61,47 @@ def стенд(monkeypatch):
         return await api.task_create('product', {'текст': 'исходная задача', 'цепочка': plan,
                                                 'предмет': {'intake_id': 'a'}}, u)
     return SimpleNamespace(jobs=jobs, done=done, start=start, u=u)
+
+
+def test_нет_последнего_исполнителя_не_начинаем(стенд, monkeypatch):
+    граф = {'nodes': [{'kind': 'skill', 'skill': s} for s in dept_chain.ПЛАНЫ['competition'][:-1]]}
+    monkeypatch.setattr(supervisor, '_агенты_исполнители', AsyncMock(return_value=[{'graph': граф}]))
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(стенд.start('competition'))
+    assert exc.value.status_code == 409 and 'report-editor' in exc.value.detail
+    assert not стенд.jobs and not dept_tasks._MEM_T
+
+
+def test_delivery_только_после_подтверждения_конкретных_прогонов(стенд):
+    async def check():
+        res = await стенд.start('decision')
+        tid = res['задача']['id']
+        body = {'цепочка': 'delivery', 'текст': 'передать', 'предмет': {'intake_id': 'a'}}
+        async def отказ(code, **user):
+            with pytest.raises(HTTPException) as exc:
+                await api.task_create('product', body, dict(стенд.u, **user))
+            assert exc.value.status_code == code
+        await отказ(403)
+        body['решение'] = {'задача': tid, 'одобряю': True, 'прогоны': ['r1', 'r2', 'r3', 'r4']}
+        await отказ(409)
+        await стенд.done(1, 'researcher', entity='pm_opportunity', ids=['opp-a'])
+        await стенд.done(2, 'idea-scorer', entity='pm_assessment', ids=['asm-a'], вердикт='go')
+        await стенд.done(3, 'infra-planner', entity='pm_infra_plan', ids=['inf-a'],
+                         расчёт={'capex': 0, 'monthly_opex': 25, 'deployment_type': 'cloud'})
+        await стенд.done(4, 'unit-economics-checker', entity='pm_scenario',
+                         ids=['scn-a-пессимист', 'scn-a-база', 'scn-a-оптимист'])
+        await отказ(403, service='mcp-test')
+        await отказ(403, bot_id='mcp-test')
+        body['предмет'] = {'intake_id': 'b'}
+        await отказ(409)
+        body['предмет'] = {'intake_id': 'a'}
+        body['решение']['прогоны'][3] = 'old'
+        await отказ(409)
+        assert len(стенд.jobs) == 4
+        body['решение']['прогоны'][3] = 'r4'
+        await api.task_create('product', body, стенд.u)
+        assert tid in стенд.jobs['5']['payload']['user_context']
+    asyncio.run(check())
 
 
 def test_последовательно_не_веером(стенд):
