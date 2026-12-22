@@ -1353,6 +1353,10 @@
 ],
 [
 "POST",
+"/api/attachments"
+],
+[
+"POST",
 "/api/audit/ncr/{ncr_id}/close"
 ],
 [
