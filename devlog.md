@@ -299,3 +299,29 @@
 ## Next steps
 1. По слову «коммить/деплой»: коммит из attachfix (11 файлов + фикстура), полные ворота с PG, конверт поверх `_deploy_db4abc5.tar`, пересборка образа (xlrd), выкат, журнал.
 2. Владельцу: после выката `.xls` заработает в тонком клиенте; в десктопе 1.0.74/75 — со следующим релизом (обход — пересохранить как `.xlsx`).
+
+## 2026-12-22 11:15 · session-20261222-1115.md
+
+### Решения
+- Лимиты подняты до 100k знаков (бюджет вложений, контекст прогона, `data_block`): больше в окно модели (~128k токенов) не влезет; хранение — без потолка.
+- 1.0.76 выпущен по тегу (Windows) + dispatch `publish+mac` (macOS arm64/x64), как 1.0.75.
+
+### Исправления
+- `.xls` из 1С больше не отвергается — читается через `xlrd` в вебе и сайдкаре; причина ошибки загрузки видна в тосте.
+
+### Саммери
+## Goal
+Владелец 22.12: «подними и потом пересобирай релиз коммит и деплой и выкатывай» — поднять лимиты вложений, собрать Desktop 1.0.76, выкатить на прод и выпустить релиз.
+
+## Done
+- Коммит `5ffcc08` (ветка `fix/attach-xls-1.0.76` от `db4abc5`): `.xls` (BIFF/1С) через `xlrd` в обоих экстракторах (`server/chat_attachments_store.py`, `desktop/sidecar/modules/chat/module.py`); снят потолок хранения `ТЕКСТ_МАКС` 400k; `БЮДЖЕТ`/`_ATTACH_BUDGET` 24k→100k; `КОНТЕКСТ_МАКС`/`_КОНТЕКСТ_ПОЛЬЗОВАТЕЛЯ_МАКС` 20k→100k (`desktop_chat.py`, `routes/runs.py`); `runner.py:713` `data_block(limit=100000)`; `wire113.js` — причина отказа сервера в тосте; `xlrd` в `Dockerfile.webapi`, `ci.yml`, `web-smoke.yml`, `desktop/sidecar/requirements.txt`, `build-sidecar.spec`; версия 1.0.76 (`desktop/package.json`, `package-lock.json`, `sidecar/config.py`, `RELEASE_DISCIPLINE.md`), `ABOP_API.md`; тесты + `tests/fixtures/attach_1c.xls`.
+- Ворота на экспорте `5ffcc08` (свои базы `abop6b_test76`/`abop6b_startup76`/`abop6b_upgrade76`): 4401 passed / 13 skipped / 1 xfailed (386.9s), build check ok, `_startup()` дважды 81 таблица, push_store OK, upgrade `db4abc5` fresh → `5ffcc08` keep 81→81, gitignore 1 passed.
+- Выкат на прод: конверт `_deploy_5ffcc08.tar` md5 `2cb1542a01f5c7c7fa7e800616fb73af` (7 файлов), StartedAt `2026-12-22T08:04:52Z`, health 200 `version 1.0.76` skills 88 families 12, tracebacks 0 / restarts 0, env 78 и секреты прежние, 6 файлов совпали в контейнере (+`Dockerfile.webapi` на хосте; в контейнере его нет — норма), `.deployed-commit=5ffcc08` записан руками. Откат: `prev-db4abc5`, `_rollback_db4abc5.tar`, `rollback_5ffcc08.sh`.
+- Push: `5ffcc08` → origin `main` (ff от `0b0dae8`), тег `desktop-v1.0.76`; Windows job `51006757613` success → Release `v1.0.76` (exe + latest.yml); mac dispatch `51007782832` (`publish=true mac=true`) — в процессе.
+- Журнал: plumbing-коммит `1af124d` (`docs/DEPLOY.md`, 2 вставки) → origin `main`; devlog-запись вошла в `5ffcc08`.
+
+## In progress
+- Mac-сборка `51007782832` (arm64+x64) — ждём; после успеха проверить ассеты `v1.0.76` (dmg/zip/latest-mac.yml).
+
+## Next steps
+- Дождаться mac job, проверить Release `v1.0.76`, доложить владельцу.
