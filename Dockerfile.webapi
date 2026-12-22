@@ -14,7 +14,7 @@ RUN pip install --upgrade pip && pip install \
     "pydantic>=2.7" "fastapi>=0.115" "uvicorn[standard]>=0.30" "pyjwt[crypto]>=2.9" \
     "minio>=7.2" "python-multipart>=0.0.9" "fastmcp>=4.0" \
     "pywebpush>=2.0" "qrcode[pil]>=8.2,<9" \
-    openpyxl pypdf jsonschema psycopg2-binary aiokafka \
+    openpyxl xlrd pypdf jsonschema psycopg2-binary aiokafka \
     "xmlschema>=4.3"
 
 # git — рабочие копии подзадач (P1-8): worktree/merge/закрытие исполняет webapi-процесс

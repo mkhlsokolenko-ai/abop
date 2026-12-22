@@ -43,6 +43,10 @@ from .agents import agent_slots
 
 router = APIRouter()
 
+# Потолок контекста, который прогон берёт из чата/API (задача, вложения, ссылки). Было 20000:
+# 22.12 владелец попросил поднять — большие выгрузки не влезали и модель видела только голову.
+_КОНТЕКСТ_ПОЛЬЗОВАТЕЛЯ_МАКС = 100000
+
 
 def _norm(x: str) -> str:
     return " ".join(str(x or "").lower().replace("ё", "е").split())
@@ -346,7 +350,7 @@ async def run_start(body: dict, u: dict = Depends(user),
                                 # Прогон остаётся ПРОГОНОМ ЗАКАЗЧИКА, а не подтверждающего: иначе
                                 # человек перестаёт видеть в журнале то, что сам же и просил.
                                 "actor": actor, "actor_sub": _sub(u),
-                                "user_context": str((body or {}).get("context") or "")[:20000],
+                                "user_context": str((body or {}).get("context") or "")[:_КОНТЕКСТ_ПОЛЬЗОВАТЕЛЯ_МАКС],
                                 "deliver_filter": "" if isinstance((body or {}).get("deliver"), bool)
                                                   else str((body or {}).get("deliver") or "").strip()},
                      "html": ("<p>Агент «" + str(agent.get("name") or agent["id"]) + "» содержит "
@@ -361,7 +365,7 @@ async def run_start(body: dict, u: dict = Depends(user),
                              "основание": levels.основание(3), "действия": перечень,
                              "note": "сценарий с необратимым действием подтверждают до запуска"},
                             status_code=202)
-    user_context = str((body or {}).get("context") or "").strip()[:20000]  # задача/файл/ссылка из чата
+    user_context = str((body or {}).get("context") or "").strip()[:_КОНТЕКСТ_ПОЛЬЗОВАТЕЛЯ_МАКС]  # задача/файл/ссылка из чата
     # Сквозной ID: агент адресен под пользователя — подмешиваем его профиль (кто он, отдел, аккаунты
     # в системах: какой ящик/Redmine-исполнитель/CRM-владелец). Наследует RBAC/ABAC (department из JWT).
     try:

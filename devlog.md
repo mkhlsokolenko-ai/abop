@@ -273,3 +273,29 @@
 ## Next steps
 - Ждать слова владельца: push `deda924`, либо доработка шлюзов после появления ручек под недостающие поля мокапа.
 - Откат при нужде: `abop-webapi:prev-5504923` + `_rollback_5504923.tar`.
+
+## 2026-12-22 10:43 · session-20261222-1043.md
+
+### Решения
+- Чинить поддержкой `.xls` (xlrd), а не показом ошибки; отдельный индикатор прогресса не нужен — отказ не из-за скорости (состояния чипов «К отправке»/«Загружается»/«Принят»/«Не загрузился» уже есть).
+- Правки — в изолированном worktree `attachfix` от прод-коммита `db4abc5` (main worktree занят чужим WIP по файлам).
+
+### Исправления
+- attachfix: `server/chat_attachments_store.py`, `desktop/sidecar/modules/chat/module.py` (ветка xls), `Dockerfile.webapi`, `.github/workflows/{ci,web-smoke}.yml`, `desktop/sidecar/requirements.txt`, `desktop/build-sidecar.spec` (xlrd), `desktop/ui/core/wire113.js` (ошибка сервера в notify), `tests/test_chat_attachments_web.py`, `tests/test_nul_sanitize.py`, `tests/fixtures/attach_1c.xls`.
+
+### Саммери
+## Goal
+Владелец: скрепка в чате десктопа и тонкого клиента — файлы видны чипами, но пишет «не загружены»; проверить причину и, если медленно, добавить индикатор загрузки.
+
+## Done
+- Причина (22.12 ~10:04 МСК): прикладывались `.xls` из 1С (`~/Downloads`: Статьи ДДС.xls, Карточка счета 51….xls, Банковские операции 2025г..xls, Оборотно-сальдовая….xls) — OLE2/BIFF (`d0cf11e0…`), не `.xlsx`. Оба экстрактора (`server/chat_attachments_store.py:95`, `desktop/sidecar/modules/chat/module.py:685`) знали только pdf/docx/xlsx/текст → `.xls` отвергался «похож на бинарный без текстового слоя», UI глотал причину → чип «Не загрузился» + «Не загружено файлов: N». Не медленная загрузка — мгновенный отказ.
+- Подтверждение: прод-тред 95 «подготовь сверху по ОДДС» создан 07:04 UTC без сообщений и без строки в `web_chat_attachment` (PG) — `liveSend` оборвался на `flushFiles13`.
+- Фикс готов в `C:/temp/abopops/attachfix` (detached `db4abc5`, не закоммичен): ветка `ext=="xls"` на xlrd в обоих экстракторах; `xlrd` в `Dockerfile.webapi`, `ci.yml`, `web-smoke.yml`, `desktop/sidecar/requirements.txt`, `desktop/build-sidecar.spec`; `wire113.js:4229–4242` — причина отказа сервера в notify; тесты + `tests/fixtures/attach_1c.xls`.
+- Прогон: `test_chat_attachments_web.py` + `test_nul_sanitize.py` + `test_desktop_sidecar_build.py` — 27 passed; 4 реальных `.xls` владельца извлекаются (1.3–2.4 млн знаков, в вебе cap 400k); `node --check wire113.js` ok. `xlrd 2.0.1` установлен в системный Python.
+
+## In progress
+- Ничего не закоммичено/не выкачено: ждём слово владельца. Тонкий клиент получит фикс после коммита + пересборки образа (Dockerfile.webapi) и выката; десктоп — после ближайшего релиза (sidecar в exe, нужен xlrd в сборке; 1.0.75 уже у abop-d7).
+
+## Next steps
+1. По слову «коммить/деплой»: коммит из attachfix (11 файлов + фикстура), полные ворота с PG, конверт поверх `_deploy_db4abc5.tar`, пересборка образа (xlrd), выкат, журнал.
+2. Владельцу: после выката `.xls` заработает в тонком клиенте; в десктопе 1.0.74/75 — со следующим релизом (обход — пересохранить как `.xlsx`).
