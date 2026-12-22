@@ -112,7 +112,8 @@ def _req(method: str, path: str, body: dict | None = None, timeout: int = 120,
 
 
 def chat_stream(prompt: str, system: str = "", profile: str = "standard", deep: bool = False,
-                skills: list | None = None, tools: list | None = None):
+                skills: list | None = None, tools: list | None = None,
+                auto_question: str = ""):
     """Проксирует SSE-стрим ABOP /api/chat/stream: генератор yield-ит события как есть (`data: {...}`).
     Настоящий стрим токенов (не псевдо-нарезка). Bearer из auth.token(). Длину ответа решает сервер
     (ABOP_CHAT_MAX_TOKENS): прежде здесь запрашивали 1500 токенов, и длинный ответ обрывался.
@@ -128,6 +129,8 @@ def chat_stream(prompt: str, system: str = "", profile: str = "standard", deep: 
         payload["skills"] = list(skills)
     if tools:
         payload["tools"] = [str(t) for t in tools]
+    elif auto_question:
+        payload.update(auto_tools=True, auto_question=auto_question)
     req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
     try:
         r = config.открыть(req, 300)

@@ -61,7 +61,8 @@ class SendIn(BaseModel):
     deep: bool = False      # тогл «усиленный» в композере: сервер поднимает лимит ответа/рассуждения ×3
     context: str = ""       # контекст поручения из композера (клиент/период/источники) — префикс промпта
     sources: list[str] = []  # выбранные источники композера: "kb" = личная база (поиск по тексту поручения)
-    tools: list[str] = []   # чипы инструментов к этому вопросу: id из каталога /abop-tools?чат=1, исполняет платформа
+    tools: list[str] = []   # явный выбор ограничивает список
+    auto_tools: bool = False
 
 
 class NoteIn(BaseModel):
@@ -1075,7 +1076,8 @@ def send_stream(thread_id: int, body: SendIn) -> StreamingResponse:
         full, meta = "", {}
         try:
             for ev in abop.chat_stream(prompt=prompt, profile=profile, system=_system_for(skills, body.persona), deep=body.deep,
-                                       skills=skills, tools=body.tools):
+                                       skills=skills, tools=body.tools,
+                                       **({"auto_question": body.prompt} if body.auto_tools and not body.tools else {})):
                 if ev.get("tool_start") or ev.get("tool_done"):
                     # инструмент чата: событие дальше как есть, журнал — в meta ответа (цикл — на платформе)
                     if ev.get("tool_done"):

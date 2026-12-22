@@ -398,6 +398,8 @@ async def веб_отправка(tid: int, тело: dict, запрос: Reques
                  # чипы композера: навыки треда — телом в system на платформе, инструменты — к вопросу
                  "skills": list(тред.get("skills") or []),
                  "tools": [str(t) for t in ((тело or {}).get("tools") or []) if str(t).strip()]}
+    if тело.get("auto_tools") is True and not параметры["tools"]:
+        параметры.update(auto_tools=True, auto_question=вопрос)
 
     async def генератор():
         полный, мета = "", {}
