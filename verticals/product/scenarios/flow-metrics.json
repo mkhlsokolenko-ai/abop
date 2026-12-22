@@ -1,0 +1,35 @@
+{
+  "name": "Метрики потока (отдел продукта)",
+  "contract_audit_id": "product-flow-metrics-2026",
+  "graph": {
+    "nodes": [
+      {
+        "id": "flow-metrics",
+        "kind": "skill",
+        "skill": "flow-metrics",
+        "autonomy": "A1",
+        "hitl": true,
+        "title": "Проверить показатели потока и границы периода"
+      },
+      {
+        "id": "out",
+        "kind": "out",
+        "title": "Метрики потока",
+        "out": {
+          "channel": "pdf",
+          "to": "product",
+          "format": "pdf",
+          "run": false,
+          "hitl": true
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "flow-metrics",
+        "to": "out"
+      }
+    ]
+  },
+  "зачем": "Проверить показатели потока и границы периода"
+}

@@ -1371,8 +1371,8 @@ AGENT_FAMILIES = {
             "initiative-assessor": ("Оценщик инициатив", ["idea-scorer", "idea-selector", "grill-me"]),
             "ai-infra-planner": ("Планировщик инфраструктуры ИИ", ["infra-planner", "rag-architect", "mlsdd-writer", "adr-writer", "c4-diagram"]),
             "product-economist": ("Экономист продукта", ["unit-economics-checker", "cost-estimator"]),
-            "pm-spec-writer": ("Постановщик", ["bft-draft", "user-stories", "spec-reviewer", "to-tickets", "agent-design-writer", "prd-writer", "brd-nfr", "acceptance-criteria", "wireframe", "usability-review", "cjm", "summarize-interview"]),
-            "pm-analyst": ("Аналитик продукта", ["dashboard-builder", "status-report", "metrics", "metrics-review", "okr", "experiment", "stakeholder-update", "market-sizing", "competitive-analysis", "deep-research", "business-canvas"]),
+            "pm-spec-writer": ("Постановщик", ["bft-draft", "user-stories", "spec-reviewer", "to-tickets", "agent-design-writer", "prd-writer", "brd-nfr", "acceptance-criteria", "wireframe", "usability-review", "cjm", "summarize-interview", "meeting-action-items"]),
+            "pm-analyst": ("Аналитик продукта", ["dashboard-builder", "status-report", "metrics", "metrics-review", "okr", "experiment", "stakeholder-update", "market-sizing", "competitive-analysis", "deep-research", "business-canvas", "report-editor", "flow-metrics", "weekly-update"]),
             "pm-roadmap": ("Хранитель роадмапа", ["plan-portfolio", "plan-shift", "roadmap-fact", "roadmap-update", "wsjf"]),
             # супервайзер отдела (шаг 5 «Отделов агентов», ADR-083) — как в остальных семьях
             "supervisor": ("Супервайзер отдела", ["spec-reviewer", "one-three-one"]),

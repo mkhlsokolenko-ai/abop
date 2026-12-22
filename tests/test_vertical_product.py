@@ -81,9 +81,21 @@ def _все_сценарии() -> list[tuple[dict, dict, dict]]:
     return out
 
 
+ДОПОЛНИТЕЛЬНЫЕ = {"business-canvas", "competitive-analysis", "report-editor", "flow-metrics",
+                  "weekly-update", "prd-writer", "acceptance-criteria", "meeting-action-items"}
+СЦЕНАРИИ = {"основной", "researcher", "economist", "planner", "spec-writer", "analyst", "roadmap"} | ДОПОЛНИТЕЛЬНЫЕ
+
+
+def test_все_цепочки_обеспечены_графами_пакета():
+    from server import dept_chain, supervisor
+    навыки = set().union(*(supervisor._навыки_агента(a) for _, _, a in _все_сценарии()))
+    for имя, шаги in dept_chain.ПЛАНЫ.items():
+        assert set(шаги) <= навыки, (имя, set(шаги) - навыки)
+
+
 def test_пакет_привозит_оценщика_исследователя_и_экономиста():
     сценарии = {с["id"]: с for с, _, _ in _все_сценарии()}
-    assert set(сценарии) == {"основной", "researcher", "economist", "planner", "spec-writer", "analyst", "roadmap"}
+    assert set(сценарии) == СЦЕНАРИИ
     assert сценарии["planner"]["роль"] == "ai-infra-planner"
     assert сценарии["spec-writer"]["роль"] == "pm-spec-writer"
     assert сценарии["analyst"]["роль"] == "pm-analyst"
@@ -131,7 +143,9 @@ def test_каждый_сценарий_под_свой_контракт_и_ро�
             "analyst": ["dashboard-builder", "status-report"],
             "roadmap": ["roadmap-fact", "plan-portfolio", "plan-shift"],
         }
-        if где in сценарные:
+        if где in ДОПОЛНИТЕЛЬНЫЕ:
+            assert на_канве == {где} and где in роль, где
+        elif где in сценарные:
             assert на_канве <= роль, где
             assert [n["skill"] for n in агент["graph"]["nodes"] if n.get("kind") == "skill"] == сценарные[где], где
         else:
@@ -385,17 +399,20 @@ def test_установка_ставит_контракты_рецепты_и_ч
         # Все сценарии отдела — каждый контракт принят, под ним черновик агента; повторная установка
         # контракт не перезаписывает, а черновик обновляет (UPSERT draft, ADR-024).
         агенты = {а["сценарий"]: а for а in д["агенты"]}
-        assert set(агенты) == {"основной", "researcher", "economist", "planner", "spec-writer", "analyst", "roadmap"}
+        assert set(агенты) == СЦЕНАРИИ
+        assert len({a["id"] for a in агенты.values()}) == len(СЦЕНАРИИ)
+        for с, _, _ in _все_сценарии():
+            assert агенты[с["id"]]["роль"] == с["роль"]
         assert агенты["researcher"]["audit_id"] == "product-discovery-2026"
         assert агенты["researcher"]["роль"] == "product-discovery" and агенты["researcher"]["id"]
         assert агенты["economist"]["audit_id"] == "product-econ-2026"
         assert агенты["economist"]["роль"] == "product-economist" and агенты["economist"]["id"]
         assert {с["id"] for с in по_виду["контракт"]} == {
             "product-assess-2026", "product-discovery-2026", "product-econ-2026", "product-infra-2026",
-            "product-spec-2026", "product-metrics-2026", "product-roadmap-2026"}
+            "product-spec-2026", "product-metrics-2026", "product-roadmap-2026"} | {f"product-{s}-2026" for s in ДОПОЛНИТЕЛЬНЫЕ}
         карточка = TestClient(web_api.app).get("/api/verticals/product").json()
         по_id = {с["id"]: с for с in карточка["сценарии"]}
-        assert set(по_id) == {"основной", "researcher", "economist", "planner", "spec-writer", "analyst", "roadmap"}
+        assert set(по_id) == СЦЕНАРИИ
         assert по_id["researcher"]["принят"] and по_id["researcher"]["роль"] == "product-discovery"
         assert по_id["economist"]["принят"] and по_id["economist"]["роль"] == "product-economist"
         r2 = TestClient(web_api.app).post("/api/verticals/product/install")

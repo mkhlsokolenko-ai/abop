@@ -9,6 +9,8 @@ from fastapi import HTTPException
 from server import blackboard, dept_chain, dept_tasks, run_queue, run_store, supervisor, tenancy
 from server.rights import gates
 from server.routes import departments as api
+from server.supervisor import _исполнитель_для as _выбор_исполнителя
+from server.supervisor import _исполнитель_для as _выбор_исполнителя
 
 
 @pytest.fixture
@@ -61,6 +63,66 @@ def стенд(monkeypatch):
         return await api.task_create('product', {'текст': 'исходная задача', 'цепочка': plan,
                                                 'предмет': {'intake_id': 'a'}}, u)
     return SimpleNamespace(jobs=jobs, done=done, start=start, u=u)
+
+
+@pytest.mark.parametrize('план', ['idea', 'weekly', 'feature', 'competition', 'meeting'])
+def test_цепочка_выбирает_реальные_графы_пакета(стенд, monkeypatch, план):
+    import json
+    from pathlib import Path
+    from server.routes import verticals
+
+    пакет = Path(__file__).resolve().parents[1] / 'verticals' / 'product'
+    манифест = json.loads((пакет / 'vertical.json').read_text(encoding='utf8'))
+    агенты = []
+    for с in verticals._сценарии(манифест):
+        тело = json.loads((пакет / с['агент']).read_text(encoding='utf8'))
+        агенты.append(dict(тело, id=с['id'], family='product', role=с['роль'], status='deployed'))
+    monkeypatch.setattr(supervisor, '_агенты_исполнители', AsyncMock(return_value=агенты))
+    monkeypatch.setattr(supervisor, '_исполнитель_для', _выбор_исполнителя)
+
+    async def check():
+        res = await стенд.start(план)
+        for i, навык in enumerate(dept_chain.ПЛАНЫ[план], 1):
+            assert len(стенд.jobs) == i
+            job = стенд.jobs[str(i)]
+            агент = next(a for a in агенты if a['id'] == job['agent_id'])
+            assert навык in supervisor._навыки_агента(агент)
+            if i > 1:
+                assert f'вывод-{i - 1}' in job['payload']['user_context']
+            await стенд.done(i, навык)
+        шаги = await dept_tasks.подзадачи(res['задача']['id'])
+        assert all(s['статус'] == 'выполнено' for s in шаги)
+    asyncio.run(check())
+
+
+@pytest.mark.parametrize('план', ['idea', 'weekly', 'feature', 'competition', 'meeting'])
+def test_цепочка_выбирает_реальные_графы_пакета(стенд, monkeypatch, план):
+    import json
+    from pathlib import Path
+    from server.routes import verticals
+
+    пакет = Path(__file__).resolve().parents[1] / 'verticals' / 'product'
+    манифест = json.loads((пакет / 'vertical.json').read_text(encoding='utf8'))
+    агенты = []
+    for с in verticals._сценарии(манифест):
+        тело = json.loads((пакет / с['агент']).read_text(encoding='utf8'))
+        агенты.append(dict(тело, id=с['id'], family='product', role=с['роль'], status='deployed'))
+    monkeypatch.setattr(supervisor, '_агенты_исполнители', AsyncMock(return_value=агенты))
+    monkeypatch.setattr(supervisor, '_исполнитель_для', _выбор_исполнителя)
+
+    async def check():
+        res = await стенд.start(план)
+        for i, навык in enumerate(dept_chain.ПЛАНЫ[план], 1):
+            assert len(стенд.jobs) == i
+            job = стенд.jobs[str(i)]
+            агент = next(a for a in агенты if a['id'] == job['agent_id'])
+            assert навык in supervisor._навыки_агента(агент)
+            if i > 1:
+                assert f'вывод-{i - 1}' in job['payload']['user_context']
+            await стенд.done(i, навык)
+        шаги = await dept_tasks.подзадачи(res['задача']['id'])
+        assert all(s['статус'] == 'выполнено' for s in шаги)
+    asyncio.run(check())
 
 
 def test_нет_последнего_исполнителя_не_начинаем(стенд, monkeypatch):

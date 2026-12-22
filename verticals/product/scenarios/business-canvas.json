@@ -1,0 +1,35 @@
+{
+  "name": "Бизнес-модель (отдел продукта)",
+  "contract_audit_id": "product-business-canvas-2026",
+  "graph": {
+    "nodes": [
+      {
+        "id": "business-canvas",
+        "kind": "skill",
+        "skill": "business-canvas",
+        "autonomy": "A1",
+        "hitl": true,
+        "title": "Проверить сегменты, ценность и допущения"
+      },
+      {
+        "id": "out",
+        "kind": "out",
+        "title": "Бизнес-модель",
+        "out": {
+          "channel": "pdf",
+          "to": "product",
+          "format": "pdf",
+          "run": false,
+          "hitl": true
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "business-canvas",
+        "to": "out"
+      }
+    ]
+  },
+  "зачем": "Проверить сегменты, ценность и допущения"
+}
