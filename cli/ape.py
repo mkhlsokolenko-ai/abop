@@ -2847,17 +2847,46 @@ def _adapter_csv(src: dict) -> list:
 
 
 def _adapter_xlsx(src: dict) -> list:
-    """Excel/xlsx (первый лист или src['sheet']); первая строка — заголовки."""
-    import openpyxl
-    wb = openpyxl.load_workbook(os.path.expanduser(src["path"]), read_only=True, data_only=True)
-    ws = wb[src["sheet"]] if src.get("sheet") else wb.active
-    rows = ws.iter_rows(values_only=True)
-    try:
-        headers = [str(h) if h is not None else f"col{i}" for i, h in enumerate(next(rows))]
-    except StopIteration:
+    """Excel: .xlsx (openpyxl) и .xls (xlrd, формат 1С/BIFF — по сигнатуре OLE2, не по расширению).
+    Лист src['sheet'] или первый. `header_row` — строка заголовков (0 по умолчанию),
+    `columns` — имена колонок по позиции (в отчётах 1С заголовки дублируются: «Дебет»/«Кредит»
+    на две графы), `rows_from` — первая строка данных (по умолчанию header_row+1)."""
+    path = os.path.expanduser(str(src.get("path") or ""))
+    if not path:
+        raise ValueError("xlsx: не задан путь к файлу — передайте path в параметрах запуска")
+    with open(path, "rb") as f:
+        сигнатура = f.read(8)
+    if сигнатура[:4] == b"\xd0\xcf\x11\xe0":              # OLE2/BIFF (.xls)
+        import xlrd
+        wb = xlrd.open_workbook(path, on_demand=True)
+        ws = wb.sheet_by_name(src["sheet"]) if src.get("sheet") else wb.sheet_by_index(0)
+        grid = [[ws.cell_value(r, c) for c in range(ws.ncols)] for r in range(ws.nrows)]
+    else:
+        import openpyxl
+        wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+        ws = wb[src["sheet"]] if src.get("sheet") else wb.active
+        grid = [list(r) for r in ws.iter_rows(values_only=True)]
+        wb.close()
+    if not grid:
         return []
-    out = [dict(zip(headers, r)) for r in rows]
-    wb.close()
+    hr = int(src.get("header_row") or 0)
+    if src.get("columns"):
+        headers = [str(c) for c in src["columns"]]
+    elif hr < len(grid):
+        headers = []
+        for i, h in enumerate(grid[hr]):
+            имя = str(h).strip() if h is not None else ""
+            if not имя or имя in headers:                 # пустой/повторный заголовок — по позиции
+                имя = f"col{i}"
+            headers.append(имя)
+    else:
+        return []
+    старт = int(src.get("rows_from") if src.get("rows_from") is not None else hr + 1)
+    out = []
+    for r in grid[старт:]:
+        if not any(str(v).strip() for v in r if v is not None):
+            continue
+        out.append({h: (r[i] if i < len(r) and r[i] is not None else "") for i, h in enumerate(headers)})
     return out
 
 
@@ -5532,10 +5561,13 @@ register_adapter("csv", _adapter_csv, {
     "badge": "internal · файл", "requires": [],
     "src_fields": [{"key": "path", "label": "путь к файлу", "placeholder": "/mnt/data/sales.csv"}]})
 register_adapter("xlsx", _adapter_xlsx, {
-    "label": "Excel (xlsx)", "category": "table", "egress": "internal", "read_only": True,
-    "badge": "internal · файл", "requires": ["openpyxl"],
-    "src_fields": [{"key": "path", "label": "путь к .xlsx", "placeholder": "/mnt/data/report.xlsx"},
-                   {"key": "sheet", "label": "лист (опц.)", "placeholder": "Sheet1"}]})
+    "label": "Excel (xlsx/xls)", "category": "table", "egress": "internal", "read_only": True,
+    "badge": "internal · файл", "requires": ["openpyxl", "xlrd"],
+    "src_fields": [{"key": "path", "label": "путь к .xlsx/.xls", "placeholder": "/mnt/data/report.xlsx"},
+                   {"key": "sheet", "label": "лист (опц.)", "placeholder": "Sheet1"},
+                   {"key": "header_row", "label": "строка заголовков, 0-база (опц.)", "placeholder": "0"},
+                   {"key": "rows_from", "label": "первая строка данных, 0-база (опц.)", "placeholder": "1"},
+                   {"key": "columns", "label": "имена колонок по позиции (опц., JSON-список)", "placeholder": ""}]})
 register_adapter("json", _adapter_json, {
     "label": "JSON-файл", "category": "table", "egress": "internal", "read_only": True,
     "badge": "internal · файл", "requires": [],
@@ -5698,6 +5730,9 @@ CANONICAL_SCHEMAS = {
                     "hint": "правило подсказки статьи ДДС: шаблон назначения (regex), направление, статья, код строки, основание"},
     "cash_balance": {"required": ["id", "сумма"],          "join": ["id"],
                     "hint": "остаток денежных средств: на_дату/счёт/сумма/источник (учёт|баланс)/вид (|переоценка|баланс)"},
+    "account_balance": {"required": ["id", "счёт", "сумма"], "join": ["id"],
+                    "hint": "остаток по счёту учёта из ОСВ (любой счёт): счёт/на_дату/нач_дт/нач_кт/"
+                            "сумма (нач_дт − нач_кт, знак — сторона сальдо)/статья/источник"},
     "oddc_report_line": {"required": ["id", "вид"],       "join": ["id"],
                     "hint": "строка готовой раскладки ОДДС: вид (строка/итог/исключение/свёртка/дозаполнить/спорное/контроль), код, наименование, отчётный"},
     "comment":     {"required": ["id", "текст"],           "join": ["id"],
@@ -5837,6 +5872,19 @@ CANONICAL_SCHEMAS = {
                     "hint": "строка формы ОДДС (ОКУД 0710005): id=код, наименование, раздел, вид, родитель"},
     "cash_movement": {"required": ["id", "дата", "счёт"],  "join": ["id"],
                     "hint": "движение по денежному счёту: дата/счёт/сумма/статья_ддс/ндс/контрагент/документ/признак"},
+    "accounting_entry": {"required": ["id", "дата", "дт", "кт"], "join": ["id"],
+                    "hint": "строка карточки счёта (проводка; любой счёт): дата/документ/дт/кт/счёт/"
+                            "счёт_контрагента/сумма_дт/сумма_кт/сумма (движение по счёту карточки со знаком)/"
+                            "вид (поступление|списание|внутреннее — для денежных счетов; дебет|кредит — для остальных)/"
+                            "аналитика_дт/аналитика_кт/аналитика_своя/аналитика_чужая/аналитика/"
+                            "статья_ддс (только у денежных счетов)/контрагент/назначение"},
+    "account_turnover": {"required": ["id", "статья"], "join": ["id"],
+                    "hint": "оборот из ОСВ по счёту (любому): статья/аналитика/счёт/дт/кт/оборот (дт-кт)/"
+                            "нач_дт/нач_кт/кон_дт/кон_кт; для денежных счетов статья — статья ДДС"},
+    "dds_article": {"required": ["id", "наименование"], "join": ["id"],
+                    "hint": "статья ДДС заказчика (справочник 1С «Статьи ДДС»): наименование/вид_движения"},
+    "oddc_kind_line": {"required": ["id", "вид"], "join": ["id"],
+                    "hint": "правило «вид движения 1С → строка формы 0710005»: вид/код_поступления/код_платёж"},
     "template":    {"required": ["id", "title"],           "join": ["id"],
                     "hint": "шаблон документа организации из вики: title/text/источник"},
     "meeting":     {"required": ["id"],                    "join": ["id"],
@@ -6126,7 +6174,8 @@ def data_recipes_cards() -> list:
         out.append({"id": name, "title": r.get("recipe", name), "adapter": src.get("kind", "?"),
                     "entity": r.get("entity", "?"), "target": target,
                     "status": r.get("status", "черновик"), "ok": bool(r.get("ok", r.get("status") == "опубликован")),
-                    "system_id": r.get("system_id") or "", "depts": list(r.get("depts") or [])})
+                    "system_id": r.get("system_id") or "", "depts": list(r.get("depts") or []),
+                    "требуемые_параметры": list(r.get("требуемые_параметры") or [])})
     return out
 
 
@@ -6165,11 +6214,16 @@ def _cast(v, t):
         # работают с числом, которое человек прочитать не может.
         try:
             import datetime as _dt
+            if hasattr(s, "strftime"):                    # openpyxl отдаёт datetime
+                return s.strftime("%Y-%m-%d")
             n = float(str(s).strip())
             if n > 10_000_000:
                 return _dt.datetime.utcfromtimestamp(n).strftime("%Y-%m-%d")
         except (TypeError, ValueError):
             pass
+        m = re.match(r"\s*(\d{2})\.(\d{2})\.(\d{4})\b", str(s))   # 1С: ДД.ММ.ГГГГ
+        if m:
+            return f"{m.group(3)}-{m.group(2)}-{m.group(1)}"
         return s
     if t == "lower":
         return str(s).lower()
@@ -6197,9 +6251,89 @@ def _dig(row, path):
     return "" if cur is None else cur
 
 
+def _равно(left, right) -> bool:
+    """Сравнение значения строки с константой условия: числа — как числа, остальное — без регистра."""
+    try:
+        return float(str(left).replace(" ", "").replace(",", ".")) == float(str(right).strip())
+    except (TypeError, ValueError):
+        return str(left or "").strip().lower() == str(right).strip().lower()
+
+
+def _подставить_параметры(значение, контекст):
+    """Раскрывает ссылки {"_param": "имя"} на параметры запуска (в `source`, вложенных фильтрах).
+    Один рецепт обслуживает все счета и клиентов: счёт, дата и путь приходят запуском, а не файлом."""
+    if isinstance(значение, dict):
+        if set(значение) == {"_param"}:
+            ключ = str(значение["_param"])
+            return _dig(контекст, ключ)
+        return {к: _подставить_параметры(v, контекст) for к, v in значение.items()}
+    if isinstance(значение, list):
+        return [_подставить_параметры(v, контекст) for v in значение]
+    return значение
+
+
+def _значение_условия(v, row):
+    """Константа условия: обычное значение или ссылка {"_param": "счёт"} на параметр запуска."""
+    if isinstance(v, dict) and "_param" in v:
+        return _dig(row, "_param." + str(v["_param"]))
+    return v
+
+
+def _условие(cond, row) -> bool:
+    """Условие ветвления карты: {"col": "Дебет", "eq": "51"} | "ne" | "in": [...] |
+    "contains": "..." | "empty": true — по сырой строке источника. Сравниваемое значение может
+    быть ссылкой {"_param": "счёт"}: тогда условие работает для любого счёта."""
+    if not isinstance(cond, dict):
+        return bool(cond)
+    val = _dig(row, cond.get("col", ""))
+    if cond.get("empty") is not None:
+        return (not str(val if val is not None else "").strip()) == bool(cond["empty"])
+    if "eq" in cond:
+        return _равно(val, _значение_условия(cond["eq"], row))
+    if "ne" in cond:
+        return not _равно(val, _значение_условия(cond["ne"], row))
+    if "in" in cond:
+        допустимые = _значение_условия(cond["in"], row)
+        if not isinstance(допустимые, (list, tuple, set)):
+            допустимые = [допустимые]
+        return any(_равно(val, x) for x in допустимые)
+    if "contains" in cond:
+        return str(_значение_условия(cond["contains"], row)).lower() in str(
+            val if val is not None else "").lower()
+    return False
+
+
+def _число(v) -> float:
+    if isinstance(v, (int, float)):
+        return float(v)
+    try:
+        return float(str(v).replace(" ", "").replace(",", "."))
+    except (TypeError, ValueError):
+        return 0.0
+
+
 def _map_field(spec, row):
     if isinstance(spec, str):
         return _dig(row, spec)
+    # Ветвление и склейка по сырой строке: отчёты 1С кладут статью, контрагента и признак в
+    # многострочные ячейки и в разные графы в зависимости от стороны проводки. Без этих примитивов
+    # каждый отчёт пришлось бы разбирать кодом, а не рецептом-данными.
+    if "if" in spec:
+        ветка = spec.get("then") if _условие(spec["if"], row) else spec.get("else")
+        return _map_field(ветка, row) if ветка is not None else ""
+    if "coalesce" in spec:
+        for вариант in spec.get("coalesce") or []:
+            з = _map_field(вариант, row)
+            if з is not None and str(з).strip() != "":
+                return з
+        return _map_field(spec.get("иначе"), row) if spec.get("иначе") is not None else ""
+    if "template" in spec:
+        return re.sub(r"\{([^{}]+)\}",
+                      lambda m: "" if _dig(row, m.group(1).strip()) is None else str(_dig(row, m.group(1).strip())),
+                      str(spec["template"]))
+    if "sub" in spec:
+        части = [_число(_map_field(x, row)) for x in (spec.get("sub") or [])]
+        return части[0] - sum(части[1:]) if части else 0.0
     if "const" in spec:
         return spec["const"]
     if "lookup" in spec:                                   # связь сущностей (refs): найти в другой сущности
@@ -6207,6 +6341,11 @@ def _map_field(spec, row):
         hits = data_query(spec["lookup"], {spec.get("match", "id"): key}, limit=1)
         return (hits[0].get(spec.get("take", "id")) if hits else "")
     val = _dig(row, spec.get("col", ""))
+    # `line`: N-я строка многострочной ячейки (аналитика 1С: счёт/контрагент, статья ДДС).
+    if spec.get("line") is not None:
+        части = str(val if val is not None else "").split("\n")
+        n = int(spec["line"])
+        val = части[n].strip() if -len(части) <= n < len(части) else ""
     # `collect`: собрать поле из вложенного списка в одну строку. Комментарии задачи приходят
     # списком объектов, и без этого до проверок доезжает repr словаря: искать в нём фразу можно,
     # а показать человеку цитату — уже нет.
@@ -6228,22 +6367,35 @@ def _map_field(spec, row):
             val = m.group(1) if m.groups() else m.group(0)
         else:
             val = spec.get("иначе", "")
-    return _cast(val, spec["cast"]) if spec.get("cast") else val
+    if spec.get("cast"):
+        val = _cast(val, spec["cast"])
+    # `negate`: знак суммы для движения по счёту (кредит карточки — отток).
+    if spec.get("negate"):
+        val = -_число(val)
+    return val
 
 
 def _rule_ok(expr: str, rec: dict) -> bool:
+    if "||" in expr:
+        return any(_rule_ok(x, rec) for x in expr.split("||"))
+    if "&&" in expr:
+        return all(_rule_ok(x, rec) for x in expr.split("&&"))
     m = re.match(r"\s*([\w.]+)\s*(>=|<=|==|!=|>|<)\s*(.+?)\s*$", expr)
     if not m:
         return True
     field, op, rhs = m.groups()
-    left = rec.get(field)
+    left = _dig(rec, field) if "." in field else rec.get(field)
+    import operator as _op
+    fn = {">": _op.gt, "<": _op.lt, ">=": _op.ge, "<=": _op.le,
+          "==": _op.eq, "!=": _op.ne}[op]
+    if rhs.startswith("@"):          # сравнение с параметром запуска: "@_param.счёт" — текстом
+        right = _dig(rec, rhs[1:].strip())
+        return fn(str(left if left is not None else "").strip().lower(),
+                  str(right if right is not None else "").strip().lower())
     try:
         rv = float(rhs); lv = float(left)
     except Exception:
         rv = rhs.strip().strip('"\''); lv = str(left)
-    import operator as _op
-    fn = {">": _op.gt, "<": _op.lt, ">=": _op.ge, "<=": _op.le,
-          "==": _op.eq, "!=": _op.ne}[op]
     try:
         return fn(lv, rv)
     except Exception:
@@ -6338,10 +6490,24 @@ def _normalize_recipe(spec: dict) -> dict:
     return r
 
 
-def _apply_recipe(r: dict, name: str = "preview", limit: int = 0) -> tuple:
+def _apply_recipe(r: dict, name: str = "preview", limit: int = 0, параметры: dict = None) -> tuple:
     """Общий трансформ: адаптер → map/lookup → rules → валидация схемы. Возвращает
-    (entity, [записи], отброшено, невалидно). НЕ пишет в store (это делает data_run)."""
-    src = r.get("source", {}); entity = r["entity"]; emit = r.get("emit", {})
+    (entity, [записи], отброшено, невалидно). НЕ пишет в store (это делает data_run).
+
+    `параметры` — параметры ЭТОГО запуска (счёт, дата, путь файла). Они видны карте как `_param.*`
+    и условиям как {"_param": "счёт"}: один рецепт обслуживает любой счёт и любого клиента, а не
+    заводится по рецепту на счёт.
+    """
+    src = dict(r.get("source") or {}); entity = r["entity"]; emit = r.get("emit", {})
+    ctx = dict(src)
+    if параметры:
+        ctx.update({str(к): v for к, v in параметры.items() if v not in (None, "")})
+    for p in (r.get("требуемые_параметры") or []):
+        if str(ctx.get(str(p)) if ctx.get(str(p)) is not None else "").strip() == "":
+            raise ValueError(
+                f"рецепт «{name}»: не задан обязательный параметр запуска «{p}» — передайте его "
+                f"в параметрах (data_run / POST /api/data/recipes/{name}/run)")
+    src = _подставить_параметры(src, ctx)
     kind = src.get("kind")
     adapter = SOURCE_ADAPTERS.get(kind)
     if adapter is None:
@@ -6383,10 +6549,12 @@ def _apply_recipe(r: dict, name: str = "preview", limit: int = 0) -> tuple:
                 развёрнутые.append(если)
         rows = развёрнутые
     for i, row in enumerate(rows):
+        if isinstance(row, dict):
+            row = {**row, "_row": i, "_param": ctx}      # номер строки + параметры запуска
         rec = {k: _map_field(spec, row) for k, spec in mp.items()}
         ok = True
         for rule in rules:
-            if "assert" in rule and not _rule_ok(rule["assert"], rec):
+            if "assert" in rule and not _rule_ok(rule["assert"], {**rec, "_param": ctx}):
                 ok = False; break
             if "pii_mask" in rule:
                 for fld in rule["pii_mask"]:
@@ -6402,10 +6570,13 @@ def _apply_recipe(r: dict, name: str = "preview", limit: int = 0) -> tuple:
             ключ = _ключ_записи(entity, rec)
             if ключ:
                 rec["id"] = ключ
+        пров = {"recipe": name, "source": f"{kind}:{src.get('path') or src.get('url') or src.get('base') or src.get('ref') or ''}",
+                "row": i, "fetched_at": time.time()}
+        if параметры:
+            пров["параметры"] = {str(к): v for к, v in параметры.items()}
         rec.update({"schema": emit.get("schema", entity),
                     "schema_version": emit.get("schema_version", "1.0"),
-                    "provenance": {"recipe": name, "source": f"{kind}:{src.get('path') or src.get('url') or src.get('base') or src.get('ref') or ''}",
-                                   "row": i, "fetched_at": time.time()},
+                    "provenance": пров,
                     "ttl_sec": emit.get("ttl_sec", 86400)})
         out.append(rec)
         if limit and len(out) >= limit:
@@ -6413,10 +6584,11 @@ def _apply_recipe(r: dict, name: str = "preview", limit: int = 0) -> tuple:
     return entity, out, dropped, invalid
 
 
-def data_preview(spec: dict, limit: int = 20) -> dict:
+def data_preview(spec: dict, limit: int = 20, параметры: dict = None) -> dict:
     """Dry-run рецепта на выборке БЕЗ записи в store (§5 предпросмотр). Принимает UI- или canonical-рецепт."""
     r = _normalize_recipe(spec)
-    entity, out, dropped, invalid = _apply_recipe(r, name=r.get("recipe", "preview"), limit=limit)
+    entity, out, dropped, invalid = _apply_recipe(r, name=r.get("recipe", "preview"), limit=limit,
+                                                   параметры=параметры)
     return {"entity": entity, "records": out, "written": len(out),
             "dropped": dropped, "invalid": invalid, "recipe": r}
 
@@ -6467,17 +6639,47 @@ def data_run(name: str, reset: bool = False, параметры: dict = None, sp
         источник = dict(r.get("source") or {})
         источник.update({str(к): v for к, v in параметры.items() if v not in (None, "")})
         r = dict(r, source=источник)
-    entity, out, dropped, invalid = _apply_recipe(r, name=name)
+    if параметры:
+        entity, out, dropped, invalid = _apply_recipe(r, name=name, параметры=параметры)
+    else:
+        entity, out, dropped, invalid = _apply_recipe(r, name=name)
+    # Сброс по разрезу рецепта: рецепт «карточка любого счёта» один, а счета — разные; «начисто»
+    # по счёту 60 не должно стирать карточку 51. Разрез объявляет рецепт (`разрез_сброса`).
+    разрез = [str(к) for к in (r.get("разрез_сброса") or [])
+              if str((параметры or {}).get(str(к)) or "").strip() != ""]
+    scope = {к: параметры[к] for к in разрез} if разрез else None
+
+    def _в_разрезе(rec: dict) -> bool:
+        if str(((rec.get("provenance") or {}).get("recipe") or "")) != name:
+            return False
+        if not scope:
+            return True
+        было = (rec.get("provenance") or {}).get("параметры") or {}
+        return all(str(было.get(к)) == str(v) for к, v in scope.items())
+
     if _RECORD_STORE is not None:
         # Имя рецепта нужно, чтобы «начисто» убрало ЕГО записи, а не данные соседнего проекта.
         try:
-            _RECORD_STORE.append(entity, out, reset=reset, recipe=name)
-        except TypeError:          # сторонний стор без поддержки — прежнее поведение
-            _RECORD_STORE.append(entity, out, reset=reset)
+            _RECORD_STORE.append(entity, out, reset=reset, recipe=name, scope=scope)
+        except TypeError:
+            try:
+                _RECORD_STORE.append(entity, out, reset=reset, recipe=name)
+            except TypeError:      # сторонний стор без поддержки — прежнее поведение
+                _RECORD_STORE.append(entity, out, reset=reset)
         if not reset:
             _RECORD_STORE.compact(entity)
         return entity, len(out), dropped, invalid
-    with open(_data_path(entity), "w" if reset else "a", encoding="utf-8") as f:
+    if reset and scope:
+        try:
+            with open(_data_path(entity), encoding="utf-8") as f:
+                было = [json.loads(x) for x in f if x.strip()]
+        except FileNotFoundError:
+            было = []
+        было = [rec for rec in было if not _в_разрезе(rec)]
+        with open(_data_path(entity), "w", encoding="utf-8") as f:
+            for rec in было:
+                f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    with open(_data_path(entity), "w" if (reset and not scope) else "a", encoding="utf-8") as f:
         for rec in out:
             f.write(json.dumps(rec, ensure_ascii=False) + "\n")
     if not reset:
@@ -8208,11 +8410,63 @@ def _оддс_без_ндс(движение: dict, поле_налога: str =
     return сумма - налог if сумма > 0 else сумма + налог
 
 
+_ДЕМО_РЕЦЕПТЫ = frozenset({
+    "demo", "oddc_cash", "oddc_balances", "oddc_bank", "oddc_transactions",
+    "oddc_lines", "oddc_rules", "oddc_purposes", "oddc_report",
+})
+
+
+def запись_демо(rec: dict) -> bool:
+    """Демо-запись узнаётся по происхождению: путь демо-набора или демо-рецепт."""
+    пров = rec.get("provenance") or {}
+    источник = str(пров.get("source") or "").replace("\\", "/").lower()
+    if "/demo/" in источник or источник.startswith("demo:"):
+        return True
+    return str(пров.get("recipe") or "") in _ДЕМО_РЕЦЕПТЫ
+
+
+def записи_без_демо(entity: str, filters: dict = None, limit: int = 100000) -> list:
+    """Выборка сущности без демо-записей, если в сущности есть прод-данные.
+
+    Демо-набор и прод-выгрузка пишут в одни канонические сущности и могут делить id. Поэтому
+    читаем историю версий и отбрасываем демо ДО версионного дедупа: иначе демо-запись с тем же id
+    и более свежим fetched_at затёрла бы прод-строку. Есть хоть одна не-демо запись в сущности —
+    демо не участвует вовсе (даже в пустом прод-периоде); в демо-режиме выборка как есть.
+    """
+    все = data_query(entity, None, None, 100000, include_stale=True)
+    if not все:
+        return []
+    if any(not запись_демо(r) for r in все):
+        все = [r for r in все if not запись_демо(r)]
+    последние: dict = {}
+    for r in все:
+        k = r.get("id", id(r))
+        if k not in последние or _rec_ts(r) >= _rec_ts(последние[k]):
+            последние[k] = r
+    res = list(последние.values())
+    for k, v in (filters or {}).items():
+        res = [r for r in res if фильтр_проходит(r, k, v)]
+    return res[:limit]
+
+
 def _t_oddc_rollup(a: dict) -> str:
     """Инструмент навыка: та же раскладка, что и у адаптера, строкой JSON."""
     р = _оддс_раскладка(str(a.get("период_с") or a.get("с") or ""),
                         str(a.get("период_по") or a.get("по") or ""))
     return р if isinstance(р, str) else json.dumps(р, ensure_ascii=False)
+
+
+def _t_data_compute(a: dict) -> str:
+    """Whitelisted-расчёт по каноническим сущностям (stats/group_by/top/reconcile) — считает код,
+    а не модель: агент спрашивает срез по любой сущности, не складывая суммы в уме."""
+    try:
+        from server import compute as _compute
+        итог = _compute.run(a if isinstance(a, dict) else {})
+        if isinstance(итог, dict):
+            итог = {k: v for k, v in итог.items() if k != "chart"}   # график дублирует числа
+        return _json_в_пределе(итог)
+    except Exception as ex:  # noqa: BLE001
+        return "ошибка расчёта: " + str(ex)
 
 
 def _оддс_раскладка(период_с: str = "", период_по: str = ""):
@@ -8234,16 +8488,16 @@ def _оддс_раскладка(период_с: str = "", период_по: s
         if период_по:
             рамка["<="] = период_по
         условие["дата"] = рамка
-    каталог = data_query("oddc_line", None, None, 500)
+    каталог = записи_без_демо("oddc_line", None, 500)
     if not каталог:
         return ("справочник строк формы (oddc_line) пуст — раскладывать не по чему; "
                 "нужен рецепт справочника, см. docs/METODOLOG_GUIDE.md")
-    правила = data_query("oddc_rule", None, None, 200)
+    правила = записи_без_демо("oddc_rule", None, 200)
     if not правила:
         return ("нет правил раскладки (oddc_rule пуст): без них непонятно, что исключать из "
                 "потоков и что сворачивать — см. docs/METODOLOG_GUIDE.md")
-    подсказки = data_query("payment_purpose_rule", None, None, 200)
-    движения = data_query("cash_movement", условие or None, None, 100000)
+    подсказки = записи_без_демо("payment_purpose_rule", None, 200)
+    движения = записи_без_демо("cash_movement", условие or None, 100000)
     if not движения:
         return "движений за период нет (cash_movement пуст по условию) — это отсутствие данных, а не сбой"
 
@@ -8253,7 +8507,7 @@ def _оддс_раскладка(период_с: str = "", период_по: s
     # уже отобрано периодом, а у проводки дата та же, что у документа. Отсутствие проводок —
     # не ошибка раскладки (выписка может прийти раньше учёта): происхождение просто пустое.
     проводки_по_документу: dict[str, list] = {}
-    for п in data_query("transaction", None, None, 100000):
+    for п in записи_без_демо("transaction", None, 100000):
         док = str(п.get("документ") or "").strip()
         if док:
             проводки_по_документу.setdefault(док, []).append(п)
@@ -8269,9 +8523,19 @@ def _оддс_раскладка(период_с: str = "", период_по: s
             out["проводок"] = len(пс)
         return out
 
-    исключения = {str(п.get("признак") or ""): п for п in правила if п.get("вид") == "исключение"}
+    правила_исключений = [п for п in правила if п.get("вид") == "исключение"]
+    исключения = {str(п.get("признак") or п.get("id") or "").strip().lower(): п
+                  for п in правила_исключений}
     уточнения = [п for п in правила if п.get("вид") == "уточнить"]
     свёртки = [п for п in правила if п.get("вид") == "свёртка"]
+
+    def _правило_подходит(п: dict, признак: str, статья: str) -> bool:
+        """Правило срабатывает по признаку движения или по статье ДДС: у заказчика свои названия статей."""
+        п_пр = str(п.get("признак") or "").strip().lower()
+        if п_пр and п_пр == признак:
+            return True
+        ст = статья.strip().lower()
+        return bool(ст) and any(str(с).strip().lower() == ст for с in (п.get("статьи") or []))
 
     по_статье, раздел_строки, родитель, имя, роль = {}, {}, {}, {}, {}
     разделы_формы = {}
@@ -8286,6 +8550,28 @@ def _оддс_раскладка(период_с: str = "", период_по: s
         for статья in строка.get("статьи") or []:
             по_статье[str(статья).strip().lower()] = код
 
+    # Справочник статей заказчика (`dds_article`) + таблица «вид движения 1С → строка формы»
+    # (`oddc_kind_line`): в 1С статья называет вид движения, а у аренды строка формы зависит от
+    # направления (полученная — 4112, уплаченная — 4121). Прямое соответствие из `oddc_line.статьи`
+    # сильнее; этот путь — для клиентских названий статей, которых в демо-справочнике нет.
+    # Имя статьи сверяется точно (в справочнике 1С бывают «Офисные расходы» и «офисные расходы» —
+    # это разные статьи). Если одно имя встречается с разными видами движения и они дают разные
+    # строки формы — движение честно уходит в спорное: угадывать строку отчёта нельзя.
+    статьи_заказчика = записи_без_демо("dds_article", None, 10000)
+    виды_заказчика = записи_без_демо("oddc_kind_line", None, 500)
+    по_статье_напр = {}
+    if статьи_заказчика and виды_заказчика:
+        по_виду = {str(в.get("вид") or в.get("id") or "").strip(): в for в in виды_заказчика}
+        for ст in статьи_заказчика:
+            nm = str(ст.get("наименование") or "").strip()
+            вид = по_виду.get(str(ст.get("вид_движения") or "").strip())
+            if not nm or not вид:
+                continue
+            for напр, поле in (("поступление", "код_поступления"), ("платёж", "код_платёж")):
+                код_в = str(вид.get(поле) or "").strip()
+                if код_в and код_в in имя:
+                    по_статье_напр.setdefault((nm, напр), set()).add(код_в)
+
     суммы, свёрнуто_сумма = {}, 0.0
     счета_строки, документов_строки = {}, {}
     поле_свёртки = str((свёртки[0] if свёртки else {}).get("поле") or "")
@@ -8293,14 +8579,17 @@ def _оддс_раскладка(период_с: str = "", период_по: s
     for д in движения:
         признак = str(д.get("признак") or "").strip().lower()
         статья = str(д.get("статья_ддс") or "").strip()
-        if признак in исключения:
-            п = исключено.setdefault(признак, {"сумма": 0.0, "документов": 0})
+        правило_исключения = next((п for п in правила_исключений
+                                   if _правило_подходит(п, признак, статья)), None)
+        if правило_исключения is not None:
+            к = str(правило_исключения.get("признак") or правило_исключения.get("id") or "исключение").strip().lower()
+            п = исключено.setdefault(к, {"сумма": 0.0, "документов": 0})
             п["сумма"] += abs(float(д.get("сумма") or 0))
             п["документов"] += 1
             continue
         правило_уточнения = next(
             (у for у in уточнения
-             if (str(у.get("признак") or "") and str(у.get("признак")) == признак)
+             if _правило_подходит(у, признак, статья)
              or (у.get("условие") == "пустая_статья" and not статья)), None)
         if правило_уточнения is not None:
             статья_п, код_п, почему = _оддс_подсказка(д, подсказки)
@@ -8316,6 +8605,17 @@ def _оддс_раскладка(период_с: str = "", период_по: s
             continue
         код = по_статье.get(статья.lower())
         if not код:
+            направление = "поступление" if float(д.get("сумма") or 0) > 0 else "платёж"
+            варианты = по_статье_напр.get((статья, направление)) or set()
+            if len(варианты) == 1:
+                код = next(iter(варианты))
+            elif len(варианты) > 1:
+                спорное.append({"документ": д.get("документ"), "сумма": str(д.get("сумма")),
+                                "почему": "статья «" + статья + "» есть в справочнике с разными видами "
+                                          "движения (строки " + ", ".join(sorted(варианты)) + ") — уточнить в учёте",
+                                **_пров(д.get("документ"))})
+                continue
+        if not код or код not in имя:
             спорное.append({"документ": д.get("документ"), "сумма": str(д.get("сумма")),
                             "почему": "статья «" + статья + "» не сопоставлена ни одной строке формы",
                             **_пров(д.get("документ"))})
@@ -8367,7 +8667,7 @@ def _оддс_раскладка(период_с: str = "", период_по: s
     # Остатки и увязка с балансом (ПБУ 23/2011, п. 21–25). Без них отчёт принципиально неполон:
     # аудитор сверяет строку 4500 с балансом, и «не удалось определить» здесь — честный ответ
     # ровно до тех пор, пока остатков в выгрузке нет.
-    остатки = data_query("cash_balance", None, None, 500)
+    остатки = записи_без_демо("cash_balance", None, 500)
     def _суммы(предикат):
         return [float(о.get("сумма") or 0) for о in остатки if предикат(о)]
     начальные = _суммы(lambda о: о.get("источник") == "учёт" and str(о.get("вид") or "") == ""
@@ -11471,6 +11771,10 @@ AGENT_TOOLS = {
     "data_schema": (lambda a: json.dumps(data_schema(a.get("entity", "")), ensure_ascii=False),
                     'Data Contract сущности: обязательные поля и фактические поля записей (fields: имя, тип, '
                     'размер) — args: {"entity":"..."}'),
+    "data_compute": (_t_data_compute,
+                     'ДЕТЕРМИНИРОВАННЫЙ расчёт по сущности Data Plane (считает код, не модель): '
+                     'op=stats|group_by|top|reconcile; entity, field, key, agg, filters, right_entity — '
+                     'args: {"op":"group_by","entity":"accounting_entry","key":"статья_ддс","field":"сумма"}'),
     "close_check": (_t_close_check,
                     'ДЕТЕРМИНИРОВАННАЯ проверка готовности периода к закрытию: непроведённые '
                     'документы, документы без основания, незакрытые авансы, неразвёрнутое сальдо — '

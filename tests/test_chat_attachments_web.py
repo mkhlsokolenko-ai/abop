@@ -236,6 +236,22 @@ def test_вложение_в_контексте_прогона(c, monkeypatch):
                         + ЗАЯВКА + "\n\nоцени идею")
 
 
+def test_ссылка_на_оригинал_в_прогоне_и_загрузка_без_треда(c, monkeypatch, tmp_path):
+    monkeypatch.setenv("ABOP_UPLOADS_DIR", str(tmp_path / "uploads"))
+    плат = Платформа(monkeypatch, desktop_chat)
+    tid = _тред(c)
+    карточка = _файл(c, tid, "выгрузка.txt", ЗАЯВКА)
+    assert карточка["ok"] is True and карточка["raw_cached"] is False
+    плат.ответы[("POST", "/api/runs")] = (202, {"job_id": "j-2", "status": "queued", "position": 1})
+    c.post(f"/api/modules/chat/threads/{tid}/run-agent",
+           json={"agent_id": "oddc", "context": "посчитай"})
+    assert плат.тела("/api/runs")[0]["attachments"] == [карточка["id"]]
+    # файл десктопа без треда платформы (треды сайдкара локальные) — та же ссылка для прогона
+    без_треда = c.post("/api/attachments", json={"name": "выгрузка.txt", "data_b64": _b64(ЗАЯВКА)})
+    assert без_треда.status_code == 200 and без_треда.json()["ok"] is True
+    assert isinstance(без_треда.json()["id"], int)
+
+
 def test_бюджет_вложений_не_вытесняет_вопрос(c, monkeypatch):
     плат = Платформа(monkeypatch, desktop_chat)
     tid = _тред(c)

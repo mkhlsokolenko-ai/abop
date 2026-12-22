@@ -408,6 +408,7 @@ async def hitl_approve(item_id: str, body: dict = None, u: dict = Depends(user))
                                       payload={"contract_audit_id": запуск.get("contract_audit_id")
                                                or ag.get("contract_audit_id"), "use_cache": False,
                                                "user_context": str(запуск.get("user_context") or ""),
+                                               "attachments": запуск.get("attachments") or None,
                                                "deliver_filter": str(запуск.get("deliver_filter") or ""),
                                                "actor_sub": _sub_запуска,
                                                "trigger": payload.get("trigger_node"), "trace_id": obs.current_trace_id()})

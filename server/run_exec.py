@@ -1092,10 +1092,8 @@ _EPHEMERAL_ADAPTERS = ("mailpit", "http", "vector", "oddc", "plan")   # сете
 # пересчитать, агент соберёт отчёт по прошлой выгрузке и не заметит этого.
 
 
-async def _refresh_source_data(agent: dict) -> None:
-    """Авто-прогон рецептов ЭФЕМЕРНЫХ источников (почта/REST/knowledge) перед прогоном агента — чтобы
-    canonical store был свежим без ручного data_run. Тяжёлые БД/файл-рецепты (audit1c: postgres/csv,
-    наполняются бэкфиллом) НЕ трогаем. Best-effort: недоступный источник не валит прогон (работаем на store)."""
+async def _нужные_сущности(agent: dict) -> set[str]:
+    """Сущности данных, нужные агентам этого графа: узлы-источники/документы и входы навыков."""
     ents = {n.get("entity") for n in (agent.get("graph") or {}).get("nodes") or []
             if n.get("kind") in ("source", "doc") and n.get("entity")}
     # Вычисляемый источник может не иметь узла на канве: раскладка ОДДС приходит навыку ВХОДОМ
@@ -1112,6 +1110,15 @@ async def _refresh_source_data(agent: dict) -> None:
             for i in вх.get(ветка) or []:
                 if isinstance(i, dict) and i.get("from") == "data" and i.get("entity"):
                     ents.add(str(i["entity"]))
+    return {str(e) for e in ents if e}
+
+
+async def _refresh_source_data(agent: dict, ents: set[str] | None = None) -> None:
+    """Авто-прогон рецептов ЭФЕМЕРНЫХ источников (почта/REST/knowledge) перед прогоном агента — чтобы
+    canonical store был свежим без ручного data_run. Тяжёлые БД/файл-рецепты (audit1c: postgres/csv,
+    наполняются бэкфиллом) НЕ трогаем. Best-effort: недоступный источник не валит прогон (работаем на store)."""
+    if ents is None:
+        ents = await _нужные_сущности(agent)
     if not ents:
         return
     try:
@@ -1120,12 +1127,21 @@ async def _refresh_source_data(agent: dict) -> None:
         return
     import asyncio
     loop = asyncio.get_event_loop()
+    прод_сущности = {str(c.get("entity") or "") for c in cards
+                     if str(c.get("id") or "") not in ape._ДЕМО_РЕЦЕПТЫ}
     for c in cards:
-        if c.get("entity") in ents and c.get("adapter") in _EPHEMERAL_ADAPTERS:
-            try:
-                await loop.run_in_executor(None, ape.data_run, c["id"])
-            except Exception as ex:  # noqa: BLE001
-                obs.log_event("warn", "run.source_refresh_failed", recipe=c.get("id"), error=str(ex)[:200])
+        if c.get("entity") not in ents or c.get("adapter") not in _EPHEMERAL_ADAPTERS:
+            continue
+        if str(c.get("id") or "") in ape._ДЕМО_РЕЦЕПТЫ and c.get("entity") in прод_сущности:
+            continue        # демо-рецепт не должен обновлять сущность, которую ведёт прод-пакет
+        if c.get("требуемые_параметры"):
+            obs.log_event("info", "run.source_refresh_skipped", recipe=c.get("id"),
+                          reason="нужны параметры запуска")
+            continue
+        try:
+            await loop.run_in_executor(None, ape.data_run, c["id"])
+        except Exception as ex:  # noqa: BLE001
+            obs.log_event("warn", "run.source_refresh_failed", recipe=c.get("id"), error=str(ex)[:200])
 
 
 # Поля, по которым навык сам называет главное. Тот же список использует врезка «Главное» в отчёте:
@@ -1242,7 +1258,7 @@ _ОДДС_РАЗДЕЛЫ = ("текущие", "инвестиционные", "�
 def _оддс_из_данных() -> tuple[dict, int]:
     """Детерминированные блоки отчёта ОДДС из Data Plane. Пусто — значит адаптер не отработал."""
     try:
-        строки = ape.data_query("oddc_report_line", None, None, 5000)
+        строки = ape.записи_без_демо("oddc_report_line", None, 5000)
     except Exception as ex:  # noqa: BLE001 — нет данных не должно валить прогон
         obs.log_event("warning", "oddc.rows_failed", error=f"{type(ex).__name__}: {str(ex)[:200]}")
         return {}, 0
@@ -2451,7 +2467,7 @@ async def execute_agent_run(agent: dict, contract: dict, started_by: str, *, sta
                             budget: dict | None = None, board_scope: str = "",
                             data_snapshot: dict | None = None, parent_trace_id: str = "",
                             limits: dict | None = None, input_from: dict | None = None,
-                            llm_key: str = "", из_канала: str = "") -> dict:
+                            llm_key: str = "", из_канала: str = "", вложения: list | None = None) -> dict:
     """Семейный разрез правил (§5.14 фаза 3): прогон агента семьи считает по каскаду
     «пакет ← общая правка ← правка семьи агента». Семья — у агента, не у юзера: агент
     отдела не должен считать чужие семейные правила, кем бы он ни был запущен. Все
@@ -2472,7 +2488,7 @@ async def execute_agent_run(agent: dict, contract: dict, started_by: str, *, sta
             job_id=job_id, parts_key=parts_key, data_scope=data_scope, budget=budget,
             board_scope=board_scope, data_snapshot=data_snapshot,
             parent_trace_id=parent_trace_id, limits=limits, input_from=input_from,
-            llm_key=llm_key, из_канала=из_канала)
+            llm_key=llm_key, из_канала=из_канала, вложения=вложения)
 
 
 async def _execute_agent_run_span(agent: dict, contract: dict, started_by: str, *, started_by_sub: str = "",
@@ -2483,7 +2499,7 @@ async def _execute_agent_run_span(agent: dict, contract: dict, started_by: str, 
                                   budget: dict | None = None, board_scope: str = "",
                                   data_snapshot: dict | None = None, parent_trace_id: str = "",
                                   limits: dict | None = None, input_from: dict | None = None,
-                                  llm_key: str = "", из_канала: str = "") -> dict:
+                                  llm_key: str = "", из_канала: str = "", вложения: list | None = None) -> dict:
     """Спан хода (P1-7): прогон целиком с итоговой стоимостью в рублях. Исполнение —
     `_execute_agent_run`; обёртка не меняет ни решения, ни результат."""
     from . import otel as _otel
@@ -2508,7 +2524,7 @@ async def _execute_agent_run_span(agent: dict, contract: dict, started_by: str, 
                 job_id=job_id, parts_key=parts_key, data_scope=data_scope, budget=budget,
                 board_scope=board_scope, data_snapshot=data_snapshot,
                 parent_trace_id=parent_trace_id, limits=limits, input_from=input_from,
-                llm_key=llm_key, из_канала=из_канала)
+                llm_key=llm_key, из_канала=из_канала, вложения=вложения)
         except BaseException as ex:
             _sp.set_error(ex)
             raise
@@ -2532,7 +2548,7 @@ async def _execute_agent_run(agent: dict, contract: dict, started_by: str, *, st
                              budget: dict | None = None, board_scope: str = "",
                              data_snapshot: dict | None = None, parent_trace_id: str = "",
                              limits: dict | None = None, input_from: dict | None = None,
-                             из_канала: str = "") -> dict:
+                             из_канала: str = "", вложения: list | None = None) -> dict:
     """Ядро прогона (LLM-раскладка + находки audit1c + сохранение + аудит). Переиспользуется
     POST /api/runs и планировщиком триггеров (server/triggers.py). Возвращает {saved, result}.
     Кэш результатов (multi-user): при попадании возвращает сохранённый вывод без LLM/доставки.
@@ -2582,6 +2598,8 @@ async def _execute_agent_run(agent: dict, contract: dict, started_by: str, *, st
     _ops_прогона = await seat_ops(agent) if trigger else []
     blocked, data_denied = await _gate_agent_data(agent, fam_key, started_by)  # ABAC на данных
     # КЭШ результатов (multi-user): тот же агент+данные+конфиг → отдаём сохранённый вывод без LLM/доставки.
+    if вложения:
+        use_cache = False   # вложения ещё не разобраны в данные — кэш по старому отпечатку недопустим
     _cache_key = None
     if use_cache and os.getenv("ABOP_RUN_CACHE", "1") != "0":
         try:
@@ -2636,7 +2654,21 @@ async def _execute_agent_run(agent: dict, contract: dict, started_by: str, *, st
             return {"saved": saved, "result": result}
     # Свежесть эфемерных источников: перед прогоном сами гоним рецепты почты/REST, чтобы агент читал
     # актуальные письма/вложения без ручного data_run (владелец 2026-09-24: «надо гонять рецепт»). Best-effort.
-    await _refresh_source_data(agent)
+    _нуж_сущности = await _нужные_сущности(agent)
+    if вложения:
+        # Внешние файлы из чата: рецепты сами объявляют, какие файлы читают и откуда берут параметры
+        # (`вложения` в рецепте); после загрузки пересчитываются производные и итоговые раскладки.
+        try:
+            from . import attachments_ingest as _att_ingest
+            _сводка_вл = await _att_ingest.загрузить_вложения(
+                agent, user_context=user_context, вложения=вложения, нужные_сущности=_нуж_сущности)
+            obs.log_event("info", "run.attachments_ingested",
+                          files=len(вложения), loaded=len(_сводка_вл.get("загружено") or []),
+                          updated=_сводка_вл.get("обновлено") or [],
+                          errors=_сводка_вл.get("ошибки") or [])
+        except Exception as ex:  # noqa: BLE001 — загрузка вложений best-effort, прогон не валим
+            obs.log_event("warn", "run.attachments_failed", error=str(ex)[:200])
+    await _refresh_source_data(agent, ents=_нуж_сущности)
     await _push_progress("проверки данных")
     # Идентификатор прогона рождается ДО детерминированного расчёта: реестр находок обязан
     # связать находки с прогоном (ИКА считает слагаемые по находкам ПРОГОНОВ семьи), а расчёт

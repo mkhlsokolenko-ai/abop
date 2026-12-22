@@ -170,6 +170,17 @@ async def вложение_файла_веб(thread_id: int, тело: dict, з�
     return _json_ответ({"ok": True, **карточка, "indexed": 0, "raw_cached": False})
 
 
+@router.post("/api/attachments")
+async def вложение_платформы(тело: dict, u: dict = Depends(user)) -> Response:
+    """Загрузка файла-вложения без привязки к треду платформы (десктоп хранит треды локально):
+    оригинал доступен прогону по id в `attachments`; тред-специфичные ручки остаются выше."""
+    имя = str((тело or {}).get("name") or "документ").strip()[:255] or "документ"
+    карточка, почему = await _вложения.положить_файл(_sub(u), 0, имя, (тело or {}).get("data_b64"))
+    if карточка is None:
+        return _json_ответ({"ok": False, "error": почему})
+    return _json_ответ({"ok": True, **карточка, "indexed": 0, "raw_cached": False})
+
+
 @router.post("/api/modules/chat/threads/{thread_id}/attach")
 async def вложение_текста_веб(thread_id: int, тело: dict, запрос: Request, u: dict = Depends(user)) -> Response:
     """Прикрепить документ уже текстом (`documents` склеиваются) — тот же конверт, что у файла."""
@@ -235,6 +246,14 @@ async def прогон_из_чата_веб(thread_id: int, тело: dict, за
     тело_платформы: dict = {"agent_id": агент, "async": True}
     if контекст:
         тело_платформы["context"] = контекст[:КОНТЕКСТ_МАКС]
+    # Внешние данные из чата: оригиналы вложений нити едут в прогон ссылками (id) — платформа сама
+    # достанет сохранённые файлы по владельцу и загрузит их рецептами, объявившими `вложения`.
+    try:
+        файлы_нити = await _вложения.файлы(_sub(u), thread_id=thread_id)
+    except Exception:  # noqa: BLE001 — стор недоступен: прогон уходит как раньше
+        файлы_нити = []
+    if файлы_нити:
+        тело_платформы["attachments"] = [a["id"] for a in файлы_нити]
     for ключ in ("no_cache", "deliver"):
         if тело.get(ключ):
             тело_платформы[ключ] = тело[ключ]

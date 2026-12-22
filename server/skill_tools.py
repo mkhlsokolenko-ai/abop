@@ -40,7 +40,7 @@ TOOL_STEPS = max(0, int(os.getenv("ABOP_TOOL_STEPS", "2")))
 TOOL_MAX_TOKENS = max(400, int(os.getenv("ABOP_TOOL_MAX_TOKENS", "2000")))
 # doc_template в базе намеренно: документ организации собирают по форме организации, и это
 # касается любого навыка, который что-то пишет наружу, а не отдельного класса.
-READ_BASE = ["data_query", "data_get", "data_schema", "doc_template"]
+READ_BASE = ["data_query", "data_get", "data_schema", "data_compute", "doc_template"]
 ACTION_TOOLS = {"email_send", "bookstack_publish", "redmine_create_issue", "bus_publish"}
 
 # Бюджет цпу-сек на прогон (срез 4): раннер честно мерит каждый контейнер (поле
@@ -92,6 +92,10 @@ DESCRIPTIONS = {
     "data_get": 'одна запись по id — args: {"entity":"...","id":"...","fields":[...]}; fields — только нужные графы: длинная запись иначе обрежется',
     "data_schema": 'Data Contract сущности: обязательные и фактические поля записей (fields: имя, тип, размер) — '
                     'args: {"entity":"..."}',
+    "data_compute": 'ДЕТЕРМИНИРОВАННЫЙ расчёт по сущности Data Plane (считает код, не модель): '
+                    'op=stats|group_by|top|reconcile, entity, field, key, agg (sum|count), filters, '
+                    'right_entity/right_filters, limit_top — args: '
+                    '{"op":"group_by","entity":"accounting_entry","key":"статья_ддс","field":"сумма"}',
     "oddc_rollup": 'ДЕТЕРМИНИРОВАННАЯ раскладка ОДДС (форма 0710005): суммы по строкам, исключения по ПБУ 23/2011 п.6, свёртка НДС, реестр на дозаполнение, спорное — args: {"период_с":"...","период_по":"..."}',
     "doc_template": 'шаблон документа ОРГАНИЗАЦИИ из вики (форма, по которой собирать документ) — args: {"name":"письмо заказчику"}; без name — перечень',
     "audit1c_graph": 'граф связей документов 1С (basis-цепочки, счета, ИНН) — args: {}',

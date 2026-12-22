@@ -638,7 +638,13 @@ async def vertical_zero_scan(vid: str, u: dict = Depends(user)) -> dict:
     кто = u.get("name") or u.get("sub") or "dev"
 
     отчёт, сущности = [], {}
+    рецепты_пакета = await _asyncio.to_thread(_рецепты, путь)
     for ид in (манифест.get("содержит", {}).get("рецепты") or []):
+        требует = [str(p) for p in ((рецепты_пакета.get(ид) or {}).get("требуемые_параметры") or [])]
+        if требует:
+            отчёт.append({"рецепт": ид, "итог": "ждёт запуска",
+                          "почему": "нужны параметры запуска: " + ", ".join(требует)})
+            continue
         try:
             сущность, записано, снято, брак = await _asyncio.to_thread(ape.data_run, ид, True)
             сущности[сущность] = сущности.get(сущность, 0) + int(записано or 0)

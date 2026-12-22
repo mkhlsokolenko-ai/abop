@@ -1085,6 +1085,7 @@ async def _handle_job(job: dict) -> dict:
                                   started_by_sub=str(p.get("actor_sub") or job.get("actor_sub") or ""),
                                   use_cache=bool(p.get("use_cache", False)),
                                   user_context=p.get("user_context") or "", deliver_filter=p.get("deliver_filter") or "",
+                                  вложения=p.get("attachments") or None,
                                   data_scope=p.get("data_scope") or None,   # предмет работы едет с заданием
                                   budget=p.get("budget") or None, limits=p.get("limits") or None,
                                   # общая память ветвей одного запроса и снимок данных на всю группу

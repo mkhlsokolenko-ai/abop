@@ -58,7 +58,8 @@ _ИКОНКИ = {"расчёт-python": "ml", "архивы-распаковка
            "таблицы-сводка": "board", "веб-запрос": "search", "pdf-таблицы": "doc"}
 _ИКОНКИ_ЯДРА = {"calc": "ml", "dates": "clock", "convert": "repeat", "validate": "shield", "text": "doc",
                 "web_search": "search", "web_reader": "ext", "market_intel": "graphlens", "open_data": "board",
-                "data_query": "board", "data_get": "board", "data_schema": "board", "doc_template": "doc"}
+                "data_query": "board", "data_get": "board", "data_schema": "board", "data_compute": "graphlens",
+                "doc_template": "doc"}
 
 # Человеку — название и одна строка для шторки/чипов: `описание` ядра в DESCRIPTIONS —
 # технический текст для модели («— args:»), его человеку показывать нельзя (слово владельца 19.12).
@@ -68,7 +69,7 @@ _НАЗВАНИЯ_ЯДРА = {
     "web_search": "Веб-поиск", "web_reader": "Чтение веб-страницы",
     "market_intel": "Рынок и конкуренты", "open_data": "Открытые данные",
     "data_query": "Выборка из данных", "data_get": "Запись из данных",
-    "data_schema": "Схема данных", "doc_template": "Шаблон документа",
+    "data_schema": "Схема данных", "data_compute": "Расчёт по данным", "doc_template": "Шаблон документа",
     "search_tools": "Поиск инструмента", "run_tool": "Вызов инструмента",
     "sandbox_python": "Python-расчёт", "sandbox_open": "Python-песочница · открыть",
     "sandbox_exec": "Python-песочница · шаг", "sandbox_close": "Python-песочница · закрыть",
@@ -93,6 +94,7 @@ _ОПИСАНИЯ_ЯДРА = {
     "data_query": "Отбор записей из данных вашего отдела с фильтром и лимитом",
     "data_get": "Одна запись из данных отдела по её идентификатору",
     "data_schema": "Описание полей сущности данных: что и в каком виде хранится",
+    "data_compute": "Своды, топы и сверка по данным отдела: суммы, группировки, расхождения",
     "doc_template": "Готовый шаблон документа организации из вики",
     "search_tools": "Найти подходящий инструмент по смыслу запроса",
     "run_tool": "Вызвать найденный инструмент с параметрами",

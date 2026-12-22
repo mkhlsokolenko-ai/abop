@@ -17,7 +17,10 @@ from __future__ import annotations
 
 import re
 
-import ape  # ядро Data Plane (в контейнере /app/cli в PYTHONPATH); сервер инжектит сторы через set_recipe_store
+try:
+    from cli import ape  # то же ядро, куда сервер инжектит сторы (routes/data.py: from cli import ape)
+except ImportError:       # без пакета cli в пути — ядро доступно по имени ape
+    import ape  # ядро Data Plane; сторы инжектит сервер через set_recipe_store/set_record_store
 
 from . import charts
 
@@ -59,7 +62,7 @@ def _get(rec, path):
 def _rows(entity, filters, limit):
     if entity not in ape.CANONICAL_SCHEMAS:
         raise ValueError(f"неизвестная сущность {entity!r} (нет в canonical-схемах)")
-    return ape.data_query(entity, filters=filters or None, limit=int(limit or 100000))
+    return ape.записи_без_демо(entity, filters=filters or None, limit=int(limit or 100000))
 
 
 def _stats(rows, field):
