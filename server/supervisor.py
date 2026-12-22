@@ -211,6 +211,11 @@ async def запустить_подзадачу(отдел: str, task_id: str, �
             await dept_tasks.обновить_подзадачу(под["id"], статус="эскалация",
                                                 причины=[f"рабочая копия репо не открылась: {str(ex)[:200]}"])
             return {"статус": "эскалация", "почему": "worktree не открылся"}
+    # runner ограничивает весь user_context, включая постановку и методики.
+    if под.get("маршрут") and len(контекст) > 100_000:
+        причина = "контекст шага больше 100000 знаков — нужен краткий результат"
+        await dept_tasks.обновить_подзадачу(под["id"], статус="эскалация", причины=[причина])
+        return {"статус": "эскалация", "почему": причина}
     job = await run_queue.enqueue(agent_id=исп["id"], actor=actor, priority=7,
                                  family=str(исп.get("family") or ""),
                                  payload={"contract_audit_id": исп.get("contract_audit_id") or "",

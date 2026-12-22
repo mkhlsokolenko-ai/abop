@@ -10,7 +10,6 @@ from server import blackboard, dept_chain, dept_tasks, run_queue, run_store, sup
 from server.rights import gates
 from server.routes import departments as api
 from server.supervisor import _исполнитель_для as _выбор_исполнителя
-from server.supervisor import _исполнитель_для as _выбор_исполнителя
 
 
 @pytest.fixture
@@ -34,11 +33,11 @@ def стенд(monkeypatch):
     async def суп(fid, actor):
         return {'id': 'sup-' + fid}
 
-    async def done(n, skill, **чек):
+    async def done(n, skill, *, итог=None, **чек):
         job = jobs[str(n)]
         job['status'] = 'done'
         runs[job['run_id']] = {'verdict': {'ok': True}, 'skill_outputs': [
-            {'skill': skill, 'structured': {'итог': 'вывод-' + str(n)}},
+            {'skill': skill, 'structured': {'итог': итог or 'вывод-' + str(n)}},
             {'skill': 'посторонний', 'structured': {'итог': 'не пересылать'}}],
             'skill_records': [dict(чек, skill=skill)]}
         await supervisor.событие_завершения(job)
@@ -63,36 +62,6 @@ def стенд(monkeypatch):
         return await api.task_create('product', {'текст': 'исходная задача', 'цепочка': plan,
                                                 'предмет': {'intake_id': 'a'}}, u)
     return SimpleNamespace(jobs=jobs, done=done, start=start, u=u)
-
-
-@pytest.mark.parametrize('план', ['idea', 'weekly', 'feature', 'competition', 'meeting'])
-def test_цепочка_выбирает_реальные_графы_пакета(стенд, monkeypatch, план):
-    import json
-    from pathlib import Path
-    from server.routes import verticals
-
-    пакет = Path(__file__).resolve().parents[1] / 'verticals' / 'product'
-    манифест = json.loads((пакет / 'vertical.json').read_text(encoding='utf8'))
-    агенты = []
-    for с in verticals._сценарии(манифест):
-        тело = json.loads((пакет / с['агент']).read_text(encoding='utf8'))
-        агенты.append(dict(тело, id=с['id'], family='product', role=с['роль'], status='deployed'))
-    monkeypatch.setattr(supervisor, '_агенты_исполнители', AsyncMock(return_value=агенты))
-    monkeypatch.setattr(supervisor, '_исполнитель_для', _выбор_исполнителя)
-
-    async def check():
-        res = await стенд.start(план)
-        for i, навык in enumerate(dept_chain.ПЛАНЫ[план], 1):
-            assert len(стенд.jobs) == i
-            job = стенд.jobs[str(i)]
-            агент = next(a for a in агенты if a['id'] == job['agent_id'])
-            assert навык in supervisor._навыки_агента(агент)
-            if i > 1:
-                assert f'вывод-{i - 1}' in job['payload']['user_context']
-            await стенд.done(i, навык)
-        шаги = await dept_tasks.подзадачи(res['задача']['id'])
-        assert all(s['статус'] == 'выполнено' for s in шаги)
-    asyncio.run(check())
 
 
 @pytest.mark.parametrize('план', ['idea', 'weekly', 'feature', 'competition', 'meeting'])
@@ -163,6 +132,23 @@ def test_delivery_только_после_подтверждения_конкр�
         body['решение']['прогоны'][3] = 'r4'
         await api.task_create('product', body, стенд.u)
         assert tid in стенд.jobs['5']['payload']['user_context']
+    asyncio.run(check())
+
+
+@pytest.mark.parametrize('размер', [35000, 99999])
+def test_бюджет_полного_контекста_оценщика(стенд, размер):
+    async def check():
+        res = await стенд.start('decision')
+        отчёт = 'я' * размер + ' конец отчёта'
+        await стенд.done(1, 'researcher', итог=отчёт, entity='pm_opportunity', ids=['opp-a'])
+        if размер == 35000:
+            контекст = стенд.jobs['2']['payload']['user_context']
+            assert отчёт in контекст and 'r1' in контекст and 'исходная задача' in контекст
+        else:
+            assert len(стенд.jobs) == 1
+            шаги = await dept_tasks.подзадачи(res['задача']['id'])
+            шаг = next(s for s in шаги if s['навык'] == 'idea-scorer')
+            assert шаг['статус'] == 'эскалация' and '100000' in шаг['причины'][0]
     asyncio.run(check())
 
 
