@@ -7,7 +7,7 @@ module.py), а веб-версия на те же ручки отвечала 50
 заявки (жалоба владельца 20.12). Вложение — работа, а не настройка: в вебе оно работает.
 Хранение — Postgres (`web_chat_attachment`), без базы (стенд, тесты) — память процесса.
 
-Хранится извлечённый текст (pdf/docx/xlsx/txt/md/csv/json) — без векторизации и без оригинала:
+Хранится извлечённый текст (pdf/docx/xlsx/xls/txt/md/csv/json) — без векторизации и без оригинала:
 оригинал для проведения в первичку по-прежнему кладёт только приложение (`files/{id}/raw`).
 NUL вырезается до записи: контекст вложения уезжает в payload прогона, а PG \\x00 не хранит
 (15.12 у Димы любой запуск агента падал 500 именно из-за этого).
@@ -35,9 +35,8 @@ CREATE INDEX IF NOT EXISTS web_chat_attachment_thread ON web_chat_attachment (ow
 
 TTL = 30 * 24 * 3600.0          # вложение живёт, пока жив разговор; старше месяца — убрать
 MEM_MAX = 2048                  # без базы — столько вложений держим в памяти процесса
-БЮДЖЕТ = 24000                  # символов вложений в контекст (в приложении — `_ATTACH_BUDGET`)
-ТЕКСТ_МАКС = 400000             # столько текста одного файла храним; в контекст всё равно идёт голова
-B64_МАКС = 16 * 1024 * 1024     # base64 из композера (≈12 МБ файла)
+БЮДЖЕТ = 100000                 # символов вложений в контекст (в приложении — `_ATTACH_BUDGET`); было 24000 (слово владельца 22.12)
+B64_МАКС = 16 * 1024 * 1024     # base64 из композера (≈12 МБ файла) — потолок приёма, не хранения
 
 _MEM: dict[int, dict] = {}      # id → {id, owner, thread_id, name, chars, content, created_at}
 _СЧЁТ: list[int] = [0]
@@ -94,7 +93,8 @@ def текст_docx(raw: bytes) -> str:
 
 def извлечь_текст(имя: str, raw: bytes) -> str:
     """Текст файла по расширению — как `_extract_text` сайдкара: pdf (pypdf), docx, xlsx (openpyxl),
-    остальное — как текст. Бинарник без текстового слоя отвергается, а не тащится мусором."""
+    xls (xlrd, старый BIFF — выгрузки 1С), остальное — как текст. Бинарник без текстового слоя
+    отвергается, а не тащится мусором."""
     import io
     ext = (имя.rsplit(".", 1)[-1] if "." in имя else "").lower()
     if ext == "pdf":
@@ -114,6 +114,31 @@ def извлечь_текст(имя: str, raw: bytes) -> str:
                 if ячейки:
                     out.append(" | ".join(ячейки))
         wb.close()
+        return чистый("\n".join(out).strip())
+    if ext == "xls":
+        # Старый .xls (BIFF, Excel 97–2003): выгрузки 1С и «сохранить как книгу Excel 97» — не zip,
+        # openpyxl его не читает, а ветка «как текст» видела NUL и отвергала файл (жалоба 22.12).
+        import xlrd
+        wb = xlrd.open_workbook(file_contents=raw)
+        out = []
+        for ws in wb.sheets():
+            out.append(f"[Лист: {ws.name}]")
+            for r in range(ws.nrows):
+                ячейки = []
+                for я in ws.row(r):
+                    if я.ctype in (xlrd.XL_CELL_EMPTY, xlrd.XL_CELL_BLANK, xlrd.XL_CELL_ERROR):
+                        continue
+                    v = я.value
+                    if я.ctype == xlrd.XL_CELL_NUMBER and float(v).is_integer():
+                        v = int(v)                       # 10.0 → «10», как в xlsx-ветке
+                    elif я.ctype == xlrd.XL_CELL_DATE:
+                        try:
+                            v = xlrd.xldate_as_datetime(v, wb.datemode).strftime("%Y-%m-%d")
+                        except Exception:  # noqa: BLE001 — дата не распозналась: оставить как есть
+                            pass
+                    ячейки.append(str(v))
+                if ячейки:
+                    out.append(" | ".join(ячейки))
         return чистый("\n".join(out).strip())
     # Текстовые форматы. UTF-16 с BOM (выгрузки 1С, «текст Юникод» из Excel) раньше падал в
     # utf-8-replace: мусор с NUL уезжал в контекст и ронял запись прогона. Не-UTF-8 (cp1251 —
@@ -147,7 +172,9 @@ async def положить_файл(владелец: str, thread_id: int, им�
         return None, f"не удалось извлечь текст: {type(e).__name__}: {e}"
     if not текст:
         return None, "в файле не найден текстовый слой (возможно скан — нужен OCR)"
-    карточка = await положить(владелец, thread_id, имя, текст[:ТЕКСТ_МАКС])
+    # Полный текст, без среза: «Карточка счета 51» — 2.4 млн знаков, и обрезать документ при
+    # приёме незачем (сайдкар тоже хранит целиком); в контекст всё равно идёт голова (БЮДЖЕТ).
+    карточка = await положить(владелец, thread_id, имя, текст)
     return карточка, None
 
 

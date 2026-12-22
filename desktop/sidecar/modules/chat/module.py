@@ -684,7 +684,8 @@ def _чистый(т: str) -> str:
 
 def _extract_text(name: str, raw: bytes) -> str:
     """Извлечь текст из файла по расширению: pdf (pypdf), docx (python-docx), xlsx (openpyxl),
-    txt/md/csv/json — как текст. Неизвестное — попытка decode. Ошибки не глушим молча."""
+    xls (xlrd — старый BIFF, выгрузки 1С), txt/md/csv/json — как текст. Неизвестное — попытка
+    decode. Ошибки не глушим молча."""
     import io
     ext = (name.rsplit(".", 1)[-1] if "." in name else "").lower()
     if ext == "pdf":
@@ -707,6 +708,31 @@ def _extract_text(name: str, raw: bytes) -> str:
             out.append(f"[Лист: {ws.title}]")
             for row in ws.iter_rows(values_only=True):
                 cells = [str(c) for c in row if c is not None]
+                if cells:
+                    out.append(" | ".join(cells))
+        return _чистый("\n".join(out).strip())
+    if ext == "xls":
+        # Старый .xls (BIFF, Excel 97–2003): выгрузки 1С и «сохранить как книгу Excel 97» — не zip,
+        # openpyxl его не читает, а ветка «как текст» видела NUL и отвергала файл (жалоба 22.12).
+        import xlrd
+        wb = xlrd.open_workbook(file_contents=raw)
+        out = []
+        for ws in wb.sheets():
+            out.append(f"[Лист: {ws.name}]")
+            for r in range(ws.nrows):
+                cells = []
+                for cell in ws.row(r):
+                    if cell.ctype in (xlrd.XL_CELL_EMPTY, xlrd.XL_CELL_BLANK, xlrd.XL_CELL_ERROR):
+                        continue
+                    v = cell.value
+                    if cell.ctype == xlrd.XL_CELL_NUMBER and float(v).is_integer():
+                        v = int(v)                       # 10.0 → «10», как в xlsx-ветке
+                    elif cell.ctype == xlrd.XL_CELL_DATE:
+                        try:
+                            v = xlrd.xldate_as_datetime(v, wb.datemode).strftime("%Y-%m-%d")
+                        except Exception:  # noqa: BLE001 — дата не распозналась: оставить как есть
+                            pass
+                    cells.append(str(v))
                 if cells:
                     out.append(" | ".join(cells))
         return _чистый("\n".join(out).strip())
@@ -954,7 +980,7 @@ def _sse(d: dict) -> str:
 # Символов вложений в контекст. Влезает — файл идёт ЦЕЛИКОМ; не влезает — голова каждого файла.
 # Семантического поиска по вложению в свободном чате нет: он живёт в Data Plane для агентных
 # прогонов, где у документа есть предмет и рецепт, а не «просто файл».
-_ATTACH_BUDGET = 24000
+_ATTACH_BUDGET = 100000    # было 24000 (слово владельца 22.12: «подними»)
 
 
 def _attach_context(thread_id: int, user_prompt: str) -> str:

@@ -50,6 +50,13 @@ def test_extract_text_читает_utf16_выгрузку():
     assert "\x00" not in text
 
 
+def test_extract_text_читает_старый_xls():
+    pytest.importorskip("sidecar.modules.chat.module", reason="сайдкар десктопа недоступен")
+    from sidecar.modules.chat import module as chat
+    raw = (ROOT / "tests" / "fixtures" / "attach_1c.xls").read_bytes()
+    assert chat._extract_text("ОДДС.xls", raw) == "[Лист: ОДДС]\nстатья | сумма\nЗапчасти | 10\nАренда | 1200.5"
+
+
 def test_extract_text_отвергает_бинарник_без_текстового_слоя():
     pytest.importorskip("sidecar.modules.chat.module", reason="сайдкар десктопа недоступен")
     from sidecar.modules.chat import module as chat

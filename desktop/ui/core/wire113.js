@@ -4226,15 +4226,18 @@ async function flushFiles13(t) {
         const r = await api(M + "/threads/" + liveIds.get(t) + "/attach-file", {
           method: "POST", body: JSON.stringify({ name: item.name, data_b64: await b64_13(item.file) }),
         });
-        if (!r?.ok || r.id == null) throw new Error("нет подтверждения");
+        if (!r?.ok || r.id == null) throw new Error((r && r.error) || "нет подтверждения");
         if (summaryFile13(item.name) && item.file) summaryOriginals13.set(item, item.file);
-        item.id = r.id; item.state = "Принят"; delete item.file;
-      } catch { item.state = "Не загрузился"; }
+        item.id = r.id; item.state = "Принят"; delete item.file; delete item.error;
+      } catch (e) { item.state = "Не загрузился"; item.error = (e && e.message) || ""; }
     }
     const failed = queue.filter(x => x.id == null);
     if (!failed.length) { pendFiles13.delete(t); return true; }
     pendFiles13.set(t, failed);
-    if (c === t) notify12("Не загружено файлов: " + failed.length + ". Повторите отправку или уберите их крестиком");
+    // причина отказа сервера — словами, а не молчаливым «не загружено» (22.12: .xls не читался)
+    const причина = (failed.find(x => x.error) || {}).error || "";
+    if (c === t) notify12("Не загружено файлов: " + failed.length
+      + (причина ? ": " + String(причина).slice(0, 180) : ". Повторите отправку или уберите их крестиком"));
     return false;
   } finally { t.uploading13 = false; if (c === t && view === "chat") render("chat"); }
 }
