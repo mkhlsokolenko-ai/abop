@@ -1,0 +1,13 @@
+{
+  "name":"Хранитель роадмапа (отдел продукта)", "contract_audit_id":"product-roadmap-2026",
+  "graph":{
+    "nodes":[
+      {"id":"roadmap-fact","kind":"skill","skill":"roadmap-fact","autonomy":"A1","hitl":true,"title":"Сверить исполнение по отчётам и задачам"},
+      {"id":"plan-portfolio","kind":"skill","skill":"plan-portfolio","autonomy":"A1","hitl":false,"title":"Уточнить зависимости и ограничения портфеля"},
+      {"id":"plan-shift","kind":"skill","skill":"plan-shift","autonomy":"A1","hitl":true,"title":"Согласовать варианты переноса и последствия"},
+      {"id":"out","kind":"out","title":"План и факт","out":{"channel":"pdf","to":"product","format":"pdf","run":false,"hitl":true}}
+    ],
+    "edges":[{"from":"roadmap-fact","to":"plan-portfolio"},{"from":"plan-portfolio","to":"plan-shift"},{"from":"plan-shift","to":"out"}]
+  },
+  "зачем":"Проверить выполнение обязательств и показать варианты изменения плана без самостоятельного переноса сроков."
+}

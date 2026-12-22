@@ -15,6 +15,8 @@ import json
 
 from .config import settings
 
+from . import tenancy
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS dept_tasks (
     id         TEXT PRIMARY KEY,
@@ -25,6 +27,7 @@ CREATE TABLE IF NOT EXISTS dept_tasks (
     создал     TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+ALTER TABLE dept_tasks ADD COLUMN IF NOT EXISTS tenant TEXT NOT NULL DEFAULT 'default';
 CREATE INDEX IF NOT EXISTS idx_dept_tasks ON dept_tasks (отдел, created_at);
 CREATE TABLE IF NOT EXISTS dept_subtasks (
     id        TEXT PRIMARY KEY,
@@ -39,6 +42,7 @@ CREATE TABLE IF NOT EXISTS dept_subtasks (
     причины   JSONB NOT NULL DEFAULT '[]'::jsonb,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+ALTER TABLE dept_subtasks ADD COLUMN IF NOT EXISTS маршрут JSONB NOT NULL DEFAULT '{}'::jsonb;
 CREATE INDEX IF NOT EXISTS idx_dept_subtasks ON dept_subtasks (task_id);
 """
 
@@ -66,7 +70,7 @@ def _row(r, cols) -> dict:
     out = {}
     for i, c in enumerate(cols):
         v = r[i]
-        if isinstance(v, str) and c in ("предмет", "критерии", "причины"):
+        if isinstance(v, str) and c in ("предмет", "критерии", "причины", "маршрут"):
             try:
                 v = json.loads(v)
             except Exception:  # noqa: BLE001
@@ -81,32 +85,33 @@ async def создать_задачу(отдел: str, текст: str, пред
     row = {"id": tid, "отдел": отдел, "текст": текст, "предмет": предмет or {},
            "статус": "в работе", "создал": создал, "подзадач": 0}
     if not _has_pg():
-        _MEM_T.setdefault("t", []).append(dict(row))
+        _MEM_T.setdefault(tenancy.ключ_памяти("t"), []).append(dict(row))
         return row
     from .db import _conn
     async with _conn() as conn:
         await conn.execute(
-            "INSERT INTO dept_tasks(id,отдел,текст,предмет,статус,создал) VALUES(%s,%s,%s,%s,%s,%s)",
-            (tid, отдел, текст, json.dumps(row["предмет"], ensure_ascii=False), row["статус"], создал))
+            "INSERT INTO dept_tasks(id,отдел,текст,предмет,статус,создал,tenant) VALUES(%s,%s,%s,%s,%s,%s,%s)",
+            (tid, отдел, текст, json.dumps(row["предмет"], ensure_ascii=False), row["статус"], создал, tenancy.текущий()))
     return row
 
 
 async def создать_подзадачу(task_id: str, вид: str, критерии: list, навык: str = "",
-                            агент: str = "", прогон: str = "") -> dict:
+                            агент: str = "", прогон: str = "", *, маршрут: dict | None = None,
+                            статус: str = "в очереди") -> dict:
     import uuid
     sid = "sub-" + uuid.uuid4().hex[:10]
     row = {"id": sid, "task_id": task_id, "вид": вид, "критерии": критерии, "навык": навык,
-           "агент": агент, "прогон": прогон, "попытка": 0, "статус": "в очереди", "причины": []}
+           "агент": агент, "прогон": прогон, "попытка": 0, "статус": статус, "причины": [], "маршрут": маршрут or {}}
     if not _has_pg():
         _MEM_S.setdefault("s", []).append(dict(row))
         return row
     from .db import _conn
     async with _conn() as conn:
         await conn.execute(
-            "INSERT INTO dept_subtasks(id,task_id,вид,критерии,навык,агент,прогон,попытка,статус,причины) "
-            "VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+            "INSERT INTO dept_subtasks(id,task_id,вид,критерии,навык,агент,прогон,попытка,статус,причины,маршрут) "
+            "VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
             (sid, task_id, вид, json.dumps(критерии, ensure_ascii=False), навык, агент, прогон,
-             0, row["статус"], "[]"))
+             0, row["статус"], "[]", json.dumps(row["маршрут"])))
     return row
 
 
@@ -129,12 +134,12 @@ async def обновить_подзадачу(sid: str, **поля) -> dict | No
     if not r:
         return None
     return _row(r, ("id", "task_id", "вид", "критерии", "навык", "агент", "прогон", "попытка",
-                    "статус", "причины", "created_at"))
+                    "статус", "причины", "created_at", "маршрут"))
 
 
 async def задача(tid: str) -> dict | None:
     if not _has_pg():
-        for x in _MEM_T.get("t", []):
+        for x in _MEM_T.get(tenancy.ключ_памяти("t"), []):
             if x["id"] == tid:
                 return dict(x)
         return None
@@ -142,7 +147,7 @@ async def задача(tid: str) -> dict | None:
     cols = ("id", "отдел", "текст", "предмет", "статус", "создал", "created_at")
     async with _conn() as conn:
         cur = await conn.execute(
-            "SELECT id,отдел,текст,предмет,статус,создал,created_at FROM dept_tasks WHERE id=%s", (tid,))
+            "SELECT id,отдел,текст,предмет,статус,создал,created_at FROM dept_tasks WHERE id=%s AND tenant=%s", (tid, tenancy.текущий()))
         r = await cur.fetchone()
     return _row(r, cols) if r else None
 
@@ -152,10 +157,10 @@ async def подзадачи(task_id: str) -> list[dict]:
         return [dict(x) for x in _MEM_S.get("s", []) if x["task_id"] == task_id]
     from .db import _conn
     cols = ("id", "task_id", "вид", "критерии", "навык", "агент", "прогон", "попытка", "статус",
-            "причины", "created_at")
+            "причины", "created_at", "маршрут")
     async with _conn() as conn:
         cur = await conn.execute(
-            "SELECT id,task_id,вид,критерии,навык,агент,прогон,попытка,статус,причины,created_at "
+            "SELECT id,task_id,вид,критерии,навык,агент,прогон,попытка,статус,причины,created_at,маршрут "
             "FROM dept_subtasks WHERE task_id=%s ORDER BY id", (task_id,))
         rows = await cur.fetchall()
     return [_row(r, cols) for r in rows]
@@ -168,10 +173,10 @@ async def подзадачи_по_прогону(job_id: str) -> list[dict]:
         return [dict(x) for x in _MEM_S.get("s", []) if x.get("прогон") == job_id]
     from .db import _conn
     cols = ("id", "task_id", "вид", "критерии", "навык", "агент", "прогон", "попытка", "статус",
-            "причины", "created_at")
+            "причины", "created_at", "маршрут")
     async with _conn() as conn:
         cur = await conn.execute(
-            "SELECT id,task_id,вид,критерии,навык,агент,прогон,попытка,статус,причины,created_at "
+            "SELECT id,task_id,вид,критерии,навык,агент,прогон,попытка,статус,причины,created_at,маршрут "
             "FROM dept_subtasks WHERE прогон=%s ORDER BY id", (job_id,))
         rows = await cur.fetchall()
     return [_row(r, cols) for r in rows]
@@ -195,12 +200,28 @@ async def висячие() -> list[dict]:
 
 async def задачи_отдела(отдел: str, limit: int = 50) -> list[dict]:
     if not _has_pg():
-        return [dict(x) for x in reversed(_MEM_T.get("t", [])) if x["отдел"] == отдел][:limit]
+        return [dict(x) for x in reversed(_MEM_T.get(tenancy.ключ_памяти("t"), [])) if x["отдел"] == отдел][:limit]
     from .db import _conn
     cols = ("id", "отдел", "текст", "предмет", "статус", "создал", "created_at")
     async with _conn() as conn:
         cur = await conn.execute(
             "SELECT id,отдел,текст,предмет,статус,создал,created_at FROM dept_tasks "
-            "WHERE отдел=%s ORDER BY created_at DESC LIMIT %s", (отдел, int(limit)))
+            "WHERE отдел=%s AND tenant=%s ORDER BY created_at DESC LIMIT %s", (отдел, tenancy.текущий(), int(limit)))
         rows = await cur.fetchall()
     return [_row(r, cols) for r in rows]
+
+
+async def захватить(sid: str, статус: str, попытка: int) -> bool:
+    """Событие, подметальщик и карточка могут одновременно увидеть один результат."""
+    if not _has_pg():
+        for row in _MEM_S.get("s", []):
+            if row["id"] == sid and row["статус"] == статус and row["попытка"] == попытка:
+                row["статус"] = "запуск"
+                return True
+        return False
+    from .db import _conn
+    async with _conn() as conn:
+        cur = await conn.execute("UPDATE dept_subtasks SET статус='запуск' "
+                                 "WHERE id=%s AND статус=%s AND попытка=%s RETURNING id",
+                                 (sid, статус, попытка))
+        return bool(await cur.fetchone())

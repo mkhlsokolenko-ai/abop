@@ -1521,7 +1521,15 @@
 ],
 [
 "POST",
+"/api/departments/{fid}/memory/index"
+],
+[
+"POST",
 "/api/departments/{fid}/tasks"
+],
+[
+"POST",
+"/api/departments/{fid}/tasks/{tid}/handoff"
 ],
 [
 "POST",

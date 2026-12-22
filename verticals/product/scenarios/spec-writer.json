@@ -1,0 +1,15 @@
+{
+  "name":"Постановщик (отдел продукта)", "contract_audit_id":"product-spec-2026",
+  "graph":{
+    "nodes":[
+      {"id":"bft-draft","kind":"skill","skill":"bft-draft","autonomy":"A1","hitl":false,"title":"Подготовить черновик БФТ по принятому решению"},
+      {"id":"user-stories","kind":"skill","skill":"user-stories","autonomy":"A1","hitl":false,"title":"Описать истории и критерии приёмки"},
+      {"id":"spec-reviewer","kind":"skill","skill":"spec-reviewer","autonomy":"A1","hitl":true,"title":"Согласовать полноту требований"},
+      {"id":"agent-design-writer","kind":"skill","skill":"agent-design-writer","autonomy":"A1","hitl":false,"title":"Уточнить границы автоматизации и роли человека"},
+      {"id":"to-tickets","kind":"skill","skill":"to-tickets","autonomy":"A1","hitl":true,"title":"Подтвердить задачи до создания в трекере"},
+      {"id":"out","kind":"out","title":"Пакет требований","out":{"channel":"pdf","to":"product","format":"pdf","run":false,"hitl":true}}
+    ],
+    "edges":[{"from":"bft-draft","to":"user-stories"},{"from":"user-stories","to":"spec-reviewer"},{"from":"spec-reviewer","to":"agent-design-writer"},{"from":"agent-design-writer","to":"to-tickets"},{"from":"to-tickets","to":"out"}]
+  },
+  "зачем":"Перевести согласованное решение в требования, проверяемые истории и черновики задач."
+}

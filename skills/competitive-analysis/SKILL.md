@@ -3,6 +3,7 @@ name: competitive-analysis
 description: Строит конкурентную матрицу и позиционирование: прямые и непрямые конкуренты, альтернативы и статус-кво, оси выбора клиента, цены, силы Портера. Вызывать, когда нужно понять конкурентное поле и чем продукт отличается.
 families: [product]
 tools: web_search, web_reader, market_intel, open_data, data_query, data_get, data_schema
+required_tools: web_search, web_reader
 ---
 
 # Анализ конкурентов (competitive-analysis)

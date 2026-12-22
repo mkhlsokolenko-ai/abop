@@ -1,0 +1,15 @@
+{
+  "capability_request":{
+    "schema":"luda.capability_request/1.0","audit_id":"product-metrics-2026","family":"product","segment":"Метрики и отчёт по эффектам",
+    "skills":[{"id":"dashboard-builder"},{"id":"status-report"}],
+    "modules":[{"id":"Заявки · pm_intake","access":"read"},{"id":"Оценки · pm_assessment","access":"read"},{"id":"Метрики · pm_metric","access":"read"},{"id":"Транзакции · transaction","access":"read"},{"id":"Задачи · issue","access":"read"}],"evidence":[]
+  },
+  "deployment_contract":{
+    "schema":"luda.deployment_contract/1.0","audit_id":"product-metrics-2026","segment":"Метрики и отчёт по эффектам",
+    "autonomy_level":"A1","criticality":"T2","limiting_axis":"Только черновик отчёта, цели и публикация требуют проверки владельца",
+    "hitl_points":[{"id":"согласовать-метрики"},{"id":"проверить-отчёт"}],
+    "boundaries":["Не выдавать отсутствие факта за ноль", "Для каждого показателя называть источник и период"]
+  },
+  "baseline_measurement":{"schema":"luda.baseline_measurement/1.0","audit_id":"product-metrics-2026","methodology_version":"2026.12-metrics","metrics":{},"как_измерено":"До первого прогона базовая линия не измерена"},
+  "evidence_pack":[]
+}

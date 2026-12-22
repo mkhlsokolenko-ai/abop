@@ -1,0 +1,35 @@
+{
+  "name": "Недельная сводка (отдел продукта)",
+  "contract_audit_id": "product-weekly-update-2026",
+  "graph": {
+    "nodes": [
+      {
+        "id": "weekly-update",
+        "kind": "skill",
+        "skill": "weekly-update",
+        "autonomy": "A1",
+        "hitl": true,
+        "title": "Утвердить сводку до публикации"
+      },
+      {
+        "id": "out",
+        "kind": "out",
+        "title": "Недельная сводка",
+        "out": {
+          "channel": "pdf",
+          "to": "product",
+          "format": "pdf",
+          "run": false,
+          "hitl": true
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "weekly-update",
+        "to": "out"
+      }
+    ]
+  },
+  "зачем": "Утвердить сводку до публикации"
+}

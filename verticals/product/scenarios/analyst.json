@@ -1,0 +1,12 @@
+{
+  "name":"Аналитик продукта (отдел продукта)", "contract_audit_id":"product-metrics-2026",
+  "graph":{
+    "nodes":[
+      {"id":"dashboard-builder","kind":"skill","skill":"dashboard-builder","autonomy":"A1","hitl":true,"title":"Согласовать дерево метрик, источники и целевые значения"},
+      {"id":"status-report","kind":"skill","skill":"status-report","autonomy":"A1","hitl":true,"title":"Проверить отчёт по эффекту инициативы"},
+      {"id":"out","kind":"out","title":"Отчёт по метрикам","out":{"channel":"pdf","to":"product","format":"pdf","run":false,"hitl":true}}
+    ],
+    "edges":[{"from":"dashboard-builder","to":"status-report"},{"from":"status-report","to":"out"}]
+  },
+  "зачем":"Сопоставить ожидаемый эффект с фактическими метриками, отдельно обозначить недостающие данные."
+}

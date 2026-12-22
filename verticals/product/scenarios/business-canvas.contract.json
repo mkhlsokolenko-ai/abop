@@ -1,0 +1,49 @@
+{
+  "capability_request": {
+    "schema": "luda.capability_request/1.0",
+    "audit_id": "product-business-canvas-2026",
+    "family": "product",
+    "segment": "Бизнес-модель",
+    "skills": [
+      {
+        "id": "business-canvas"
+      }
+    ],
+    "modules": [
+      {
+        "id": "Данные · pm_intake",
+        "access": "read"
+      },
+      {
+        "id": "Данные · pm_opportunity",
+        "access": "read"
+      }
+    ],
+    "evidence": []
+  },
+  "deployment_contract": {
+    "schema": "luda.deployment_contract/1.0",
+    "audit_id": "product-business-canvas-2026",
+    "segment": "Бизнес-модель",
+    "autonomy_level": "A1",
+    "criticality": "T2",
+    "limiting_axis": "Проверить сегменты, ценность и допущения",
+    "hitl_points": [
+      {
+        "id": "approve-business-canvas"
+      }
+    ],
+    "boundaries": [
+      "Не публиковать и не изменять внешние системы без подтверждения человека",
+      "Не подменять отсутствующие факты предположениями"
+    ]
+  },
+  "baseline_measurement": {
+    "schema": "luda.baseline_measurement/1.0",
+    "audit_id": "product-business-canvas-2026",
+    "methodology_version": "2026.12-business-canvas",
+    "metrics": {},
+    "как_измерено": "До первого прогона базовая линия не измерена"
+  },
+  "evidence_pack": []
+}

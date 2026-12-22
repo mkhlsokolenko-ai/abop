@@ -1,9 +1,9 @@
 {
  "id": "product",
  "название": "Продуктовый менеджмент: от заявки до решения об инициативе",
- "версия": "1.2.1",
+ "версия": "1.3.0",
  "область": "product",
- "описание": "Отдел продукта отвечает владельцу и руководителю на вопрос, что строить и стоит ли: проблема доказана источником, баллы и деньги посчитаны кодом (MCP-сервер mira-calc — оригинальные формулы калькуляторов pmhucks), допущения названы явно, решение остаётся за человеком. Заявка идёт по цепочке «возможность → оценка → план инфраструктуры → сценарии → риски»: каждый шаг читает вход из сущности предыдущего и оставляет артефакт расчёта с версией модели и датой справочников. Пакет ставит контракт отдела, агентов «Оценщик инициатив», «Исследователь продукта» и «Экономист продукта» (каждый под свой контракт), справочники стоимости инфраструктуры и курсов валют (курсы — по расписанию, без модели).",
+ "описание": "Отдел продукта отвечает владельцу и руководителю на вопрос, что строить и стоит ли: проблема доказана источником, баллы и деньги посчитаны кодом (MCP-сервер mira-calc — оригинальные формулы калькуляторов pmhucks), допущения названы явно, решение остаётся за человеком. Заявка идёт по цепочке «возможность → оценка → план инфраструктуры → сценарии → риски»: каждый шаг читает вход из сущности предыдущего и оставляет артефакт расчёта с версией модели и датой справочников. Пакет ставит контракт отдела, семь ролей исполнителей и 15 сценариев: Оценщик, Исследователь, Планировщик инфраструктуры, Экономист, Постановщик, Аналитик и Хранитель роадмапа (каждый сценарий под свой контракт), справочники стоимости инфраструктуры и курсов валют (курсы — по расписанию, без модели).",
  "автор": "вендор",
  "источник": "архитектура семьи «Продукт» (docs/PRODUCT_FAMILY_ARCHITECTURE.md, сценарий владельца 18.12.2026) + калькуляторы pmhucks e623ad0 (MODEL_VERSION 2026.10-unified) через MCP-сервер mira-calc",
  "требует": {
@@ -17,7 +17,7 @@
    "pm_metric",
    "pm_roadmap",
    "ref_infra_benchmark",
-   "ref_fx_rate"
+   "ref_fx_rate", "flow_line", "meeting", "issue"
   ],
   "адаптеры": [
    "json",
@@ -33,7 +33,11 @@
    "jtbd-formulator",
    "icp-interviewer",
    "cost-estimator",
-   "unit-economics-checker"
+   "unit-economics-checker",
+   "infra-planner", "rag-architect", "adr-writer",
+   "bft-draft", "user-stories", "spec-reviewer", "agent-design-writer", "to-tickets",
+   "dashboard-builder", "status-report", "roadmap-fact", "plan-portfolio", "plan-shift",
+   "business-canvas", "competitive-analysis", "report-editor", "flow-metrics", "weekly-update", "prd-writer", "acceptance-criteria", "meeting-action-items"
   ]
  },
  "содержит": {
@@ -51,7 +55,19 @@
     "роль": "product-economist",
     "агент": "scenarios/economist.json",
     "контракт": "scenarios/economist.contract.json"
-   }
+   },
+   {"id":"planner", "роль":"ai-infra-planner", "агент":"scenarios/planner.json", "контракт":"scenarios/planner.contract.json"},
+   {"id":"spec-writer", "роль":"pm-spec-writer", "агент":"scenarios/spec-writer.json", "контракт":"scenarios/spec-writer.contract.json"},
+   {"id":"analyst", "роль":"pm-analyst", "агент":"scenarios/analyst.json", "контракт":"scenarios/analyst.contract.json"},
+   {"id":"roadmap", "роль":"pm-roadmap", "агент":"scenarios/roadmap.json", "контракт":"scenarios/roadmap.contract.json"},
+   {"id":"business-canvas","роль":"pm-analyst","агент":"scenarios/business-canvas.json","контракт":"scenarios/business-canvas.contract.json"},
+   {"id":"competitive-analysis","роль":"pm-analyst","агент":"scenarios/competitive-analysis.json","контракт":"scenarios/competitive-analysis.contract.json"},
+   {"id":"report-editor","роль":"pm-analyst","агент":"scenarios/report-editor.json","контракт":"scenarios/report-editor.contract.json"},
+   {"id":"flow-metrics","роль":"pm-analyst","агент":"scenarios/flow-metrics.json","контракт":"scenarios/flow-metrics.contract.json"},
+   {"id":"weekly-update","роль":"pm-analyst","агент":"scenarios/weekly-update.json","контракт":"scenarios/weekly-update.contract.json"},
+   {"id":"prd-writer","роль":"pm-spec-writer","агент":"scenarios/prd-writer.json","контракт":"scenarios/prd-writer.contract.json"},
+   {"id":"acceptance-criteria","роль":"pm-spec-writer","агент":"scenarios/acceptance-criteria.json","контракт":"scenarios/acceptance-criteria.contract.json"},
+   {"id":"meeting-action-items","роль":"pm-spec-writer","агент":"scenarios/meeting-action-items.json","контракт":"scenarios/meeting-action-items.contract.json"}
   ],
   "правила": [],
   "рецепты": [
@@ -92,7 +108,7 @@
   "экран «Портфель» (panels/product/panel.js) — вторая очередь пакета",
   "справочники моделей и цен API (ref_model_catalog, ref_api_price): нужны адаптеры hf_catalog/ref_prices и расписание рецептов; до них mira-calc считает по встроенным таблицам pmhucks и снапшоту и называет это в warnings (записи на сутки кладёт вызов навыка `market_intel` с `openrouter_models`)",
   "расписание рецепта `ref_fx_rates` (курсы, справочник ref_fx_rate): живёт в файле рецепта пакета, меняется ручкой `POST /api/data/recipes/{name}/schedule`; экран расписаний в веб-платформе — отдельная работа",
-  "агенты остальных ролей отдела (Планировщик инфраструктуры, Постановщик, Аналитик, Хранитель роадмапа, Супервайзер): пакет ставит Оценщика, Исследователя и Экономиста; остальные собираются из ростера семьи «product» и приезжают сценариями (`содержит.сценарии`) по мере готовности",
+  "Супервайзер создаётся отдельно при постановке задачи отделу; пакет не разворачивает его как исполнителя",
   "зрелость PM (pm_maturity): инструмент из мастера pmhucks пока не перенесён в mira-calc",
   "запись в трекер, публикация документов и внешние действия: только под подтверждением человека"
  ]

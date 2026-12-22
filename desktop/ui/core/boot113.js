@@ -215,8 +215,8 @@ function team(i){if(i!==dept)dept=i;assign111(i);focusChat()}
 /* v11.3 · 15.12 · строка размышления (тонкая, не карточка): Эйп + фаза + таймер +
    сегментная шкала + подпись шага полусерым. Фазы/шаг кладёт живой слой (wire113),
    мокаповских демо-ручек (finish/stop/«В фоне») здесь больше нет — слово владельца. */
-function stepView(m){const фазы13=['Думаю…','Прогекаю ответы…','Пишу ответ…']
- const фаза=m.phase13!=null?фазы13[m.phase13]||фазы13[0]:m.status==='running'?'Думаю…':'Думаю…'
+function stepView(m){const фазы13=['Думаю…','Проверяю данные…','Пишу ответ…']
+ const фаза=m.tools13?.some(t=>t.идёт)?'Вызываю инструмент…':фазы13[m.phase13]||фазы13[0]
  const сегм=7,наФазу=[2,4,6]
  let шкала='';for(let j=0;j<сегм;j++)шкала+='<i'+(j<(наФазу[m.phase13||0]||2)?' class="on13"':'')+'></i>'
  return '<div class="stack"><div class="row think13">'+apeIcon(m)+'<small>'+фаза+'<span class="waitDots13"><i></i><i></i><i></i></span></small>'+sp+'<small class="tm13" data-tm13="'+m.id+'">'+fmtT13(m.started?Date.now()-m.started:0)+'</small></div>'
@@ -712,7 +712,7 @@ document.addEventListener('pointerdown',e=>{let h=e.target.closest('.apeHero');i
 const history111=[],layers111=[],log111=[],profiles111=[['Руководитель',[0,1,2]],['Специалист аудита',[1]],['Специалист финансов',[2]]]
 let depth111=0,rail111=false,deskOrg111=0,deskPer111=0,role111=0
 const permitted111=i=>profiles111[role111][1].includes(i),available111=i=>i>=5||groups[dept].includes(i)
-const acts111=[['skills','Навыки','play'],['toolList','Инструменты','control'],['templates','Шаблоны','doc'],['pipePick13','Ваши цепочки','chain'],['projectPick','Проект','cabinet'],['context','Контекст','filter']]
+const acts111=[['skills','Навыки','play'],['templates','Шаблоны','doc'],['pipePick13','Ваши цепочки','chain'],['projectPick','Проект','cabinet'],['context','Контекст','filter']]
 const labels111=['Проверить документы','Собрать сводку','Сверить расчёты','Составить план','Дать поручение']
 function home111(picks){
  return '<div class="landing start111"><div class="hero"><div class="apeHero" role="img" aria-label="Эйп готов к работе">'+kitAssets.hero+'</div></div><h1>С чем помочь?</h1><p>'+(c.team?'Супервайзер распределит работу между агентами отдела':c.agent<0?'Автовыбор подберёт исполнителя по тексту поручения — список рядом с полем ввода':'Поручение получит '+esc(name(c.agent)))+'</p>' +composer()+'<div class="actions111">'+acts111.map(([k,t,g])=>b(k,'<span>'+t+'</span>',g,'shortcut111')).join('')+'</div>'+resumeBar13()+'<div class="row under"><b>Быстрый старт</b>'+sp+ln('go:agents','Все агенты','right')+'</div><div class="grid scenarios111">'+picks.map(i=>b('scenario111:'+i,'<span class="row">'+glyph(i)+ic('send')+'</span><b>'+labels111[i]+'</b><small>'+esc(['Комплектность первички и расхождения в 1С','Статусы, сроки и ответственные','Платежи без закрывающих документов','Загрузка команды и пересечения в календаре','Черновик задачи для согласования'][i])+'</small>','','quick')).join('')+'</div></div>'

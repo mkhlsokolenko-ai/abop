@@ -187,13 +187,17 @@ async def chat_freeform_stream(body: dict, u: dict = Depends(user)):
         навыки = [s for s in await chat_tools.навыки_по_слову(u, prompt) if s not in навыки] + навыки
     except Exception:  # noqa: BLE001 — каталог недоступен: чат отвечает без методики
         pass
+    выбор = body.get("tools") or []
+    авто = body.get("auto_tools") is True and not выбор
+    вопрос = str(body.get("auto_question") or prompt).strip() if авто else ""
     try:
-        тулы = await chat_tools.разрешить(u, (body or {}).get("tools") or [], навыки)
+        тулы = chat_tools.авто_каталог(u, навыки) if авто else await chat_tools.разрешить(u, выбор, навыки)
     except Exception:  # noqa: BLE001 — каталог недоступен: чат отвечает без инструментов
         тулы = []
+    required = []
     if навыки:
         try:
-            тела = await chat_tools.тела_навыков(u, навыки)
+            тела = await chat_tools.тела_навыков(u, навыки, required=required)
         except Exception:  # noqa: BLE001
             тела = ""
         if тела:
@@ -219,8 +223,14 @@ async def chat_freeform_stream(body: dict, u: dict = Depends(user)):
         try:
             if тулы:   # события tool_start/tool_done — до первого токена ответа; релеи отдают их как есть
                 async for событие in chat_tools.шаги(u=u, profile=profile, allow=allow, messages=messages,
-                                                     тулы=тулы, журнал=журнал):
+                                                     тулы=тулы, журнал=журнал, required=required, авто_вопрос=вопрос):
                     yield "data: " + _json.dumps(событие, ensure_ascii=False) + "\n\n"
+            missing = chat_tools.skill_tools.missing_tools(required, журнал)
+            if missing:
+                reason = 'Исследование не выполнено. Нет данных: ' + ', '.join(missing)
+                yield 'data: ' + _json.dumps({'delta': reason}, ensure_ascii=False) + '\n\n'
+                yield 'data: {"done":true,"finish_reason":"missing_tools"}\n\n'
+                return
             async for ev in clients.chat_stream(messages=messages, profile=profile, allow=allow,
                                                 max_tokens=max_tokens):
                 if ev.get("done") and (ev.get("input_tokens") or ev.get("output_tokens")):

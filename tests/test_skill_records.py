@@ -46,6 +46,25 @@ def _в_памяти(monkeypatch):
     return dr
 
 
+def test_инфраструктура_из_расчёта_с_правом_записи(monkeypatch):
+    store = _в_памяти(monkeypatch)
+    contract = {"bundle": {"capability_request": {"modules": [{"id": "pm_infra_plan", "access": "write"}]}}}
+    result = {"capex": 0, "monthly_opex": 25, "tco_5year": 1500, "deployment_type": "cloud", "currency": "USD"}
+    r = {"skill": "infra-planner", "structured": {"intake_id": "wrong", "capex": 500}, "tool_calls": [
+        {"tool": "data_get", "args": {"entity": "pm_assessment", "id": "asm-a"}},
+        {"tool": "mcp:mira-calc:infra_plan", "args": {"model": {"name": "x", "token": "не копировать"}},
+         "конверт": {"result": result, "артефакты": [{"id": "art-1"}]}}]}
+    assert not asyncio.run(sr.sink([r], contract=None))[0]["ids"]
+    for value in (None, True, float("nan"), -1, "25"):
+        result["monthly_opex"] = value
+        assert not asyncio.run(sr.sink([r], contract=contract))[0]["ids"]
+    result["monthly_opex"] = 25
+    assert asyncio.run(sr.sink([r], contract=contract))[0]["ids"] == ["inf-a"]
+    rec = store.get("pm_infra_plan", "inf-a")
+    assert rec["capex"] == 0 and rec["artifact_id"] == "art-1" and "не копировать" not in str(rec)
+    assert sr._заявка({}, [{"tool": "data_get", "args": {"entity": "pm_infra_plan", "id": rec["id"]}}]) == "a"
+
+
 def _конверт(баллы: dict | None = None, квадрант: str = "mp") -> dict:
     """Ответ mira-calc:initiative_score (glue.js: инициатива) с метаданными конверта."""
     к = dict(БАЛЛЫ, **(баллы or {}))
