@@ -26,8 +26,7 @@
 
 ## Текущее состояние
 
-- desktop/package.json = **1.0.77** — 2026-12-22. Автовыбор инструментов и шаги в рейле: сайдкар передаёт `auto_tools` и текущий вопрос отдельно от истории. Только обновления UI недостаточно. Windows и macOS — dispatch `mac=true, publish=true`.
-
+- desktop/package.json = **1.0.78** — 2026-12-23 по слову владельца 22.12 («собирай и выкатывай новый релиз десктопа и обновления тонкого клиента»). Повод — сайдкар: оригиналы локальных вложений уходят на платформу (`POST /api/attachments`: `abop_client.upload_attachment`/`_attachments_body`, `chat.module._platform_attachments`), их id едут в `run`/`run_async` — прогон может загрузить файл рецептом Data Plane. Windows и macOS (Apple Silicon и Intel) — dispatch `mac=true, publish=true`.
 - desktop/package.json = **1.0.77** — 2026-12-22. Автовыбор инструментов и шаги в рейле: сайдкар передаёт `auto_tools` и текущий вопрос отдельно от истории. Только обновления UI недостаточно. Windows и macOS — dispatch `mac=true, publish=true`.
 
 - desktop/package.json = **1.0.76**, тег desktop-v1.0.76 — 2026-12-22, слово владельца «подними и потом пересобирай релиз коммит и деплой и выкатывай»: вложения чата читают старые `.xls` (BIFF, выгрузки 1С) через `xlrd` — и в сайдкаре, и в веб-сторе; снят потолок хранения 400k знаков; бюджет вложений в промпт и контекст прогона поднят (24k/20k → 100k знаков, в т.ч. блок `data_block` в промпте навыка). Windows — сборка по тегу/диспатчу, macOS (Apple Silicon и Intel) — dispatch `mac=true, publish=true`.
