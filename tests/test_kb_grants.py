@@ -128,6 +128,34 @@ class Grants(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(INDEX, str(await self.rag(self.agent, "u", used)("s", [])))
         self.assertIn(INDEX, used)
 
+    async def test_full_base_does_not_hide_granted_source(self):
+        await self.grant()
+        self.slava.query.return_value = {"sources": [{"text": str(i)} for i in range(4)]}
+        fn = self.rag(self.agent, "u")
+        chunks = await fn("s", [])
+        self.assertIn(INDEX, str(chunks[:4]))
+        self.assertIn("slava_fam_finance", chunks[0])
+        self.assertEqual(len(chunks), 8)
+        await self.grant(read=False)
+        self.assertNotIn(INDEX, str(await fn("s", [])))
+
+    async def test_revocation_while_other_collection_pending(self):
+        await self.grant()
+        self.agent["graph"] = {"nodes": [
+            {"kind": "doc", "corpus": {"collection": name}}
+            for name in (INDEX, "slava_fam_finance")]}
+
+        async def query(name, *args, **kwargs):
+            if name == "slava_fam_finance":
+                await self.grant(read=False)
+            return {"sources": [{"text": name}]}
+
+        self.slava.query.side_effect = query
+        chunks = await self.rag(self.agent, "u")("s", [])
+        self.assertEqual(self.slava.query.await_count, 2)
+        self.assertIn("slava_fam_finance", str(chunks))
+        self.assertNotIn(INDEX, str(chunks))
+
     async def test_alias_collision(self):
         self.kb.families_store.all.return_value = [{"id": "test-a"}, {"id": "test_a"}]
         for name in ("test-a", "test_a"):

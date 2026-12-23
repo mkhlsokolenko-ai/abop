@@ -156,7 +156,7 @@ def _agent_knowledge_fn(agent: dict, actor: str, used_extra=None):
     async def _kfn(sid, entities, hint: str = ""):
         # запрос из методики навыка (домен-релевантный) + сущности — иначе sLAVA отсекает по релевантности
         q = ((hint or "")[:400] + " " + " ".join(entities)).strip() or f"нормы для {sid}"
-        куски = []
+        groups = []
         # Доверяем владельцу фактического индекса, а не произвольному corpus.family.
         if not kb_grants.enabled() or not fam or fam == "*":
             return []
@@ -191,11 +191,9 @@ def _agent_knowledge_fn(agent: dict, actor: str, used_extra=None):
                     if used_extra is not None:
                         used_extra.add(кол)
                 res = await slava.query(кол, q, top_k=k, tenant="abop")
-                # Внешний запрос может пережить отзыв или истечение срока.
-                if not base and кол not in await kb_grants.extra(fam, aid):
-                    continue
             except Exception:  # noqa: BLE001 — корпус недоступен → без него, прогон не падает
                 continue
+            куски = []
             for s in (res.get("sources") or []):
                 текст = str(s.get("text") or "")
                 if not текст:
@@ -204,7 +202,22 @@ def _agent_knowledge_fn(agent: dict, actor: str, used_extra=None):
                 # основания, и читатель отчёта должен видеть, откуда взята норма.
                 метка = подпись or кол
                 куски.append("[%s] %s" % (метка, текст))
-        return куски
+            if куски:
+                groups.append((None if base else кол, куски))
+        # Пока шёл поиск в следующих корпусах, срок первого мог истечь.
+        if any(name for name, _ in groups):
+            try:
+                current = await kb_grants.extra(fam, aid)
+            except Exception:
+                current = set()
+            groups = [(name, items) for name, items in groups if not name or name in current]
+        if not any(name for name, _ in groups):
+            return [item for _, items in groups for item in items]
+        # Runner берёт четыре фрагмента. Даём каждому источнику по одному
+        # за проход, сохраняя порядок релевантности внутри каждого ответа.
+        from itertools import zip_longest
+        rounds = zip_longest(*(items for _, items in groups))
+        return [item for batch in rounds for item in batch if item is not None]
     return _kfn
 
 
