@@ -165,6 +165,7 @@ password, port}`; нет воркспейса — `exists:false` с причин
 | `GET /api/backlog/review?project=&days=&limit=` | `backlog.разбор` по трекеру и журналу прогонов | `{связи[],решения[],эпики[],очерёдность[],к_закрытию[],чем_посчитано}` | разбор тактического бэклога (**manager+**); НИЧЕГО не меняет — показывает, что агент сделал бы |
 | `POST /api/backlog/apply` `{project,days?,issue_ids?}` | закрытие по объявленному DoD + артефакту | `{закрыто[],пропущено[],оговорка}` | У1, в своей системе учёта; комментарий в задаче называет прогон и артефакт; `REDMINE_CLOSED_STATUS_ID` не задан ⇒ только комментарий |
 | `GET /api/office-map` | закрытая карта | `{version,items,geo,history}` | только редакторы по sub |
+| `GET /api/office-map/execution` | Исполнение из Git, без изменения Office | `{items,links,gaps,source,checked,stale?}` или `?diagram=true` для HTML как text/plain | только редактор, private no-store, 503 при повреждении пакета |
 | `POST /api/office-map/import` | разовый импорт исходного плана | снимок или 409 | без оценок и принятых задач |
 | `PATCH /api/office-map` `{version,item}` | запись редактора | снимок или 409 | ICE pmhucks = [ценность, данные, готовность команды, сложность], 1–3 |
 | `POST /api/office-map/events` | свидетельство или NEW | `{version,id}` | только сборщик, ключ повтора `key` |

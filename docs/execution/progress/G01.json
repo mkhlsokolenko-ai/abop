@@ -1,0 +1,9 @@
+{
+  "status": "REVIEW",
+  "owner": "codex-office-integration",
+  "revision": "dfb7d2179046e37124edc034899cc3c10d08758f",
+  "reviewer": "",
+  "evidence": "docs/execution/baseline.md",
+  "blocker": "",
+  "permit_ref": ""
+}

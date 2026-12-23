@@ -4,11 +4,14 @@
 :root.dark{color-scheme:dark;--bg:#101918;--paper:#182623;--ink:#eff9f5;--muted:#aec4bc;--line:#354742;--accent:#86ebc9;--tint:#24483f}
 *{box-sizing:border-box}body{margin:auto;max-width:1480px;padding:24px clamp(14px,4vw,70px);background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}header,nav,.row{display:flex;align-items:center;gap:9px;flex-wrap:wrap}header{border-bottom:1px solid var(--line);padding-bottom:18px}strong{font-size:21px;letter-spacing:-1px}small,label,p{color:var(--muted)}small,.code{font:13px/1.6 ui-monospace,monospace}.push{margin-right:auto}h1{font-size:clamp(34px,5vw,68px);letter-spacing:-.055em;line-height:1.04;margin:36px 0 16px}h1 span{color:var(--accent)}button,input,textarea,select{font:inherit;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:9px 13px;max-width:100%}button{cursor:pointer}button:hover,button[aria-pressed=true]{border-color:var(--accent);background:var(--tint)}.primary,.primary:hover{color:var(--paper);background:var(--accent)}button:disabled{opacity:.5;cursor:default}.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:26px 0}.phase{text-align:left;padding:20px;display:grid;grid-template-rows:auto 1fr auto auto;gap:10px;border-radius:18px}.phase b{font-size:20px;line-height:1.2}.rail{height:5px;border-radius:4px;background:var(--line)}.rail i{display:block;background:var(--accent);height:100%;border-radius:4px}nav{margin:18px 0}#q{flex:1;min-width:170px}.box{background:var(--paper);border:1px solid var(--line);border-radius:16px;overflow:auto}table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:14px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:13px;color:var(--muted)}td button{border:0;padding:0;text-align:left;font-weight:600;overflow-wrap:anywhere}td small{display:block;margin-top:5px}.pill{display:inline-block;background:var(--tint);padding:4px 10px;border-radius:20px;white-space:nowrap}dialog{background:var(--paper);color:var(--ink);margin:0 0 0 auto;max-height:100dvh;height:100dvh;width:min(580px,100%);max-width:100%;border:0;padding:26px}dialog::backdrop{background:#071d20aa}label{display:block;margin:11px 0;flex:1;min-width:115px}label>*{display:block;width:100%;margin-top:5px}textarea{resize:vertical;min-height:74px}pre{white-space:pre-wrap;overflow-wrap:anywhere}details,article{padding:18px;border-bottom:1px solid var(--line)}summary{cursor:pointer}#err{color:var(--ink);background:var(--tint)}a{color:var(--accent)}@media(max-width:900px){.grid{grid-template-columns:1fr 1fr}}@media(max-width:550px){.phase{padding:12px}.phase b{font-size:16px}.grid{gap:7px}th,td{padding:9px}td:nth-child(n+4),th:nth-child(n+4){display:none}td:nth-child(2){min-width:110px}.pill{white-space:normal;font-size:12px}}
 #epics section{padding:16px;margin:10px 0;overflow-wrap:anywhere}#epics small{display:block;margin-top:6px}
+#workDialog{width:min(650px,100%);overflow-wrap:anywhere}.execTop{padding:14px;display:grid;gap:12px}.tree{display:grid;grid-template-columns:minmax(235px,34%) minmax(0,1fr);border-block:1px solid var(--line)}.tree>section{min-width:0}.tree>section+section{border-left:1px solid var(--line)}.treeHead{background:var(--tint);display:flex;align-items:center;justify-content:space-between;padding:10px 16px;font-weight:700;min-height:60px}.treeHead button{padding:5px 9px;font-size:14px}.treeScroll{overflow:auto;max-height:63vh;padding:14px;position:relative;overflow-wrap:anywhere}.treeScroll h2{margin:0 0 8px;line-height:1.2}.treeScroll .rail{display:block;margin:7px 0}.branch,.job{display:grid;width:100%;text-align:left;gap:4px;padding:12px;margin-bottom:8px;position:relative;overflow-wrap:anywhere}.job .pill{justify-self:start;font-size:13px}.edges{border-left:2px solid var(--line);margin:18px 0 4px 5px;padding-left:18px}.edges .job::before{content:'';position:absolute;left:-20px;top:50%;width:19px;border-top:2px solid var(--line)}.rollup{display:block;font-size:13px;color:var(--accent);margin-top:5px}#workQ{flex:1;min-width:180px}#diagram{display:block;width:100%;height:78vh;border:0}#workBody pre{background:var(--tint);padding:10px}
+@media(max-width:720px){.tree{display:block}.tree>section+section{border:0}.tree>section:first-child .treeScroll{max-height:26vh}.treeScroll{max-height:none;padding:9px}.execTop input,.execTop select{font-size:16px;flex-grow:1}.treeHead{min-height:42px}#workDialog{padding:16px}}
 </style><script type="application/ld+json" id="geo-data">{"@context":"https://schema.org","@type":"Dataset","name":"ABOP → AI Office","inLanguage":"ru","isAccessibleForFree":false}</script></head><body>
 <header><strong>ABOP /</strong><small class="push" id="rev">Карта продукта</small><button id="planner" hidden>AI Dev Fabric</button><button id="theme">Сменить тему</button><button id="json">JSON</button><button id="html">HTML</button><button class="primary" id="add">＋ Идея</button></header>
 <h1>От рабочего места<br>к <span>AI Office</span></h1><p>Статус меняет редактор. Свидетельства из рабочих деревьев доступны в истории.</p>
 <div id="notice" role="status">Загрузка…</div><div class="grid" id="phases"></div><nav id="tabs"></nav><div class="row" id="filters"><input type="search" id="q" placeholder="Поиск по ID, задаче или роли" aria-label="Поиск"><select id="track" aria-label="Направление"></select><select id="status" aria-label="Статус"></select><button id="clear">Сбросить</button></div><p id="count"></p><main class="box" id="list"></main>
-<dialog id="drawer"><form id="edit"><div class="row"><strong id="key" class="push"></strong><button type="button" id="close">Закрыть</button></div><label>Название<input name="title" maxlength="350" required></label><div class="row"><label>Горизонт<select name="horizon"></select></label><label>Приоритет<select name="priority"></select></label><label>Статус<select name="status"></select></label></div><label>Направление<select name="track"></select></label><label>Ответственная роль<input name="owner"></label><label>Описание / гипотеза<textarea name="description"></textarea></label><label>Критерий приёмки<textarea name="acceptance"></textarea></label><label>Зависимости · ID через запятую<input name="deps"></label><label>Источники / DEC / GAP · по одному в строке<textarea name="links"></textarea></label><fieldset><legend>ICE · оценка редактора от 1 до 3</legend><div class="row"><label>Ценность<input name="business" type="number" min="1" max="3"></label><label>Данные<input name="data" type="number" min="1" max="3"></label><label>Готовность команды<input name="readiness" type="number" min="1" max="3"></label><label>Сложность<input name="complexity" type="number" min="1" max="3"></label></div></fieldset><div id="sources"></div><button type="button" id="redmine" hidden>Создать задачу в Redmine</button><label>Обоснование оценки и свидетельства<textarea name="notes"></textarea></label><p id="err" role="alert"></p><button class="primary" id="save">Сохранить</button></form></dialog>
+<dialog id="workDialog"><form method="dialog"><button>Закрыть</button></form><div id="workBody"></div></dialog>
+<dialog id="drawer"><form id="edit"><div class="row"><strong id="key" class="push"></strong><button type="button" id="close">Закрыть</button></div><label>Название<input name="title" maxlength="350" required></label><div class="row"><label>Горизонт<select name="horizon"></select></label><label>Приоритет<select name="priority"></select></label><label>Статус<select name="status"></select></label></div><label>Направление<select name="track"></select></label><label>Ответственная роль<input name="owner"></label><label>Описание / гипотеза<textarea name="description"></textarea></label><label>Критерий приёмки<textarea name="acceptance"></textarea></label><label>Зависимости · ID через запятую<input name="deps"></label><label>Источники / DEC / GAP · по одному в строке<textarea name="links"></textarea></label><fieldset><legend>ICE · оценка редактора от 1 до 3</legend><div class="row"><label>Ценность<input name="business" type="number" min="1" max="3"></label><label>Данные<input name="data" type="number" min="1" max="3"></label><label>Готовность команды<input name="readiness" type="number" min="1" max="3"></label><label>Сложность<input name="complexity" type="number" min="1" max="3"></label></div></fieldset><div id="sources"></div><button type="button" id="redmine" hidden>Создать задачу в Redmine</button><label>Обоснование оценки и свидетельства<textarea name="notes" placeholder="Связать работу — отдельной строкой EXEC:G01 или EXEC:OFF-C02-01"></textarea></label><p id="err" role="alert"></p><button class="primary" id="save">Сохранить</button></form></dialog>
 <dialog id="draft"><div class="row"><strong class="push">AI Dev Fabric · черновик</strong><button id="dismiss">Закрыть</button></div>
 <p>По всей карте, без фильтров. Сначала доступные эпики с высоким ICE, затем по приоритету и ID. Зависимости — в предыдущих спринтах.</p>
 <form id="calculate" class="row"><label>Эпиков на спринт<input id="capacity" type="number" min="1" max="20" value="3" required></label><button class="primary">Рассчитать</button></form>
@@ -23,17 +26,171 @@ const form=$('edit'), field=n=>form.elements.namedItem(n), original=document.doc
 let state,phase='',tab='Задачи',editing,base;
 function options(el,obj){el.innerHTML=Object.entries(obj).map(([v,t])=>`<option value="${esc(v)}">${esc(t)}</option>`).join('')}
 function tracks(){return Object.fromEntries([...new Set(state.items.map(x=>x.track))].sort().map(v=>[v,v]))}
+// Исполнение остаётся проекцией пакета Git. Карточка Office и её история принадлежат редактору.
+let execution=null,execBusy=false,execError='',epicKey='',workFilter='',workQuery='',workStatus='',taskKey='';
+const catalog='https://github.com/mkhlsokolenko-ai/abop/blob/main/docs/execution/';
+const phaseNames={TODO:'В очереди',READY:'Можно выдать',ACTIVE:'В работе',REVIEW:'Проверка',BLOCKED:'Блокировка',DONE:'Принято'};
+const phaseOf=t=>t.ready?'READY':t.status;
+const norm=s=>s.toLowerCase().replace(/\s+/g,' ').trim();
+const linkedTo=x=>{
+ const row=execution?.links[x.id];
+ const initial=row&&norm(row.title)===norm(x.title)?row.tasks:[];
+ const manual=(x.notes||'').split(/\r?\n/).map(line=>/^EXEC:([A-Z]\d\d|OFF-[A-D]\d{2}-\d{2})$/.exec(line.trim())?.[1]).filter(id=>id&&Object.hasOwn(execution.items,id));
+ return [...new Set([...initial,...manual])];
+};
+const accepted=ids=>ids.filter(id=>execution.items[id]?.status==='DONE').length;
+function countWork(x){
+ if(!execution||!x)return '';
+ const ids=linkedTo(x);
+ if(!ids.length)return execution.links[x.id]?'<small>Проверить название и связь</small>':'';
+ return '<button type="button" class="rollup" data-epic="OFFICE:'+esc(x.id)+'">Работы · '+accepted(ids)+' / '+ids.length+'</button>';
+}
+function workLink(id){
+ const t=execution.items[id];
+ return '<button type="button" class="job" data-work="'+esc(id)+'"><span class="code">'+esc(id.startsWith('OFF-')?id:'EXEC · '+id)+'</span><b>'+esc(t.title)+'</b><small>'+esc(t.priority)+' · '+esc(t.owner||t.assigned)+'</small><span class="pill">'+phaseNames[phaseOf(t)]+'</span></button>';
+}
+function groups(){
+ const map=new Map(),used=new Set();
+ for(const x of state.items){
+   const ids=linkedTo(x);
+   if(ids.length){
+     ids.forEach(id=>used.add(id));
+     map.set('OFFICE:'+x.id,{title:x.title,ids,office:x.id,stage:S[x.status]});
+   }
+ }
+ for(const g of execution.gaps){
+   if(!map.has(g.epic))map.set(g.epic,{title:g.title,ids:[],stage:'Инженерный эпик'});
+   map.get(g.epic).ids.push(g.id);used.add(g.id);
+ }
+ const other=Object.keys(execution.items).filter(k=>!used.has(k));
+ if(other.length)map.set('UNLINKED',{title:'Сверить с действующей картой',ids:other,stage:'Название изменено или инициатива отсутствует'});
+ return map;
+}
+function executionView(){
+ const host=$('list');
+ if(!execution){host.innerHTML='<article>'+esc(execError||'Загружаю работы…')+' <button data-refresh>Обновить</button></article>';return}
+ const all=Object.values(execution.items), complete=all.filter(t=>t.status==='DONE').length;
+ const when=execution.checked?new Date(execution.checked).toLocaleString('ru-RU'):'';
+ const summary=execError||(execution.stale?'Нет связи с актуальным планом. Последние данные · ':'')+(execution.source==='main'?'GitHub · main':'Локальный комплект')+' '+when;
+ const filter=t=>(!workStatus||phaseOf(t)===workStatus)&&(!workQuery||norm([t.id,t.title,t.role,t.assigned,t.owner,t.dod].join(' ')).includes(norm(workQuery)));
+ const bag=groups();
+ const list=[...bag].filter(([key])=>!workFilter||(workFilter==='office'?key.startsWith('OFFICE:'):workFilter==='gaps'?key.startsWith('GAP-'):key==='UNLINKED'))
+  .map(([key,g])=>[key,g,g.ids.filter(id=>filter(execution.items[id])||(!workStatus&&workQuery&&norm(key+' '+g.title).includes(norm(workQuery))))]).filter(([,g,ids])=>ids.length);
+ if(!list.some(([key])=>key===epicKey))epicKey=list[0]?.[0]||'';
+ const cur=list.find(([key])=>key===epicKey);
+ const seen=new Set(list.flatMap(row=>row[2]));
+ $('count').textContent='Уникальных работ '+seen.size+' из '+all.length+' · принято '+complete+' · можно выдать '+all.filter(x=>x.ready).length+' · статус инициативы меняет редактор';
+ const stats=g=>'<small>'+esc(g.stage)+' · принято '+accepted(g.ids)+' из '+g.ids.length+'</small><span class="rail"><i style="width:'+100*accepted(g.ids)/g.ids.length+'%"></i></span>';
+ host.innerHTML='<div class="execTop"><div class="row"><small class="push" role="status">'+esc(summary)+'</small><button data-refresh>Обновить</button></div><div class="row"><input id="workQ" type="search" aria-label="Поиск работ" placeholder="Код, работа или агент" value="'+esc(workQuery)+'"><select aria-label="Группа работ" id="workType"></select><select id="workState" aria-label="Статус работы"></select><button data-reset>Сбросить</button></div></div>'+
+ (!cur?'<article>Нет работ по этим условиям.</article>':
+ '<div class="tree"><section><div class="treeHead">Эпики · '+list.length+'</div><div class="treeScroll">'+list.map(([key,g])=>'<button class="branch" data-epic="'+esc(key)+'" aria-pressed="'+(key===epicKey)+'"><small>'+esc(key)+'</small><b>'+esc(g.title)+'</b>'+stats(g)+'</button>').join('')+'</div></section>'+
+ '<section><div class="treeHead">'+esc(cur[0])+(cur[1].office?' <button data-id="'+esc(cur[1].office)+'">Карточка Office</button>':'')+'</div><div class="treeScroll"><h2>'+esc(cur[1].title)+'</h2>'+stats(cur[1])+
+ (cur[0].startsWith('GAP-')?'<p>Работы распределены по профилям. Отправка в Redmine и приёмка Office не выполнялись.</p>':'')+
+ (['OFFICE:C02','OFFICE:D04'].includes(cur[0])?'<p><a rel="noopener noreferrer" target="_blank" href="'+catalog+'office/'+cur[1].office+'.md">Аудит и план проверки</a> · анализ на проверке</p>':'')+
+ '<div class="edges">'+cur[2].map(workLink).join('')+'</div></div></section></div>')+
+ '<article>В работе '+all.filter(t=>t.status==='ACTIVE').length+' · на проверке '+all.filter(t=>t.status==='REVIEW').length+' · заблокировано '+all.filter(t=>t.status==='BLOCKED').length+'. Работа может участвовать в нескольких эпиках. Итог считается по уникальным ID.</article>';
+ options($('workType'),{'':'Все эпики',office:'Инициативы Office',gaps:'Выпавшие работы',other:'Сверить связи'});
+ options($('workState'),{'':'Все состояния',...phaseNames});
+ $('workState').value=workStatus;$('workType').value=workFilter;
+ $('workType').onchange=e=>{workFilter=e.target.value;executionView()};
+ $('workState').onchange=e=>{workStatus=e.target.value;executionView()};
+ $('workQ').oninput=e=>{const pos=e.target.selectionStart;workQuery=e.target.value;executionView();$('workQ').focus({preventScroll:true});$('workQ').setSelectionRange(pos,pos)};
+ const chosen=host.querySelector('.branch[aria-pressed=true]');
+ if(chosen&&chosen.parentNode.scrollHeight>chosen.parentNode.clientHeight)chosen.parentNode.scrollTop=chosen.offsetTop-8;
+}
+function workDetail(id){
+ const t=execution.items[id],g=execution.gaps.find(x=>x.id===id);
+ if(!t)return;
+ taskKey=id;
+ const next=Object.values(execution.items).filter(y=>y.deps.includes(id)).map(y=>y.id);
+ const path=id.startsWith('OFF-')?'office/'+id.split('-')[1]+'.md':'tasks/'+id+'.md';
+ const related=[...groups()].filter(([,grp])=>grp.ids.includes(id));
+ $('workBody').innerHTML='<small>'+esc(id)+' · '+esc(t.priority)+' · '+esc(phaseNames[phaseOf(t)])+'</small><h2>'+esc(t.title)+'</h2><p>'+esc(t.stream)+'</p><p>Назначенный профиль · '+esc(t.assigned)+'</p><b>'+esc(t.owner?'Исполнитель · '+t.owner:'Исполнитель ещё не приступил')+'</b>'+
+ (t.reason?'<p>'+esc(t.reason)+'</p>':'')+'<h3>Критерии приёмки</h3><p>'+esc(t.dod)+'</p><a target="_blank" rel="noopener noreferrer" href="'+catalog+path+'">Полное задание в GitHub</a>'+
+ (id==='G01'?'<p><a target="_blank" rel="noopener noreferrer" href="'+catalog+'baseline.md">Сверка веток и владельцы</a></p>':'')+
+ (g?'<p>'+esc(g.reason)+'</p>'+(g.office.length?'<p>Предложена связь с Office · '+esc(g.office.join(', '))+' (ждёт сверки)</p>':''):'')+
+ '<h3>Эпики</h3>'+related.map(([k,a])=>'<button data-epic="'+esc(k)+'">'+esc(k+' · '+a.title)+'</button>').join('')+
+ '<h3>Сначала принять</h3>'+(t.deps.map(workLink).join('')||'Нет зависимостей')+
+ '<h3>На что влияет</h3>'+(next.map(workLink).join('')||'Нет прямых зависимостей')+
+ (t.revision||t.evidence?'<h3>Результат</h3><pre>'+esc([t.reviewer,t.revision,t.evidence].filter(Boolean).join('\n'))+'</pre>':'');
+ if(!$('workDialog').open)$('workDialog').showModal();
+ $('workDialog').scrollTop=0;
+}
+function openEpic(key){
+ if($('workDialog').open)$('workDialog').close();
+ if($('drawer').open)$('drawer').close();
+ if(draft.open)draft.close();
+ if(key!==undefined)epicKey=key;
+ workFilter=workQuery=workStatus='';tab='Эпики и работы';draw();
+}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button');
+ if(!b)return;
+ if(b.hasAttribute('data-refresh'))refreshWork(true);
+ if(b.hasAttribute('data-reset'))openEpic('');
+ if(b.dataset.work)workDetail(b.dataset.work);
+ if(b.dataset.epic){
+  if(tab==='Эпики и работы'&&!$('workDialog').open&&!$('drawer').open&&!draft.open){epicKey=b.dataset.epic;executionView()}
+  else openEpic(b.dataset.epic);
+ }
+});
+async function refreshWork(force=false){
+ if(local||execBusy||!state||document.hidden||(!force&&($('drawer').open||draft.open||$('workDialog').open)))return;
+ execBusy=true;
+ try{
+  const token=localStorage.getItem('abop.token');if(!token){execution=null;throw Error('Требуется вход')}
+  const r=await fetch('/api/office-map/execution',{headers:{Authorization:'Bearer '+token},cache:'no-store',redirect:'error'});
+  if(!r.ok){if([401,403].includes(r.status))execution=null;throw Error('Проверка не удалась · '+r.status)}
+  const data=await r.json();
+  const changed=execError||data.checked!==execution?.checked||!!data.stale!==!!execution?.stale||!execution;
+  if(!changed&&!force)return;
+  execError='';execution=data;
+ }catch(e){execError='Нет обновления работ · '+e.message}
+ finally{execBusy=false}
+ if($('workQ')?.matches(':focus')){$('workQ').onblur=()=>setTimeout(()=>{if(tab==='Эпики и работы'&&!$('workQ')?.matches(':focus')&&!$('workDialog').open)executionView()},150);return}
+ if(!$('drawer').open&&!draft.open&&!$('workDialog').open)draw();
+}
+
+let diagramPage='';
+function sendDiagram(){
+ const frame=$('diagram');
+ if(!frame||!execution)return;
+ const rows=Object.fromEntries(Object.entries(execution.items).map(([id,t])=>[id,{status:t.status,ready:t.ready,assigned:t.assigned,owner:t.owner,blocker:t.status==='BLOCKED'?t.reason:'',extra:id.startsWith('OFF-')?t:null,permit_ref:t.permitted?'yes':''}]));
+ frame.contentWindow.postMessage({kind:'abop:execution',rows,source:execution.source,stale:!!(execution.stale||execError)},'*')
+}
+async function showDiagram(){
+ $('count').textContent='Все работы и зависимости. В блоке E собраны инициативы Office C02 и D04. Для поиска по агенту откройте «Эпики и работы».';
+ if($('diagram')&&execution){sendDiagram();return}
+ $('list').replaceChildren();
+ if(!execution){$('list').innerHTML='<article>'+esc(execError||'Загружаю работы…')+'</article>';return}
+ try{
+  if(!diagramPage){
+   const r=await fetch('/api/office-map/execution?diagram=true',{headers:{Authorization:'Bearer '+localStorage.getItem('abop.token')},cache:'no-store',redirect:'error'});
+   if(!r.ok)throw Error();
+   diagramPage=await r.text();
+  }
+  if(tab!=='Карта связей')return;
+  const frame=document.createElement('iframe');frame.id='diagram';frame.title='Карта работ и зависимостей';
+  frame.setAttribute('sandbox','allow-scripts allow-popups');frame.referrerPolicy='no-referrer';
+  frame.onload=sendDiagram;frame.srcdoc=diagramPage;$('list').replaceChildren(frame)
+ }catch{if(tab==='Карта связей')$('list').innerHTML='<article>Карта недоступна. Проверьте подключение и доступ.</article>'}
+}
 function draw(){
  $('rev').textContent=`${local?'Локальная копия':'Общая карта'} / v${state.version}`;
  $('phases').innerHTML=Object.entries(H).map(([id,title])=>{const a=state.items.filter(x=>x.horizon===id&&x.status!=='idea'),n=a.filter(x=>x.status==='done').length;return `<button class="phase" data-h="${id}" aria-pressed="${phase===id}" title="Принято ${n} из ${a.length} задач, без идей. Нажмите для фильтра."><small>${id} ↗</small><b>${title}</b><span>${n} из ${a.length} принято</span><span class="rail"><i style="width:${100*n/(a.length||1)}%"></i></span></button>`}).join('');
- $('tabs').innerHTML=['Задачи','Идеи','Ждут ICE','История','GEO / агенты'].map(t=>`<button data-tab="${t}" aria-pressed="${t===tab}">${t}</button>`).join('');
+ $('tabs').innerHTML=['Задачи',...(local?[]:['Эпики и работы','Карта связей']),'Идеи','Ждут ICE','История','GEO / агенты'].map(t=>`<button data-tab="${t}" aria-pressed="${t===tab}">${t}</button>`).join('');
  const extra=['История','GEO / агенты'].includes(tab);$('filters').style.display=extra?'none':'flex';$('status').hidden=tab==='Идеи'||tab==='Ждут ICE';$('count').textContent='';
+ if(tab==='Эпики и работы'||tab==='Карта связей'){
+  $('filters').style.display='none';
+  if(tab==='Эпики и работы')executionView();else showDiagram();
+  return
+ }
  if(tab==='История'){$('list').innerHTML=state.history.slice().reverse().map(e=>`<details><summary>v${e.version} · ${esc(e.id)} · ${esc(e.actor)} · ${esc(e.at)}</summary><pre>${esc(JSON.stringify({источник:e.source,было:e.before,стало:e.after},null,2))}</pre></details>`).join('')||'<article>Изменений пока нет</article>';return}
  if(extra){$('list').innerHTML=`<article><strong>GEO · Контекст для генеративных систем</strong><pre>${esc(JSON.stringify(state.geo,null,2))}</pre><p>JSON — полный снимок. На сервере: GET /api/office-map с авторизацией. PATCH принимает {version, item}. При 409 перечитайте состояние и сравните изменения. Не передавайте токен в URL.</p></article>`;return}
  const a=state.items.filter(x=>(!phase||x.horizon===phase)&&(!$('track').value||x.track===$('track').value)&&(tab==='Ждут ICE'?x.status==='idea'&&!x.ice:tab==='Идеи'?x.status==='idea':!$('status').value||x.status===$('status').value)&&Object.values(x).join(' ').toLowerCase().includes($('q').value.trim().toLowerCase()));
  if(tab==='Идеи')a.sort((x,y)=>y.score-x.score);
  $('count').textContent=`Показано: ${a.length} · ${phase||'Все горизонты'}`;
- $('list').innerHTML='<table><thead><tr><th>ID</th><th>Задача / направление</th><th>Статус</th><th>Роль</th><th>Зависимости</th></tr></thead><tbody>'+a.map(x=>`<tr><td class="code">${esc(x.id)}<small>${esc(x.horizon)} / ${esc(x.priority)}</small></td><td><button data-id="${esc(x.id)}">${esc(x.title)}</button><small>${esc(x.track)} · ${x.ice?`ICE ${Number(x.score).toFixed(1)}/9`:"Без ICE"}</small></td><td><span class="pill">${esc(S[x.status])}</span></td><td>${esc(x.owner)}</td><td>${x.deps.map(d=>`<button data-id="${esc(d)}">${esc(d)}</button>`).join(' ')||'—'}</td></tr>`).join('')+'</tbody></table>';
+ $('list').innerHTML='<table><thead><tr><th>ID</th><th>Задача / направление</th><th>Статус</th><th>Роль</th><th>Зависимости</th></tr></thead><tbody>'+a.map(x=>`<tr><td class="code">${esc(x.id)}<small>${esc(x.horizon)} / ${esc(x.priority)}</small></td><td><button data-id="${esc(x.id)}">${esc(x.title)}</button><small>${esc(x.track)} · ${x.ice?`ICE ${Number(x.score).toFixed(1)}/9`:"Без ICE"}</small>${countWork(x)}</td><td><span class="pill">${esc(S[x.status])}</span></td><td>${esc(x.owner)}</td><td>${x.deps.map(d=>`<button data-id="${esc(d)}">${esc(d)}</button>`).join(' ')||'—'}</td></tr>`).join('')+'</tbody></table>';
 }
 async function postOffice(path,data){
  const token=localStorage.getItem('abop.token');if(!token)throw Error('Требуется вход');
@@ -51,7 +208,7 @@ $('calculate').onsubmit=async e=>{
  const p=await postOffice('plan',{version,capacity});
  if(capacity!==$('capacity').valueAsNumber||version!==state.version)return;
  message.textContent=`Карта v${version} · ${p.sprints.length?'Черновик не сохранён':'Нет доступных эпиков'}`;
- epics.innerHTML=p.sprints.map((group,i)=>`<h3>Спринт ${i+1}</h3>`+group.map(x=>`<section class="box"><strong>${esc(x.id)} · ${esc(x.title)}</strong><small>${esc(x.track)} · ICE ${x.ice}/9 · Зависимости: ${esc(x.deps.join(', ')||'нет')}</small><ol>${x.tasks.map(t=>`<li>${esc(t)}</li>`).join('')}</ol>${x.dispatchable?`<button data-send="${esc(x.id)}">Создать задачу в Redmine</button>`:'Сначала примите зависимости'}</section>`).join('')).join('')+(p.excluded.length?'<h3>Вне плана</h3>'+p.excluded.map(x=>`<p>${esc(x.id)} · ${esc(x.title)} — ${esc(x.reason)}</p>`).join(''):'');
+ epics.innerHTML=p.sprints.map((group,i)=>`<h3>Спринт ${i+1}</h3>`+group.map(x=>`<section class="box"><strong>${esc(x.id)} · ${esc(x.title)}</strong><small>${esc(x.track)} · ICE ${x.ice}/9 · Зависимости: ${esc(x.deps.join(', ')||'нет')}</small>${countWork(state.items.find(i=>i.id===x.id))}<ol>${x.tasks.map(t=>`<li>${esc(t)}</li>`).join('')}</ol>${x.dispatchable?`<button data-send="${esc(x.id)}">Создать задачу в Redmine</button>`:'Сначала примите зависимости'}</section>`).join('')).join('')+(p.excluded.length?'<h3>Вне плана</h3>'+p.excluded.map(x=>`<p>${esc(x.id)} · ${esc(x.title)} — ${esc(x.reason)}</p>`).join(''):'');
  epics.onclick=async event=>{
  const id=event.target.closest('[data-send]')?.dataset.send;
  if(!id||!confirm(`Создать одну реальную задачу Redmine для ${id} из версии ${version}? Будут переданы название, ICE, зависимости, приёмка и список работ.`))return;
@@ -72,7 +229,7 @@ function openItem(id){const x=state.items.find(i=>i.id===id)||{id:'I-'+crypto.ra
  $('redmine').hidden=true;$('err').textContent='Создана задача Redmine #'+res.issue;state=await api();draw()
  }catch(err){$('err').textContent=err.message}finally{$('redmine').disabled=false}};
  form.oninput=()=>{$('redmine').hidden=true};
- $('sources').innerHTML=(sent.length?'<p>Redmine: '+esc(sent.at(-1).after.redmine)+'</p>':'')+state.history.filter(e=>e.id===id&&e.source).reverse().map(e=>`<details><summary>${esc(e.source.title)} · ${esc(e.source.at)}</summary><pre>${esc([e.source.why,...e.source.evidence].join('\n'))}</pre></details>`).join('');$('drawer').showModal()}
+ $('sources').innerHTML=countWork(x)+(sent.length?'<p>Redmine: '+esc(sent.at(-1).after.redmine)+'</p>':'')+state.history.filter(e=>e.id===id&&e.source).reverse().map(e=>`<details><summary>${esc(e.source.title)} · ${esc(e.source.at)}</summary><pre>${esc([e.source.why,...e.source.evidence].join('\n'))}</pre></details>`).join('');$('drawer').showModal()}
 async function api(change){const token=localStorage.getItem('abop.token');if(!token)throw Error('Требуется вход');const r=await fetch('/api/office-map',{method:change?'PATCH':'GET',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:change?JSON.stringify(change):undefined,redirect:'error',cache:'no-store'});if(r.status===404)throw Error('Карта ещё не импортирована.');if(!r.ok)throw Error(r.status===409?'Карта изменилась. Скопируйте правки и обновите страницу для сравнения.':`Ошибка ${r.status}. Проверьте вход, права и поля.`);return r.json()}
 form.onsubmit=async e=>{e.preventDefault();$('save').disabled=true;try{
  const item={id:editing,...Object.fromEntries(new FormData(form))};const ratings=['business','data','readiness','complexity'].map(k=>{const v=item[k];delete item[k];return Number(v)});
@@ -93,6 +250,12 @@ function download(html){let text=JSON.stringify(state,null,2);if(html){const doc
  $('theme').onclick=()=>document.documentElement.classList.toggle('dark');$('add').onclick=()=>openItem();$('close').onclick=()=>$('drawer').close();$('html').onclick=()=>download(true);$('json').onclick=()=>download(false);$('clear').onclick=()=>{reset();draw()};$('filters').oninput=draw;
  document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const {h,id,tab:t}=b.dataset;if(h){phase=phase===h?'':h;tab='Задачи';draw()}if(t){tab=t;draw()}if(id)openItem(id)});draw();
  $('planner').hidden=local;
+ if(!local){
+  if(location.hash==='#execution'||location.hash==='#map'){tab=location.hash==='#execution'?'Эпики и работы':'Карта связей';draw()}
+  refreshWork();
+  setInterval(()=>refreshWork(),30000);
+  document.addEventListener('visibilitychange',()=>refreshWork());
+ }
  if(!local)setInterval(async()=>{if(document.hidden||draft.open||$('drawer').open)return;try{
  const next=await api();if(next.version>state.version&&!draft.open&&!$('drawer').open){state=next;draw()}
  $('notice').textContent='Общая карта · обновляется каждые 30 секунд.'

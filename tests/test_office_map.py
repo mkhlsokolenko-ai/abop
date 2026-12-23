@@ -48,6 +48,7 @@ def test_access(monkeypatch):
 def test_ledger(monkeypatch):
     assert sum(r.path == '/api/office-map/plan' for r in m.router.routes) == 1
     from psycopg_pool import AsyncConnectionPool
+    monkeypatch.setenv('ABOP_OFFICE_EXECUTION_SOURCE', 'local')
     monkeypatch.setenv('ABOP_OFFICE_EDITORS', 'owner')
     monkeypatch.setenv('ABOP_OFFICE_AGENTS', 'collector')
     app = FastAPI()
@@ -71,6 +72,10 @@ def test_ledger(monkeypatch):
                     seed = dict(version=1, geo={}, history=[], items=[dict(id='A01', title='T', horizon='H1', priority='P1', track='Test', status='planned')])
                     assert (await client.post(url+'/import', json=seed)).status_code == 200
                     assert (await client.post(url+'/import', json=seed)).status_code == 409
+                    saved = (await client.get(url)).json()
+                    view = (await client.get(url+'/execution')).json()
+                    assert 'G01' in view['links']['A01']['tasks']
+                    assert (await client.get(url)).json() == saved
                     event = dict(key='a'*64, target='NEW', title='New', why='reason', at='now', evidence=[])
                     assert (await client.post(url+'/events', json=event)).status_code == 403
                     app.dependency_overrides[m.identity] = lambda: 'collector'
