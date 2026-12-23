@@ -6904,7 +6904,8 @@ def data_query(entity: str, filters: dict = None, fields: list = None, limit: in
 def entity_provenance(entity: str) -> dict:
     """Происхождение сущности для аудит-трассы прогона: сколько записей, из каких рецептов/источников,
     свежесть (max fetched_at). Отвечает на вопрос «откуда агент взял данные»."""
-    recs = data_query(entity, limit=100000)
+    # Та же выборка, что у расчётов: при наличии прод-записей демо-источники в шапку не попадают.
+    recs = записи_без_демо(entity, limit=100000)
     recipes, sources = {}, {}
     mx = 0.0
     for r in recs:
