@@ -191,6 +191,43 @@ async def task_card(fid: str, tid: str, u: dict = Depends(user)) -> dict:
     return {"задача": t, "подзадачи": под, **await dept_chain.итоги(t, под)}
 
 
+@router.post('/api/departments/{fid}/tasks/{tid}/subtasks/{sid}/feedback')
+async def subtask_feedback(fid: str, tid: str, sid: str, body: dict, u: dict = Depends(user)) -> dict:
+    from .. import dept_feedback
+    require_level(u, 'manager')
+    sub = _sub(u)
+    if fid != 'product' or not can_see_family(u, fid) or not sub or u.get('service') or u.get('bot_id'):
+        raise HTTPException(403, 'ответить может руководитель отдела')
+    t = await dept_tasks.задача(tid)
+    if not t or t['отдел'] != fid:
+        raise HTTPException(404, 'нет задачи отдела')
+    шаг = next((s for s in await dept_tasks.подзадачи(tid) if s['id'] == sid), None)
+    if not шаг or (шаг.get('маршрут') or {}).get('план') != 'decision':
+        raise HTTPException(404, 'нет шага решения')
+    m = шаг['маршрут']
+    if not шаг.get('прогон') or body.get('job_id') != шаг['прогон']:
+        raise HTTPException(409, 'прогон изменился')
+    try:
+        if (шаг['статус'] == 'возврат' and шаг['навык'] == 'idea-scorer' and not m.get('история')
+                and body.get('восстановить') is True and 'остановка по оценке: нет вердикта' in шаг['причины']):
+            итог = await dept_feedback.восстановить(шаг, sub)
+        elif шаг['статус'] == 'вопрос' and not m.get('ответ'):
+            ответ = body.get('ответ')
+            источник = body.get('источник')
+            if not all(isinstance(x, str) and 0 < len(x.strip()) <= 5000 for x in (ответ, источник)):
+                raise HTTPException(422, 'укажите новые сведения и источник')
+            m = dict(m, ответ={'текст': ответ.strip(), 'источник': источник.strip(), 'автор': sub})
+            итог = await dept_feedback.назначить(шаг, m, 'idea-scorer', sub)
+        else:
+            raise HTTPException(409, 'шаг не ждёт ответа')
+    except ValueError as ex:
+        raise HTTPException(409, str(ex)) from ex
+    if not итог or итог['статус'] == 'шаг уже обработан':
+        raise HTTPException(409, 'шаг уже обработан')
+    await audit_store.record(sub, 'dept.decision.feedback', sid, {'задача': tid, 'job_id': шаг['прогон']})
+    return итог
+
+
 @router.post("/api/departments/{fid}/tasks/{tid}/subtasks/{sid}/retry")
 async def subtask_retry(fid: str, tid: str, sid: str, u: dict = Depends(user)) -> dict:
     """Человек решил: доработать. Возврат/эскалацию — заново в очередь, если попытки остались;

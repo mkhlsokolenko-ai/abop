@@ -33,11 +33,11 @@ def стенд(monkeypatch):
     async def суп(fid, actor):
         return {'id': 'sup-' + fid}
 
-    async def done(n, skill, *, итог=None, **чек):
+    async def done(n, skill, *, итог=None, поля=None, **чек):
         job = jobs[str(n)]
         job['status'] = 'done'
         runs[job['run_id']] = {'verdict': {'ok': True}, 'skill_outputs': [
-            {'skill': skill, 'structured': {'итог': итог or 'вывод-' + str(n)}},
+            {'skill': skill, 'structured': {'итог': итог or 'вывод-' + str(n), **(поля or {})}},
             {'skill': 'посторонний', 'structured': {'итог': 'не пересылать'}}],
             'skill_records': [dict(чек, skill=skill)]}
         await supervisor.событие_завершения(job)
@@ -61,7 +61,7 @@ def стенд(monkeypatch):
     async def start(plan):
         return await api.task_create('product', {'текст': 'исходная задача', 'цепочка': plan,
                                                 'предмет': {'intake_id': 'a'}}, u)
-    return SimpleNamespace(jobs=jobs, done=done, start=start, u=u)
+    return SimpleNamespace(jobs=jobs, runs=runs, done=done, start=start, u=u)
 
 
 @pytest.mark.parametrize('план', ['idea', 'weekly', 'feature', 'competition', 'meeting'])
@@ -185,6 +185,106 @@ def test_проверка_артефакта_и_оценки(стенд, ids, в
         await стенд.done(3, 'infra-planner', entity='pm_infra_plan', ids=['inf-a'],
                          расчёт={'capex': 0, 'monthly_opex': 25, 'deployment_type': 'cloud'})
         assert '"monthly_opex": 25' in стенд.jobs['4']['payload']['user_context']
+    asyncio.run(check())
+
+
+ФАКТ = {'доказательство': '120 позиций', 'класс': 'факт', 'источник': 'catalog:partner 2026-12-22'}
+
+
+def test_старый_чек_только_с_конвертом_того_же_прогона(стенд):
+    from server import skill_records
+
+    async def check():
+        tid = (await стенд.start('decision'))['задача']['id']
+        await стенд.done(1, 'researcher', entity='pm_opportunity', ids=['opp-a'])
+        await стенд.done(2, 'idea-scorer', поля=ПРОБЕЛ, entity='pm_assessment', ids=['asm-a'])
+        шаг = next(s for s in await dept_tasks.подзадачи(tid) if s['навык'] == 'idea-scorer')
+        await dept_tasks.обновить_подзадачу(шаг['id'], статус='возврат')
+        await supervisor.событие_завершения(стенд.jobs['2'])
+        args = ('product', tid, шаг['id'], {'job_id': '2', 'восстановить': True}, стенд.u)
+        with pytest.raises(HTTPException) as exc:
+            await api.subtask_feedback(*args)
+        assert exc.value.status_code == 409 and len(стенд.jobs) == 2
+        full = стенд.runs['r2']
+        вызов = {'tool': skill_records.ТУЛ_ОЦЕНКИ, 'конверт': {'result': {'total_score': 19, 'priority': 'medium'}}}
+        full['findings'] = [dict(full['skill_outputs'][0], tool_calls=[вызов])]
+        await api.subtask_feedback(*args)
+        assert len(стенд.jobs) == 3 and 'r2' in стенд.jobs['3']['payload']['user_context']
+        assert 'вердикт' not in full['skill_records'][0]
+    asyncio.run(check())
+
+
+ПРОБЕЛ = {'слабые_критерии': [{'критерий': 'данные', 'балл': 1, 'что_сделать': 'проверить каталог'}],
+          'недостающие_данные': ['права использования'], 'intake_id': 'a', 'сумма': 19}
+
+
+async def уточнение(стенд, исходные=None):
+    res = await стенд.start('decision')
+    tid = res['задача']['id']
+    await стенд.done(1, 'researcher', поля={'находки': исходные or []}, entity='pm_opportunity', ids=['opp-a'])
+    шаг = next(s for s in await dept_tasks.подзадачи(tid) if s['навык'] == 'idea-scorer')
+    await стенд.done(2, 'idea-scorer', поля=ПРОБЕЛ, entity='pm_assessment', ids=['asm-a'], вердикт='доработать')
+    await supervisor.проверить_подзадачу(шаг)
+    assert len(стенд.jobs) == 3
+    assert all(x in стенд.jobs['3']['payload']['user_context'] for x in
+               ['вывод-1', 'r2', 'проверить каталог', 'права использования', 'Дополняй'])
+    return tid, шаг['id']
+
+
+def test_уточнение_пересчёт_и_одобрение(стенд):
+    async def check():
+        tid, sid = await уточнение(стенд)
+        await стенд.done(3, 'researcher', поля={'пробелы': [], 'находки': [ФАКТ]}, entity='pm_opportunity', ids=['opp-a'])
+        assert '120 позиций' in стенд.jobs['4']['payload']['user_context']
+        await стенд.done(4, 'idea-scorer', entity='pm_assessment', ids=['asm-a'], вердикт='go')
+        await стенд.done(5, 'infra-planner', entity='pm_infra_plan', ids=['inf-a'],
+                         расчёт={'capex': 0, 'monthly_opex': 25, 'deployment_type': 'cloud'})
+        await стенд.done(6, 'unit-economics-checker', entity='pm_scenario',
+                         ids=['scn-a-пессимист', 'scn-a-база', 'scn-a-оптимист'])
+        assert len(стенд.jobs) == 6
+        body = {'цепочка': 'delivery', 'текст': 'передать', 'предмет': {'intake_id': 'a'},
+                'решение': {'задача': tid, 'одобряю': True, 'прогоны': ['r1', 'r2', 'r5', 'r6']}}
+        with pytest.raises(HTTPException):
+            await api.task_create('product', body, стенд.u)
+        body['решение']['прогоны'][1] = 'r4'
+        await api.task_create('product', body, стенд.u)
+        assert len(стенд.jobs) == 7
+    asyncio.run(check())
+
+
+@pytest.mark.parametrize('пробелы', [[], ['права на обучение']])
+def test_вопрос_и_один_ответ(стенд, пробелы):
+    async def check():
+        tid, sid = await уточнение(стенд, [] if пробелы else [ФАКТ])
+        await стенд.done(3, 'researcher', поля={'пробелы': пробелы, 'находки': [ФАКТ]}, entity='pm_opportunity', ids=['opp-a'])
+        card = await api.task_card('product', tid, стенд.u)
+        шаг = next(s for s in card['подзадачи'] if s['id'] == sid)
+        assert шаг['статус'] == 'вопрос' and шаг['причины'] and len(стенд.jobs) == 3
+        body = {'job_id': '3', 'ответ': 'Разрешены рекомендации', 'источник': 'Акт №3'}
+        async def ответ(u):
+            return await api.subtask_feedback('product', tid, sid, body, u)
+        with tenancy.с_арендатором('other'), pytest.raises(HTTPException):
+            await ответ(стенд.u)
+        with pytest.raises(HTTPException):
+            await ответ(dict(стенд.u, bot_id='robot'))
+        await ответ(стенд.u)
+        with pytest.raises(HTTPException):
+            await ответ(стенд.u)
+        assert 'Акт №3' in стенд.jobs['4']['payload']['user_context']
+        await стенд.done(4, 'idea-scorer', поля=ПРОБЕЛ, entity='pm_assessment', ids=['asm-a'], вердикт='доработать')
+        assert len(стенд.jobs) == 4
+        assert next(s for s in await dept_tasks.подзадачи(tid) if s['id'] == sid)['статус'] == 'доработать'
+    asyncio.run(check())
+
+
+@pytest.mark.parametrize('вердикт,intake,статус', [('no-go', 'a', 'no-go'), (None, 'a', 'эскалация'), ('go', 'b', 'эскалация')])
+def test_остановка_решения(стенд, вердикт, intake, статус):
+    async def check():
+        tid = (await стенд.start('decision'))['задача']['id']
+        await стенд.done(1, 'researcher', entity='pm_opportunity', ids=['opp-a'])
+        await стенд.done(2, 'idea-scorer', поля={'intake_id': intake, 'вердикт': 'go'}, entity='pm_assessment', ids=['asm-a'], вердикт=вердикт)
+        assert len(стенд.jobs) == 2
+        assert next(s for s in await dept_tasks.подзадачи(tid) if s['навык'] == 'idea-scorer')['статус'] == статус
     asyncio.run(check())
 
 

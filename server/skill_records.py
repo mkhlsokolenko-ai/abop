@@ -412,8 +412,6 @@ def _инфраструктура(r: dict, ctx: dict) -> tuple[list[dict], str]:
     res = env.get("result") or {}
     if res.get("deployment_type") not in ("cloud", "on-premise") or res.get("currency") != "USD":
         return [], "нет режима размещения или валюты расчёта"
-    if res.get("deployment_type") not in ("cloud", "on-premise") or res.get("currency") != "USD":
-        return [], "нет режима размещения или валюты расчёта"
     for key in ("capex", "monthly_opex", "tco_5year"):
         v = res.get(key)
         if type(v) not in (int, float) or not math.isfinite(v) or v < 0:
@@ -460,7 +458,12 @@ def _записать(r: dict, ctx: dict) -> dict:
     recs, заметка = собрать(r, ctx)
     if recs:
         dr.append(entity, recs)
-    return {"skill": r.get("skill"), "entity": entity, "ids": [str(x["id"]) for x in recs], "заметка": заметка}
+    чек = {"skill": r.get("skill"), "entity": entity, "ids": [str(x["id"]) for x in recs], "заметка": заметка}
+    if len(recs) == 1 and r.get("skill") == "idea-scorer":
+        чек["вердикт"] = recs[0]["вердикт"]
+    elif len(recs) == 1 and r.get("skill") == "infra-planner":
+        чек["расчёт"] = {k: recs[0][k] for k in ("capex", "monthly_opex", "deployment_type", "currency", "tco_5year")}
+    return чек
 
 
 async def sink(results, *, contract: dict | None, actor: str = "", trace_id: str = "") -> list[dict]:

@@ -115,6 +115,33 @@ async def создать_подзадачу(task_id: str, вид: str, крит�
     return row
 
 
+async def переход(под: dict, **поля) -> dict | None:
+    """CAS для decision: запоздалое событие не меняет новую итерацию того же шага."""
+    if not поля.keys() <= {'статус', 'причины', 'маршрут', 'навык', 'вид', 'агент', 'прогон', 'попытка'}:
+        raise ValueError('неизвестное поле перехода')
+    ключи = ('id', 'task_id', 'статус', 'прогон', 'попытка', 'маршрут')
+    if под['маршрут'].get('tenant') != tenancy.текущий():
+        return None
+    if not _has_pg():
+        if not await задача(под['task_id']):
+            return None
+        for row in _MEM_S.get('s', []):
+            if all(row[k] == под[k] for k in ключи):
+                row.update(поля)
+                return dict(row)
+        return None
+    from .db import _conn
+    set_sql = ', '.join(f'{k}=%s' for k in поля)
+    where = ' AND '.join(f'{k}=%s' for k in ключи)
+    args = [json.dumps(v) if isinstance(v, (list, dict)) else v
+            for v in [*поля.values(), *(под[k] for k in ключи)]]
+    async with _conn() as conn:
+        cur = await conn.execute(f'UPDATE dept_subtasks SET {set_sql} WHERE {where} '
+                                 'AND EXISTS (SELECT 1 FROM dept_tasks t WHERE t.id=dept_subtasks.task_id '
+                                 'AND t.tenant=%s) RETURNING id', (*args, tenancy.текущий()))
+        return dict(под, **поля) if await cur.fetchone() else None
+
+
 async def обновить_подзадачу(sid: str, **поля) -> dict | None:
     если = ", ".join(f"{k}=%s" for k in поля)
     if not _has_pg():

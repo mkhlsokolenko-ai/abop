@@ -245,6 +245,8 @@ async def проверить_подзадачу(под: dict) -> dict:
     заново в очередь; две исчерпаны — эскалация человеку с причинами. Человек решает: довести
     руками, поправить исполнителя или закрыть задачу — все исходы законны.
     """
+    if (под.get('маршрут') or {}).get('план') == 'decision' and под['статус'] != 'в очереди':
+        return под
     job_id = под.get("прогон") or ""
     if not job_id:
         return под
@@ -270,13 +272,25 @@ async def проверить_подзадачу(под: dict) -> dict:
         if not причины and под.get("маршрут"):
             from . import dept_chain
             try:
-                dept_chain.результат(под, full)
+                данные = dept_chain.результат(под, full, проверка=True)
+                if под['маршрут'].get('план') == 'decision' and (
+                        данные.get('вердикт') in ('доработать', 'no-go') or
+                        под['навык'] == 'researcher' and под['маршрут'].get('история')):
+                    from . import dept_feedback
+                    return await dept_feedback.обработать(
+                        под, job, данные, (job.get('payload') or {}).get('actor_sub', '')) or под
             except ValueError as ex:
                 причины.append(str(ex))
         if причины:
             причины.append("run_id: " + (run_id or "—"))
+    decision = (под.get('маршрут') or {}).get('план') == 'decision'
     if not причины:
-        row = await dept_tasks.обновить_подзадачу(под["id"], статус="выполнено", причины=[])
+        if decision:
+            row = await dept_tasks.переход(под, статус='выполнено', причины=[])
+            if not row:
+                return под
+        else:
+            row = await dept_tasks.обновить_подзадачу(под["id"], статус="выполнено", причины=[])
         if под.get("маршрут"):
             await dept_chain.следующий(под, job)
         await audit_store.record("супервайзер", "dept.dod.ok", под["id"],
@@ -284,6 +298,8 @@ async def проверить_подзадачу(под: dict) -> dict:
         await _заявка_слияния(под, job_id)
         return row or dict(под, статус="выполнено")
     попытка = int(под.get("попытка") or 0)
+    if decision:
+        return await dept_tasks.переход(под, статус='эскалация', причины=причины) or под
     if попытка >= dept_tasks.ПОПЫТОК_МАКС:
         row = await dept_tasks.обновить_подзадачу(под["id"], статус="эскалация", причины=причины)
         await audit_store.record("супервайзер", "dept.escalate", под["id"],

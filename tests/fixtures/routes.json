@@ -1537,6 +1537,10 @@
 ],
 [
 "POST",
+"/api/departments/{fid}/tasks/{tid}/subtasks/{sid}/feedback"
+],
+[
+"POST",
 "/api/departments/{fid}/tasks/{tid}/subtasks/{sid}/retry"
 ],
 [

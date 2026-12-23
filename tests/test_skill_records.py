@@ -59,7 +59,8 @@ def test_инфраструктура_из_расчёта_с_правом_зап
         result["monthly_opex"] = value
         assert not asyncio.run(sr.sink([r], contract=contract))[0]["ids"]
     result["monthly_opex"] = 25
-    assert asyncio.run(sr.sink([r], contract=contract))[0]["ids"] == ["inf-a"]
+    чек = asyncio.run(sr.sink([r], contract=contract))[0]
+    assert чек["ids"] == ["inf-a"] and чек["расчёт"] == result
     rec = store.get("pm_infra_plan", "inf-a")
     assert rec["capex"] == 0 and rec["artifact_id"] == "art-1" and "не копировать" not in str(rec)
     assert sr._заявка({}, [{"tool": "data_get", "args": {"entity": "pm_infra_plan", "id": rec["id"]}}]) == "a"
@@ -115,7 +116,8 @@ def _sink(*результаты, контракт=КОНТРАКТ, trace_id="ru
 def test_оценка_кладётся_числами_конверта_а_не_слов_модели(monkeypatch):
     dr = _в_памяти(monkeypatch)
     чеки = _sink(_оценщик(сумма=26), {"skill": "devils-advocate"})       # сумма в JSON завышена моделью
-    assert чеки == [{"skill": "idea-scorer", "entity": "pm_assessment", "ids": ["asm-pm-002"], "заметка": "оценка"}]
+    assert чеки == [{"skill": "idea-scorer", "entity": "pm_assessment", "ids": ["asm-pm-002"],
+                     "заметка": "оценка", "вердикт": "доработать"}]
     за = dr.get("pm_assessment", "asm-pm-002")
     assert (за["id"], за["intake_id"], за["сумма"], за["инициатива"]) == ("asm-pm-002", "pm-002", 20, НАЗВАНИЕ)
     assert за["критерии"] == БАЛЛЫ and [о["код"] for о in за["оценки"]] == [код for _, код in МЕТКИ]
