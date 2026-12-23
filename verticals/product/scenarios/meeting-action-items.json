@@ -1,0 +1,35 @@
+{
+  "name": "Итоги встречи (отдел продукта)",
+  "contract_audit_id": "product-meeting-action-items-2026",
+  "graph": {
+    "nodes": [
+      {
+        "id": "meeting-action-items",
+        "kind": "skill",
+        "skill": "meeting-action-items",
+        "autonomy": "A1",
+        "hitl": true,
+        "title": "Согласовать поручения до создания задач в трекере"
+      },
+      {
+        "id": "out",
+        "kind": "out",
+        "title": "Итоги встречи",
+        "out": {
+          "channel": "pdf",
+          "to": "product",
+          "format": "pdf",
+          "run": false,
+          "hitl": true
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "meeting-action-items",
+        "to": "out"
+      }
+    ]
+  },
+  "зачем": "Согласовать поручения до создания задач в трекере"
+}

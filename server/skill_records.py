@@ -24,6 +24,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import json
+import math
 import time
 from functools import partial
 from datetime import datetime, timezone
@@ -69,7 +70,7 @@ def _конверт(r: dict, тул: str) -> tuple[dict, dict]:
 
 
 _ЦЕПОЧКА = ("pm_opportunity", "pm_assessment", "pm_infra_plan", "pm_scenario")   # соединяются по intake_id
-_ПРЕФИКСЫ = ("asm-", "opp-")   # id записи отдела = префикс + id заявки (оценка, досье возможности)
+_ПРЕФИКСЫ = ("asm-", "opp-", "inf-")   # id записи отдела = префикс + id заявки (оценка, досье возможности)
 
 
 def _заявка(st: dict, вызовы) -> str:
@@ -404,7 +405,37 @@ def _экономика(r: dict, ctx: dict) -> tuple[list[dict], str]:
     return recs, заметка
 
 
+def _инфраструктура(r: dict, ctx: dict) -> tuple[list[dict], str]:
+    """Стоимость берём только из расчёта, а не из пересказа планировщика."""
+    tool = "mcp:mira-calc:infra_plan"
+    env, args = _конверт(r, tool)
+    res = env.get("result") or {}
+    if res.get("deployment_type") not in ("cloud", "on-premise") or res.get("currency") != "USD":
+        return [], "нет режима размещения или валюты расчёта"
+    for key in ("capex", "monthly_opex", "tco_5year"):
+        v = res.get(key)
+        if type(v) not in (int, float) or not math.isfinite(v) or v < 0:
+            return [], "нет полного расчёта: " + key
+    st = r.get("structured") if isinstance(r.get("structured"), dict) else {}
+    intake = _заявка(st, r.get("tool_calls"))
+    if not intake:
+        return [], "нет intake_id"
+    model = args.get("model") or {}
+    rec = {k: res[k] for k in ("deployment_type", "currency", "gpu_type", "gpu_count", "capex",
+           "monthly_opex", "annual_opex", "tco_5year", "cost_per_inference", "opex_breakdown",
+           "stack_lines", "memory", "alternative", "api_alternative") if k in res}
+    rec.update({"id": "inf-" + intake, "intake_id": intake,
+                "модель": model.get("name", "") if isinstance(model, dict) else str(model),
+                "sla": st.get("sla"), "инициатива": st.get("инициатива", ""),
+                "assumptions_used": env.get("assumptions_used") or [], "warnings": env.get("warnings") or [],
+                "ref": env.get("ref") or {}, "model_version": env.get("model_version", ""),
+                "artifact_id": _артефакт(env), "ttl_sec": 0,
+                "provenance": _провенанс("infra-planner", tool, ctx, time.time())})
+    return [rec], "план инфраструктуры"
+
+
 РЕЕСТР = {                      # навык → (сущность, собрать записи из результата навыка)
+    "infra-planner": ("pm_infra_plan", _инфраструктура),
     "idea-scorer": ("pm_assessment", _оценка),
     "idea-selector": ("pm_assessment", _ранги),
     "unit-economics-checker": ("pm_scenario", _экономика),
@@ -427,7 +458,12 @@ def _записать(r: dict, ctx: dict) -> dict:
     recs, заметка = собрать(r, ctx)
     if recs:
         dr.append(entity, recs)
-    return {"skill": r.get("skill"), "entity": entity, "ids": [str(x["id"]) for x in recs], "заметка": заметка}
+    чек = {"skill": r.get("skill"), "entity": entity, "ids": [str(x["id"]) for x in recs], "заметка": заметка}
+    if len(recs) == 1 and r.get("skill") == "idea-scorer":
+        чек["вердикт"] = recs[0]["вердикт"]
+    elif len(recs) == 1 and r.get("skill") == "infra-planner":
+        чек["расчёт"] = {k: recs[0][k] for k in ("capex", "monthly_opex", "deployment_type", "currency", "tco_5year")}
+    return чек
 
 
 async def sink(results, *, contract: dict | None, actor: str = "", trace_id: str = "") -> list[dict]:

@@ -1,0 +1,35 @@
+{
+  "name": "Анализ конкурентов (отдел продукта)",
+  "contract_audit_id": "product-competitive-analysis-2026",
+  "graph": {
+    "nodes": [
+      {
+        "id": "competitive-analysis",
+        "kind": "skill",
+        "skill": "competitive-analysis",
+        "autonomy": "A1",
+        "hitl": true,
+        "title": "Сверить альтернативы и ссылки на источники"
+      },
+      {
+        "id": "out",
+        "kind": "out",
+        "title": "Анализ конкурентов",
+        "out": {
+          "channel": "pdf",
+          "to": "product",
+          "format": "pdf",
+          "run": false,
+          "hitl": true
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "competitive-analysis",
+        "to": "out"
+      }
+    ]
+  },
+  "зачем": "Сверить альтернативы и ссылки на источники"
+}

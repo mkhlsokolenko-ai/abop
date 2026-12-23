@@ -1,0 +1,45 @@
+{
+  "capability_request": {
+    "schema": "luda.capability_request/1.0",
+    "audit_id": "product-flow-metrics-2026",
+    "family": "product",
+    "segment": "Метрики потока",
+    "skills": [
+      {
+        "id": "flow-metrics"
+      }
+    ],
+    "modules": [
+      {
+        "id": "Данные · flow_line",
+        "access": "read"
+      }
+    ],
+    "evidence": []
+  },
+  "deployment_contract": {
+    "schema": "luda.deployment_contract/1.0",
+    "audit_id": "product-flow-metrics-2026",
+    "segment": "Метрики потока",
+    "autonomy_level": "A1",
+    "criticality": "T2",
+    "limiting_axis": "Проверить показатели потока и границы периода",
+    "hitl_points": [
+      {
+        "id": "approve-flow-metrics"
+      }
+    ],
+    "boundaries": [
+      "Не публиковать и не изменять внешние системы без подтверждения человека",
+      "Не подменять отсутствующие факты предположениями"
+    ]
+  },
+  "baseline_measurement": {
+    "schema": "luda.baseline_measurement/1.0",
+    "audit_id": "product-flow-metrics-2026",
+    "methodology_version": "2026.12-flow-metrics",
+    "metrics": {},
+    "как_измерено": "До первого прогона базовая линия не измерена"
+  },
+  "evidence_pack": []
+}

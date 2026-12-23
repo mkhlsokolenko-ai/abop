@@ -14,10 +14,26 @@ import json as _json
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 
+from .. import dept_chain
 from .. import audit_store, autonomy, budget_store, dept_screen, dept_tasks, ika, matrix_store, methodology, ncr_store, quality_audit, run_store, supervisor
 from ..deps import _sub, can_see_family, require_level, сквозной, user
 
 router = APIRouter()
+
+
+@router.post("/api/departments/{fid}/memory/index")
+async def memory_index(fid: str, u: dict = Depends(user)) -> dict:
+    """Индексировать только поставленные с пакетом методики, не произвольный URL."""
+    from .. import dept_memory
+    require_level(u, "manager")
+    if fid != "product" or not u.get("sub") or not can_see_family(u, fid):
+        raise HTTPException(403, "нет доступа к методикам отдела")
+    try:
+        результат = await dept_memory.индексировать()
+    except Exception as exc:
+        raise HTTPException(502, "индексация не завершена: проверьте MinIO и sLAVA") from exc
+    await audit_store.record(u["sub"], "dept.memory.index", fid, результат)
+    return результат
 
 
 @router.post("/api/departments/{fid}/tasks")
@@ -36,8 +52,37 @@ async def task_create(fid: str, body: dict, u: dict = Depends(user)) -> dict:
         raise HTTPException(422, "нужен текст задачи")
     предмет = {str(k): str(v) for k, v in ((body or {}).get("предмет") or {}).items() if str(v or "").strip()}
     actor = u.get("name") or u.get("sub") or "dev"
+    план = str(body.get("цепочка") or "")
+    if план and (fid != "product" or план not in dept_chain.ПЛАНЫ):
+        raise HTTPException(422, "нет такой цепочки отдела")
+    if план and (not u.get("sub") or set(предмет) != {"intake_id"}):
+        raise HTTPException(422, "для цепочки нужны инициатор и предмет intake_id")
+    связь = {}
+    if план == 'delivery':
+        решение = body.get('решение')
+        if u.get('service') or u.get('bot_id') or not isinstance(решение, dict) or решение.get('одобряю') is not True:
+            raise HTTPException(403, 'переход к delivery подтверждает руководитель')
+        tid = str(решение.get('задача') or '')
+        try:
+            прогоны = await dept_chain.решение(предмет['intake_id'], tid)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        if решение.get('прогоны') != прогоны:
+            raise HTTPException(409, 'проверьте актуальные результаты решения')
+        связь = {'решение': tid, 'прогоны': прогоны, 'одобрил': _sub(u)}
+    if план:
+        доступные = {s for a in await supervisor._агенты_исполнители(fid) for s in supervisor._навыки_агента(a)}
+        отсутствуют = [s for s in dept_chain.ПЛАНЫ[план] if s not in доступные]
+        if отсутствуют:
+            raise HTTPException(409, 'Нет исполнителей для цепочки: ' + ', '.join(отсутствуют))
     суп = await supervisor.супервайзер_отдела(fid, actor)
     задача = await dept_tasks.создать_задачу(fid, текст, предмет, actor)
+    if план:
+        if связь:
+            await audit_store.record(_sub(u), 'dept.delivery.approve', задача['id'], {**связь, **предмет})
+        шаги = await dept_chain.создать(задача, план, dept_chain.ПЛАНЫ[план], _sub(u), **предмет, **связь)
+        await audit_store.record(actor, "dept.chain.create", задача["id"], {"план": план, "отдел": fid})
+        return {"задача": задача, "супервайзер": суп["id"], "подзадачи": шаги}
     разбор = await supervisor.декомпозировать(fid, текст, предмет)
     подзадачи: list = []
     if разбор.get("ок"):
@@ -53,6 +98,64 @@ async def task_create(fid: str, body: dict, u: dict = Depends(user)) -> dict:
                               "почему": "" if разбор.get("ок") else разбор.get("почему")})
     return {"задача": задача, "супервайзер": суп["id"], "подзадачи": подзадачи,
             "почему_пусто": "" if разбор.get("ок") else разбор.get("почему")}
+
+
+@router.post("/api/departments/{fid}/tasks/{tid}/handoff")
+async def task_handoff(fid: str, tid: str, body: dict, u: dict = Depends(user)) -> dict:
+    """Менеджер передаёт один опубликованный факт. Адресат — отдел, а не произвольный агент.
+    Для ответа адрес и исходная задача восстанавливаются из сохранённого маршрута.
+    """
+    from .. import blackboard, run_queue
+    require_level(u, "manager")
+    if not u.get("sub") or not can_see_family(u, fid):
+        raise HTTPException(403, "нет доступа к отправителю")
+    задача = await dept_tasks.задача(tid)
+    if not задача or задача["отдел"] != fid:
+        raise HTTPException(404, "задача не найдена")
+    шаги = await dept_tasks.подзадачи(tid)
+    шаг = next((x for x in шаги if x["id"] == body.get("шаг") and x["статус"] == "выполнено"), None)
+    if not шаг:
+        raise HTTPException(409, "нужен завершённый шаг этой задачи")
+    связь = шаг.get("маршрут") or {}
+    ответ = связь.get("план") == "handoff"
+    адресат = связь["вернуть"] if ответ else str(body.get("отдел") or "").strip()
+    if not адресат or адресат == fid or адресат == "*" or not can_see_family(u, адресат):
+        raise HTTPException(403, "нет доступа к смежному отделу")
+    job = await run_queue.get(шаг["прогон"])
+    if not job or job.get("status") != "done" or not job.get("run_id"):
+        raise HTTPException(409, "нет подтверждённого прогона")
+    факты = [x for x in await blackboard.load(blackboard.family_scope(fid), слой="cross")
+             if x["key"] == body.get("ключ") and x.get("run_id") == job["run_id"]]
+    if len(факты) != 1 or факты[0].get("value") in (None, "", [], {}):
+        raise HTTPException(409, "нужен один актуальный cross-факт этого прогона")
+    actor = u.get("name") or u["sub"]
+    факт = факты[0]
+    if not ответ:
+        текст = str(body.get("поручение") or "").strip()
+        if not текст:
+            raise HTTPException(422, "нужно поручение смежному отделу")
+        план = await supervisor.декомпозировать(адресат, текст, {})
+        if not план.get("ок") or not план.get("подзадачи"):
+            raise HTTPException(409, "принимающий отдел не нашёл исполнителя")
+    отправитель = await supervisor.супервайзер_отдела(fid, actor)
+    получатель = await supervisor.супервайзер_отдела(адресат, actor)
+    if ответ:
+        исходная = await dept_tasks.задача(связь["источник"])
+        if not исходная or исходная["отдел"] != адресат or any(x["статус"] != "выполнено" for x in шаги):
+            raise HTTPException(409, "возврат пока невозможен")
+        target = исходная["id"]
+        await blackboard.put_fact(blackboard.family_scope(адресат), f"ответ:{target}:{tid}", факт["value"],
+                                  author=получатель["id"], run_id=job["run_id"], слой="working", kind="dept_reply")
+    else:
+        новая = await dept_tasks.создать_задачу(адресат, текст, {}, actor)
+        target = новая["id"]
+        await dept_chain.создать(новая, "handoff", [x["навык"] for x in план["подзадачи"]], u["sub"],
+                                 источник=tid, вернуть=fid, факт=факт["value"], ключ=факт["key"],
+                                 прогон=job["run_id"], отправитель=отправитель["id"], получатель=получатель["id"])
+    итог = {"от": отправитель["id"], "кому": получатель["id"], "задача": target, "ответ": ответ,
+            "ключ": факт["key"], "прогон": job["run_id"]}
+    await audit_store.record(actor, "dept.handoff", tid, итог)
+    return итог
 
 
 @router.get("/api/departments/{fid}/tasks")
@@ -81,10 +184,48 @@ async def task_card(fid: str, tid: str, u: dict = Depends(user)) -> dict:
         raise HTTPException(404, "задачи нет или она другого отдела")
     под = []
     for s in await dept_tasks.подзадачи(tid):
-        if s["статус"] in ("в очереди", "возврат") and s.get("прогон"):
+        # У цепочек проверка может запустить следующий платный шаг. GET только читает.
+        if not s.get("маршрут") and s["статус"] in ("в очереди", "возврат") and s.get("прогон"):
             s = await supervisor.проверить_подзадачу(s)
         под.append(s)
-    return {"задача": t, "подзадачи": под}
+    return {"задача": t, "подзадачи": под, **await dept_chain.итоги(t, под)}
+
+
+@router.post('/api/departments/{fid}/tasks/{tid}/subtasks/{sid}/feedback')
+async def subtask_feedback(fid: str, tid: str, sid: str, body: dict, u: dict = Depends(user)) -> dict:
+    from .. import dept_feedback
+    require_level(u, 'manager')
+    sub = _sub(u)
+    if fid != 'product' or not can_see_family(u, fid) or not sub or u.get('service') or u.get('bot_id'):
+        raise HTTPException(403, 'ответить может руководитель отдела')
+    t = await dept_tasks.задача(tid)
+    if not t or t['отдел'] != fid:
+        raise HTTPException(404, 'нет задачи отдела')
+    шаг = next((s for s in await dept_tasks.подзадачи(tid) if s['id'] == sid), None)
+    if not шаг or (шаг.get('маршрут') or {}).get('план') != 'decision':
+        raise HTTPException(404, 'нет шага решения')
+    m = шаг['маршрут']
+    if not шаг.get('прогон') or body.get('job_id') != шаг['прогон']:
+        raise HTTPException(409, 'прогон изменился')
+    try:
+        if (шаг['статус'] == 'возврат' and шаг['навык'] == 'idea-scorer' and not m.get('история')
+                and body.get('восстановить') is True and 'остановка по оценке: нет вердикта' in шаг['причины']):
+            итог = await dept_feedback.восстановить(шаг, sub)
+        elif шаг['статус'] == 'вопрос' and not m.get('ответ'):
+            ответ = body.get('ответ')
+            источник = body.get('источник')
+            if not all(isinstance(x, str) and 0 < len(x.strip()) <= 5000 for x in (ответ, источник)):
+                raise HTTPException(422, 'укажите новые сведения и источник')
+            m = dict(m, ответ={'текст': ответ.strip(), 'источник': источник.strip(), 'автор': sub})
+            итог = await dept_feedback.назначить(шаг, m, 'idea-scorer', sub)
+        else:
+            raise HTTPException(409, 'шаг не ждёт ответа')
+    except ValueError as ex:
+        raise HTTPException(409, str(ex)) from ex
+    if not итог or итог['статус'] == 'шаг уже обработан':
+        raise HTTPException(409, 'шаг уже обработан')
+    await audit_store.record(sub, 'dept.decision.feedback', sid, {'задача': tid, 'job_id': шаг['прогон']})
+    return итог
 
 
 @router.post("/api/departments/{fid}/tasks/{tid}/subtasks/{sid}/retry")
@@ -101,6 +242,8 @@ async def subtask_retry(fid: str, tid: str, sid: str, u: dict = Depends(user)) -
     под = next((s for s in подз if s["id"] == sid), None)
     if not под:
         raise HTTPException(404, "подзадачи нет в этой задаче")
+    if под.get("маршрут") and под["статус"] not in ("эскалация", "возврат"):
+        raise HTTPException(409, "шаг не возвращён на доработку")
     итог = await supervisor.возобновить(под, fid, t.get("предмет") or {},
                                         u.get("name") or u.get("sub") or "dev", _sub(u))
     await audit_store.record(u.get("name") or u.get("sub") or "dev", "dept.subtask.retry", sid,

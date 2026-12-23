@@ -167,6 +167,28 @@ def test_провенанс_считается_через_стор(стор):
         ape.set_record_store(None)
 
 
+def test_провенанс_не_смешивает_демо_с_продом(стор):
+    """Есть прод-записи — демо-источники в шапку не попадают, даже если демо-версия свежее."""
+    демо = {"id": "A", "ttl_sec": 0.0,
+            "provenance": {"fetched_at": 30, "recipe": "oddc_lines", "source": "/app/demo/oddc/lines.json"}}
+    стор.append("tx", [_зап("A", когда=10), _зап("B", когда=20), демо])
+    ape.set_record_store(стор)
+    try:
+        p = ape.entity_provenance("tx")
+        assert p["records"] == 2 and p["fetched_at"] == 20
+        assert p["recipes"] == {"r1": 2} and p["sources"] == {"s1": 2}
+    finally:
+        ape.set_record_store(None)
+    dr._сброс_для_тестов()
+    стор.append("tx", [демо])
+    ape.set_record_store(стор)
+    try:
+        p = ape.entity_provenance("tx")
+        assert p["records"] == 1 and p["recipes"] == {"oddc_lines": 1}
+    finally:
+        ape.set_record_store(None)
+
+
 # ── источник-фабрика: потоковый движок правил (ADR-103, этап 1) ─────────────────────────────────
 
 def test_источник_даёт_новые_проходы_и_последние_версии(стор):

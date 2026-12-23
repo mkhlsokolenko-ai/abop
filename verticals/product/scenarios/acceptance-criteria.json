@@ -1,0 +1,35 @@
+{
+  "name": "Критерии приёмки (отдел продукта)",
+  "contract_audit_id": "product-acceptance-criteria-2026",
+  "graph": {
+    "nodes": [
+      {
+        "id": "acceptance-criteria",
+        "kind": "skill",
+        "skill": "acceptance-criteria",
+        "autonomy": "A1",
+        "hitl": true,
+        "title": "Утвердить проверяемые условия и исключения"
+      },
+      {
+        "id": "out",
+        "kind": "out",
+        "title": "Критерии приёмки",
+        "out": {
+          "channel": "pdf",
+          "to": "product",
+          "format": "pdf",
+          "run": false,
+          "hitl": true
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "acceptance-criteria",
+        "to": "out"
+      }
+    ]
+  },
+  "зачем": "Утвердить проверяемые условия и исключения"
+}

@@ -180,6 +180,20 @@ async def запустить_подзадачу(отдел: str, task_id: str, �
         return {"статус": "эскалация", "почему": "нет исполнителя с навыком"}
     задача = await dept_tasks.задача(task_id) or {}
     контекст = _контекст_подзадачи(задача.get("текст") or "", предмет, под.get("вид") or "")
+    if под.get("маршрут"):
+        from . import dept_chain
+        from .rights import gates
+        try:
+            if (not actor_sub or исп.get("family") != отдел or исп.get("role") == "supervisor"
+                    or not (await gates.run_allowed("run_start", actor_sub, исп)).allow):
+                raise ValueError("нет права запуска исполнителя")
+            контекст += await dept_chain.контекст(под)
+        except ValueError as ex:
+            await dept_tasks.обновить_подзадачу(под["id"], статус="эскалация", причины=[str(ex)])
+            return {"статус": "эскалация", "почему": str(ex)}
+    if отдел == "product":
+        from . import dept_memory
+        контекст += await dept_memory.инструкции(отдел, под["навык"])
     репо = str((предмет or {}).get("репо") or (предмет or {}).get("repo") or "").strip()
     if репо:
         from . import worktrees
@@ -197,6 +211,11 @@ async def запустить_подзадачу(отдел: str, task_id: str, �
             await dept_tasks.обновить_подзадачу(под["id"], статус="эскалация",
                                                 причины=[f"рабочая копия репо не открылась: {str(ex)[:200]}"])
             return {"статус": "эскалация", "почему": "worktree не открылся"}
+    # runner ограничивает весь user_context, включая постановку и методики.
+    if под.get("маршрут") and len(контекст) > 100_000:
+        причина = "контекст шага больше 100000 знаков — нужен краткий результат"
+        await dept_tasks.обновить_подзадачу(под["id"], статус="эскалация", причины=[причина])
+        return {"статус": "эскалация", "почему": причина}
     job = await run_queue.enqueue(agent_id=исп["id"], actor=actor, priority=7,
                                  family=str(исп.get("family") or ""),
                                  payload={"contract_audit_id": исп.get("contract_audit_id") or "",
@@ -213,9 +232,9 @@ async def запустить_подзадачу(отдел: str, task_id: str, �
                                           # P0-5: объяснение прогона называет источник правды.
                                           "источник": f"подзадача отдела «{отдел}»",
                                           "trace_id": current_trace_id()})
-    await run_bus.bus().publish_request(job, current_trace_id())
     await dept_tasks.обновить_подзадачу(под["id"], агент=исп["id"], прогон=job["id"],
                                         попытка=int(под.get("попытка") or 0) + 1, статус="в очереди")
+    await run_bus.bus().publish_request(job, current_trace_id())
     return {"статус": "в очереди", "агент": исп["id"], "job_id": job["id"]}
 
 
@@ -226,6 +245,8 @@ async def проверить_подзадачу(под: dict) -> dict:
     заново в очередь; две исчерпаны — эскалация человеку с причинами. Человек решает: довести
     руками, поправить исполнителя или закрыть задачу — все исходы законны.
     """
+    if (под.get('маршрут') or {}).get('план') == 'decision' and под['статус'] != 'в очереди':
+        return под
     job_id = под.get("прогон") or ""
     if not job_id:
         return под
@@ -248,15 +269,37 @@ async def проверить_подзадачу(под: dict) -> dict:
                            "или входа (живой цикл 25.11: период предмета вырезал снапшот)")
         elif not any(o.get("structured") for o in выходы):
             причины.append("выход навыка не структурирован — артефакта на доске нет")
+        if not причины and под.get("маршрут"):
+            from . import dept_chain
+            try:
+                данные = dept_chain.результат(под, full, проверка=True)
+                if под['маршрут'].get('план') == 'decision' and (
+                        данные.get('вердикт') in ('доработать', 'no-go') or
+                        под['навык'] == 'researcher' and под['маршрут'].get('история')):
+                    from . import dept_feedback
+                    return await dept_feedback.обработать(
+                        под, job, данные, (job.get('payload') or {}).get('actor_sub', '')) or под
+            except ValueError as ex:
+                причины.append(str(ex))
         if причины:
             причины.append("run_id: " + (run_id or "—"))
+    decision = (под.get('маршрут') or {}).get('план') == 'decision'
     if not причины:
-        row = await dept_tasks.обновить_подзадачу(под["id"], статус="выполнено")
+        if decision:
+            row = await dept_tasks.переход(под, статус='выполнено', причины=[])
+            if not row:
+                return под
+        else:
+            row = await dept_tasks.обновить_подзадачу(под["id"], статус="выполнено", причины=[])
+        if под.get("маршрут"):
+            await dept_chain.следующий(под, job)
         await audit_store.record("супервайзер", "dept.dod.ok", под["id"],
                                  {"задача": под["task_id"], "прогон": job_id})
         await _заявка_слияния(под, job_id)
         return row or dict(под, статус="выполнено")
     попытка = int(под.get("попытка") or 0)
+    if decision:
+        return await dept_tasks.переход(под, статус='эскалация', причины=причины) or под
     if попытка >= dept_tasks.ПОПЫТОК_МАКС:
         row = await dept_tasks.обновить_подзадачу(под["id"], статус="эскалация", причины=причины)
         await audit_store.record("супервайзер", "dept.escalate", под["id"],
@@ -273,6 +316,9 @@ async def возобновить(под: dict, отдел: str, предмет: 
         await dept_tasks.обновить_подзадачу(под["id"], статус="эскалация",
                                             причины=под.get("причины") or ["попытки исчерпаны"])
         return {"статус": "эскалация"}
+    if под.get("маршрут"):
+        from . import dept_chain
+        return await dept_chain.запуск(await dept_tasks.задача(под["task_id"]), под, actor, actor_sub)
     return await запустить_подзадачу(отдел, под["task_id"], под, предмет, actor, actor_sub)
 
 

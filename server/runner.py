@@ -105,7 +105,7 @@ def tool_usage(findings: list) -> list:
                                    "вызовов": 0, "токенов": 0, "ошибок": 0})
             row["вызовов"] += 1
             row["токенов"] += int(tc.get("input_tokens") or 0) + int(tc.get("output_tokens") or 0)
-            if tc.get("error"):
+            if tc.get("error") or tc.get('исход') in ('error', 'blocked', 'denied', 'dry_run'):
                 row["ошибок"] += 1
     return sorted(rows.values(), key=lambda r: (r["навык"], r["инструмент"]))
 
@@ -829,6 +829,7 @@ async def run_live(agent: dict, contract: dict, safety_of, *, data_query, skill_
             return None
         # Единый tool-calling навыка (Блок 3): модель выбирает из объявленных инструментов навыка,
         # наблюдения попадают в итоговый промпт. Без инструментов/при ошибке — как раньше.
+        from . import skill_tools as _tools
         tool_calls: list = []
         if tool_loop is not None:
             try:
@@ -857,7 +858,9 @@ async def run_live(agent: dict, contract: dict, safety_of, *, data_query, skill_
                     _call = tool_loop(sid, _head, chat_fn, safety=(safety_of(sid) or {}),
                                       actor=actor, trace_id=trace_id, system=_sys, steps=_steps,
                                       max_tokens=int(_lim["tool_max_tokens"]),
-                                      family=str(agent.get("family") or ""), agent_id=str(agent.get("id") or ""))
+                                      family=str(agent.get("family") or ""), agent_id=str(agent.get("id") or ""),
+                                      **({'on_tool': lambda row: _notify(sid, 'running', tool_step=row)}
+                                         if on_progress and tool_loop is _tools.tool_loop else {}))
                     if _deadline:
                         try:
                             _obs_block, tool_calls = await asyncio.wait_for(_call, timeout=float(_deadline))
@@ -869,6 +872,12 @@ async def run_live(agent: dict, contract: dict, safety_of, *, data_query, skill_
                     prompt = prompt.replace("ЗАДАЧА", _obs_block + "ЗАДАЧА", 1)
             except Exception as ex:  # noqa: BLE001
                 tool_calls = [{"error": f"{type(ex).__name__}: {ex}"}]
+        missing = _tools.missing_tools(_tools.required_tools(sid), tool_calls)
+        if missing:
+            reason = 'Не получены данные обязательных инструментов: ' + ', '.join(missing)
+            return {'skill': sid, 'entities': entities, 'model': '', 'text': reason, 'error': reason,
+                    'tool_calls': tool_calls, 'ms': round((time.perf_counter() - _t) * 1000, 1),
+                    **{k: sum(int(c.get(k) or 0) for c in tool_calls) for k in ('input_tokens', 'output_tokens')}}
         async with sem:  # батчинг: семафор пускает по «параллельных навыков» вызовов за раз
             # Пока навык стоял в очереди к модели, бюджет могли израсходовать соседние ветви. Проверяем
             # ещё раз: десять ветвей на двенадцати слотах иначе пробьют лимит все разом.

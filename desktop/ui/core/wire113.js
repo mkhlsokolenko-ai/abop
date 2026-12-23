@@ -191,7 +191,7 @@ function toMessages(list) {
     }
     if (m.role === "user") out.push({ ...база, id: m.id, q: String(m.content || ""), plain13: 1 });
     else if (ra) {
-      const пр = { runState: ra.verdict && ra.verdict.ok === true ? "clean" : ra.verdict && ra.verdict.ok === false ? "partial" : null,
+      const пр = { tools13: журналПрогона13(ra), runState: ra.verdict && ra.verdict.ok === true ? "clean" : ra.verdict && ra.verdict.ok === false ? "partial" : null,
         cost: +(ra.cost_rub || 0), i: Math.max(aIndexOf(ra.agent_name || ra.agent_id), 0) };
       const цель = out.length && !out.at(-1).answer ? out.at(-1) : null;   // ответ на своё поручение
       const idСообщ = цель ? цель.id : m.id;
@@ -282,6 +282,12 @@ function тулСтрока13(з) {
     + "</b><small>" + esc(з.идёт ? "работает…" : (ИСХОД_ТУЛА13[з.исход] || з.исход || "")) + (args ? " · " + esc(args) : "")
     + "</small></span></div>" + (png ? '<div class="tlImg13">' + png + "</div>" : "") + рез + арты;
 }
+function журналПрогона13(run) {
+  const шаги = (run.tool_usage || []).filter(x => x.инструмент && !x.инструмент.startsWith('остановка:'));
+  return шаги.map(x => ({ название: `${thrToolCard13(x.инструмент)?.title || x.инструмент} · ${x.вызовов}`,
+    исход: x.ошибок ? 'error' : 'ok' }));
+}
+
 function тулЖурнал13(m) {
   return (m.tools13 && m.tools13.length) ? '<div class="toolLog13">' + m.tools13.map(тулСтрока13).join("") + "</div>" : "";
 }
@@ -4118,6 +4124,10 @@ async function liveRun13(m, t, { agent_id, context, no_cache, handover_run_id })
       const почему = String(j.error || "прогон не выполнен") + (j["объяснение"] ? " · " + j["объяснение"] : "");
       return failRun13(m, почему, j.status === "cancelled");
     }
+    const шаги = Object.values(j.progress?.skills || {}).filter(s => s?.state === 'running' && s.tool_step);
+    if (шаги.length) m.step13 = шаги.map(({tool_step: x}) =>
+      `Шаг ${x.n} · ${x.название} · ${x.исход === 'running' ? 'выполняю запрос' : ИСХОД_ТУЛА13[x.исход] || x.исход}`).join(' · ');
+    else if (j.progress?.phase) m.step13 = j.progress.phase;
     if (j.position > 1) m.answer = "В очереди · впереди " + (j.position - 1);
     else m.stage = Math.min((m.stage || 0) + 1, 4);
     if (view === "chat" && c === t) render("chat");
@@ -4133,6 +4143,7 @@ function finishRun13(m, run) {
   m.длит13 = m.started ? Date.now() - m.started : 0;
   liveThinkStop13(m);
   m.answer = runText13(run);
+  m.tools13 = журналПрогона13(run);
   if (run.run_id) liveMsgRun13.set(m.id, { run_id: run.run_id, agent_id: run.agent_id, agent_name: run.agent_name });
   const ждёт = (run.delivery || []).some((d) => d.mode === "awaiting_hitl");
   notify12(ждёт ? "Агент подготовил внешнее действие — подтвердите в «Решениях»"
@@ -4451,7 +4462,7 @@ async function liveStream13(m, t, передача) {
     const тулы13 = thrTools13(t);
     const стримТело13 = JSON.stringify(Object.assign({ prompt: m.q, deep: !!chatDeep13, context: liveCtx13(t),
       sources: (t === c ? source111() : (t.src || [])).map((i) => liveSrcIds13[i]).filter(Boolean) },
-      тулы13.length ? { tools: тулы13 } : {},
+      тулы13.length ? { tools: тулы13 } : { auto_tools: true },
       передача ? { handover_run_id: передача } : {}));
     const стримЗапрос13 = () => {
       const h = { "Content-Type": "application/json" };
@@ -4488,9 +4499,15 @@ async function liveStream13(m, t, передача) {
         if (d && d.done && d.meta && d.meta.kb_chunks) m.kb13 = +d.meta.kb_chunks || 0;
         // журнал инструмента: tool_start открывает строку «работает…», tool_done закрывает её итогом
         // (до первого токена ответа; перерисовка — тем же таймером, что и стрим текста)
-        if (d && d["tool_start"]) (m.tools13 ||= []).push(Object.assign({ идёт: true }, d["tool_start"]));
+        if (d && d["tool_start"]) {
+          const шаг = d.tool_start;
+          (m.tools13 ||= []).push(Object.assign({ идёт: true }, шаг));
+          m.step13 = `Шаг ${шаг.n} · ${шаг.название || шаг.tool} · выполняю запрос`;
+        }
         if (d && d["tool_done"]) {
-          const з = (m.tools13 || []).find((x) => x.n === d["tool_done"].n && x.tool === d["tool_done"].tool);
+          const шаг = d.tool_done;
+          m.step13 = `Шаг ${шаг.n} · ${шаг.название || шаг.tool} · ${ИСХОД_ТУЛА13[шаг.исход] || шаг.исход}`;
+          const з = (m.tools13 || []).find((x) => x.n === шаг.n && x.tool === шаг.tool);
           if (з) Object.assign(з, d["tool_done"], { идёт: false }); else (m.tools13 ||= []).push(d["tool_done"]);
         }
         if (d && d["error"]) throw Object.assign(new Error(String(d["message"] || d["error"])), { status: 502 });
@@ -4524,7 +4541,8 @@ async function liveStream13(m, t, передача) {
 const АВТО_ВОПРОС13 = /(что такое|что за|зачем|почему|отчего|как работает|как устроен|в ч[ёе]м разница|расскажи|объясни|поясни|какой бывает|чем отлича)/i;
 const АВТО_ДЕЙСТВИЕ13 = /(сверь|свери|провер|посчит|рассчит|запусти|провед|собер|разбер|отдай|подготов|состав|найди|выгруз|отправ|сделай|исправ|закрой|завед)/i;
 function выглядитВопросом13(t) {
-  return АВТО_ВОПРОС13.test(t) || (/\?\s*$/.test(String(t || "").trim()) && !АВТО_ДЕЙСТВИЕ13.test(t));
+  const простойЗапрос = /^(?:(?:пожалуйста|можешь)[, ]+)?(?:посчитай|вычисли|сколько|конвертируй|переведи\s+\d|проверь\s+(?:инн|кпп|огрн|домен|ip)|(?:создай|сделай|сгенерируй)\s+(?:qr|куар)|(?:узнай|покажи|найди)\s+(?:погод|котиров|курс|координат|новост|стать|репозитори)|погод[ау]|курс\s|\d+\s*[-+*/])/iu;
+  return простойЗапрос.test(String(t || '').trim()) || АВТО_ВОПРОС13.test(t) || (/\?\s*$/.test(String(t || "").trim()) && !АВТО_ДЕЙСТВИЕ13.test(t));
 }
 async function liveOrchestrate13(q, t) {
   // вложения — часть задачи для подбора (как в старом чате): имена файлов уходят меткой, текст

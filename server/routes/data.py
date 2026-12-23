@@ -438,7 +438,11 @@ def recipe_preview(body: dict, u: dict = Depends(user)) -> dict:
     """Dry-run рецепта на выборке БЕЗ записи. §5 [Проверить] → предпросмотр canonical + счётчики."""
     try:
         limit = int((body or {}).get("limit", 20) or 20)
-        return ape.data_preview(body, limit=limit)
+        тело = dict(body or {})
+        параметры = тело.pop("параметры", None)
+        if not isinstance(параметры, dict):
+            параметры = None
+        return ape.data_preview(тело, limit=limit, параметры=параметры)
     except Exception as ex:  # noqa: BLE001 — сбой адаптера/нормализации/ввода → 400 с текстом, НИКОГДА не 500
         raise HTTPException(400, str(ex))
 
@@ -458,7 +462,13 @@ async def recipe_run(name: str, body: dict | None = None, u: dict = Depends(user
     """
     reset = bool((body or {}).get("reset"))
     организация = str((body or {}).get("организация") or "").strip()
-    параметры = {"организация": организация} if организация else None
+    параметры = {}
+    if isinstance((body or {}).get("параметры"), dict):
+        параметры.update({str(k): v for k, v in body["параметры"].items()
+                          if v not in (None, "")})
+    if организация:
+        параметры["организация"] = организация
+    параметры = параметры or None
     try:
         entity, written, dropped, invalid = await _asyncio.to_thread(
             ape.data_run, name, reset, параметры)
@@ -471,7 +481,9 @@ async def recipe_run(name: str, body: dict | None = None, u: dict = Depends(user
             "mode": "начисто" if reset else "дозапись",
             # Говорим, ЧЕМ ограничили запуск: «записано 0» по одной фирме и «записано 0» по всем —
             # разные новости, и экран обязан их различать.
-            "организация": организация, "ограничение": ("организация: " + организация) if организация else ""}
+            "организация": организация, "ограничение": ("организация: " + организация) if организация else "",
+            "параметры": {к: ("***" if "токен" in к.lower() or "секрет" in к.lower() else v)
+                          for к, v in (параметры or {}).items()}}
 
 
 _CRON_РАСПИСАНИЯ = re.compile(r"^(?:(\*/\d{1,3})|(\d{1,2}):(\d{2})|(\d{1,2}) (\d{1,2}) \* \* \*)$")

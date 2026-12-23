@@ -1,0 +1,35 @@
+{
+  "name": "Редактор продуктового отчёта (отдел продукта)",
+  "contract_audit_id": "product-report-editor-2026",
+  "graph": {
+    "nodes": [
+      {
+        "id": "report-editor",
+        "kind": "skill",
+        "skill": "report-editor",
+        "autonomy": "A1",
+        "hitl": true,
+        "title": "Сверить выводы предыдущих шагов с исходной задачей"
+      },
+      {
+        "id": "out",
+        "kind": "out",
+        "title": "Редактор продуктового отчёта",
+        "out": {
+          "channel": "pdf",
+          "to": "product",
+          "format": "pdf",
+          "run": false,
+          "hitl": true
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "report-editor",
+        "to": "out"
+      }
+    ]
+  },
+  "зачем": "Сверить выводы предыдущих шагов с исходной задачей"
+}

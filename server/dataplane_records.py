@@ -100,37 +100,61 @@ def _последние(recs: list[dict]) -> list[dict]:
 
 # ── запись ───────────────────────────────────────────────────────────────────────────────────────
 
-def append(entity: str, records: list[dict], *, reset: bool = False, recipe: str = "") -> int:
+def append(entity: str, records: list[dict], *, reset: bool = False, recipe: str = "",
+           scope: dict | None = None) -> int:
     """Дописать пачку записей. `reset=True` — перечитать начисто то, что даёт ЭТОТ рецепт.
 
     Одну сущность питают несколько рецептов: дорожную карту — файл демо, живой трекер и план
     MS Project; расчёт смещения — по рецепту на проект. Пока reset чистил сущность целиком, прогон
     одного проекта стирал данные соседнего, и пропажа выглядела как «источник ничего не отдал».
     Поэтому чистим по происхождению записи; без имени рецепта поведение прежнее — сущность целиком.
+
+    `scope` сужает сброс до разреза рецепта (например, одного счёта): один рецепт обслуживает
+    все счета, и «начисто по счёту 60» не должно стирать счёт 51. Сравниваются параметры
+    запуска, сохранённые в provenance.параметры записи.
     """
-    ключ, арендатор = tenancy.ключ_памяти(entity), tenancy.текущий()
+    ключ_арендатора = tenancy.ключ_памяти(entity), tenancy.текущий()
+
+    def _чужая(rec: dict, имя_рецепта: str, разрез: dict | None) -> bool:
+        пров = rec.get("provenance") or {}
+        if str(пров.get("recipe") or "") != имя_рецепта:
+            return True
+        if not разрез:
+            return False
+        было = пров.get("параметры") or {}
+        return not all(str(было.get(к)) == str(v) for к, v in разрез.items())
+
     if not _has_pg():
         if reset:
-            остальные = [r for r in _MEM.get(ключ, [])
-                         if recipe and str(((r.get("provenance") or {}).get("recipe") or "")) != recipe]
+            ключ, _ = ключ_арендатора
+            if recipe:
+                остальные = [r for r in _MEM.get(ключ, []) if _чужая(r, recipe, scope)]
+            else:
+                остальные = []
             _MEM[ключ] = остальные
-        _MEM.setdefault(ключ, []).extend(records)
+        _MEM.setdefault(ключ_арендатора[0], []).extend(records)
         return len(records)
     with _pool.connection() as conn:
         with conn.transaction():
-            if reset and recipe:     # начисто — только записи этого рецепта
+            if reset and recipe and scope:
+                conn.execute(
+                    "DELETE FROM dp_records WHERE entity=%s AND tenant=%s "
+                    "AND payload->'provenance'->>'recipe' = %s "
+                    "AND payload->'provenance'->'параметры' @> %s::jsonb",
+                    (entity, ключ_арендатора[1], recipe, json.dumps(scope, ensure_ascii=False)))
+            elif reset and recipe:     # начисто — только записи этого рецепта
                 conn.execute("DELETE FROM dp_records WHERE entity=%s AND tenant=%s "
                              "AND payload->'provenance'->>'recipe' = %s",
-                             (entity, арендатор, recipe))
+                             (entity, ключ_арендатора[1], recipe))
             elif reset:              # имени рецепта нет — старое поведение: сущность целиком
                 conn.execute("DELETE FROM dp_records WHERE entity=%s AND tenant=%s",
-                             (entity, арендатор))
+                             (entity, ключ_арендатора[1]))
             for r in records:
                 conn.execute(
                     "INSERT INTO dp_records (entity, rec_id, fetched_at, ttl_sec, payload, tenant) "
                     "VALUES (%s,%s,%s,%s,%s,%s)",
                     (entity, str(r.get("id", "")), _ts(r), _ttl(r),
-                     json.dumps(r, ensure_ascii=False), арендатор))
+                     json.dumps(r, ensure_ascii=False), ключ_арендатора[1]))
     return len(records)
 
 

@@ -182,6 +182,39 @@ def test_цикл_инструмента_до_стрима(monkeypatch):
     assert "Теперь ответь человеку текстом" in финал["content"]
 
 
+def test_авто_каталог_без_выдачи_прав(monkeypatch):
+    from server.routes import skills
+    assert len(chat_tools.ОБЩИЕ) == 18
+    assert {t['id'] for t in chat_tools.авто_каталог({}, [])} == set(chat_tools.ОБЩИЕ)
+    monkeypatch.setattr(skills, '_skill_visible', lambda *_: False)
+    assert 'web_search' not in {t['id'] for t in chat_tools.авто_каталог({}, ['researcher'])}
+    monkeypatch.setattr(skills, '_skill_visible', lambda *_: True)
+    assert 'web_search' in {t['id'] for t in chat_tools.авто_каталог({}, ['researcher'])}
+
+
+def test_авто_без_чипа_и_без_истории(monkeypatch):
+    лог = _подмена_llm(monkeypatch, ['{"tool":"calc","args":{"выражение":"2*21"}}', '{"final":true}'])
+    with TestClient(app) as c:
+        tid = c.post('/api/modules/chat/threads', json={'title': 'авто'}).json()['id']
+        ответ = c.post(f'/api/modules/chat/threads/{tid}/send-stream', json={
+            'prompt': 'Посчитай 2 на 21', 'auto_tools': True, 'context': 'скрытая деталь'})
+    assert _СОБЫТИЯ(ответ.text)[1]['tool_done']['исход'] == 'ok'
+    assert 'скрытая деталь' not in str(лог['шаги']) and 'скрытая деталь' in str(лог['стрим'])
+    assert '42' in str(лог['стрим'])
+
+
+def test_обязательные_источники(monkeypatch):
+    from server.routes import skills
+    monkeypatch.setattr(skills, '_skill_visible', lambda *_: True)
+    лог = _подмена_llm(monkeypatch, ['{"final":true}'])
+    with TestClient(app) as c:
+        ответ = c.post('/api/chat/stream', json={'skills': ['competitive-analysis'], 'auto_tools': True,
+                                                'prompt': 'Сравни конкурентов'})
+    assert 'missing_tools' in ответ.text and not лог['стрим']
+    assert chat_tools.исход_вызова('web_search', 'web_search «test»: 0 результатов') == 'error'
+    assert chat_tools.исход_вызова('web_reader', 'web_reader url: страница пустая') == 'error'
+
+
 def test_qr_в_событии_но_не_в_контексте_модели(monkeypatch):
     лог = _подмена_llm(monkeypatch, ['{"tool":"qr","args":{"текст":"пример"}}', '{"final":true}'])
     with TestClient(app) as c:

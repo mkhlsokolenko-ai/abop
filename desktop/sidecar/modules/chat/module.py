@@ -61,7 +61,8 @@ class SendIn(BaseModel):
     deep: bool = False      # тогл «усиленный» в композере: сервер поднимает лимит ответа/рассуждения ×3
     context: str = ""       # контекст поручения из композера (клиент/период/источники) — префикс промпта
     sources: list[str] = []  # выбранные источники композера: "kb" = личная база (поиск по тексту поручения)
-    tools: list[str] = []   # чипы инструментов к этому вопросу: id из каталога /abop-tools?чат=1, исполняет платформа
+    tools: list[str] = []   # явный выбор ограничивает список
+    auto_tools: bool = False
 
 
 class NoteIn(BaseModel):
@@ -460,6 +461,63 @@ def _persist_run(thread_id: int, agent_id: str, summary: dict) -> None:
     store.add(thread_id, "assistant", line, {"run_agent": summary})
 
 
+_PLAT_ATT_CACHE: dict[str, int] = {}
+
+
+def _platform_attachments(thread_id: int) -> list[int]:
+    """Оригиналы локальных вложений — на платформу (`POST /api/attachments`) и их id для прогона.
+    Текст вложений по-прежнему едет в контексте; id даёт серверу сам файл для рецептов Data Plane.
+    Старый сервер без ручки — молча отступаем к прежнему поведению (контекст уже содержит текст)."""
+    import os as _os
+    try:
+        rows = db.q("SELECT id, name FROM attachments WHERE thread_id=? AND scope=? ORDER BY id",
+                    (thread_id, store.область()))
+    except Exception:  # noqa: BLE001 — нет таблицы/БД — работаем без оригиналов
+        return []
+    if not rows:
+        return []
+    кат = str(config.DATA_DIR / "attachments")
+    if not _os.path.isdir(кат):
+        return []
+    файлы: dict[int, tuple[str, str]] = {}
+    for имя in _os.listdir(кат):
+        if "_" not in имя:
+            continue
+        голова, хвост = имя.split("_", 1)
+        if голова.isdigit():
+            файлы[int(голова)] = (хвост, _os.path.join(кат, имя))
+    ids: list[int] = []
+    for row in rows:
+        aid = int(row["id"])
+        if aid not in файлы:
+            continue
+        имя_файла, путь = файлы[aid]
+        try:
+            st = _os.stat(путь)
+            ключ = f"{store.область()}:{thread_id}:{aid}:{st.st_size}:{st.st_mtime_ns}"
+        except OSError:
+            continue
+        плат_id = _PLAT_ATT_CACHE.get(ключ)
+        if not плат_id:
+            try:
+                with open(путь, "rb") as f:
+                    raw = f.read()
+                отв = abop.upload_attachment(row.get("name") or имя_файла, raw)
+            except Exception:  # noqa: BLE001 — недоступный/старый сервер: текст в контексте остаётся
+                continue
+            if not (isinstance(отв, dict) and отв.get("ok") and отв.get("id")):
+                continue
+            try:
+                плат_id = int(отв["id"])
+            except (TypeError, ValueError):
+                continue
+            _PLAT_ATT_CACHE[ключ] = плат_id
+            if len(_PLAT_ATT_CACHE) > 256:
+                _PLAT_ATT_CACHE.clear()
+        ids.append(плат_id)
+    return ids
+
+
 def _run_context(thread_id: int, body: "RunAgentIn") -> str:
     ctx = (body.context or "").strip()
     if not ctx:
@@ -474,9 +532,15 @@ def run_agent(thread_id: int, body: RunAgentIn) -> dict:
     с job_id, UI поллит /run-job/{job_id}; долгого HTTP-запроса больше нет, второй запуск того же
     пользователя ждёт в очереди, а не конкурирует. Старый ABOP (201 сразу) обрабатывается как раньше."""
     full_ctx = _run_context(thread_id, body)
+    вложения_ид = _platform_attachments(thread_id)
     try:
-        r = abop.run_async(agent_id=body.agent_id, context=full_ctx, no_cache=body.no_cache,
-                           deliver=body.deliver, scope=body.scope)
+        if вложения_ид:
+            r = abop.run_async(agent_id=body.agent_id, context=full_ctx, no_cache=body.no_cache,
+                               deliver=body.deliver, scope=body.scope,
+                               attachments=вложения_ид)
+        else:
+            r = abop.run_async(agent_id=body.agent_id, context=full_ctx, no_cache=body.no_cache,
+                               deliver=body.deliver, scope=body.scope)
     except abop.AbopError as e:
         return {"ok": False, "error": str(e)}
     if isinstance(r, dict) and r.get("done"):
@@ -1075,7 +1139,8 @@ def send_stream(thread_id: int, body: SendIn) -> StreamingResponse:
         full, meta = "", {}
         try:
             for ev in abop.chat_stream(prompt=prompt, profile=profile, system=_system_for(skills, body.persona), deep=body.deep,
-                                       skills=skills, tools=body.tools):
+                                       skills=skills, tools=body.tools,
+                                       **({"auto_question": body.prompt} if body.auto_tools and not body.tools else {})):
                 if ev.get("tool_start") or ev.get("tool_done"):
                     # инструмент чата: событие дальше как есть, журнал — в meta ответа (цикл — на платформе)
                     if ev.get("tool_done"):

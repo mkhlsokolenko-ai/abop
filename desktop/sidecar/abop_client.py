@@ -112,7 +112,8 @@ def _req(method: str, path: str, body: dict | None = None, timeout: int = 120,
 
 
 def chat_stream(prompt: str, system: str = "", profile: str = "standard", deep: bool = False,
-                skills: list | None = None, tools: list | None = None):
+                skills: list | None = None, tools: list | None = None,
+                auto_question: str = ""):
     """Проксирует SSE-стрим ABOP /api/chat/stream: генератор yield-ит события как есть (`data: {...}`).
     Настоящий стрим токенов (не псевдо-нарезка). Bearer из auth.token(). Длину ответа решает сервер
     (ABOP_CHAT_MAX_TOKENS): прежде здесь запрашивали 1500 токенов, и длинный ответ обрывался.
@@ -128,6 +129,8 @@ def chat_stream(prompt: str, system: str = "", profile: str = "standard", deep: 
         payload["skills"] = list(skills)
     if tools:
         payload["tools"] = [str(t) for t in tools]
+    elif auto_question:
+        payload.update(auto_tools=True, auto_question=auto_question)
     req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
     try:
         r = config.открыть(req, 300)
@@ -413,8 +416,27 @@ def _scope(scope: dict | None) -> dict:
     return {str(k): str(v) for k, v in (scope or {}).items() if str(v or "").strip()}
 
 
+def upload_attachment(name: str, raw: bytes) -> dict:
+    """Оригинал локального вложения — на платформу, чтобы прогон мог загрузить его рецептом.
+    Возвращает `{ok, id, ...}`; старый сервер без ручки даст AbopError — вызывающий код отступит."""
+    import base64 as _b64
+    return _req("POST", "/api/attachments", {
+        "name": name, "data_b64": _b64.b64encode(raw).decode("ascii")}, timeout=60)
+
+
+def _attachments_body(body: dict, attachments: list[int] | None) -> None:
+    ids = []
+    for x in (attachments or []):
+        try:
+            ids.append(int(x))
+        except (TypeError, ValueError):
+            continue
+    if ids:
+        body["attachments"] = ids
+
+
 def run(agent_id: str = "", scenario: str = "", context: str = "", no_cache: bool = False,
-        deliver: str = "", scope: dict | None = None) -> dict:
+        deliver: str = "", scope: dict | None = None, attachments: list[int] | None = None) -> dict:
     """Запуск прогона. Если задан scenario — сначала demo/prepare (идемпотентно). context (выделенный
     текст/файл из host-системы) прокидывается в тело как подсказка. deliver (дерево решений чата):
     '' — все каналы; 'chat' — только в чат; имя канала — только он. scope — предмет работы
@@ -433,11 +455,12 @@ def run(agent_id: str = "", scenario: str = "", context: str = "", no_cache: boo
     пр = _scope(scope)
     if пр:
         body["scope"] = пр
+    _attachments_body(body, attachments)
     return _req("POST", "/api/runs", body, timeout=300)
 
 
 def run_async(agent_id: str, context: str = "", no_cache: bool = False, deliver: str = "",
-              scope: dict | None = None) -> dict:
+              scope: dict | None = None, attachments: list[int] | None = None) -> dict:
     """Поставить прогон в очередь ABOP (202): {job_id, status, position}. Старый ABOP без очереди
     отвечает 201 с готовым результатом — возвращаем его как {done:true, run:{…}}.
     scope — предмет работы структурой, см. `_scope`."""
@@ -451,6 +474,7 @@ def run_async(agent_id: str, context: str = "", no_cache: bool = False, deliver:
     пр = _scope(scope)
     if пр:
         body["scope"] = пр
+    _attachments_body(body, attachments)
     r = _req("POST", "/api/runs?async=1", body, timeout=60)
     if isinstance(r, dict) and r.get("run_id") and not r.get("job_id"):
         return {"done": True, "run": r}

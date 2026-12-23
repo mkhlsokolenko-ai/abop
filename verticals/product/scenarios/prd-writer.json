@@ -1,0 +1,35 @@
+{
+  "name": "Требования к продукту (отдел продукта)",
+  "contract_audit_id": "product-prd-writer-2026",
+  "graph": {
+    "nodes": [
+      {
+        "id": "prd-writer",
+        "kind": "skill",
+        "skill": "prd-writer",
+        "autonomy": "A1",
+        "hitl": true,
+        "title": "Согласовать требования и метрики успеха"
+      },
+      {
+        "id": "out",
+        "kind": "out",
+        "title": "Требования к продукту",
+        "out": {
+          "channel": "pdf",
+          "to": "product",
+          "format": "pdf",
+          "run": false,
+          "hitl": true
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "prd-writer",
+        "to": "out"
+      }
+    ]
+  },
+  "зачем": "Согласовать требования и метрики успеха"
+}

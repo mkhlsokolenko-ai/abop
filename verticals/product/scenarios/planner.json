@@ -1,0 +1,14 @@
+{
+  "name": "Планировщик инфраструктуры ИИ (отдел продукта)",
+  "contract_audit_id": "product-infra-2026",
+  "graph": {
+    "nodes": [
+      {"id":"infra-planner","kind":"skill","skill":"infra-planner","autonomy":"A1","hitl":true,"title":"Подтвердить SLA и нагрузку, сравнить размещение через mira-calc:infra_plan"},
+      {"id":"rag-architect","kind":"skill","skill":"rag-architect","autonomy":"A1","hitl":false,"title":"Проверить архитектуру поиска на выбранной конфигурации"},
+      {"id":"adr-writer","kind":"skill","skill":"adr-writer","autonomy":"A1","hitl":true,"title":"Согласовать черновик ADR и альтернативу"},
+      {"id":"out","kind":"out","title":"План и ADR","out":{"channel":"pdf","to":"product","format":"pdf","run":false,"hitl":true}}
+    ],
+    "edges": [{"from":"infra-planner","to":"rag-architect"},{"from":"rag-architect","to":"adr-writer"},{"from":"adr-writer","to":"out"}]
+  },
+  "зачем": "До расчёта экономики зафиксировать проверяемые CAPEX и ежемесячный OPEX, вариант размещения и ограничения."
+}

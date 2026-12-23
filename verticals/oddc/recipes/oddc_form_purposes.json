@@ -1,0 +1,21 @@
+{
+ "recipe": "oddc_form_purposes",
+ "entity": "payment_purpose_rule",
+ "status": "опубликован",
+ "version": 1,
+ "source": {
+  "kind": "json",
+  "path": "/app/verticals/oddc/data/oddc_purposes.json"
+ },
+ "map": {
+  "id": {"col": "id"},
+  "шаблон": {"col": "шаблон"},
+  "направление": {"col": "направление"},
+  "статья": {"col": "статья"},
+  "код": {"col": "код"},
+  "основание": {"col": "основание"}
+ },
+ "rules": [],
+ "emit": {"schema": "payment_purpose_rule", "schema_version": "1.0", "ttl_sec": 0},
+ "комментарий": "Правила подсказки статьи ДДС по назначению платежа для реестра документов к дозаполнению; дополняются данными заказчика."
+}

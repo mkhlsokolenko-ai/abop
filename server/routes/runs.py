@@ -324,6 +324,26 @@ async def run_start(body: dict, u: dict = Depends(user),
     if not _rate_check(actor):
         obs.inc("abop_rate_limited_total")
         raise HTTPException(429, f"слишком много прогонов: лимит {_USER_RATE_MAX} за {_USER_RATE_WINDOW}с — подождите")
+    # Вложения чата как внешние данные: клиент присылает только id, а оригиналы берём из стора по
+    # владельцу (путь снаружи не принимаем). Дальше они едут с заданием/заявкой/синхронным прогоном.
+    ид_вложений: list[int] = []
+    сырые_вл = (body or {}).get("attachments")
+    if сырые_вл is None:
+        сырые_вл = (body or {}).get("attachment_ids")
+    for x in (сырые_вл if isinstance(сырые_вл, (list, tuple)) else []):
+        if isinstance(x, dict):
+            x = x.get("id")
+        try:
+            ид_вложений.append(int(x))
+        except (TypeError, ValueError):
+            continue
+    _вложения_файлы: list[dict] = []
+    if ид_вложений:
+        from .. import chat_attachments_store as _cas
+        try:
+            _вложения_файлы = await _cas.файлы(_sub(u), ids=ид_вложений)
+        except Exception:  # noqa: BLE001 — без вложений прогон идёт обычным путём
+            _вложения_файлы = []
     # У3 подтверждается В НАЧАЛЕ сценария (PRD, 2.3). Подтверждать последний шаг многосоставной
     # цепочки бессмысленно: к этому моменту всё остальное уже произошло, и «нет» ничего не отменит.
     # Поэтому агент с объявленным необратимым действием не запускается напрямую — рождается заявка
@@ -351,6 +371,7 @@ async def run_start(body: dict, u: dict = Depends(user),
                                 # человек перестаёт видеть в журнале то, что сам же и просил.
                                 "actor": actor, "actor_sub": _sub(u),
                                 "user_context": str((body or {}).get("context") or "")[:_КОНТЕКСТ_ПОЛЬЗОВАТЕЛЯ_МАКС],
+                                "attachments": _вложения_файлы or None,
                                 "deliver_filter": "" if isinstance((body or {}).get("deliver"), bool)
                                                   else str((body or {}).get("deliver") or "").strip()},
                      "html": ("<p>Агент «" + str(agent.get("name") or agent["id"]) + "» содержит "
@@ -420,8 +441,8 @@ async def run_start(body: dict, u: dict = Depends(user),
     _dv = (body or {}).get("deliver")
     deliver_filter = "" if isinstance(_dv, bool) else str(_dv or "").strip()
     use_cache = not bool((body or {}).get("no_cache"))  # {no_cache:true} → форс свежий прогон
-    if user_context or deliver_filter or _data_scope:
-        use_cache = False   # контекст, выбор доставки и предмет работы меняют прогон → кэш обходим
+    if user_context or deliver_filter or _data_scope or _вложения_файлы:
+        use_cache = False   # контекст, доставка, предмет и вложения меняют прогон → кэш обходим
     # идемпотентность: одинаковые сабмиты (юзер+агент[+idempotency_key]) сериализуются per-key lock →
     # второй дождётся первого и заберёт результат из кэша (двойной клик не запускает двойной прогон)
     idem = str((body or {}).get("idempotency_key", "")).strip()
@@ -439,6 +460,7 @@ async def run_start(body: dict, u: dict = Depends(user),
                                       family=str(agent.get("family") or ""),
                                       payload={"contract_audit_id": agent.get("contract_audit_id") or audit_id,
                                                "use_cache": use_cache, "user_context": user_context,
+                                               "attachments": _вложения_файлы or None,
                                                "deliver_filter": deliver_filter, "data_scope": _data_scope,
                                                "budget": _budget or None,
                                                "limits": _run_limits or None,
@@ -473,7 +495,7 @@ async def run_start(body: dict, u: dict = Depends(user),
                                       use_cache=use_cache, data_scope=_data_scope,
                                       budget=_budget or None, limits=_run_limits or None,
                                       user_context=user_context, deliver_filter=deliver_filter,
-                                      llm_key=_key or None,
+                                      llm_key=_key or None, вложения=_вложения_файлы or None,
                                       из_канала=str(u.get("channel") or ""))
     return JSONResponse({"run_id": out["saved"]["id"], **out["result"]}, status_code=201)
 

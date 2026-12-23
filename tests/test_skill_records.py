@@ -46,6 +46,26 @@ def _в_памяти(monkeypatch):
     return dr
 
 
+def test_инфраструктура_из_расчёта_с_правом_записи(monkeypatch):
+    store = _в_памяти(monkeypatch)
+    contract = {"bundle": {"capability_request": {"modules": [{"id": "pm_infra_plan", "access": "write"}]}}}
+    result = {"capex": 0, "monthly_opex": 25, "tco_5year": 1500, "deployment_type": "cloud", "currency": "USD"}
+    r = {"skill": "infra-planner", "structured": {"intake_id": "wrong", "capex": 500}, "tool_calls": [
+        {"tool": "data_get", "args": {"entity": "pm_assessment", "id": "asm-a"}},
+        {"tool": "mcp:mira-calc:infra_plan", "args": {"model": {"name": "x", "token": "не копировать"}},
+         "конверт": {"result": result, "артефакты": [{"id": "art-1"}]}}]}
+    assert not asyncio.run(sr.sink([r], contract=None))[0]["ids"]
+    for value in (None, True, float("nan"), -1, "25"):
+        result["monthly_opex"] = value
+        assert not asyncio.run(sr.sink([r], contract=contract))[0]["ids"]
+    result["monthly_opex"] = 25
+    чек = asyncio.run(sr.sink([r], contract=contract))[0]
+    assert чек["ids"] == ["inf-a"] and чек["расчёт"] == result
+    rec = store.get("pm_infra_plan", "inf-a")
+    assert rec["capex"] == 0 and rec["artifact_id"] == "art-1" and "не копировать" not in str(rec)
+    assert sr._заявка({}, [{"tool": "data_get", "args": {"entity": "pm_infra_plan", "id": rec["id"]}}]) == "a"
+
+
 def _конверт(баллы: dict | None = None, квадрант: str = "mp") -> dict:
     """Ответ mira-calc:initiative_score (glue.js: инициатива) с метаданными конверта."""
     к = dict(БАЛЛЫ, **(баллы or {}))
@@ -96,7 +116,8 @@ def _sink(*результаты, контракт=КОНТРАКТ, trace_id="ru
 def test_оценка_кладётся_числами_конверта_а_не_слов_модели(monkeypatch):
     dr = _в_памяти(monkeypatch)
     чеки = _sink(_оценщик(сумма=26), {"skill": "devils-advocate"})       # сумма в JSON завышена моделью
-    assert чеки == [{"skill": "idea-scorer", "entity": "pm_assessment", "ids": ["asm-pm-002"], "заметка": "оценка"}]
+    assert чеки == [{"skill": "idea-scorer", "entity": "pm_assessment", "ids": ["asm-pm-002"],
+                     "заметка": "оценка", "вердикт": "доработать"}]
     за = dr.get("pm_assessment", "asm-pm-002")
     assert (за["id"], за["intake_id"], за["сумма"], за["инициатива"]) == ("asm-pm-002", "pm-002", 20, НАЗВАНИЕ)
     assert за["критерии"] == БАЛЛЫ and [о["код"] for о in за["оценки"]] == [код for _, код in МЕТКИ]

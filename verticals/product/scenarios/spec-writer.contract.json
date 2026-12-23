@@ -1,0 +1,15 @@
+{
+  "capability_request":{
+    "schema":"luda.capability_request/1.0","audit_id":"product-spec-2026","family":"product","segment":"Постановка требований и подготовка задач",
+    "skills":[{"id":"bft-draft"},{"id":"user-stories"},{"id":"spec-reviewer"},{"id":"agent-design-writer"},{"id":"to-tickets"}],
+    "modules":[{"id":"Заявки · pm_intake","access":"read"},{"id":"Досье · pm_opportunity","access":"read"},{"id":"Оценки · pm_assessment","access":"read"},{"id":"Планы · pm_infra_plan","access":"read"},{"id":"Задачи · issue","access":"read"}],"evidence":[]
+  },
+  "deployment_contract":{
+    "schema":"luda.deployment_contract/1.0","audit_id":"product-spec-2026","segment":"Постановка требований и подготовка задач",
+    "autonomy_level":"A1","criticality":"T2","limiting_axis":"Требования и задачи утверждает человек",
+    "hitl_points":[{"id":"согласовать-требования"},{"id":"подтвердить-задачи"}],
+    "boundaries":["Не создавать задачи в трекере без подтверждения и права записи", "Отсутствующее решение не считать положительным"]
+  },
+  "baseline_measurement":{"schema":"luda.baseline_measurement/1.0","audit_id":"product-spec-2026","methodology_version":"2026.12-spec","metrics":{},"как_измерено":"До первого прогона базовая линия не измерена"},
+  "evidence_pack":[]
+}
