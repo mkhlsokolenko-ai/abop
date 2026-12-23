@@ -781,6 +781,10 @@
 ],
 [
 "GET",
+"/api/office-map/execution"
+],
+[
+"GET",
 "/api/onboarding/inventory"
 ],
 [

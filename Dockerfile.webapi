@@ -40,6 +40,9 @@ COPY scripts ./scripts
 COPY ops ./ops
 # руководства поставки — отдаются по /guide и открываются из «Помощи»
 COPY docs/guide ./docs/guide
+COPY docs/execution/ABOP_Mindmap.html docs/execution/board.csv docs/execution/tasks.json docs/execution/Office.md docs/execution/progress.py ./docs/execution/
+COPY docs/execution/progress/ ./docs/execution/progress/
+COPY docs/execution/office/work.json docs/execution/office/gaps.json ./docs/execution/office/
 
 EXPOSE 8091
 CMD ["uvicorn", "server.web_api:app", "--host", "0.0.0.0", "--port", "8091"]

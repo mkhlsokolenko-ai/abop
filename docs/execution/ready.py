@@ -1,12 +1,15 @@
 """Read board.csv and tasks.json, validate the work queue and show assignable tasks."""
-import csv, json, sys
+import json, sys
 from pathlib import Path
 from graphlib import TopologicalSorter
 root = Path(__file__).resolve().parent
-tasks = json.loads((root / "tasks.json").read_text(encoding="utf-8"))
+from progress import program, snapshot
+tasks = program(root)
+assigned = {t["id"]: t["assigned"] for t in tasks if "assigned" in t}
+if (root / "office/gaps.json").exists():
+    assigned.update({g["id"]: g["owner"] for g in json.loads((root / "office/gaps.json").read_text(encoding="utf-8"))})
 by_id = {t["id"]: t for t in tasks}
-from progress import snapshot
-rows = snapshot(root)
+rows = snapshot(root, extended=True)
 board = {r["id"]: r for r in rows}
 if len(rows) != len(board) or set(board) != set(by_id) or len(tasks) != len(by_id):
     sys.exit("Проверьте состав ID и повторы")
@@ -44,8 +47,11 @@ for k in order:
         ready.append(k)
 ready = sorted((k for k in ready if by_id[k]["lock"] not in occupied),key=lambda k: by_id[k]["rank"])
 print("Принято",len(done),"из",len(tasks),"· Можно выдать",len(ready))
+for k in order:
+    if board[k]["status"] in {"REVIEW", "ACTIVE"}:
+        print(board[k]["status"], k, board[k]["owner"], board[k]["evidence"])
 for k in ready:
     t = by_id[k]
-    print(k,t["priority"],t["urgency"],"·",t["title"])
+    print(k,t["priority"],t["urgency"],"·",t["title"], assigned.get(k,t["role"]))
 for k in blocked:
     print("BLOCKED",k)

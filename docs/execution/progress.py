@@ -17,17 +17,41 @@ FIELDS = ("owner", "revision", "reviewer", "evidence", "blocker", "permit_ref")
 STATES = ("TODO", "ACTIVE", "BLOCKED", "REVIEW", "DONE")
 
 
-def snapshot(root=ROOT, changes=None):
-    tasks = json.loads((root / "tasks.json").read_text(encoding="utf-8"))
+def program(root=ROOT):
+    extra = root / "office/work.json"
+    base = json.loads((root / "tasks.json").read_text(encoding="utf-8"))
+    return base + (json.loads(extra.read_text(encoding="utf-8")) if extra.exists() else [])
+
+
+def records(root, extended):
+    folder = root / "progress"
+    paths = list(folder.glob("*.json"))
+    if extended:
+        paths += list((folder / "office").glob("*.json"))
+    result = {}
+    for p in paths:
+        if p.stem.startswith("OFF-") != (p.parent.name == "office"):
+            raise ValueError(f"{p.stem} — неверный каталог")
+        result[p.stem] = json.loads(p.read_text(encoding="utf-8"))
+    return result
+
+
+def snapshot(root=ROOT, changes=None, *, extended=False):
+    tasks = program(root) if extended else json.loads((root / "tasks.json").read_text(encoding="utf-8"))
     index = {t["id"]: t for t in tasks}
     with (root / "board.csv").open(encoding="utf-8-sig", newline="") as f:
         rows = list(csv.DictReader(f, delimiter=";"))
+    if extended:
+        for t in tasks:
+            if "office" in t:
+                row = {key: t.get(key, "") for key in rows[0]}
+                row.update(status="TODO", depends_on=" ".join(t["depends_on"]))
+                rows.append(row)
     board = {r["id"]: r for r in rows}
     if set(index) != set(board) or len(board) != len(rows) or len(index) != len(tasks):
         raise ValueError("ID задач и доски не совпадают")
     if changes is None:
-        changes = {p.stem: json.loads(p.read_text(encoding="utf-8"))
-                   for p in (root / "progress").glob("*.json")}
+        changes = records(root, extended)
     for k, values in changes.items():
         if (k not in board or not isinstance(values, dict) or "status" not in values
                 or set(values) - {"status", *FIELDS}
@@ -81,11 +105,10 @@ def atomic(path, text):
 
 
 def update(root, key, state, fields):
-    current = {row["id"]: row for row in snapshot(root)}
+    current = {row["id"]: row for row in snapshot(root, extended=True)}
     if key not in current or state not in STATES:
         raise ValueError("Неизвестная задача или статус")
-    changes = {p.stem: json.loads(p.read_text(encoding="utf-8"))
-               for p in (root / "progress").glob("*.json")}
+    changes = records(root, True)
     old = current[key]
     values = {"status": state}
     for field in FIELDS:
@@ -96,10 +119,12 @@ def update(root, key, state, fields):
     if state != "BLOCKED":
         values["blocker"] = ""
     changes[key] = values
-    snapshot(root, changes)
-    atomic(root / "progress" / (key + ".json"),
+    snapshot(root, changes, extended=True)
+    folder = root / "progress" / ("office" if key.startswith("OFF-") else "")
+    folder.mkdir(parents=True, exist_ok=True)
+    atomic(folder / (key + ".json"),
            json.dumps(values, ensure_ascii=False, indent=2) + "\n")
-    return snapshot(root)
+    return snapshot(root, extended=True)
 
 
 def remote(branch):
@@ -117,7 +142,7 @@ def remote(branch):
             raise ValueError("План изменён. Обновите копию пакета")
     names = git("ls-tree", "-r", "--name-only", rev, "--", "progress/").decode().splitlines()
     changes = {Path(p).stem: json.loads(git("show", rev + ":" + prefix + p))
-               for p in names if p.endswith(".json")}
+               for p in names if p.endswith(".json") and "/" not in p}
     return snapshot(changes=changes)
 
 
@@ -180,8 +205,8 @@ def main():
         print(csv_text(rows), end="")
         return
     rows = update(ROOT, args.id, args.status, vars(args))
-    local_js(rows)
-    print("progress/" + args.id + ".json", args.status,
+    local_js([r for r in rows if not r["id"].startswith("OFF-")])
+    print("progress/" + ("office/" if args.id.startswith("OFF-") else "") + args.id + ".json", args.status,
           "· принято", sum(r["status"] == "DONE" for r in rows))
 
 

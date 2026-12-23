@@ -128,6 +128,18 @@ async def shell():
     return FileResponse(Path(__file__).resolve().parents[2] / 'server' / 'office_map.html', headers=HEADERS)
 
 
+@router.get('/api/office-map/execution')
+async def execution(diagram: bool = False, sub: str = Depends(editor)):
+    from .. import office_execution
+    try:
+        if diagram:
+            from fastapi.responses import PlainTextResponse
+            return PlainTextResponse((office_execution.ROOT / 'ABOP_Mindmap.html').read_text('utf8'), headers=HEADERS)
+        return JSONResponse(await office_execution.current(), headers=HEADERS)
+    except (ValueError, KeyError, TypeError, OSError, ImportError) as exc:
+        raise HTTPException(503, 'Проверьте комплект исполнения Office') from exc
+
+
 @router.get('/api/office-map')
 async def read_map(sub: str = Depends(editor)):
     async with db._conn() as conn:
