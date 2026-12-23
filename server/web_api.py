@@ -499,6 +499,7 @@ from .routes import control as _routes_control  # noqa: E402
 # Агент тактического бэклога: сверяет сделанное с поручённым и закрывает задачи по объявленному DoD
 # (ADR-067). Разбор ничего не меняет, применение — отдельной ручкой.
 from .routes import backlog as _routes_backlog  # noqa: E402
+from .routes import office_map as _office_map  # noqa: E402
 
 app.include_router(_routes_data.router)
 app.include_router(_routes_rules.router)
@@ -514,6 +515,7 @@ from .routes import push as _routes_push  # noqa: E402
 app.include_router(_routes_push.router)
 app.include_router(_routes_control.router)
 app.include_router(_routes_backlog.router)
+app.include_router(_office_map.router)
 
 # Входящие и здоровье связей: решения человека и происхождение данных — на отдельных ручках,
 # потому что это рабочие места, а не врезки в журнал прогонов.
@@ -736,6 +738,7 @@ async def _startup() -> None:
     ape.set_rule_store(rules_store.ЭФФЕКТИВНЫЕ)
     await run_cache_store.init()
     await hitl_store.init()
+    await _office_map.init()
     await backlog_store.init()        # память связок «прогон ↔ задача ↔ эпик» (ADR-067)
     await finding_store.init()
     await blackboard.init()               # доска прогона: общая память ветвей с авторством

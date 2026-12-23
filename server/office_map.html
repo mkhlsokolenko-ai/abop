@@ -1,0 +1,101 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>ABOP / AI Office · Карта продукта</title>
+<style>
+:root{color-scheme:light;--bg:#f4f5f2;--paper:#fff;--ink:#172e2b;--muted:#506661;--line:#d7dfdc;--accent:#086655;--tint:#d9f3ea}
+:root.dark{color-scheme:dark;--bg:#101918;--paper:#182623;--ink:#eff9f5;--muted:#aec4bc;--line:#354742;--accent:#86ebc9;--tint:#24483f}
+*{box-sizing:border-box}body{margin:auto;max-width:1480px;padding:24px clamp(14px,4vw,70px);background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}header,nav,.row{display:flex;align-items:center;gap:9px;flex-wrap:wrap}header{border-bottom:1px solid var(--line);padding-bottom:18px}strong{font-size:21px;letter-spacing:-1px}small,label,p{color:var(--muted)}small,.code{font:13px/1.6 ui-monospace,monospace}.push{margin-right:auto}h1{font-size:clamp(34px,5vw,68px);letter-spacing:-.055em;line-height:1.04;margin:36px 0 16px}h1 span{color:var(--accent)}button,input,textarea,select{font:inherit;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:9px 13px;max-width:100%}button{cursor:pointer}button:hover,button[aria-pressed=true]{border-color:var(--accent);background:var(--tint)}.primary,.primary:hover{color:var(--paper);background:var(--accent)}button:disabled{opacity:.5;cursor:default}.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:26px 0}.phase{text-align:left;padding:20px;display:grid;grid-template-rows:auto 1fr auto auto;gap:10px;border-radius:18px}.phase b{font-size:20px;line-height:1.2}.rail{height:5px;border-radius:4px;background:var(--line)}.rail i{display:block;background:var(--accent);height:100%;border-radius:4px}nav{margin:18px 0}#q{flex:1;min-width:170px}.box{background:var(--paper);border:1px solid var(--line);border-radius:16px;overflow:auto}table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:14px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:13px;color:var(--muted)}td button{border:0;padding:0;text-align:left;font-weight:600;overflow-wrap:anywhere}td small{display:block;margin-top:5px}.pill{display:inline-block;background:var(--tint);padding:4px 10px;border-radius:20px;white-space:nowrap}dialog{background:var(--paper);color:var(--ink);margin:0 0 0 auto;max-height:100dvh;height:100dvh;width:min(580px,100%);max-width:100%;border:0;padding:26px}dialog::backdrop{background:#071d20aa}label{display:block;margin:11px 0;flex:1;min-width:115px}label>*{display:block;width:100%;margin-top:5px}textarea{resize:vertical;min-height:74px}pre{white-space:pre-wrap;overflow-wrap:anywhere}details,article{padding:18px;border-bottom:1px solid var(--line)}summary{cursor:pointer}#err{color:var(--ink);background:var(--tint)}a{color:var(--accent)}@media(max-width:900px){.grid{grid-template-columns:1fr 1fr}}@media(max-width:550px){.phase{padding:12px}.phase b{font-size:16px}.grid{gap:7px}th,td{padding:9px}td:nth-child(n+4),th:nth-child(n+4){display:none}td:nth-child(2){min-width:110px}.pill{white-space:normal;font-size:12px}}
+#epics section{padding:16px;margin:10px 0;overflow-wrap:anywhere}#epics small{display:block;margin-top:6px}
+</style><script type="application/ld+json" id="geo-data">{"@context":"https://schema.org","@type":"Dataset","name":"ABOP → AI Office","inLanguage":"ru","isAccessibleForFree":false}</script></head><body>
+<header><strong>ABOP /</strong><small class="push" id="rev">Карта продукта</small><button id="planner" hidden>AI Dev Fabric</button><button id="theme">Сменить тему</button><button id="json">JSON</button><button id="html">HTML</button><button class="primary" id="add">＋ Идея</button></header>
+<h1>От рабочего места<br>к <span>AI Office</span></h1><p>Статус меняет редактор. Свидетельства из рабочих деревьев доступны в истории.</p>
+<div id="notice" role="status">Загрузка…</div><div class="grid" id="phases"></div><nav id="tabs"></nav><div class="row" id="filters"><input type="search" id="q" placeholder="Поиск по ID, задаче или роли" aria-label="Поиск"><select id="track" aria-label="Направление"></select><select id="status" aria-label="Статус"></select><button id="clear">Сбросить</button></div><p id="count"></p><main class="box" id="list"></main>
+<dialog id="drawer"><form id="edit"><div class="row"><strong id="key" class="push"></strong><button type="button" id="close">Закрыть</button></div><label>Название<input name="title" maxlength="350" required></label><div class="row"><label>Горизонт<select name="horizon"></select></label><label>Приоритет<select name="priority"></select></label><label>Статус<select name="status"></select></label></div><label>Направление<select name="track"></select></label><label>Ответственная роль<input name="owner"></label><label>Описание / гипотеза<textarea name="description"></textarea></label><label>Критерий приёмки<textarea name="acceptance"></textarea></label><label>Зависимости · ID через запятую<input name="deps"></label><label>Источники / DEC / GAP · по одному в строке<textarea name="links"></textarea></label><fieldset><legend>ICE · оценка редактора от 1 до 3</legend><div class="row"><label>Ценность<input name="business" type="number" min="1" max="3"></label><label>Данные<input name="data" type="number" min="1" max="3"></label><label>Готовность команды<input name="readiness" type="number" min="1" max="3"></label><label>Сложность<input name="complexity" type="number" min="1" max="3"></label></div></fieldset><div id="sources"></div><button type="button" id="redmine" hidden>Создать задачу в Redmine</button><label>Обоснование оценки и свидетельства<textarea name="notes"></textarea></label><p id="err" role="alert"></p><button class="primary" id="save">Сохранить</button></form></dialog>
+<dialog id="draft"><div class="row"><strong class="push">AI Dev Fabric · черновик</strong><button id="dismiss">Закрыть</button></div>
+<p>По всей карте, без фильтров. Сначала доступные эпики с высоким ICE, затем по приоритету и ID. Зависимости — в предыдущих спринтах.</p>
+<form id="calculate" class="row"><label>Эпиков на спринт<input id="capacity" type="number" min="1" max="20" value="3" required></label><button class="primary">Рассчитать</button></form>
+<p role="status" id="planStatus"></p><div id="epics"></div></dialog>
+<script type="application/json" id="roadmap-data">null</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), local=location.protocol==='file:', storageKey='abop.map:'+location.pathname;
+const H={H1:'Рабочее место',H2:'Роли и Dev Fabric',H3:'Обучающийся офис',H4:'Цифровые функции'}, S={idea:'◇ Идея',planned:'○ План',active:'▶ В работе',review:'◎ Приёмка',blocked:'⊘ Блокер',done:'✓ Принято'};
+const esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const form=$('edit'), field=n=>form.elements.namedItem(n), original=document.documentElement.cloneNode(true);
+let state,phase='',tab='Задачи',editing,base;
+function options(el,obj){el.innerHTML=Object.entries(obj).map(([v,t])=>`<option value="${esc(v)}">${esc(t)}</option>`).join('')}
+function tracks(){return Object.fromEntries([...new Set(state.items.map(x=>x.track))].sort().map(v=>[v,v]))}
+function draw(){
+ $('rev').textContent=`${local?'Локальная копия':'Общая карта'} / v${state.version}`;
+ $('phases').innerHTML=Object.entries(H).map(([id,title])=>{const a=state.items.filter(x=>x.horizon===id&&x.status!=='idea'),n=a.filter(x=>x.status==='done').length;return `<button class="phase" data-h="${id}" aria-pressed="${phase===id}" title="Принято ${n} из ${a.length} задач, без идей. Нажмите для фильтра."><small>${id} ↗</small><b>${title}</b><span>${n} из ${a.length} принято</span><span class="rail"><i style="width:${100*n/(a.length||1)}%"></i></span></button>`}).join('');
+ $('tabs').innerHTML=['Задачи','Идеи','Ждут ICE','История','GEO / агенты'].map(t=>`<button data-tab="${t}" aria-pressed="${t===tab}">${t}</button>`).join('');
+ const extra=['История','GEO / агенты'].includes(tab);$('filters').style.display=extra?'none':'flex';$('status').hidden=tab==='Идеи'||tab==='Ждут ICE';$('count').textContent='';
+ if(tab==='История'){$('list').innerHTML=state.history.slice().reverse().map(e=>`<details><summary>v${e.version} · ${esc(e.id)} · ${esc(e.actor)} · ${esc(e.at)}</summary><pre>${esc(JSON.stringify({источник:e.source,было:e.before,стало:e.after},null,2))}</pre></details>`).join('')||'<article>Изменений пока нет</article>';return}
+ if(extra){$('list').innerHTML=`<article><strong>GEO · Контекст для генеративных систем</strong><pre>${esc(JSON.stringify(state.geo,null,2))}</pre><p>JSON — полный снимок. На сервере: GET /api/office-map с авторизацией. PATCH принимает {version, item}. При 409 перечитайте состояние и сравните изменения. Не передавайте токен в URL.</p></article>`;return}
+ const a=state.items.filter(x=>(!phase||x.horizon===phase)&&(!$('track').value||x.track===$('track').value)&&(tab==='Ждут ICE'?x.status==='idea'&&!x.ice:tab==='Идеи'?x.status==='idea':!$('status').value||x.status===$('status').value)&&Object.values(x).join(' ').toLowerCase().includes($('q').value.trim().toLowerCase()));
+ if(tab==='Идеи')a.sort((x,y)=>y.score-x.score);
+ $('count').textContent=`Показано: ${a.length} · ${phase||'Все горизонты'}`;
+ $('list').innerHTML='<table><thead><tr><th>ID</th><th>Задача / направление</th><th>Статус</th><th>Роль</th><th>Зависимости</th></tr></thead><tbody>'+a.map(x=>`<tr><td class="code">${esc(x.id)}<small>${esc(x.horizon)} / ${esc(x.priority)}</small></td><td><button data-id="${esc(x.id)}">${esc(x.title)}</button><small>${esc(x.track)} · ${x.ice?`ICE ${Number(x.score).toFixed(1)}/9`:"Без ICE"}</small></td><td><span class="pill">${esc(S[x.status])}</span></td><td>${esc(x.owner)}</td><td>${x.deps.map(d=>`<button data-id="${esc(d)}">${esc(d)}</button>`).join(' ')||'—'}</td></tr>`).join('')+'</tbody></table>';
+}
+async function postOffice(path,data){
+ const token=localStorage.getItem('abop.token');if(!token)throw Error('Требуется вход');
+ const r=await fetch('/api/office-map/'+path,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(data),redirect:'error'});
+ const res=await r.json();if(!r.ok)throw Error(typeof res.detail==='string'?res.detail:'Проверьте вход и данные');return res
+}
+const draft=$('draft'),epics=$('epics'),message=$('planStatus');
+$('dismiss').onclick=()=>draft.close();
+$('planner').onclick=()=>{draft.showModal();$('calculate').requestSubmit()};
+$('capacity').oninput=()=>{epics.replaceChildren();message.textContent='Пересчитайте план'};
+$('calculate').onsubmit=async e=>{
+ e.preventDefault();epics.replaceChildren();message.textContent='Расчёт…';
+ const capacity=$('capacity').valueAsNumber,version=state.version;
+ try{
+ const p=await postOffice('plan',{version,capacity});
+ if(capacity!==$('capacity').valueAsNumber||version!==state.version)return;
+ message.textContent=`Карта v${version} · ${p.sprints.length?'Черновик не сохранён':'Нет доступных эпиков'}`;
+ epics.innerHTML=p.sprints.map((group,i)=>`<h3>Спринт ${i+1}</h3>`+group.map(x=>`<section class="box"><strong>${esc(x.id)} · ${esc(x.title)}</strong><small>${esc(x.track)} · ICE ${x.ice}/9 · Зависимости: ${esc(x.deps.join(', ')||'нет')}</small><ol>${x.tasks.map(t=>`<li>${esc(t)}</li>`).join('')}</ol>${x.dispatchable?`<button data-send="${esc(x.id)}">Создать задачу в Redmine</button>`:'Сначала примите зависимости'}</section>`).join('')).join('')+(p.excluded.length?'<h3>Вне плана</h3>'+p.excluded.map(x=>`<p>${esc(x.id)} · ${esc(x.title)} — ${esc(x.reason)}</p>`).join(''):'');
+ epics.onclick=async event=>{
+ const id=event.target.closest('[data-send]')?.dataset.send;
+ if(!id||!confirm(`Создать одну реальную задачу Redmine для ${id} из версии ${version}? Будут переданы название, ICE, зависимости, приёмка и список работ.`))return;
+ epics.replaceChildren();message.textContent='Отправка…';$('calculate').querySelector('button').disabled=true;
+ try{const res=await postOffice('redmine',{id,version,confirm:true,include_plan:true});message.textContent='Создана задача Redmine #'+res.issue;state=await api();draw()}
+ catch(err){message.textContent+=' '+err.message+'. Обновите карту и проверьте историю.'}
+ finally{$('calculate').querySelector('button').disabled=false}
+ };
+ }catch(err){message.textContent=err.message}
+};
+function openItem(id){const x=state.items.find(i=>i.id===id)||{id:'I-'+crypto.randomUUID(),title:'',status:'idea',priority:'P2',horizon:phase||'H1',track:$('track').value||'AI Office',score:0,owner:'',notes:'',description:'',acceptance:'',deps:[],links:[]};editing=x.id;base=state.version;$('key').textContent=id?x.id:'Новая идея';$('err').textContent='';for(const [k,v] of Object.entries(x))if(field(k))field(k).value=Array.isArray(v)?v.join(k==='deps'?', ':'\n'):v;['business','data','readiness','complexity'].forEach((n,i)=>field(n).value=x.ice?.[i]??'');
+ const sent=state.history.filter(e=>e.id===id&&e.after?.redmine);
+ $('redmine').hidden=local||!id||sent.length>0||!x.ice||!x.acceptance||x.status!=='planned';
+ $('redmine').onclick=async()=>{
+ if(!confirm(`Создать реальную задачу в настроенном проекте Redmine из сохранённой версии ${x.id}? Будут переданы название, ICE, зависимости и критерий приёмки.`))return;
+ $('redmine').disabled=true;try{
+ const res=await postOffice('redmine',{id,version:base,confirm:true});
+ $('redmine').hidden=true;$('err').textContent='Создана задача Redmine #'+res.issue;state=await api();draw()
+ }catch(err){$('err').textContent=err.message}finally{$('redmine').disabled=false}};
+ form.oninput=()=>{$('redmine').hidden=true};
+ $('sources').innerHTML=(sent.length?'<p>Redmine: '+esc(sent.at(-1).after.redmine)+'</p>':'')+state.history.filter(e=>e.id===id&&e.source).reverse().map(e=>`<details><summary>${esc(e.source.title)} · ${esc(e.source.at)}</summary><pre>${esc([e.source.why,...e.source.evidence].join('\n'))}</pre></details>`).join('');$('drawer').showModal()}
+async function api(change){const token=localStorage.getItem('abop.token');if(!token)throw Error('Требуется вход');const r=await fetch('/api/office-map',{method:change?'PATCH':'GET',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:change?JSON.stringify(change):undefined,redirect:'error',cache:'no-store'});if(r.status===404)throw Error('Карта ещё не импортирована.');if(!r.ok)throw Error(r.status===409?'Карта изменилась. Скопируйте правки и обновите страницу для сравнения.':`Ошибка ${r.status}. Проверьте вход, права и поля.`);return r.json()}
+form.onsubmit=async e=>{e.preventDefault();$('save').disabled=true;try{
+ const item={id:editing,...Object.fromEntries(new FormData(form))};const ratings=['business','data','readiness','complexity'].map(k=>{const v=item[k];delete item[k];return Number(v)});
+ if(ratings.some(Boolean)&&!ratings.every(Boolean))throw Error('Для ICE заполните все четыре поля.');
+ item.ice=ratings.every(Boolean)?ratings:null;item.score=item.ice?Number((ratings[0]*(ratings[1]+ratings[2])*(4-ratings[3])/6).toFixed(1)):0;
+ if(item.id.startsWith('I-')&&!item.ice&&item.status!=='idea')throw Error('Перед планированием оцените ICE.');
+ item.deps=item.deps.split(/[,;\s]+/).filter(Boolean);item.links=item.links.split('\n').map(s=>s.trim()).filter(Boolean);
+ if(!item.title.trim()||item.status==='done'&&(!item.acceptance.trim()||!item.links.length))throw Error('Укажите название, для принятой задачи — критерий и ссылку на результат.');
+ const items=new Map(state.items.map(x=>[x.id,x])),before=items.get(editing)||null,seen=new Set(),pending=[...item.deps];while(pending.length){const d=pending.pop();if(!items.has(d)||d===editing)throw Error('Цикл или неизвестная зависимость: '+d);if(!seen.has(d)){seen.add(d);pending.push(...items.get(d).deps)}}
+ if(local){const last=JSON.parse(localStorage.getItem(storageKey)||'null');if(last&&last.version!==base)throw Error('Другая вкладка изменила карту. Сравните правки.');items.set(editing,item);const version=base+1,next={...state,version,items:[...items.values()],history:[...state.history,{version,id:editing,actor:'локально',at:new Date().toISOString(),before,after:item}]};localStorage.setItem(storageKey,JSON.stringify(next));state=next}else state=await api({version:base,item});
+ $('drawer').close();reset();tab=item.status==='idea'?'Идеи':'Задачи';draw();
+ }catch(err){$('err').textContent=err.message}finally{$('save').disabled=false}};
+function reset(){phase='';$('q').value=$('track').value=$('status').value=''}
+function download(html){let text=JSON.stringify(state,null,2);if(html){const doc=original.cloneNode(true);doc.querySelector('#roadmap-data').textContent=text.replaceAll('<','\\u003c');text='<!doctype html>'+doc.outerHTML}const a=document.createElement('a');a.download=`ABOP-v${state.version}.${html?'html':'json'}`;a.href=URL.createObjectURL(new Blob([text],{type:html?'text/html':'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)}
+(async()=>{try{state=local?JSON.parse(localStorage.getItem(storageKey)||$('roadmap-data').textContent):await api();
+ options($('track'),{'':'Все направления',...tracks()});options($('status'),{'':'Все статусы',...S});options(field('track'),tracks());options(field('status'),S);options(field('horizon'),H);options(field('priority'),{P0:'P0',P1:'P1',P2:'P2',P3:'P3'});
+ $('notice').textContent=local?'Локальные изменения хранятся в этом браузере. Для переноса сохраните HTML.':'Общие изменения записываются с историей версий.';
+ $('theme').onclick=()=>document.documentElement.classList.toggle('dark');$('add').onclick=()=>openItem();$('close').onclick=()=>$('drawer').close();$('html').onclick=()=>download(true);$('json').onclick=()=>download(false);$('clear').onclick=()=>{reset();draw()};$('filters').oninput=draw;
+ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const {h,id,tab:t}=b.dataset;if(h){phase=phase===h?'':h;tab='Задачи';draw()}if(t){tab=t;draw()}if(id)openItem(id)});draw();
+ $('planner').hidden=local;
+ if(!local)setInterval(async()=>{if(document.hidden||draft.open||$('drawer').open)return;try{
+ const next=await api();if(next.version>state.version&&!draft.open&&!$('drawer').open){state=next;draw()}
+ $('notice').textContent='Общая карта · обновляется каждые 30 секунд.'
+ }catch(err){$('notice').textContent=err.message}},30000)
+ }catch(err){$('notice').textContent=err.message;if(!local){const a=document.createElement('a');a.href='/';a.textContent=' Войти в ABOP';$('notice').append(a)}}})();
+</script></body></html>
