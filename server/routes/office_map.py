@@ -125,7 +125,7 @@ async def snapshot(conn, version, items, geo):
 
 @router.get('/office-map', include_in_schema=False)
 async def shell():
-    return FileResponse(Path(__file__).parents[1] / 'office_map.html', headers=HEADERS)
+    return FileResponse(Path(__file__).resolve().parents[2] / 'server' / 'office_map.html', headers=HEADERS)
 
 
 @router.get('/api/office-map')
