@@ -42,6 +42,19 @@ CREATE TABLE IF NOT EXISTS families (
     editor      TEXT,
     updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Отдельная таблица: назначение не должно редактироваться через общий app_config.
+CREATE TABLE IF NOT EXISTS kb_collection_grants (
+    tenant TEXT NOT NULL,
+    collection TEXT NOT NULL,
+    family TEXT NOT NULL REFERENCES families(id) ON DELETE CASCADE,
+    agent_id TEXT NOT NULL DEFAULT '',
+    expires_at TIMESTAMPTZ,
+    editor TEXT NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (tenant,collection,family,agent_id),
+    CHECK (agent_id = '' OR expires_at IS NOT NULL)
+);
 """
 
 _MEM: dict[str, dict] = {}
@@ -161,6 +174,10 @@ async def delete(fid: str) -> bool:
     if not cur or cur.get("builtin"):
         return False
     if not _has_pg():
+        from . import kb_grants
+        for key in list(kb_grants._MEM):
+            if key[2] == fid:
+                kb_grants._MEM.pop(key, None)
         _MEM.pop(fid, None)
         return True
     from .db import _conn

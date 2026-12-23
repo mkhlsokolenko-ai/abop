@@ -17,8 +17,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 
 from cli import ape
 
-from .. import access, audit_store, families_store, ika, slava
-from ..deps import _uid_of, can_see_family, require_level, сквозной, user
+from .. import kb_grants, access, audit_store, families_store, ika, slava
+from ..deps import уровень_не_ниже, _uid_of, can_see_family, require_level, сквозной, user
 
 router = APIRouter()
 
@@ -30,11 +30,14 @@ BIZ_FAMILIES = {"analytics", "finance", "credit", "architecture", "management", 
 @router.get("/api/family/collections")
 async def family_collections(u: dict = Depends(user)) -> dict:
     """Коллекции sLAVA (в т.ч. slava_fam_<family>) + доступность текущему отделу (ABAC)."""
-    try:
-        cols = await slava.collections()
-    except Exception as ex:  # noqa: BLE001
-        raise HTTPException(502, f"sLAVA недоступна: {ex}")
-    return {"collections": cols, "department": u.get("department")}
+    return await kb_grants.catalog(u.get("department"), уровень_не_ниже(u, "admin"))
+
+
+@router.put("/api/family/collections/grants")
+async def collection_grant(body: dict, u: dict = Depends(user)) -> dict:
+    """Выдать, обновить срок или отозвать одно дополнительное право чтения."""
+    require_level(u, "admin")
+    return await kb_grants.change(body, str(u.get("sub") or u.get("name") or "admin"))
 
 
 @router.post("/api/family/seed")
@@ -169,7 +172,12 @@ async def family_query(body: dict, u: dict = Depends(user)) -> dict:
         await access.audit_denial(u.get("name") or u.get("sub") or "dev", u.get("department"),
                                   slava.fam_collection(family), "family.query", "отдел ≠ семья")
         raise HTTPException(403, f"нет доступа к корпусу семьи «{family}» (изоляция знания)")
-    col = slava.fam_collection(family)
+    col = body.get("collection", slava.fam_collection(family))
+    if col == slava.fam_collection(family) and not await kb_grants.own_allowed(family):
+        raise HTTPException(403, "Источник не настроен или владелец неоднозначен")
+    if col != slava.fam_collection(family) and (
+            not isinstance(col, str) or col not in await kb_grants.extra(family)):
+        raise HTTPException(403, "Источник не подключён к отделу")
     try:
         res = await slava.query(col, q, top_k=int((body or {}).get("top_k") or 5), tenant="abop")
     except Exception as ex:  # noqa: BLE001
@@ -225,6 +233,10 @@ async def family_save(body: dict, u: dict = Depends(user), request: Request = No
     fid = _re.sub(r"[^a-z0-9_-]", "", str((body or {}).get("id") or "").strip().lower())
     if not fid:
         raise HTTPException(422, "нужен id семьи (slug a-z0-9_-)")
+    if slava.fam_collection(fid) == "slava_fam_shared" or any(
+            row["id"] != fid and slava.fam_collection(row["id"]) == slava.fam_collection(fid)
+            for row in await families_store.all()):
+        raise HTTPException(409, "Имя корпуса уже занято или зарезервировано")
     existing = await families_store.get(fid)
     kind = "custom" if not existing else (existing.get("kind") or "custom")
     editor = u.get("name") or u.get("sub") or "dev"

@@ -39,7 +39,7 @@ from . import personal_kb, process_store, report_compose, report_store, run_cach
 from . import run_parts_store
 from . import run_queue
 from . import run_store, runner, schema_store, skill_records, skill_store, skill_templates, skill_tools
-from . import slava, systems_store
+from . import kb_grants, slava, systems_store
 from .config import settings
 from .report_context import _labels_ctx, _report_context
 
@@ -121,7 +121,7 @@ def _personal_fn(actor_sub: str, skill_schemas: dict):
     return _fn
 
 
-def _agent_knowledge_fn(agent: dict, actor: str):
+def _agent_knowledge_fn(agent: dict, actor: str, used_extra=None):
     """Собрать knowledge_fn для прогона: RAG-запрос к корпусам знаний (sLAVA) с ABAC-гейтом.
 
     Корпусов может быть НЕСКОЛЬКО: агент «Управляющий графиком» цитирует и внутренний регламент
@@ -152,24 +152,48 @@ def _agent_knowledge_fn(agent: dict, actor: str):
                    if not (сем and fam != "*" and not access.can_reach_family(fam, сем))]
     отказано = [кол for кол, сем, _k, _п in корпуса
                 if сем and fam != "*" and not access.can_reach_family(fam, сем)]
-    if not разрешённые:
-        async def _denied(sid, entities, hint: str = ""):
-            await access.audit_denial(actor, fam_key, отказано[0], "knowledge",
-                                      "семья без доступа к корпусу")
-            return []
-        return _denied
 
     async def _kfn(sid, entities, hint: str = ""):
         # запрос из методики навыка (домен-релевантный) + сущности — иначе sLAVA отсекает по релевантности
         q = ((hint or "")[:400] + " " + " ".join(entities)).strip() or f"нормы для {sid}"
         куски = []
-        for кол, _сем, k, подпись in разрешённые:
-            if отказано:
-                await access.audit_denial(actor, fam_key, отказано[0], "knowledge",
-                                          "семья без доступа к корпусу")
-                отказано.clear()
+        # Доверяем владельцу фактического индекса, а не произвольному corpus.family.
+        if not kb_grants.enabled() or not fam or fam == "*":
+            return []
+        if not access.can_reach_family(fam, fam):
+            return []
+        aid = agent.get("id") or ""
+        own = slava.fam_collection(fam)
+        try:
+            extras = await kb_grants.extra(fam, aid)
+        except Exception:
+            extras = set()  # недоступный реестр не расширяет права
+        selected = {c for c, _, _, _ in разрешённые}
+        plan = разрешённые + [(c, None, 4, "Дополнительный источник · " + c)
+                             for c in sorted(extras - selected)]
+        if отказано:
+            await access.audit_denial(actor, fam_key, отказано[0], "knowledge",
+                                      "семья без доступа к корпусу")
+            отказано.clear()
+        for кол, _сем, k, подпись in plan:
+            # PMBOK в опубликованном графе management — исходный свод этой роли.
+            if кол == own and not await kb_grants.own_allowed(fam):
+                continue
+            base = (кол == own or
+                    (fam == "management" and кол == "slava_pm_body" and кол in selected))
+            if not base and кол not in extras:
+                await access.audit_denial(actor, fam_key, кол, "knowledge", "нет назначения")
+                continue
             try:
+                if not base:
+                    if кол not in await kb_grants.extra(fam, aid):
+                        continue
+                    if used_extra is not None:
+                        used_extra.add(кол)
                 res = await slava.query(кол, q, top_k=k, tenant="abop")
+                # Внешний запрос может пережить отзыв или истечение срока.
+                if not base and кол not in await kb_grants.extra(fam, aid):
+                    continue
             except Exception:  # noqa: BLE001 — корпус недоступен → без него, прогон не падает
                 continue
             for s in (res.get("sources") or []):
@@ -2583,10 +2607,19 @@ async def _execute_agent_run(agent: dict, contract: dict, started_by: str, *, st
     blocked, data_denied = await _gate_agent_data(agent, fam_key, started_by)  # ABAC на данных
     # КЭШ результатов (multi-user): тот же агент+данные+конфиг → отдаём сохранённый вывод без LLM/доставки.
     _cache_key = None
+    _used_extra = set()
+    try:
+        _allow_reuse = kb_grants.enabled() and not await kb_grants.extra(
+            agent.get("family"), agent.get("id"))
+    except Exception:
+        _allow_reuse = False
     if use_cache and os.getenv("ABOP_RUN_CACHE", "1") != "0":
         try:
-            _cache_key = _run_cache_key(agent)
-            _cached = await run_cache_store.get(_cache_key)
+            # Не выдавать сохранённый результат вместо прогона с дополнительным контекстом.
+            _cached = None
+            if _allow_reuse:
+                _cache_key = "kb-v1:" + _run_cache_key(agent)
+                _cached = await run_cache_store.get(_cache_key)
         except Exception:  # noqa: BLE001 — кэш опционален
             _cache_key, _cached = None, None
         if _cached:
@@ -2874,7 +2907,7 @@ async def _execute_agent_run(agent: dict, contract: dict, started_by: str, *, st
     # Ключ частей — задание, а у шага цепочки — задание+шаг: параллельные ветви одной цепочки
     # делят job_id, и без разделения ветви затирали бы части друг друга (одинаковый навык,
     # разные входы), а завершение любой ветви гасило бы кэш соседних ещё работающих.
-    _pk = parts_key or job_id
+    _pk = (parts_key or job_id) if _allow_reuse else None
     if _pk:
         _rev = run_parts_store.rev_of(agent)
         try:
@@ -2920,7 +2953,8 @@ async def _execute_agent_run(agent: dict, contract: dict, started_by: str, *, st
             _resume_metrics = None
 
         async def _save_part(skill: str, res: dict) -> None:
-            await run_parts_store.save(_pk, skill, res, rev=_rev)
+            if not _used_extra:
+                await run_parts_store.save(_pk, skill, res, rev=_rev)
 
         _parts = {"done": _done, "save": _save_part}
 
@@ -2963,7 +2997,7 @@ async def _execute_agent_run(agent: dict, contract: dict, started_by: str, *, st
                                    load_body=ape.load_skill_body,
                                    chat_fn=_chat_прогон, blocked_entities=blocked, data_scope=data_scope,
                                    budget=budget,
-                                   knowledge_fn=_agent_knowledge_fn(agent, started_by),
+                                   knowledge_fn=_agent_knowledge_fn(agent, started_by, _used_extra),
                                    personal_fn=_personal_fn(started_by_sub, _skill_schemas),
                                    skill_schemas=_skill_schemas,
                                    findings_context=_ctx, user_context=user_context,
@@ -3068,7 +3102,7 @@ async def _execute_agent_run(agent: dict, contract: dict, started_by: str, *, st
             }
     # Обогащение находок НОРМАМИ из корпуса семьи (sLAVA): запрос ПО ТЕКСТУ находки (специфичный →
     # sLAVA-retrieval срабатывает, в отличие от generic per-skill). Так объяснение получает реальную норму.
-    kfn = _agent_knowledge_fn(agent, started_by)
+    kfn = _agent_knowledge_fn(agent, started_by, _used_extra)
     if kfn and isinstance(result.get("findings"), list):
         enriched = 0
         for f in result["findings"][:10]:
@@ -3256,7 +3290,7 @@ async def _execute_agent_run(agent: dict, contract: dict, started_by: str, *, st
                   ms=round(_dur * 1000, 1), findings=_ft, soft_errors=(_soft or None))
     await langfuse_trace.emit_run(_trace, saved["id"], agent, result)  # LLM-трейс (best-effort, no-op без ключей)
     # Сохранить результат в кэш (multi-user): без волатильных/побочных полей (доставку не кэшируем).
-    if _cache_key:
+    if _cache_key and not _used_extra:
         try:
             _volatile = {"trace_id", "started_by", "cached", "delivery", "delivery_error",
                          "trigger", "soft_errors"}

@@ -3160,9 +3160,86 @@
               <button sc-camel-on-click="{{ kbSoon }}" title="Свои коннекторы (HTTP / MCP) — фаза 3 §5.14: кнопка станет живой вместе с ручками создания" style="padding: 10px 16px; border: none; border-radius: 10px; background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff; font-size: 12.5px; font-weight: 700; cursor: pointer;">＋ Создать коннектор</button>
             </div>
 
+            <!-- Реальные коллекции. Векторное хранилище и сервис поиска — отдельные поля. -->
+            <div id="kb-catalog" style="display:flex;flex-direction:column;gap:12px;min-width:0;">
+              <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+                <b style="font-size:18px;color:var(--ink);">Коллекции · {{ kbCount }}</b>
+                <span style="flex:1;"></span>
+                <input type="search" value="{{ kbFilter }}" onChange="{{ kbFind }}" placeholder="Название, база или отдел" aria-label="Поиск коллекции" style="width:260px;max-width:100%;padding:9px 12px;border:1px solid var(--w12);border-radius:9px;background:var(--w4);color:var(--ink);" />
+                <button onClick="{{ kbReload }}" style="padding:9px 14px;border:1px solid var(--w12);background:var(--w5);border-radius:9px;color:var(--ink);cursor:pointer;">Обновить</button>
+              </div>
+              <sc-if value="{{ kbWarningOn }}"><div role="status" style="font-size:13px;color:var(--err-ink);">{{ kbWarning }}</div></sc-if>
+              <div style="border:1px solid var(--w12);border-radius:13px;overflow:auto;">
+                <div style="min-width:715px;">
+                  <div style="display:grid;grid-template-columns:{{ kbGrid }};align-items:center;gap:12px;padding:12px 16px;background:var(--w5);font-size:11.5px;font-weight:600;color:var(--w55);">
+                    <span>Коллекция</span><span>Хранилище</span><span>Доступ через</span><span>Векторы</span><span>Подключение</span><span></span>
+                  </div>
+                  <sc-for list="{{ kbRows }}" as="c" hint-placeholder-count="5">
+                    <button onClick="{{ c.open }}" style="width:100%;text-align:left;display:grid;grid-template-columns:{{ kbGrid }};align-items:center;gap:12px;padding:14px 16px;background:{{ c.bg }};border:0;border-top:1px solid var(--w10);cursor:pointer;font-size:13px;color:var(--w72);">
+                      <span style="display:flex;flex-direction:column;min-width:0;gap:4px;">
+                        <b style="color:var(--ink);overflow-wrap:anywhere;">{{ c.name }}</b><span style="color:var(--w55);font-size:11.5px;">{{ c.scope }}</span>
+                      </span>
+                      <span>{{ c.storage }}</span><span>{{ c.service }}</span>
+                      <span style="font:12px 'JetBrains Mono',monospace;">{{ c.size }}</span>
+                      <span>{{ c.access }}</span><span style="font-size:20px;color:var(--w45);">›</span>
+                    </button>
+                  </sc-for>
+                </div>
+                <sc-if value="{{ kbEmpty }}"><div style="padding:20px 16px;color:var(--w55);font-size:13px;">{{ kbEmptyLine }}</div></sc-if>
+              </div>
+              <span style="font-size:12px;line-height:1.55;color:var(--w55);">sLAVA отвечает за поиск. В столбце «Хранилище» указана база индекса. Личное пространство и память отдела не раздаются через этот каталог.</span>
+            </div>
+            <sc-if value="{{ kbDrawer }}" hint-placeholder-val="{{ false }}">
+              <div style="position:fixed;inset:0;z-index:95;display:flex;justify-content:flex-end;">
+                <div onClick="{{ kbClose }}" style="position:absolute;inset:0;background:var(--scrim);backdrop-filter:blur(5px);"></div>
+                <div role="dialog" aria-modal="true" aria-label="Подключение коллекции" style="position:relative;width:540px;max-width:96vw;height:100%;box-sizing:border-box;overflow-y:auto;background:var(--bg2);border-left:1px solid var(--w10);padding:24px;animation:ab-slide-in .28s cubic-bezier(.4,0,.2,1);color:var(--ink);display:flex;flex-direction:column;gap:17px;">
+                  <div style="display:flex;align-items:center;gap:14px;justify-content:space-between;">
+                    <span style="font:11px 'JetBrains Mono',monospace;letter-spacing:1px;color:var(--w55);">БАЗА ЗНАНИЙ / ДОСТУП НА ЧТЕНИЕ</span>
+                    <button id="kb-close" onClick="{{ kbClose }}" aria-label="Закрыть" style="border:1px solid var(--w12);color:var(--ink);background:var(--w5);border-radius:8px;cursor:pointer;padding:7px 10px;">✕</button>
+                  </div>
+                  <div><b style="font-size:22px;overflow-wrap:anywhere;">{{ kbTitle }}</b><div style="font-size:13px;margin-top:8px;color:var(--w62);">{{ kbMeta }}</div></div>
+                  <div style="border-radius:10px;padding:14px;background:var(--w5);font-size:13px;line-height:1.55;">{{ kbRuleLine }}</div>
+                  <sc-if value="{{ kbCanEdit }}">
+                    <div style="display:flex;flex-direction:column;gap:12px;">
+                      <b>Подключить источник</b>
+                      <label style="display:grid;gap:6px;font-size:12px;color:var(--w62);">Получатель
+                        <sc-raw-select value="{{ kbKind }}" onChange="{{ kbSetKind }}" style="box-sizing:border-box;min-width:0;width:100%;padding:11px 12px;color:var(--ink);background:var(--s60);border:1px solid var(--w12);border-radius:9px;font-size:13px;"><option value="family">Семья / отдел</option><option value="agent">Отдельный агент · временно</option></sc-raw-select>
+                      </label>
+                      <label style="display:grid;gap:6px;font-size:12px;color:var(--w62);">Семья / отдел
+                        <sc-raw-select value="{{ kbFamily }}" onChange="{{ kbSetFamily }}" style="box-sizing:border-box;min-width:0;width:100%;padding:11px 12px;color:var(--ink);background:var(--s60);border:1px solid var(--w12);border-radius:9px;font-size:13px;"><option value="">Выберите отдел</option><sc-for list="{{ kbFamilies }}" as="f"><option value="{{ f.id }}">{{ f.name }}</option></sc-for></sc-raw-select>
+                      </label>
+                      <sc-if value="{{ kbIsAgent }}">
+                        <label style="display:grid;gap:6px;font-size:12px;color:var(--w62);">Версия агента
+                          <sc-raw-select value="{{ kbAgent }}" onChange="{{ kbSetAgent }}" style="box-sizing:border-box;min-width:0;width:100%;padding:11px 12px;color:var(--ink);background:var(--s60);border:1px solid var(--w12);border-radius:9px;font-size:13px;"><option value="">{{ kbAgentHint }}</option><sc-for list="{{ kbAgents }}" as="a"><option value="{{ a.id }}">{{ a.label }}</option></sc-for></sc-raw-select>
+                        </label>
+                      </sc-if>
+                      <label style="display:grid;gap:6px;font-size:12px;color:var(--w62);">Срок с момента подключения
+                        <sc-raw-select value="{{ kbDuration }}" onChange="{{ kbSetDuration }}" style="box-sizing:border-box;min-width:0;width:100%;padding:11px 12px;color:var(--ink);background:var(--s60);border:1px solid var(--w12);border-radius:9px;font-size:13px;"><sc-for list="{{ kbPeriods }}" as="o"><option value="{{ o.value }}">{{ o.label }}</option></sc-for></sc-raw-select>
+                      </label>
+                      <span style="font-size:12px;color:var(--w55);line-height:1.5;">{{ kbHint }}</span>
+                      <button onClick="{{ kbGrant }}" disabled="{{ kbInvalid }}" style="padding:12px;border:0;border-radius:10px;color:white;background:#6357db;opacity:{{ kbOpacity }};cursor:pointer;font-weight:600;">{{ kbSubmit }}</button>
+                    </div>
+                  </sc-if>
+                  <div role="status" style="font-size:13px;line-height:1.5;color:var(--acc-ink2);">{{ kbMessage }}</div>
+                  <sc-if value="{{ kbManage }}">
+                    <div style="display:grid;gap:10px;border-top:1px solid var(--w10);padding-top:16px;">
+                      <b>Действующие назначения · {{ kbNGrants }}</b>
+                      <sc-for list="{{ kbGrants }}" as="g">
+                        <div style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--w10);">
+                          <div style="display:grid;gap:5px;flex:1;min-width:0;overflow-wrap:anywhere;"><b style="font-size:13px;">{{ g.label }}</b><span style="font-size:12px;color:var(--w62);">{{ g.until }}</span></div>
+                          <button disabled="{{ kbSaving }}" onClick="{{ g.remove }}" style="padding:8px 11px;background:var(--w5);border:1px solid var(--w12);border-radius:9px;color:var(--err-ink);cursor:pointer;">Отозвать</button>
+                        </div>
+                      </sc-for>
+                    </div>
+                  </sc-if>
+                </div>
+              </div>
+            </sc-if>
+
+
             <!-- чипы доступа: живой фильтр витрины (Мои = подключённые вами; Общие со мной = все типы) -->
             <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-              <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w45);">доступ:</span>
+              <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w45);">коннекторы:</span>
               <button sc-camel-on-click="{{ kbSetMine }}" title="Только подключённые источники" style="padding: 7px 12px; border-radius: 9px; font-size: 12px; font-weight: 600; cursor: pointer; border: 1px solid {{ kbChipOnBd }}; background: {{ kbChipOnBg }}; color: {{ kbChipOnFg }};">Мои</button>
               <button sc-camel-on-click="{{ kbSetAll }}" title="Все типы источников, доступные установке" style="padding: 7px 12px; border-radius: 9px; font-size: 12px; font-weight: 600; cursor: pointer; border: 1px solid {{ kbChipOffBd }}; background: {{ kbChipOffBg }}; color: {{ kbChipOffFg }};">Общие со мной</button>
             </div>
@@ -3223,69 +3300,6 @@
                 </div></sc-if>
                 <sc-if value="{{ kbShowAll }}" hint-placeholder-val="{{ false }}"><button sc-camel-on-click="{{ kbSoon }}" title="Свои источники (HTTP / MCP) — фаза 3 §5.14" style="padding: 16px 18px; border-radius: 14px; border: 1px dashed var(--w14); background: transparent; color: var(--w60); font-size: 12.5px; font-weight: 600; cursor: pointer; text-align: left;">＋ свой источник (HTTP / MCP)</button></sc-if>
               </div>
-            </div>
-
-            <!-- базы данных · обмен по коллекциям (мокап scr-kb; живая — SLAVA) -->
-            <div style="display: flex; flex-direction: column; gap: 10px;">
-              <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: var(--w62);">базы данных · обмен по коллекциям</span>
-              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px;">
-                <div style="padding: 16px 18px; border-radius: 14px; background: var(--w5); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 10px;">
-                  <div style="display: flex; align-items: center; gap: 10px;">
-                    <span style="width: 34px; height: 34px; border-radius: 9px; background: linear-gradient(135deg, #0891b2, #0e7490); color: #fff; display: flex; align-items: center; justify-content: center; font-family: 'JetBrains Mono', monospace; font-size: 13px; font-weight: 700; flex: none;">PG</span>
-                    <div style="min-width: 0;">
-                      <div style="font-size: 13px; font-weight: 700; color: var(--ink);">PostgreSQL</div>
-                      <div style="font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: var(--w45);">контур ABOP</div>
-                    </div>
-                  </div>
-                  <div style="font-size: 12px; color: var(--w55); line-height: 1.5;">Таблицы установки: правила, чекпоинты синка, прогоны, аудит. Обмен по коллекциям (↔ читать-писать · ← читать · → писать) — фаза 3 §5.14.</div>
-                  <div style="font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: var(--w45);">обмен по коллекциям не настроен</div>
-                </div>
-                <div style="padding: 16px 18px; border-radius: 14px; background: var(--w5); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 10px;">
-                  <div style="display: flex; align-items: center; gap: 10px;">
-                    <span style="width: 34px; height: 34px; border-radius: 9px; background: linear-gradient(135deg, #dc2626, #b91c1c); color: #fff; display: flex; align-items: center; justify-content: center; font-family: 'JetBrains Mono', monospace; font-size: 13px; font-weight: 700; flex: none;">Qd</span>
-                    <div style="min-width: 0;">
-                      <div style="font-size: 13px; font-weight: 700; color: var(--ink);">Qdrant</div>
-                      <div style="font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: var(--w45);">векторы корпусов</div>
-                    </div>
-                  </div>
-                  <div style="font-size: 12px; color: var(--w55); line-height: 1.5;">Хранит корпуса sLAVA: семейные, общий и личные. Доступ — только через sLAVA и гейт MCP-шлюза (ABAC).</div>
-                  <div style="font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: var(--w45);">обмен по коллекциям не настроен</div>
-                </div>
-                <div style="padding: 16px 18px; border-radius: 14px; background: rgba(99,102,241,.07); border: 1px solid rgba(139,92,246,.4); display: flex; flex-direction: column; gap: 10px;">
-                  <div style="display: flex; align-items: center; gap: 10px;">
-                    <span style="width: 34px; height: 34px; border-radius: 9px; background: linear-gradient(135deg, #6366f1, #a855f7); color: #fff; display: flex; align-items: center; justify-content: center; font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 700; flex: none;">SL</span>
-                    <div style="min-width: 0;">
-                      <div style="font-size: 13px; font-weight: 700; color: var(--ink);">SLAVA</div>
-                      <div style="font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: var(--w45);">РАГ-база организации</div>
-                    </div>
-                    <span style="flex: 1;"></span>
-                    <span style="padding: 3px 10px; border-radius: 9999px; background: rgba(99,102,241,.14); border: 1px solid rgba(129,140,248,.4); color: var(--acc-ink2); font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 700;">{{ kbColsChip }}</span>
-                  </div>
-                  <div style="font-size: 12px; color: var(--w55); line-height: 1.5;">Корпуса семей, общий контур и личные пространства — поиск по смыслу для агентов и CANON.</div>
-                  <div style="font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: var(--w45);">корпуса — ниже на экране</div>
-                  <div style="margin-top: auto;"><button sc-camel-on-click="{{ kbOpenSlava }}" title="Прокрутить к живому каталогу корпусов sLAVA" style="padding: 7px 13px; border: 1px solid rgba(139,92,246,.5); border-radius: 9px; background: transparent; color: var(--acc-ink2); font-size: 12px; font-weight: 600; cursor: pointer;">Открыть коллекции SLAVA ▸</button></div>
-                </div>
-                <sc-if value="{{ kbShowAll }}" hint-placeholder-val="{{ false }}"><button sc-camel-on-click="{{ kbSoon }}" title="Своя база данных — фаза 3 §5.14" style="padding: 16px 18px; border-radius: 14px; border: 1px dashed var(--w14); background: transparent; color: var(--w60); font-size: 12.5px; font-weight: 600; cursor: pointer; text-align: left;">＋ своя база данных</button></sc-if>
-              </div>
-            </div>
-
-            <!-- каталог корпусов: живой список коллекций sLAVA (points = векторы) -->
-            <div id="kb-catalog" style="display: flex; flex-direction: column; gap: 10px;">
-              <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: var(--w62);">корпуса · что установке есть</span>
-              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px;">
-                <sc-for list="{{ kbRows }}" as="c" hint-placeholder-count="24">
-                  <div style="padding: 16px 18px; border-radius: 14px; background: var(--w5); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 8px;">
-                    <div style="display: flex; align-items: center; gap: 10px;">
-                      <span style="font-family: 'JetBrains Mono', monospace; font-size: 11.5px; font-weight: 700; color: var(--acc-ink2);">{{ c.name }}</span>
-                      <span style="flex: 1;"></span>
-                      <span style="padding: 3px 10px; border-radius: 9999px; background: {{ c.badgeBg }}; border: 1px solid {{ c.badgeBd }}; color: {{ c.badgeFg }}; font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 700;">{{ c.badge }}</span>
-                    </div>
-                    <div style="font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: var(--w45);">{{ c.subLine }}</div>
-                    <div style="font-family: 'JetBrains Mono', monospace; font-size: 11.5px; color: var(--w72);">{{ c.ptsLine }}</div>
-                  </div>
-                </sc-for>
-              </div>
-              <sc-if value="{{ kbEmpty }}" hint-placeholder-val="{{ false }}"><div style="padding: 26px; border-radius: 12px; border: 1px dashed var(--w14); text-align: center; color: var(--w60); font-size: 13px;">Корпусов нет — sLAVA пуста или недоступна. Семейные корпуса сеет методолог кнопкой ниже; личное кладётся из десктопа.</div></sc-if>
             </div>
 
             <!-- личное: только ваш sub, из /api/me/kb -->
@@ -5130,6 +5144,7 @@ class Component extends DCLogic {
   }
 
   componentWillUnmount() {
+    clearInterval(this.kbClock);
     [this.snapTimer, this.fleetTimer, this.timer, this.toastTimer, this.hitlTimer].forEach(t => clearInterval(t));
     [this.persistTimer, this.autoSaveTimer, this.planTimer, this.pendingDelTimer].forEach(t => clearTimeout(t));
     clearInterval(this.procWatchTimer); clearInterval(this.livenessTimer); this.unwatchProcess();
@@ -5230,6 +5245,9 @@ class Component extends DCLogic {
     if (fromHash === 'mcpgw') { this.loadMe(); this.loadMcp(); this.loadMcpGateways(); }  // v9 #9: прямая ссылка #mcpgw
     if (fromHash === 'llm') { this.loadModels(); }  // v9 #10: прямая ссылка #llm — профили/провайдеры/каскад
     if (fromHash === 'tools') { this.loadTools(); }  // v9 #11: прямая ссылка #tools — каталог тулов
+    this.kbClock = setInterval(() => {
+      if (this.state.screen === 'kb' && !document.hidden && !this.kbSending) this.reloadKb();
+    }, 30000);
     if (fromHash === 'kb') { this.loadKb(); }  // v9 #12: прямая ссылка #kb — корпуса sLAVA + личное
     this.onHash = () => {
       const h = (window.location.hash || '').replace('#', '');
@@ -5259,6 +5277,7 @@ class Component extends DCLogic {
     this.onKey = (e) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); this.setState({ modal: 'cmdk' }); }
       if (e.key === 'Escape') {
+        if (this.state.screen === 'kb' && this.state.kbSelected) { this.closeKb(); return; }
         if (this.state.mapFull) this.setState({ mapFull: false });
         else if (this.state.canvasFull) this.toggleFull();
         else if (!this.state.modal && !this.state.mapDrawer && this.state.screen === 'canvas' && this.state.lens === 'run' && (this.state.runJob || this.state.runBusy)) this.setState({ modal: 'stop' });
@@ -10384,35 +10403,9 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
       // Jira/Confluence и БД-обмен — следующие фазы §5.14; Outline уже живой.
       isKbScreen: s.screen === 'kb',
       kbGwOn: true,
-      kbEmpty: !(s.kbCols || []).length,
       kbDocsEmpty: !(s.kbDocs || []).length,
       goKbScreen: () => this.go('kb'),
-      kbRows: (function () {
-        var dep = (s.me || {}).department;
-        return (s.kbCols || []).filter(function (c) {
-          var n = c.name || '';
-          if (n.indexOf('ape_stu_') === 0 || n.indexOf('slava_user_') === 0) return false;  // песочницы навыков и чужое личное — не для глаза
-          return (c.points || 0) > 0 || (n.indexOf('slava_fam_') === 0 && n.slice(10) === dep);  // пустой корпус своей семьи показываем
-        }).map(function (c) {
-          var n = c.name || '';
-          var fam = n.indexOf('slava_fam_') === 0 ? n.slice(10) : '';
-          var mine = !!fam && fam === dep;
-          var p = c.points || 0;
-          var w = p % 10 === 1 && p % 100 !== 11 ? 'вектор' : (p % 10 >= 2 && p % 10 <= 4 && (p % 100 < 12 || p % 100 > 14) ? 'вектора' : 'векторов');
-          return {
-            name: n, pts: p, mine: mine,
-            ptsLine: p.toLocaleString('ru-RU') + ' ' + w,
-            badge: mine ? 'ваша семья' : (fam ? 'семья' : 'общий'),
-            badgeBg: mine ? 'rgba(99,102,241,.14)' : 'var(--w4)',
-            badgeBd: mine ? 'rgba(129,140,248,.4)' : 'var(--w12)',
-            badgeFg: mine ? 'var(--acc-ink2)' : 'var(--w62)',
-            subLine: fam ? 'изолированный корпус семьи ' + fam + ' · гейт ABAC на MCP-шлюзе' : 'общий корпус установки'
-          };
-        }).sort(function (a, b) {
-          if (!!a.mine !== !!b.mine) return a.mine ? -1 : 1;
-          return (b.pts || 0) - (a.pts || 0);
-        });
-      })(),
+      ...(s.screen === 'kb' ? this.kbView() : {}),
       kbDocs: (s.kbDocs || []).map(function (d) {
         return { name: d.name || d.id || 'без имени',
                  line: (d.kind || 'note') + ' · ' + (d.chars || 0).toLocaleString('ru-RU') + ' симв.' };
@@ -10464,16 +10457,7 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
       kbChipOffBg: s.kbMine === false ? 'rgba(99,102,241,.14)' : 'var(--w4)',
       kbChipOffBd: s.kbMine === false ? 'rgba(129,140,248,.4)' : 'var(--w12)',
       kbChipOffFg: s.kbMine === false ? 'var(--acc-ink2)' : 'var(--w62)',
-      kbColsChip: (function () {
-        var n = (s.kbCols || []).filter(function (c) {
-          var nm = c.name || '';
-          return nm.indexOf('ape_stu_') !== 0 && nm.indexOf('slava_user_') !== 0;
-        }).length;
-        var w = n % 10 === 1 && n % 100 !== 11 ? 'коллекция' : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'коллекции' : 'коллекций');
-        return n + ' ' + w;
-      })(),
       kbSoon: () => this.kbSoon(),
-      kbOpenSlava: () => this.kbOpenSlava(),
       spendDays: s.spendDays || 30,
       setSpendDays: (e) => { this.setState({ spendDays: parseInt(e.target.value, 10) || 30 }); this.loadSpend(); },
       spendChips: [['агент', 'агент'], ['пользователь', 'пользователи'], ['отдел', 'отдел'], ['модель', 'модель']].map(p => ({
@@ -12633,11 +12617,130 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
   }
   // v9 #12 «База знаний»: корпуса sLAVA (/api/family/collections) и личное (/api/me/kb).
   // sLAVA недоступна → 502 → пустой список: экран честно покажет пусто-стейт, не «заглушку».
+  kbView() {
+    const s = this.state, info = s.kbInfo || {}, rows = s.kbCols || [];
+    const families = info.families || [], agents = info.agents || [];
+    const familyName = id => (families.find(f => f.id === id) || {}).name || id;
+    const label = a => a.name + ' · v' + a.version + ' · ' + a.id;
+    const selected = rows.find(c => c.name === s.kbSelected);
+    const current = selected || {}, filter = (s.kbFilter || '').trim().toLowerCase();
+    const grants = c => (c.grants || []).filter(g => !g.expires_at || Date.parse(g.expires_at) > Date.now());
+    const list = rows.filter(c => [c.name, c.storage, c.service, familyName(c.owner),
+      ...grants(c).map(g => familyName(g.family))].join(' ').toLowerCase().includes(filter)).map(c => {
+      const n = grants(c).length;
+      return {
+        name:c.name, storage:c.storage, service:c.service,
+        scope:c.owner ? 'Семья · ' + familyName(c.owner) : 'Общий индекс',
+        size:c.points == null ? '—' : Number(c.points).toLocaleString('ru-RU'),
+        access:c.missing ? 'Недоступна' : c.owner ? 'Своя семья' :
+          !info.manage ? 'Доступно' : n ? 'Назначений · ' + n : 'Нет назначений',
+        bg:s.kbSelected === c.name ? 'rgba(99,102,241,.12)' : 'transparent',
+        open:e => this.openKb(c.name, e)
+      };
+    });
+    const kind = s.kbKind || 'family', agentMode = kind === 'agent', family = s.kbFamily || '';
+    const options = agents.filter(a => a.family === family).map(a => ({id:a.id,label:label(a)}));
+    const aid = agentMode ? s.kbAgent || '' : '';
+    const dur = s.kbDuration || '60';
+    const periods = [['15','15 минут'],['60','1 час'],['480','8 часов'],['1440','Сутки'],
+      ['10080','7 дней'],['43200','30 дней']];
+    if (!agentMode) periods.push(['permanent','Без ограничения срока']);
+    const invalid = !!s.kbSaving || !current.editable || !families.some(f => f.id === family) ||
+      (agentMode && !options.some(a => a.id === aid)) || !periods.some(p => p[0] === dur);
+    const assignments = grants(current);
+    const exists = assignments.some(g => g.family === family && g.agent_id === aid);
+    const hint = agentMode && assignments.some(g => g.family === family && !g.agent_id)
+      ? 'Отдел уже имеет доступ. Истечение личного назначения не отменяет доступ отдела.'
+      : agentMode ? 'Только выбранной версии. После истечения срока источник отключится автоматически.'
+      : 'Дополнительный источник для агентов отдела. Доступ можно отозвать в любой момент.';
+    return {
+      kbGrid:'minmax(190px, 2fr) 1fr 1fr .8fr 1.15fr 18px',
+      kbRows:list, kbCount:list.length, kbEmpty:!list.length,
+      kbEmptyLine:s.kbLoading ? 'Загрузка…' : filter ? 'Измените запрос поиска' : 'Нет доступных коллекций',
+      kbWarningOn:!!info.warning, kbWarning:info.warning || '', kbReload:()=>this.reloadKb(),
+      kbFilter:s.kbFilter || '', kbFind:e=>this.setState({kbFilter:e.target.value}),
+      kbDrawer:!!selected, kbTitle:current.name || '', kbClose:()=>this.closeKb(),
+      kbMeta:[current.storage,current.service,current.owner && familyName(current.owner)].filter(Boolean).join(' · '),
+      kbManage:!!info.manage, kbCanEdit:!!(info.manage && current.editable),
+      kbRuleLine:current.missing ? 'Индекс недоступен. Назначение можно отозвать.' : current.owner ?
+        'Изолированный корпус семьи. Подключение другим отделам и отдельным агентам закрыто.' :
+        !info.manage ? 'Управлять назначениями может администратор.' :
+        'Дополнительный контекст для навыков с поиском по знаниям. Не даёт права менять документы или настройки MCP.' +
+        (current.name === 'slava_pm_body' ? ' Базовый доступ графа management к PMBOK сохраняется.' : ''),
+      kbKind:kind, kbIsAgent:agentMode, kbFamily:family, kbAgent:aid, kbDuration:dur,
+      kbFamilies:families, kbAgents:options, kbAgentHint:!family ? 'Сначала выберите отдел' :
+        options.length ? 'Выберите агента' : 'Нет проверенных или развёрнутых версий',
+      kbPeriods:periods.map(p=>({value:p[0],label:p[1]})), kbHint:hint,
+      kbSetKind:e=>this.setState({kbKind:e.target.value,kbAgent:'',kbDuration:'60',kbMessage:''}),
+      kbSetFamily:e=>this.setState({kbFamily:e.target.value,kbAgent:'',kbMessage:''}),
+      kbSetAgent:e=>this.setState({kbAgent:e.target.value,kbMessage:''}),
+      kbSetDuration:e=>this.setState({kbDuration:e.target.value,kbMessage:''}),
+      kbSaving:!!s.kbSaving, kbInvalid:invalid, kbOpacity:invalid ? '.45' : '1',
+      kbSubmit:s.kbSaving ? 'Сохраняю…' : exists ? 'Обновить срок' : 'Подключить источник',
+      kbGrant:()=>!invalid && this.saveKb({collection:current.name,family,agent_id:aid,
+        target:kind,read:true,minutes:dur === 'permanent' ? null : Number(dur)}),
+      kbMessage:s.kbMessage || '', kbNGrants:assignments.length,
+      kbGrants:assignments.map(g=>{
+        const agent = agents.find(a=>a.id===g.agent_id);
+        return {label:familyName(g.family)+(g.agent_id ? ' / '+(agent ? label(agent) : g.agent_id) : ' · весь отдел'),
+          until:g.expires_at ? 'До '+new Date(g.expires_at).toLocaleString('ru-RU') : 'Без ограничения срока',
+          remove:()=>this.saveKb({collection:current.name,family:g.family,agent_id:g.agent_id,
+            target:g.agent_id ? 'agent' : 'family',read:false})};
+      })
+    };
+  }
+  openKb(name, event) {
+    this.kbOrigin = event && event.currentTarget;
+    this.setState({kbSelected:name,kbFamily:'',kbAgent:'',kbKind:'family',kbDuration:'60',kbMessage:''});
+    setTimeout(()=>{ const b=document.getElementById('kb-close'); if (b) b.focus(); },0);
+  }
+  closeKb() {
+    this.setState({kbSelected:'',kbMessage:''});
+    const origin=this.kbOrigin;
+    this.kbOrigin=null;
+    if (origin && origin.focus) setTimeout(()=>origin.focus(),0);
+  }
+  async reloadKb() {
+    const seq = this.kbSeq = (this.kbSeq || 0)+1;
+    this.setState({kbLoading:true});
+    try {
+      const res = await fetch('/api/family/collections',{cache:'no-store'});
+      if (!res.ok) throw new Error();
+      const info = await res.json();
+      if (seq!==this.kbSeq) return;
+      const cols = (info.collections || {}).collections || [];
+      this.setState({kbCols:cols,kbInfo:info,kbLoading:false,
+        kbSelected:cols.some(c=>c.name===this.state.kbSelected) ? this.state.kbSelected : ''});
+    } catch (error) {
+      if (seq===this.kbSeq) this.setState({kbLoading:false,kbCols:[],kbSelected:'',
+        kbInfo:{warning:'Не удалось получить каталог. Проверьте подключение и повторите запрос.'}});
+    }
+  }
+  async saveKb(payload) {
+    if (this.kbSending || payload.collection!==this.state.kbSelected) return;
+    this.kbSending=true;
+    this.setState({kbSaving:true,kbMessage:''});
+    let message='Запрос не подтверждён. Обновите список перед повтором.';
+    try {
+      const res=await fetch('/api/family/collections/grants',{method:'PUT',
+        headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+      const result=await res.json();
+      if (res.ok && result.ok) {
+        message=payload.read ? 'Источник подключён' : 'Назначение отозвано';
+        await this.reloadKb();
+      } else if (typeof result.detail==='string') message=result.detail;
+    } catch (error) {
+      await this.reloadKb();
+    } finally {
+      this.kbSending=false;
+      this.setState({kbSaving:false,kbMessage:payload.collection===this.state.kbSelected ? message : ''});
+    }
+  }
+
   loadKb() {
     var self = this;
-    fetch('/api/family/collections').then(function(r){ return r.ok ? r.json() : null; }).then(function(d){
-      if (d) self.setState({ kbCols: ((d.collections || {}).collections) || [] });
-    }).catch(function(){});
+    this.setState({kbCols:[],kbInfo:{},kbSelected:''});
+    this.reloadKb();
     fetch('/api/knowledge/sources').then(function(r){ return r.ok ? r.json() : null; }).then(function(d){
       if (d) self.setState({ kbSources: d['источники'] || [] });
     }).catch(function(){});
@@ -12702,10 +12805,7 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
   // кнопки-обещания без живых ручек — честный тост, скролл к живому каталогу корпусов.
   setKbMine(v) { this.setState({ kbMine: !!v }); }
   kbSoon() { this.showToast('Свои коннекторы (HTTP / MCP), Jira, Confluence и БД-обмен — фаза 3 §5.14'); }
-  kbOpenSlava() {
-    var el = document.getElementById('kb-catalog');
-    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }
+
   saveProvider(pv) {
     var self = this;
     fetch('/api/admin/providers', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(pv) })

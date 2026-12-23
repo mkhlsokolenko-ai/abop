@@ -2129,6 +2129,10 @@
 ],
 [
 "PUT",
+"/api/family/collections/grants"
+],
+[
+"PUT",
 "/api/llm/model-policy"
 ],
 [
