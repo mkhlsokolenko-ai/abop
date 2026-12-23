@@ -1,0 +1,11 @@
+﻿ID;Маршрут;Поля;Условие;Влияние;Задачи
+MC-H1;Источники / реестр → валидатор и банк;scope_id, import_id, snapshot_id, source_ref, coverage, сырые и нормализованные записи;"При принятом импорте; пропуск/неизвестный владелец — исключение";Да · покрытие;I01 L02 R01
+MC-H2;Валидатор / КЗ / банк → RCA;finding_id, control_id, document/operation_refs, rule_version, mismatch, evidence, status, owner;"FAIL / UNKNOWN по контролю; один ID на проверяемый случай";Да · открытый блокер;I02 F02 H02
+MC-H3;RCA → бухгалтер / владелец;finding_id, дефекты, hypothesis, evidence, missing_artifact, действие, риск и владелец;При подтверждённой причине или недостатке основания;Да · не снимает блокер сам;H02 Q01 U04
+MC-H4;Бухгалтер → реестр / исходный агент / RCA;decision_id, кто/когда, решение, обоснование, corrected_ref, новый snapshot_id;После ответа, корректировки или согласования допуска;Да · нужен повторный контроль;H02 Q01 F02
+MC-H5;Исходный агент / RCA → Close (через слой);control_result_id, finding_id, результат проверки, evidence, accepted_by, версия, статус;После повторной проверки и приёмки;Да · пересчитать READY;H02 H03 H04
+MC-H6;Close → человек / исполнитель;plan_id, approval_id, scope_id, snapshot_id, operation_id, ограничения, ожидаемый эффект;Только при READY и действующем разрешении;Да · старт исполнения, не подтверждение;W01 H04 A02
+MC-H7;1С / исполнитель → Assurance;execution_id, внешний ID, статус, журнал, before/after refs, затронутые записи;По факту исполнения, включая частичный сбой;Да · инвалидировать и постпроверить;W01 W03 W04
+MC-H8;Assurance → Close / ответственный;postcheck_id, rule/data versions, evidence, PASS/FAIL/UNKNOWN, список зависимостей;"По итогам постпроверки; FAIL возвращает на разбор";Да · готовность к подписи;W02 V10 V11 V12
+MC-H9;Ответственный → Close / аудит;confirmation_id, approver, timestamp, snapshot_id, список контролей и решений;Подтверждение при успешной постпроверке;Да · CONFIRMED;H04 Z04
+MC-H10;Реестр / правила → Assurance → зависимые агенты;change_id, old/new version, affected_refs, dirty_controls, reason;Поздняя проводка, замена файла, значимое изменение правила/периметра;Да · STALE, возможное переоткрытие;H02 M01 N03

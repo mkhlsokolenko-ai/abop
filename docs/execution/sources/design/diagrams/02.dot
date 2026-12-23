@@ -1,0 +1,26 @@
+digraph G {
+graph[bgcolor="white",pad=.15,ranksep=.31,nodesep=.32];node[shape=box,style="filled,rounded",fillcolor="#eff5fa",color="#aac3d4",fontname="DejaVu Sans",fontsize=12,margin=".16,.10"];edge[color="#406180",fontname="DejaVu Sans",fontsize=10,arrowsize=.7];
+n0[label="Проверенный результат"]
+n1[label="Операции и права"]
+n2[label="Личный выбор",fillcolor="#143d5b",fontcolor="white"]
+n3[label="Викторина или готовые кнопки"]
+n4[label="Черновик и точный получатель"]
+n5[label="Подтверждение версии"]
+n6[label="Проверка прав и повторов",fillcolor="#143d5b",fontcolor="white"]
+n7[label="Команда коннектору"]
+n8[label="Квитанция"]
+n9[label="Сверка с приёмником"]
+n10[label="Статус в карточке",fillcolor="#b7f0dd"]
+n0->n1
+n1->n3
+n2->n3
+n3->n2[label="запомнить"]
+n3->n4
+n4->n5
+n5->n6
+n6->n7
+n7->n8
+n7->n9[label="неизвестно"]
+n8->n10
+n9->n10
+}

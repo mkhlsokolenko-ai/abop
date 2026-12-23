@@ -1,0 +1,41 @@
+schema: abop.workflow.draft/v1
+family: product
+workflow_id: initiative.review
+version: 1
+entry: [chat, system]
+subject: pm_intake
+scope: [project_id, intake_id]
+steps:
+  - id: discovery
+    input: pm_intake
+    output: pm_opportunity
+    gate: sources_verified
+  - id: assessment
+    input: pm_opportunity
+    output: pm_assessment
+    gate: score_verified
+  - id: infra
+    input: pm_assessment
+    output: pm_infra_plan
+    gate: costs_approved
+  - id: economics
+    input: pm_infra_plan
+    output: pm_scenario
+    gate: three_cases
+  - id: spec
+    input: pm_scenario
+    output: specification
+    gate: owner_approved
+actions:
+  - operation: knowledge.publish
+    when: spec_approved
+    approval: per_payload
+  - operation: tracker.issue.create
+    when: stories_ready
+    approval: per_payload
+remember: suggestion_only
+profile_example:
+  mode: test
+  bindings:
+    knowledge.publish: bookstack.page.publish
+    tracker.issue.create: redmine.issue.create

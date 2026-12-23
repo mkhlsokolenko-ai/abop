@@ -1,0 +1,1266 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ABOP_Departments</title><style>body{font:17px/1.6 system-ui;color:#162e42;max-width:1070px;margin:auto;padding:3vw 4vw 10vh}section{margin-bottom:5em}h1{font-size:clamp(29px,4.1vw,48px);letter-spacing:-.03em;line-height:1.12;border-top:5px solid #12685d;padding-top:.7em}h2{font-size:1.42em;margin-top:1.8em;line-height:1.28}a,h2,h3{color:#11665f}p,td,li{overflow-wrap:anywhere}table{border-collapse:collapse;font-size:.92em;min-width:640px;width:100%}td,th{padding:10px;text-align:left;vertical-align:top;border-bottom:1px solid #cddbe0}th,nav{background:#12354c;color:white}nav a{color:white;display:inline-block;padding:.3em .6em}nav{padding:.75em}tr:nth-child(even),pre{background:#f1f6f7}.scroll,pre{overflow:auto}pre{padding:1em}img{display:block;max-width:100%;margin:auto}figure{margin:1em 0}figcaption{text-align:center;color:#456}code{font-size:.92em}li{margin-bottom:.55em}@media(max-width:680px){body{font-size:16px}table{font-size:14px}td{padding:7px}.scroll{border-right:4px solid #87bcb0}}@media print{section{break-before:page}tr,figure{break-inside:avoid}table{font-size:10px;min-width:0}img{max-height:70vh}nav{display:none}}</style><body><nav><a href="#README">README</a><a href="#PRD">PRD</a><a href="#ADR">ADR</a><a href="#TDD">TDD</a><a href="#FINANCE">FINANCE</a><a href="#E2E">E2E</a><a href="#TEMPLATE">TEMPLATE</a><a href="#DEV_FABRIC">DEV_FABRIC</a></nav><section id="README"><h1>ABOP · Семьи агентов и сценарии отделов</h1>
+<p><strong>Пакет 0.1 · 23 декабря 2026 · проект для обсуждения.</strong> Срез <a href="https://github.com/mkhlsokolenko-ai/abop/tree/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b">main b1603ee</a>. Изменений в репозитории и на рабочих стендах нет. Текущая реализация установлена по коду, а не по доступности систем на продакшене.</p>
+<h2>Решения для владельца</h2>
+<ol type="1">
+<li>Единица поставки — профиль рабочего места с версиями сценариев. Оба канала входа приводят к одному поручению. Совместимые графы и системы подменяются через профиль.</li>
+<li>Запоминание предлагает следующие действия. Внешняя запись требует действующих прав и подтверждённого черновика.</li>
+<li>Финансовая вертикаль допускается к итоговому расчёту после подтверждения полного рабочего плана, статей, применимой нормативной базы и детерминированных правил. Без этого доступна диагностика.</li>
+<li>Cat Factory остаётся владельцем инженерного исполнения. ABOP координирует межотдельную передачу и проверку результата.</li>
+</ol>
+<h2>Навигация</h2>
+<div class="scroll"><table>
+<thead>
+<tr class="header">
+<th>Документ</th>
+<th>Для кого и зачем</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>PRD.md</td>
+<td>Владелец продукта и методолог. Границы, F01–F12 и метрики</td>
+</tr>
+<tr class="even">
+<td>ADR.md</td>
+<td>Архитектурный совет. Девять предложений ADR-105–113</td>
+</tr>
+<tr class="odd">
+<td>TDD.md</td>
+<td>Разработка. Состояния, API, исполнение, права и миграция</td>
+</tr>
+<tr class="even">
+<td>FINANCE.md</td>
+<td>Главный бухгалтер, методолог и QA. FIN-01–08, десять тестов и sLAVA</td>
+</tr>
+<tr class="odd">
+<td>E2E.md</td>
+<td>Пилотная группа. Четыре маршрута со статусом NOT RUN</td>
+</tr>
+<tr class="even">
+<td>TEMPLATE.md и examples/</td>
+<td>Установка. Паспорт отдела и три проекта YAML</td>
+</tr>
+<tr class="odd">
+<td>DEV_FABRIC.md</td>
+<td>Инженерный офис. Cat Factory, 12 ролей и DEV-01</td>
+</tr>
+<tr class="even">
+<td>ABOP_ODDS_Audit.md</td>
+<td>Самостоятельный аудит ОДДС и смежных поставок. В архиве размещён отдельно от требований</td>
+</tr>
+<tr class="odd">
+<td>diagrams/</td>
+<td>Семь схем SVG и редактируемые исходники Graphviz DOT</td>
+</tr>
+</tbody>
+</table></div>
+<p>HTML внутри архива открывается без сети. Ссылки на код требуют доступа к репозиторию. Примеры YAML проверены как структуры данных, для установки требуется реализация предложенного расширения. Номера ADR следует повторно сверить перед включением в основной журнал.</p>
+<a href="#README">К содержанию ↑</a></section><section id="PRD"><h1>PRD · Сценарии работы отделов ABOP</h1>
+<p><strong>Версия 0.1 · к обсуждению · 23.12.2026.</strong> База — <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/docs/ABOP_PRD.md">docs/ABOP_PRD.md</a> и <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/docs/PRD_VERTIKAL_FINANSY.md">docs/PRD_VERTIKAL_FINANSY.md</a>. Связанные документы — ADR.md, TDD.md, E2E.md и DEV_FABRIC.md.</p>
+<h2>1. Одним абзацем</h2>
+<p>Сотрудник поручает отделу работу в чате или в подключённой системе. ABOP определяет нужный сценарий, показывает недостающие данные, собирает проверяемый результат и предлагает разрешённые действия. Человек видит, что уже сделано, какие источники использованы и что ещё нужно подтвердить. Методолог тиражирует сценарий на другое подразделение, меняя состав исполнителей, правила и подключения в профиле отдела.</p>
+<h2>2. Проблема и границы</h2>
+<p>Граф описывает выполнение одного агента. Деловая задача может потребовать нескольких графов, ожидания человека и повторной проверки после изменения данных. Сегодня владелец вынужден связывать эти этапы самостоятельно. Подпись «1С» на графе не гарантирует, что в отчёт пришли данные нужной организации. Проверка источников входит в критерии запуска.</p>
+<p>Первая поставка охватывает product и finance, четыре приёмочных маршрута и перенос tracker.issue.create между Redmine и OpenProject. Для engineering проектируется интеграция с Cat Factory. Внедрение промышленной Jira, автоматические проводки, оплата счетов, самостоятельный merge и выпуск в production выходят за границы пилота. МИРА как источник событий требует отдельной интеграции.</p>
+<p><img src="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiIHN0YW5kYWxvbmU9Im5vIj8+CjwhRE9DVFlQRSBzdmcgUFVCTElDICItLy9XM0MvL0RURCBTVkcgMS4xLy9FTiIKICJodHRwOi8vd3d3LnczLm9yZy9HcmFwaGljcy9TVkcvMS4xL0RURC9zdmcxMS5kdGQiPgo8IS0tIEdlbmVyYXRlZCBieSBncmFwaHZpeiB2ZXJzaW9uIDIuNDIuNCAoMCkKIC0tPgo8IS0tIFRpdGxlOiBHIFBhZ2VzOiAxIC0tPgo8c3ZnIHdpZHRoPSI1MDVwdCIgaGVpZ2h0PSI0MjJwdCIKIHZpZXdCb3g9IjAuMDAgMC4wMCA1MDUuMTAgNDIxLjYwIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHhtbG5zOnhsaW5rPSJodHRwOi8vd3d3LnczLm9yZy8xOTk5L3hsaW5rIj4KPGcgaWQ9ImdyYXBoMCIgY2xhc3M9ImdyYXBoIiB0cmFuc2Zvcm09InNjYWxlKDEgMSkgcm90YXRlKDApIHRyYW5zbGF0ZSgxMC44IDQxMC44KSI+Cjx0aXRsZT5HPC90aXRsZT4KPHBvbHlnb24gZmlsbD0id2hpdGUiIHN0cm9rZT0idHJhbnNwYXJlbnQiIHBvaW50cz0iLTEwLjgsMTAuOCAtMTAuOCwtNDEwLjggNDk0LjMsLTQxMC44IDQ5NC4zLDEwLjggLTEwLjgsMTAuOCIvPgo8IS0tIG4wIC0tPgo8ZyBpZD0ibm9kZTEiIGNsYXNzPSJub2RlIj4KPHRpdGxlPm4wPC90aXRsZT4KPHBhdGggZmlsbD0iI2VmZjVmYSIgc3Ryb2tlPSIjYWFjM2Q0IiBkPSJNMTg3LC00MDBDMTg3LC00MDAgNzQsLTQwMCA3NCwtNDAwIDY4LC00MDAgNjIsLTM5NCA2MiwtMzg4IDYyLC0zODggNjIsLTM3NiA2MiwtMzc2IDYyLC0zNzAgNjgsLTM2NCA3NCwtMzY0IDc0LC0zNjQgMTg3LC0zNjQgMTg3LC0zNjQgMTkzLC0zNjQgMTk5LC0zNzAgMTk5LC0zNzYgMTk5LC0zNzYgMTk5LC0zODggMTk5LC0zODggMTk5LC0zOTQgMTkzLC00MDAgMTg3LC00MDAiLz4KPHRleHQgdGV4dC1hbmNob3I9Im1pZGRsZSIgeD0iMTMwLjUiIHk9Ii0zNzguOSIgZm9udC1mYW1pbHk9IkRlamFWdSBTYW5zIiBmb250LXNpemU9IjEyLjAwIj7QodC+0LHRi9GC0LjQtSDRgdC40YHRgtC10LzRizwvdGV4dD4KPC9nPgo8IS0tIG4yIC0tPgo8ZyBpZD0ibm9kZTMiIGNsYXNzPSJub2RlIj4KPHRpdGxlPm4yPC90aXRsZT4KPHBhdGggZmlsbD0iIzE0M2Q1YiIgc3Ryb2tlPSIjYWFjM2Q0IiBkPSJNMjk1LjUsLTM0MUMyOTUuNSwtMzQxIDExMS41LC0zNDEgMTExLjUsLTM0MSAxMDUuNSwtMzQxIDk5LjUsLTMzNSA5OS41LC0zMjkgOTkuNSwtMzI5IDk5LjUsLTMxNyA5OS41LC0zMTcgOTkuNSwtMzExIDEwNS41LC0zMDUgMTExLjUsLTMwNSAxMTEuNSwtMzA1IDI5NS41LC0zMDUgMjk1LjUsLTMwNSAzMDEuNSwtMzA1IDMwNy41LC0zMTEgMzA3LjUsLTMxNyAzMDcuNSwtMzE3IDMwNy41LC0zMjkgMzA3LjUsLTMyOSAzMDcuNSwtMzM1IDMwMS41LC0zNDEgMjk1LjUsLTM0MSIvPgo8dGV4dCB0ZXh0LWFuY2hvcj0ibWlkZGxlIiB4PSIyMDMuNSIgeT0iLTMxOS45IiBmb250LWZhbWlseT0iRGVqYVZ1IFNhbnMiIGZvbnQtc2l6ZT0iMTIuMDAiIGZpbGw9IndoaXRlIj7QkNC00LDQv9GC0LXRgCDQuCDQtdC00LjQvdC+0LUg0L/QvtGA0YPRh9C10L3QuNC1PC90ZXh0Pgo8L2c+CjwhLS0gbjAmIzQ1OyZndDtuMiAtLT4KPGcgaWQ9ImVkZ2UxIiBjbGFzcz0iZWRnZSI+Cjx0aXRsZT5uMCYjNDU7Jmd0O24yPC90aXRsZT4KPHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNDA2MTgwIiBkPSJNMTUyLjQsLTM2My45QzE1OS43NywtMzU4LjE1IDE2OC4wOCwtMzUxLjY2IDE3NS44MiwtMzQ1LjYxIi8+Cjxwb2x5Z29uIGZpbGw9IiM0MDYxODAiIHN0cm9rZT0iIzQwNjE4MCIgcG9pbnRzPSIxNzcuNiwtMzQ3LjMzIDE4MS42MSwtMzQxLjA5IDE3NC41OSwtMzQzLjQ3IDE3Ny42LC0zNDcuMzMiLz4KPC9nPgo8IS0tIG4xIC0tPgo8ZyBpZD0ibm9kZTIiIGNsYXNzPSJub2RlIj4KPHRpdGxlPm4xPC90aXRsZT4KPHBhdGggZmlsbD0iI2VmZjVmYSIgc3Ryb2tlPSIjYWFjM2Q0IiBkPSJNMzIwLjUsLTQwMEMzMjAuNSwtNDAwIDIzNC41LC00MDAgMjM0LjUsLTQwMCAyMjguNSwtNDAwIDIyMi41LC0zOTQgMjIyLjUsLTM4OCAyMjIuNSwtMzg4IDIyMi41LC0zNzYgMjIyLjUsLTM3NiAyMjIuNSwtMzcwIDIyOC41LC0zNjQgMjM0LjUsLTM2NCAyMzQuNSwtMzY0IDMyMC41LC0zNjQgMzIwLjUsLTM2NCAzMjYuNSwtMzY0IDMzMi41LC0zNzAgMzMyLjUsLTM3NiAzMzIuNSwtMzc2IDMzMi41LC0zODggMzMyLjUsLTM4OCAzMzIuNSwtMzk0IDMyNi41LC00MDAgMzIwLjUsLTQwMCIvPgo8dGV4dCB0ZXh0LWFuY2hvcj0ibWlkZGxlIiB4PSIyNzcuNSIgeT0iLTM3OC45IiBmb250LWZhbWlseT0iRGVqYVZ1IFNhbnMiIGZvbnQtc2l6ZT0iMTIuMDAiPtCn0LDRgiDQuNC70Lgg0YTQsNC50Ls8L3RleHQ+CjwvZz4KPCEtLSBuMSYjNDU7Jmd0O24yIC0tPgo8ZyBpZD0iZWRnZTIiIGNsYXNzPSJlZGdlIj4KPHRpdGxlPm4xJiM0NTsmZ3Q7bjI8L3RpdGxlPgo8cGF0aCBmaWxsPSJub25lIiBzdHJva2U9IiM0MDYxODAiIGQ9Ik0yNTUuMywtMzYzLjlDMjQ3LjgzLC0zNTguMTUgMjM5LjQxLC0zNTEuNjYgMjMxLjU2LC0zNDUuNjEiLz4KPHBvbHlnb24gZmlsbD0iIzQwNjE4MCIgc3Ryb2tlPSIjNDA2MTgwIiBwb2ludHM9IjIzMi43MywtMzQzLjQyIDIyNS42OSwtMzQxLjA5IDIyOS43NCwtMzQ3LjMgMjMyLjczLC0zNDMuNDIiLz4KPC9nPgo8IS0tIG4zIC0tPgo8ZyBpZD0ibm9kZTQiIGNsYXNzPSJub2RlIj4KPHRpdGxlPm4zPC90aXRsZT4KPHBhdGggZmlsbD0iI2VmZjVmYSIgc3Ryb2tlPSIjYWFjM2Q0IiBkPSJNMjgxLjUsLTI4MkMyODEuNSwtMjgyIDEyNS41LC0yODIgMTI1LjUsLTI4MiAxMTkuNSwtMjgyIDExMy41LC0yNzYgMTEzLjUsLTI3MCAxMTMuNSwtMjcwIDExMy41LC0yNTggMTEzLjUsLTI1OCAxMTMuNSwtMjUyIDExOS41LC0yNDYgMTI1LjUsLTI0NiAxMjUuNSwtMjQ2IDI4MS41LC0yNDYgMjgxLjUsLTI0NiAyODcuNSwtMjQ2IDI5My41LC0yNTIgMjkzLjUsLTI1OCAyOTMuNSwtMjU4IDI5My41LC0yNzAgMjkzLjUsLTI3MCAyOTMuNSwtMjc2IDI4Ny41LC0yODIgMjgxLjUsLTI4MiIvPgo8dGV4dCB0ZXh0LWFuY2hvcj0ibWlkZGxlIiB4PSIyMDMuNSIgeT0iLTI2MC45IiBmb250LWZhbWlseT0iRGVqYVZ1IFNhbnMiIGZvbnQtc2l6ZT0iMTIuMDAiPtCe0LHQu9Cw0YHRgtGMLCDQstC10YDRgdC40Y8g0Lgg0L/RgNCw0LLQsDwvdGV4dD4KPC9nPgo8IS0tIG4yJiM0NTsmZ3Q7bjMgLS0+CjxnIGlkPSJlZGdlMyIgY2xhc3M9ImVkZ2UiPgo8dGl0bGU+bjImIzQ1OyZndDtuMzwvdGl0bGU+CjxwYXRoIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzQwNjE4MCIgZD0iTTIwMy41LC0zMDQuOUMyMDMuNSwtMjk5Ljk0IDIwMy41LC0yOTQuNDMgMjAzLjUsLTI4OS4xMiIvPgo8cG9seWdvbiBmaWxsPSIjNDA2MTgwIiBzdHJva2U9IiM0MDYxODAiIHBvaW50cz0iMjA1Ljk1LC0yODkuMDkgMjAzLjUsLTI4Mi4wOSAyMDEuMDUsLTI4OS4wOSAyMDUuOTUsLTI4OS4wOSIvPgo8L2c+CjwhLS0gbjQgLS0+CjxnIGlkPSJub2RlNSIgY2xhc3M9Im5vZGUiPgo8dGl0bGU+bjQ8L3RpdGxlPgo8cGF0aCBmaWxsPSIjZWZmNWZhIiBzdHJva2U9IiNhYWMzZDQiIGQ9Ik0yNjguNSwtMjIzQzI2OC41LC0yMjMgMTM4LjUsLTIyMyAxMzguNSwtMjIzIDEzMi41LC0yMjMgMTI2LjUsLTIxNyAxMjYuNSwtMjExIDEyNi41LC0yMTEgMTI2LjUsLTE5OSAxMjYuNSwtMTk5IDEyNi41LC0xOTMgMTMyLjUsLTE4NyAxMzguNSwtMTg3IDEzOC41LC0xODcgMjY4LjUsLTE4NyAyNjguNSwtMTg3IDI3NC41LC0xODcgMjgwLjUsLTE5MyAyODAuNSwtMTk5IDI4MC41LC0xOTkgMjgwLjUsLTIxMSAyODAuNSwtMjExIDI4MC41LC0yMTcgMjc0LjUsLTIyMyAyNjguNSwtMjIzIi8+Cjx0ZXh0IHRleHQtYW5jaG9yPSJtaWRkbGUiIHg9IjIwMy41IiB5PSItMjAxLjkiIGZvbnQtZmFtaWx5PSJEZWphVnUgU2FucyIgZm9udC1zaXplPSIxMi4wMCI+0KHRg9C/0LXRgNCy0LDQudC30LXRgCDQvtGC0LTQtdC70LA8L3RleHQ+CjwvZz4KPCEtLSBuMyYjNDU7Jmd0O240IC0tPgo8ZyBpZD0iZWRnZTQiIGNsYXNzPSJlZGdlIj4KPHRpdGxlPm4zJiM0NTsmZ3Q7bjQ8L3RpdGxlPgo8cGF0aCBmaWxsPSJub25lIiBzdHJva2U9IiM0MDYxODAiIGQ9Ik0yMDMuNSwtMjQ1LjlDMjAzLjUsLTI0MC45NCAyMDMuNSwtMjM1LjQzIDIwMy41LC0yMzAuMTIiLz4KPHBvbHlnb24gZmlsbD0iIzQwNjE4MCIgc3Ryb2tlPSIjNDA2MTgwIiBwb2ludHM9IjIwNS45NSwtMjMwLjA5IDIwMy41LC0yMjMuMDkgMjAxLjA1LC0yMzAuMDkgMjA1Ljk1LC0yMzAuMDkiLz4KPC9nPgo8IS0tIG41IC0tPgo8ZyBpZD0ibm9kZTYiIGNsYXNzPSJub2RlIj4KPHRpdGxlPm41PC90aXRsZT4KPHBhdGggZmlsbD0iI2VmZjVmYSIgc3Ryb2tlPSIjYWFjM2Q0IiBkPSJNMTYzLC0xNTRDMTYzLC0xNTQgMTIsLTE1NCAxMiwtMTU0IDYsLTE1NCAwLC0xNDggMCwtMTQyIDAsLTE0MiAwLC0xMzAgMCwtMTMwIDAsLTEyNCA2LC0xMTggMTIsLTExOCAxMiwtMTE4IDE2MywtMTE4IDE2MywtMTE4IDE2OSwtMTE4IDE3NSwtMTI0IDE3NSwtMTMwIDE3NSwtMTMwIDE3NSwtMTQyIDE3NSwtMTQyIDE3NSwtMTQ4IDE2OSwtMTU0IDE2MywtMTU0Ii8+Cjx0ZXh0IHRleHQtYW5jaG9yPSJtaWRkbGUiIHg9Ijg3LjUiIHk9Ii0xMzIuOSIgZm9udC1mYW1pbHk9IkRlamFWdSBTYW5zIiBmb250LXNpemU9IjEyLjAwIj7QktC+0L/RgNC+0YEg0L7RgtCy0LXRgtGB0YLQstC10L3QvdC+0LzRgzwvdGV4dD4KPC9nPgo8IS0tIG40JiM0NTsmZ3Q7bjUgLS0+CjxnIGlkPSJlZGdlNSIgY2xhc3M9ImVkZ2UiPgo8dGl0bGU+bjQmIzQ1OyZndDtuNTwvdGl0bGU+CjxwYXRoIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzQwNjE4MCIgZD0iTTEyOS43NSwtMTg3QzEyMy4yNiwtMTgzLjkyIDExNy4wNSwtMTgwLjI4IDExMS41LC0xNzYgMTA2LjE0LC0xNzEuODYgMTAxLjY5LC0xNjYuMTYgOTguMTQsLTE2MC4zOSIvPgo8cG9seWdvbiBmaWxsPSIjNDA2MTgwIiBzdHJva2U9IiM0MDYxODAiIHBvaW50cz0iMTAwLjIsLTE1OS4wNyA5NC42MywtMTU0LjE4IDk1Ljk0LC0xNjEuNDggMTAwLjIsLTE1OS4wNyIvPgo8dGV4dCB0ZXh0LWFuY2hvcj0ibWlkZGxlIiB4PSIxMzAuNSIgeT0iLTE2OCIgZm9udC1mYW1pbHk9IkRlamFWdSBTYW5zIiBmb250LXNpemU9IjEwLjAwIj7Qv9GA0L7QsdC10Ls8L3RleHQ+CjwvZz4KPCEtLSBuNiAtLT4KPGcgaWQ9Im5vZGU3IiBjbGFzcz0ibm9kZSI+Cjx0aXRsZT5uNjwvdGl0bGU+CjxwYXRoIGZpbGw9IiMxNDNkNWIiIHN0cm9rZT0iI2FhYzNkNCIgZD0iTTM0OS41LC0xNTRDMzQ5LjUsLTE1NCAzMDMuNSwtMTU0IDMwMy41LC0xNTQgMjk3LjUsLTE1NCAyOTEuNSwtMTQ4IDI5MS41LC0xNDIgMjkxLjUsLTE0MiAyOTEuNSwtMTMwIDI5MS41LC0xMzAgMjkxLjUsLTEyNCAyOTcuNSwtMTE4IDMwMy41LC0xMTggMzAzLjUsLTExOCAzNDkuNSwtMTE4IDM0OS41LC0xMTggMzU1LjUsLTExOCAzNjEuNSwtMTI0IDM2MS41LC0xMzAgMzYxLjUsLTEzMCAzNjEuNSwtMTQyIDM2MS41LC0xNDIgMzYxLjUsLTE0OCAzNTUuNSwtMTU0IDM0OS41LC0xNTQiLz4KPHRleHQgdGV4dC1hbmNob3I9Im1pZGRsZSIgeD0iMzI2LjUiIHk9Ii0xMzIuOSIgZm9udC1mYW1pbHk9IkRlamFWdSBTYW5zIiBmb250LXNpemU9IjEyLjAwIiBmaWxsPSJ3aGl0ZSI+0JPRgNCw0YQgQTwvdGV4dD4KPC9nPgo8IS0tIG40JiM0NTsmZ3Q7bjYgLS0+CjxnIGlkPSJlZGdlNyIgY2xhc3M9ImVkZ2UiPgo8dGl0bGU+bjQmIzQ1OyZndDtuNjwvdGl0bGU+CjxwYXRoIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzQwNjE4MCIgZD0iTTIzNC44NiwtMTg2LjkyQzI1MS4zNCwtMTc3Ljk0IDI3MS42NiwtMTY2Ljg3IDI4OC45NywtMTU3LjQ0Ii8+Cjxwb2x5Z29uIGZpbGw9IiM0MDYxODAiIHN0cm9rZT0iIzQwNjE4MCIgcG9pbnRzPSIyOTAuMjMsLTE1OS41NSAyOTUuMiwtMTU0LjA1IDI4Ny44OCwtMTU1LjI1IDI5MC4yMywtMTU5LjU1Ii8+CjwvZz4KPCEtLSBuNyAtLT4KPGcgaWQ9Im5vZGU4IiBjbGFzcz0ibm9kZSI+Cjx0aXRsZT5uNzwvdGl0bGU+CjxwYXRoIGZpbGw9IiNlZmY1ZmEiIHN0cm9rZT0iI2FhYzNkNCIgZD0iTTI1Ni41LC0xNTRDMjU2LjUsLTE1NCAyMTAuNSwtMTU0IDIxMC41LC0xNTQgMjA0LjUsLTE1NCAxOTguNSwtMTQ4IDE5OC41LC0xNDIgMTk4LjUsLTE0MiAxOTguNSwtMTMwIDE5OC41LC0xMzAgMTk4LjUsLTEyNCAyMDQuNSwtMTE4IDIxMC41LC0xMTggMjEwLjUsLTExOCAyNTYuNSwtMTE4IDI1Ni41LC0xMTggMjYyLjUsLTExOCAyNjguNSwtMTI0IDI2OC41LC0xMzAgMjY4LjUsLTEzMCAyNjguNSwtMTQyIDI2OC41LC0xNDIgMjY4LjUsLTE0OCAyNjIuNSwtMTU0IDI1Ni41LC0xNTQiLz4KPHRleHQgdGV4dC1hbmNob3I9Im1pZGRsZSIgeD0iMjMzLjUiIHk9Ii0xMzIuOSIgZm9udC1mYW1pbHk9IkRlamFWdSBTYW5zIiBmb250LXNpemU9IjEyLjAwIj7Qk9GA0LDRhCBCPC90ZXh0Pgo8L2c+CjwhLS0gbjQmIzQ1OyZndDtuNyAtLT4KPGcgaWQ9ImVkZ2U4IiBjbGFzcz0iZWRnZSI+Cjx0aXRsZT5uNCYjNDU7Jmd0O243PC90aXRsZT4KPHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNDA2MTgwIiBkPSJNMjExLjIzLC0xODYuNzVDMjE0LjczLC0xNzguOTEgMjE4Ljk0LC0xNjkuNTIgMjIyLjc1LC0xNjEuMDEiLz4KPHBvbHlnb24gZmlsbD0iIzQwNjE4MCIgc3Ryb2tlPSIjNDA2MTgwIiBwb2ludHM9IjIyNS4wNywtMTYxLjgyIDIyNS43LC0xNTQuNDMgMjIwLjYsLTE1OS44MiAyMjUuMDcsLTE2MS44MiIvPgo8L2c+CjwhLS0gbjUmIzQ1OyZndDtuNCAtLT4KPGcgaWQ9ImVkZ2U2IiBjbGFzcz0iZWRnZSI+Cjx0aXRsZT5uNSYjNDU7Jmd0O240PC90aXRsZT4KPHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNDA2MTgwIiBkPSJNMTI5LjQ4LC0xNTQuMTNDMTM2LjYzLC0xNTcuNDggMTQzLjg4LC0xNjEuMTUgMTUwLjUsLTE2NSAxNTkuMzIsLTE3MC4xMiAxNjguNDMsLTE3Ni40MSAxNzYuNTYsLTE4Mi40MyIvPgo8cG9seWdvbiBmaWxsPSIjNDA2MTgwIiBzdHJva2U9IiM0MDYxODAiIHBvaW50cz0iMTc1LjUsLTE4NC43IDE4Mi41NiwtMTg2Ljk2IDE3OC40NSwtMTgwLjc5IDE3NS41LC0xODQuNyIvPgo8dGV4dCB0ZXh0LWFuY2hvcj0ibWlkZGxlIiB4PSIxODMiIHk9Ii0xNjgiIGZvbnQtZmFtaWx5PSJEZWphVnUgU2FucyIgZm9udC1zaXplPSIxMC4wMCI+0L7RgtCy0LXRgjwvdGV4dD4KPC9nPgo8IS0tIG44IC0tPgo8ZyBpZD0ibm9kZTkiIGNsYXNzPSJub2RlIj4KPHRpdGxlPm44PC90aXRsZT4KPHBhdGggZmlsbD0iI2VmZjVmYSIgc3Ryb2tlPSIjYWFjM2Q0IiBkPSJNMjI4LjUsLTk1QzIyOC41LC05NSAzMC41LC05NSAzMC41LC05NSAyNC41LC05NSAxOC41LC04OSAxOC41LC04MyAxOC41LC04MyAxOC41LC03MSAxOC41LC03MSAxOC41LC02NSAyNC41LC01OSAzMC41LC01OSAzMC41LC01OSAyMjguNSwtNTkgMjI4LjUsLTU5IDIzNC41LC01OSAyNDAuNSwtNjUgMjQwLjUsLTcxIDI0MC41LC03MSAyNDAuNSwtODMgMjQwLjUsLTgzIDI0MC41LC04OSAyMzQuNSwtOTUgMjI4LjUsLTk1Ii8+Cjx0ZXh0IHRleHQtYW5jaG9yPSJtaWRkbGUiIHg9IjEyOS41IiB5PSItNzMuOSIgZm9udC1mYW1pbHk9IkRlamFWdSBTYW5zIiBmb250LXNpemU9IjEyLjAwIj5EYXRhIFBsYW5lIMK3IE1DUCDCtyDQuNC90YHRgtGA0YPQvNC10L3RgtGLPC90ZXh0Pgo8L2c+CjwhLS0gbjYmIzQ1OyZndDtuOCAtLT4KPGcgaWQ9ImVkZ2U5IiBjbGFzcz0iZWRnZSI+Cjx0aXRsZT5uNiYjNDU7Jmd0O244PC90aXRsZT4KPHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNDA2MTgwIiBkPSJNMjg0LjU3LC0xMTkuMzJDMjgzLjIsLTExOC44NiAyODEuODQsLTExOC40MiAyODAuNSwtMTE4IDI1Ni42MSwtMTEwLjQ0IDIzMC4zLC0xMDMuMTMgMjA2LjQzLC05Ni44NyIvPgo8cG9seWdvbiBmaWxsPSIjNDA2MTgwIiBzdHJva2U9IiM0MDYxODAiIHBvaW50cz0iMjg0LjA0LC0xMjEuNzMgMjkxLjQ2LC0xMjEuNjYgMjg1LjYyLC0xMTcuMDkgMjg0LjA0LC0xMjEuNzMiLz4KPHBvbHlnb24gZmlsbD0iIzQwNjE4MCIgc3Ryb2tlPSIjNDA2MTgwIiBwb2ludHM9IjIwNi44MywtOTQuNDQgMTk5LjQ0LC05NS4wNSAyMDUuNTksLTk5LjE4IDIwNi44MywtOTQuNDQiLz4KPC9nPgo8IS0tIG45IC0tPgo8ZyBpZD0ibm9kZTEwIiBjbGFzcz0ibm9kZSI+Cjx0aXRsZT5uOTwvdGl0bGU+CjxwYXRoIGZpbGw9IiNlZmY1ZmEiIHN0cm9rZT0iI2FhYzNkNCIgZD0iTTQ3MS41LC05NUM0NzEuNSwtOTUgMjc1LjUsLTk1IDI3NS41LC05NSAyNjkuNSwtOTUgMjYzLjUsLTg5IDI2My41LC04MyAyNjMuNSwtODMgMjYzLjUsLTcxIDI2My41LC03MSAyNjMuNSwtNjUgMjY5LjUsLTU5IDI3NS41LC01OSAyNzUuNSwtNTkgNDcxLjUsLTU5IDQ3MS41LC01OSA0NzcuNSwtNTkgNDgzLjUsLTY1IDQ4My41LC03MSA0ODMuNSwtNzEgNDgzLjUsLTgzIDQ4My41LC04MyA0ODMuNSwtODkgNDc3LjUsLTk1IDQ3MS41LC05NSIvPgo8dGV4dCB0ZXh0LWFuY2hvcj0ibWlkZGxlIiB4PSIzNzMuNSIgeT0iLTczLjkiIGZvbnQtZmFtaWx5PSJEZWphVnUgU2FucyIgZm9udC1zaXplPSIxMi4wMCI+0JTQvtGB0LrQsCDRgNC10LfRg9C70YzRgtCw0YLQvtCyINC4INC/0YDQvtCy0LXRgNC60LA8L3RleHQ+CjwvZz4KPCEtLSBuNiYjNDU7Jmd0O245IC0tPgo8ZyBpZD0iZWRnZTExIiBjbGFzcz0iZWRnZSI+Cjx0aXRsZT5uNiYjNDU7Jmd0O245PC90aXRsZT4KPHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNDA2MTgwIiBkPSJNMzQwLjYsLTExNy45QzM0NS4wNiwtMTEyLjQ5IDM1MC4wNywtMTA2LjQyIDM1NC44LC0xMDAuNjgiLz4KPHBvbHlnb24gZmlsbD0iIzQwNjE4MCIgc3Ryb2tlPSIjNDA2MTgwIiBwb2ludHM9IjM1Ni44NSwtMTAyLjA1IDM1OS40MSwtOTUuMDkgMzUzLjA2LC05OC45MyAzNTYuODUsLTEwMi4wNSIvPgo8L2c+CjwhLS0gbjcmIzQ1OyZndDtuOCAtLT4KPGcgaWQ9ImVkZ2UxMCIgY2xhc3M9ImVkZ2UiPgo8dGl0bGU+bjcmIzQ1OyZndDtuODwvdGl0bGU+CjxwYXRoIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzQwNjE4MCIgZD0iTTE5NS45OSwtMTE0LjQ0QzE4Ni41OCwtMTA5LjI4IDE3Ni40OCwtMTAzLjc1IDE2Ny4wNywtOTguNTkiLz4KPHBvbHlnb24gZmlsbD0iIzQwNjE4MCIgc3Ryb2tlPSIjNDA2MTgwIiBwb2ludHM9IjE5NC45OCwtMTE2LjY4IDIwMi4zLC0xMTcuOSAxOTcuMzQsLTExMi4zOSAxOTQuOTgsLTExNi42OCIvPgo8cG9seWdvbiBmaWxsPSIjNDA2MTgwIiBzdHJva2U9IiM0MDYxODAiIHBvaW50cz0iMTY4LC05Ni4zMSAxNjAuNjgsLTk1LjA5IDE2NS42NCwtMTAwLjYgMTY4LC05Ni4zMSIvPgo8L2c+CjwhLS0gbjcmIzQ1OyZndDtuOSAtLT4KPGcgaWQ9ImVkZ2UxMiIgY2xhc3M9ImVkZ2UiPgo8dGl0bGU+bjcmIzQ1OyZndDtuOTwvdGl0bGU+CjxwYXRoIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzQwNjE4MCIgZD0iTTI2OC44MywtMTIwLjYyQzI4NS44NSwtMTEzLjY4IDMwNi41NCwtMTA1LjI2IDMyNS4wMSwtOTcuNzQiLz4KPHBvbHlnb24gZmlsbD0iIzQwNjE4MCIgc3Ryb2tlPSIjNDA2MTgwIiBwb2ludHM9IjMyNi4xNSwtOTkuOTIgMzMxLjcxLC05NS4wMiAzMjQuMywtOTUuMzkgMzI2LjE1LC05OS45MiIvPgo8L2c+CjwhLS0gbjEwIC0tPgo8ZyBpZD0ibm9kZTExIiBjbGFzcz0ibm9kZSI+Cjx0aXRsZT5uMTA8L3RpdGxlPgo8cGF0aCBmaWxsPSIjYjdmMGRkIiBzdHJva2U9IiNhYWMzZDQiIGQ9Ik00NDAsLTM2QzQ0MCwtMzYgMzA3LC0zNiAzMDcsLTM2IDMwMSwtMzYgMjk1LC0zMCAyOTUsLTI0IDI5NSwtMjQgMjk1LC0xMiAyOTUsLTEyIDI5NSwtNiAzMDEsMCAzMDcsMCAzMDcsMCA0NDAsMCA0NDAsMCA0NDYsMCA0NTIsLTYgNDUyLC0xMiA0NTIsLTEyIDQ1MiwtMjQgNDUyLC0yNCA0NTIsLTMwIDQ0NiwtMzYgNDQwLC0zNiIvPgo8dGV4dCB0ZXh0LWFuY2hvcj0ibWlkZGxlIiB4PSIzNzMuNSIgeT0iLTE0LjkiIGZvbnQtZmFtaWx5PSJEZWphVnUgU2FucyIgZm9udC1zaXplPSIxMi4wMCI+0JrQsNGA0YLQvtGH0LrQsCDQuCDQtNC10LnRgdGC0LLQuNGPPC90ZXh0Pgo8L2c+CjwhLS0gbjkmIzQ1OyZndDtuMTAgLS0+CjxnIGlkPSJlZGdlMTMiIGNsYXNzPSJlZGdlIj4KPHRpdGxlPm45JiM0NTsmZ3Q7bjEwPC90aXRsZT4KPHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNDA2MTgwIiBkPSJNMzczLjUsLTU4LjlDMzczLjUsLTUzLjk0IDM3My41LC00OC40MyAzNzMuNSwtNDMuMTIiLz4KPHBvbHlnb24gZmlsbD0iIzQwNjE4MCIgc3Ryb2tlPSIjNDA2MTgwIiBwb2ludHM9IjM3NS45NSwtNDMuMDkgMzczLjUsLTM2LjA5IDM3MS4wNSwtNDMuMDkgMzc1Ljk1LC00My4wOSIvPgo8L2c+CjwvZz4KPC9zdmc+Cg==" alt="Два входа и общий путь исполнения" /></p>
+<h2>3. Пользователи и интерфейс</h2>
+<div class="scroll"><table>
+<thead>
+<tr class="header">
+<th>Кто</th>
+<th>Что делает</th>
+<th>Как узнаёт об успехе</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Сотрудник</td>
+<td>Выбирает поручение или пишет свободным текстом</td>
+<td>Видит карточку с результатами, источниками и дальнейшими действиями</td>
+</tr>
+<tr class="even">
+<td>Владелец инициативы</td>
+<td>Проверяет допущения, принимает решение</td>
+<td>Решение сохранено вместе с версией расчёта</td>
+</tr>
+<tr class="odd">
+<td>Бухгалтер</td>
+<td>Подтверждает организацию, период и адресатов</td>
+<td>У каждой находки есть доказательство и результат повторной проверки</td>
+</tr>
+<tr class="even">
+<td>Методолог</td>
+<td>Собирает сценарий из графов и правил</td>
+<td>До публикации видит разрывы входов, прав и выходов</td>
+</tr>
+<tr class="odd">
+<td>Администратор</td>
+<td>Назначает системы и доступы</td>
+<td>Видит проверенную готовность каждого сценария в контексте роли</td>
+</tr>
+<tr class="even">
+<td>Инженер</td>
+<td>Проверяет изменение от Cat Factory</td>
+<td>Получает MR и результаты проверок для текущего SHA</td>
+</tr>
+</tbody>
+</table></div>
+<p>Основной экран сотрудника — задачи его отдела, незавершённые поручения и чат. Второй экран — карточка дела с ходом работы, доказательствами, вопросами и действиями. Цель для частой операции с полными данными — до двух действий после открытия карточки, включая подтверждение. Обязательные уточнения и дополнительные согласования учитываются отдельно. Доступ к отдельному агенту и канве сохраняется.</p>
+<h2>4. Функциональные требования</h2>
+<div class="scroll"><table>
+<thead>
+<tr class="header">
+<th>ID</th>
+<th>Приоритет</th>
+<th>Поведение и проверяемый результат</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>F01</td>
+<td>P0</td>
+<td>Из JWT определяется рабочее место. Каталог фильтруется по роли, доступу к предмету и фактической готовности. Скрытый сценарий нельзя запустить через API в обход проверки.</td>
+</tr>
+<tr class="even">
+<td>F02</td>
+<td>P0</td>
+<td>Чат, карточка системы, файл или расписание приводятся к единому поручению. При равных входах совпадают доступные операции, версии расчётов и критерии результата.</td>
+</tr>
+<tr class="odd">
+<td>F03</td>
+<td>P0</td>
+<td>Сервер принимает событие при закрытом клиенте. Неоднозначная организация, версия или проект вызывает вопрос. Ответ продолжает исходное дело.</td>
+</tr>
+<tr class="even">
+<td>F04</td>
+<td>P0</td>
+<td>Супервайзер выбирает доступный граф по результату и входам. Один граф исполняется один раз для одного шага и среза. Независимые ветви могут идти параллельно.</td>
+</tr>
+<tr class="odd">
+<td>F05</td>
+<td>P0</td>
+<td>В карточке видны фактические вызовы, источник, время, версия, причины пропусков. Демо и непроверенные источники блокируют финальную выдачу в рабочем профиле.</td>
+</tr>
+<tr class="even">
+<td>F06</td>
+<td>P0</td>
+<td>Владелец видит версии результатов и расхождения. Исправление входа аннулирует затронутые результаты и подтверждения.</td>
+</tr>
+<tr class="odd">
+<td>F07</td>
+<td>P0</td>
+<td>Действия определяются типом результата, политикой, ролью и доступностью операции. Разрешено закончить без отправки. Отсутствие интеграции даёт объяснимое ограничение.</td>
+</tr>
+<tr class="even">
+<td>F08</td>
+<td>P0</td>
+<td>Перед записью показаны система, получатель, содержание, вложения и количество объектов. Каждая операция получает отдельную квитанцию. Повторный клик не создаёт дубликат.</td>
+</tr>
+<tr class="odd">
+<td>F09</td>
+<td>P1</td>
+<td>Викторина поддерживает один или несколько вариантов, собственный ответ, пропуск необязательного вопроса и флажок запоминания. Предпочтение можно изменить или забыть.</td>
+</tr>
+<tr class="even">
+<td>F10</td>
+<td>P0</td>
+<td>Замена привязки трекера не изменяет граф, навык, критерии или текст сценария. Старые незавершённые действия требуют проверки назначения.</td>
+</tr>
+<tr class="odd">
+<td>F11</td>
+<td>P1</td>
+<td>Методолог публикует пакет с версией, проверяет зависимости и откатывает профиль. Система сохраняет контекст уже начатых дел.</td>
+</tr>
+<tr class="even">
+<td>F12</td>
+<td>P1</td>
+<td>Между отделами передаётся версия согласованного результата и запрос нового результата. Права на исходную доску не наследуются.</td>
+</tr>
+</tbody>
+</table></div>
+<h2>5. Карточка результата и персонализация</h2>
+<p>Пример после согласования инициативы. «Подготовлено три истории. У двух есть критерии приёмки. Третья требует уточнения источника данных». Доступны «Уточнить», «Подготовить публикацию» и «Создать две задачи». Для частичной передачи показываются исключённые истории и причина. Условие полноты всего пакета может запретить частичную передачу.</p>
+<p>Для бухгалтерии результат зависит от состояния. При пробеле во входных данных доступен запрос недостающей выгрузки. При подтверждённом расхождении доступны письмо и задача. После исправления доступна повторная сверка. Нулевое число строк при неполном импорте не показывает зелёный статус.</p>
+<p>Предложение по умолчанию сохраняется только по явному выбору для конкретного проекта или клиента. Поле «Запомнить» выключено. При повторном запуске предлагается тот же набор типов действий. Содержимое письма, получатели, права и разрешение на отправку рассчитываются заново.</p>
+<h2>6. Метрики и решение о масштабировании</h2>
+<div class="scroll"><table>
+<thead>
+<tr class="header">
+<th>Метрика</th>
+<th>Расчёт</th>
+<th>Источник</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Доля решений по инициативам</td>
+<td>Дела с принятым решением, включая мотивированный отказ, / начатые дела когорты</td>
+<td>Журнал решений</td>
+</tr>
+<tr class="even">
+<td>Устранение расхождений</td>
+<td>Находки, отсутствие которых подтверждено повторной полной сверкой, / исходные подтверждённые находки</td>
+<td>Реестр находок по организации и периоду</td>
+</tr>
+<tr class="odd">
+<td>Время до результата</td>
+<td>Медиана и p90 от приёма до решения, отдельно время ожидания человека</td>
+<td>События дела</td>
+</tr>
+<tr class="even">
+<td>Принятие подсказок</td>
+<td>Принятые без изменения наборы / показанные персональные предложения</td>
+<td>Журнал выбора</td>
+</tr>
+<tr class="odd">
+<td>Стоимость результата</td>
+<td>Суммарная стоимость вызовов и повторов / подтверждённые исходы</td>
+<td>Учёт потребления по case_id</td>
+</tr>
+</tbody>
+</table></div>
+<p>До пилота снять базовую линию на сопоставимых задачах. Предлагаемые условия технической приёмки — пройдены все четыре основных маршрута и их отрицательные проверки, ноль несанкционированных записей, дублей и демонстрационных данных в рабочей выдаче. Коммерческие целевые значения времени и стоимости согласовать после измерения базы.</p>
+<h2>7. Последовательность поставки</h2>
+<ol type="1">
+<li>Инвентаризировать действующие подключения, источник данных и версии графов. Отделить демо. Зафиксировать базовую линию.</li>
+<li>Выполнить F01–F08 на продукте. Пройти E2E-01 и E2E-02, включая остановку и возобновление.</li>
+<li>Подключить finance, повторную сверку и персонализацию. Пройти E2E-03.</li>
+<li>Переключить трекер по F10. Пройти E2E-04 и откат. Затем пилотировать инженерную передачу F12 отдельно.</li>
+</ol>
+<p><strong>Открытые решения владельца.</strong> Назначить владельцев вопросов системных событий, допустимую давность каждого источника, пороги скоринга, владельца выпуска и перечень разрешённых адресатов. До настройки критической политики соответствующая операция закрыта.</p>
+<h2>8. Обязательное условие для финансового отдела</h2>
+<p>Требования FIN-01–08 в FINANCE.md входят в P0. Готовность пилотной сверки и полнота финансовой вертикали оцениваются отдельно. Только утверждённые детерминированные правила рассчитывают суммы. Все применимые счета, субсчета, статьи и аналитики отражаются в матрице покрытия. При неизвестной полноте разрешена диагностика с перечнем пробелов.</p>
+<a href="#README">К содержанию ↑</a></section><section id="ADR"><h1>ADR · Решения по сценариям отделов</h1>
+<p><strong>Версия 0.1 · предложено 23.12.2026.</strong> Структура Nygard из <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/docs/ABOP_ADR.md">docs/ABOP_ADR.md</a>. Последняя запись проверенного файла — ADR-104. Номера 105–113 предварительные, перед слиянием проверить занятость. Решения не меняют статус принятых ADR.</p>
+<h2>ADR-105. Одно рабочее место и пакет сценариев</h2>
+<p><strong>Статус.</strong> Предложено.</p>
+<p><strong>Контекст.</strong> ADR-099 объединяет отдел с профилем вертикали. Дополнительный сценарий в текущем установщике ставит отдельного агента.</p>
+<p><strong>Решение.</strong> Расширить поставку опциональным файлом workflows.yaml. Сохранить поле «сценарии», профиль семьи и права из JWT. Одна установка связывает версии графов и правила.</p>
+<p><strong>Последствия и цена.</strong> Отдельная сущность с конкурирующим профилем создала бы расхождения доступа. Потребуются валидатор и версия расширения.</p>
+<h2>ADR-106. Единое дело для чата и систем</h2>
+<p><strong>Статус.</strong> Предложено.</p>
+<p><strong>Контекст.</strong> События и чат могут дважды инициировать одно поручение. Системное событие приходит без активного пользователя.</p>
+<p><strong>Решение.</strong> Привести вход к case с ключом предмета, ревизией, областью и субъектом. Системные события действуют в пределах отдельной роли. Владелец получает вопрос в существующем рабочем месте.</p>
+<p><strong>Последствия и цена.</strong> Два обработчика бизнес-логики дали бы неодинаковые результаты. Нужен учёт повторной доставки и явный запуск новой редакции.</p>
+<h2>ADR-107. План по результатам поверх графов</h2>
+<p><strong>Статус.</strong> Предложено.</p>
+<p><strong>Контекст.</strong> Супервайзер подбирает навык, но очередь запускает граф целиком. В одном графе несколько подходящих навыков.</p>
+<p><strong>Решение.</strong> Сначала проверить граф против требуемых выходов и входов. Планировать опубликованную версию графа один раз. Передавать ссылки на проверенные версии результатов. Применить ADR-082, 083, 086, 089, 096.</p>
+<p><strong>Последствия и цена.</strong> Копирование графов в новый движок увеличило бы число несовместимых путей. Придётся явно описать межграфовые зависимости и повторные проверки.</p>
+<h2>ADR-108. Подменяемые системы и общие операции</h2>
+<p><strong>Статус.</strong> Предложено.</p>
+<p><strong>Контекст.</strong> Читающие привязки ADR-104 не покрывают запись. Redmine и OpenProject используют разные типы команд.</p>
+<p><strong>Решение.</strong> Сценарий объявляет логическую операцию. Версионированный профиль выбирает адаптер и преобразование полей. Есть отдельные проверки чтения, записи и получения статуса.</p>
+<p><strong>Последствия и цена.</strong> Универсальная пересылка произвольного HTTP от модели не даёт контроля над семантикой. Нестандартные протоколы потребуют новых обработчиков.</p>
+<h2>ADR-109. Предложение, выбор и разрешение</h2>
+<p><strong>Статус.</strong> Предложено.</p>
+<p><strong>Контекст.</strong> Викторина возвращает текст. Текстовая история непригодна как разрешение внешнего действия.</p>
+<p><strong>Решение.</strong> Разделить ответ, предпочтение и согласие. Разрешение одноразовое по ADR-087, привязано к получателю, содержимому, версии артефакта и привязке. Сервер повторно проверяет права.</p>
+<p><strong>Последствия и цена.</strong> Память ускоряет выбор. Изменённый черновик требует нового решения. Свободный ответ не запускает неизвестную команду.</p>
+<h2>ADR-110. Контроль происхождения и полноты</h2>
+<p><strong>Статус.</strong> Предложено.</p>
+<p><strong>Контекст.</strong> Разные рецепты поставляют одну сущность. Ошибка обновления может оставить прежний срез. Расчёты ОДДС показали влияние другой даты.</p>
+<p><strong>Решение.</strong> Для рабочей выдачи требовать проверенный origin, критерий полноты, допустимую давность, ключ клиента и границы расчёта. Отделить demo на уровне подключения, хранения и доставки. Контролировать зависимости по всей цепочке.</p>
+<p><strong>Последствия и цена.</strong> Проверка имени файла недостаточна. Часть старых пакетов перейдёт в состояние настройки до подтверждения источников.</p>
+<h2>ADR-111. Исполнение внешнего действия</h2>
+<p><strong>Статус.</strong> Предложено.</p>
+<p><strong>Контекст.</strong> Прямая доставка и команды на шине могут выполнить одну операцию дважды. При тайм-ауте внешний результат неизвестен.</p>
+<p><strong>Решение.</strong> Для каждого действия выбрать один путь доставки. Для новых сценариев предпочесть команду с журналом и ключом операции. Старый OUT под управлением сценария только готовит результат. Неопределённый исход требует сверки.</p>
+<p><strong>Последствия и цена.</strong> Гарантия однократной записи зависит от приёмника. Без поддержки ключа или поиска повтор автоматически закрыт. Потребуется очередь ручных сверок.</p>
+<h2>ADR-112. Инженерный отдел и Cat Factory</h2>
+<p><strong>Статус.</strong> Предложено.</p>
+<p><strong>Контекст.</strong> У фабрики есть собственная оркестрация и исполнитель. ABOP уже управляет подзадачами и графами.</p>
+<p><strong>Решение.</strong> Отдел engineering передаёт фабрике одну утверждённую версию задачи. Фабрика управляет веткой и CI. ABOP получает статус, MR, SHA и доказательства. Инженер принимает решение.</p>
+<p><strong>Последствия и цена.</strong> Параллельное исполнение той же задачи через ACP или worktree исключено. Требуются проверка интерфейса фабрики, разграничение учётных данных и обработка потери событий.</p>
+<h2>Связь с приёмкой</h2>
+<div class="scroll"><table>
+<thead>
+<tr class="header">
+<th>Решения</th>
+<th>Требования</th>
+<th>Проверки</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>105–107</td>
+<td>F01–F06, F11</td>
+<td>E2E-01, 02, 03 и замена исполнителя</td>
+</tr>
+<tr class="even">
+<td>108, 111</td>
+<td>F07, F08, F10</td>
+<td>E2E-01, 03, 04</td>
+</tr>
+<tr class="odd">
+<td>109</td>
+<td>F03, F07–F09</td>
+<td>E2E-02, 03, 04</td>
+</tr>
+<tr class="even">
+<td>110</td>
+<td>F05, F06</td>
+<td>E2E-03 и регрессия ОДДС</td>
+</tr>
+<tr class="odd">
+<td>112</td>
+<td>F12</td>
+<td>DEV-01 в DEV_FABRIC.md</td>
+</tr>
+</tbody>
+</table></div>
+<h2>ADR-113. Нормативные основания и детерминированная бухгалтерия</h2>
+<p><strong>Статус.</strong> Предложено. Связи с FIN-01–08, FIN-T01–10 и E2E-03.</p>
+<p><strong>Контекст.</strong> Векторный поиск по sLAVA возвращает выдержки. Специализированные обороты и отдельные правила не доказывают охват всех счетов и статей организации.</p>
+<p><strong>Решение.</strong> Разделить нормативный реестр, проверенные исполняемые правила, полный снимок учёта и пояснения модели. Расчёт воспроизводим без LLM. Хранить доказательства по каждому слагаемому. Блокировать выпуск при неполном покрытии.</p>
+<p><strong>Последствия.</strong> Новая редакция требует проверки применимости и регрессии. Матрица покрытия и независимые эталонные примеры требуют участия ответственного методолога. Прямое исполнение текста из RAG исключено.</p>
+<a href="#README">К содержанию ↑</a></section><section id="TDD"><h1>TDD · Техническое проектирование сценариев</h1>
+<p><strong>0.1 · проект · 23.12.2026.</strong> По структуре <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/docs/ABOP_TDR.md">docs/ABOP_TDR.md</a>. TDD означает Technical Design Document. Новые поля, состояния и ручки ниже предлагаются к реализации. Существующие точки интеграции указаны отдельно.</p>
+<h2>1. Карта реализации на b1603ee</h2>
+<div class="scroll"><table>
+<thead>
+<tr class="header">
+<th>Компонент</th>
+<th>Существующая опора</th>
+<th>Изменение</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Семья и место</td>
+<td><a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/cli/ape.py#L1358">cli/ape.py:1358</a>, <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/server/routes/verticals.py#L544">server/routes/verticals.py:544</a>, <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/server/dept_feeds.py">server/dept_feeds.py</a></td>
+<td>Разрешать роли нового пакета через реестр, проверять существующие назначения. Профиль рабочего места из JWT остаётся единым.</td>
+</tr>
+<tr class="even">
+<td>Агент</td>
+<td><a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/webapp/src/template.html#L3923">webapp/src/template.html:3923</a>, <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/server/assembly.py">server/assembly.py</a>, <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/server/skill_contract.py">server/skill_contract.py</a></td>
+<td>Сохранить канву и проверку контрактов. Добавить обзор межагентских входов и результатов.</td>
+</tr>
+<tr class="odd">
+<td>Планирование</td>
+<td><a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/server/supervisor.py#L89">server/supervisor.py:89</a>, <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/server/routes/departments.py#L24">server/routes/departments.py:24</a></td>
+<td>Сейчас inputs пусты, produces=None, entities=set(), max_steps=4. Загрузить реальные контракты, выбирать совместимый граф и запускать только готовые шаги.</td>
+</tr>
+<tr class="even">
+<td>Исполнение</td>
+<td><a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/server/pipeline_graph.py">server/pipeline_graph.py</a>, <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/server/run_exec.py#L2954">server/run_exec.py:2954</a>, <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/server/skill_records.py">server/skill_records.py</a></td>
+<td>Повторно использовать проверку циклов, волны, запись результата. Сложные преобразования pm_* сохранить как зарегистрированные функции.</td>
+</tr>
+<tr class="odd">
+<td>Вход</td>
+<td><a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/server/triggers.py#L254">server/triggers.py:254</a>, <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/server/routes/data.py#L446">server/routes/data.py:446</a>, <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/server/chat_tools.py">server/chat_tools.py</a></td>
+<td>Принять поручение отдельно от загрузки данных. Поддержать событие готовности среза. Чат для свободных вопросов остаётся доступен.</td>
+</tr>
+<tr class="even">
+<td>Память</td>
+<td><a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/server/blackboard.py">server/blackboard.py</a>, <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/server/choice_store.py">server/choice_store.py</a>, <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/server/prefs_store.py">server/prefs_store.py</a></td>
+<td>Добавить личные предпочтения действий. Хранить авторство, происхождение и область отдельно от чата.</td>
+</tr>
+<tr class="odd">
+<td>Действия</td>
+<td><a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/server/skill_tools.py#L542">server/skill_tools.py:542</a>, <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/server/delivery.py">server/delivery.py</a>, <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/connector/worker.py#L409">connector/worker.py:409</a></td>
+<td>Учитывать правила доступа и обязательное подтверждение каждой внешней записи в пилотах. Нормализовать ответы.</td>
+</tr>
+<tr class="even">
+<td>Прямой выход</td>
+<td><a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/server/run_exec.py#L654">server/run_exec.py:654</a></td>
+<td>При управляемом запуске не дублировать отправку через OUT и worker. Прямой канал Yandex требует своих настроек. Mailpit остаётся тестовым.</td>
+</tr>
+</tbody>
+</table></div>
+<h2>2. Предметная модель и инварианты</h2>
+<p>Предлагаются добавочные таблицы PostgreSQL. У всех строк есть tenant_id, временные отметки, автор и версия для конкурентной правки. Составные внешние ключи должны включать арендатора. Чужие объекты при поиске не раскрываются.</p>
+<div class="scroll"><table>
+<thead>
+<tr class="header">
+<th>Запись</th>
+<th>Основные поля</th>
+<th>Инвариант</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>workflow_version</td>
+<td>family, workflow_id, version, manifest_hash, status</td>
+<td>Опубликованная версия неизменяема</td>
+</tr>
+<tr class="even">
+<td>operation_binding</td>
+<td>workspace, operation, provider, system_id, version, field_map, secret_ref</td>
+<td>Одна активная привязка на область и операцию. Секреты остаются в хранилище</td>
+</tr>
+<tr class="odd">
+<td>case_record</td>
+<td>workflow_version, subject_ref, scope, revision, owner, principal, status, trace_id</td>
+<td>Дубликат входа указывает на то же дело</td>
+</tr>
+<tr class="even">
+<td>case_input</td>
+<td>case_id, channel, event_id, payload_hash, snapshot_id, origin, observed_at</td>
+<td>Повтор одного события с другим хешем вызывает конфликт</td>
+</tr>
+<tr class="odd">
+<td>case_step</td>
+<td>case_id, step_id, input_hash, graph_version, job_id, attempt, dispatch_id</td>
+<td>Один логический шаг на набор входов. Принимается только текущая попытка</td>
+</tr>
+<tr class="even">
+<td>result_ref</td>
+<td>case_id, type, schema_version, record_id, revision, sources, verified</td>
+<td>Передача только при совпадении области и критериев</td>
+</tr>
+<tr class="odd">
+<td>question</td>
+<td>case_id, step_id, options, allowed_responder, answer, expires_at</td>
+<td>Один ответ к текущей редакции. Просроченный вопрос переоткрывается</td>
+</tr>
+<tr class="even">
+<td>action_preference</td>
+<td>user, family, scope_id, workflow_major, result_class, action_ids, expires_at</td>
+<td>Только выбор операций. Отзыв и истечение срока обязательны</td>
+</tr>
+<tr class="odd">
+<td>action_request</td>
+<td>case_id, result_revision, operation, binding_version, payload_hash, approval_id, key, state</td>
+<td>Уникальность ключа внутри арендатора. Точный адресат входит в хеш</td>
+</tr>
+<tr class="even">
+<td>action_receipt</td>
+<td>action_id, external_id, url, status, checked_at</td>
+<td>Квитанция и бизнес-исход фиксируются раздельно</td>
+</tr>
+</tbody>
+</table></div>
+<p>Для повторного сообщения ключ приёма — tenant + система + event_id. Для совпадения между каналами — tenant + отдел + сценарий + канонический ID предмета + версия + область. Из сообщения без ID автоматически не объединять похожие дела. Показать возможное совпадение. Команда «Пересчитать» создаёт новую ревизию со ссылкой на предыдущую.</p>
+<h2>3. API и события</h2>
+<p>Существующий POST /api/departments/{fid}/tasks требует manager. Для сотрудника ввести отдельное право workflow.run в рамках отдела. Старую ручку не ослаблять. Новые маршруты ниже имеют префикс /api.</p>
+<div class="scroll"><table>
+<thead>
+<tr class="header">
+<th>Метод и путь</th>
+<th>Назначение</th>
+<th>Результат</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>GET /departments/{fid}/workflows</td>
+<td>Готовность в профиле субъекта</td>
+<td>Доступные версии и причины блокировок</td>
+</tr>
+<tr class="even">
+<td>POST /departments/{fid}/cases</td>
+<td>Авторизованный вход из чата или адаптера</td>
+<td>202 с case_id, 200 для повтора</td>
+</tr>
+<tr class="odd">
+<td>GET /cases/{id}</td>
+<td>Состояние, источники, ожидаемый ответ, действия</td>
+<td>Карточка с revision</td>
+</tr>
+<tr class="even">
+<td>POST /cases/{id}/answers</td>
+<td>question_id, revision, option_ids или text</td>
+<td>Продолжение либо 409 при старой версии</td>
+</tr>
+<tr class="odd">
+<td>POST /cases/{id}/previews</td>
+<td>action_ids, адресаты и параметры</td>
+<td>Черновики с версией привязки и хешем</td>
+</tr>
+<tr class="even">
+<td>POST /cases/{id}/confirm</td>
+<td>preview_id, revision, выбранные элементы</td>
+<td>202 и идентификаторы действий</td>
+</tr>
+<tr class="odd">
+<td>PUT или DELETE /me/workflow-preferences/{id}</td>
+<td>Сохранение либо отзыв личного выбора</td>
+<td>Только владелец, без выполнения действия</td>
+</tr>
+<tr class="even">
+<td>POST /cases/{id}/reconcile</td>
+<td>Проверить внешний статус по квитанции</td>
+<td>Новая запись проверки без повторной записи в систему</td>
+</tr>
+</tbody>
+</table></div>
+<p>Пример нормализованного входа для E2E-01. Инициатора, отдел и разрешения сервер проверяет по аутентифицированному контексту. Присланная ссылка не открывает доступ.</p>
+<pre class="json"><code>{&quot;workflow&quot;:&quot;initiative.review&quot;,&quot;channel&quot;:&quot;system&quot;,&quot;event_id&quot;:&quot;evt-42-3&quot;,
+ &quot;subject&quot;:{&quot;type&quot;:&quot;pm_intake&quot;,&quot;ref&quot;:&quot;redmine:pilot:42&quot;,&quot;revision&quot;:&quot;3&quot;},
+ &quot;scope&quot;:{&quot;project_id&quot;:&quot;pilot&quot;},&quot;snapshot_id&quot;:&quot;snap-42-3&quot;}</code></pre>
+<p>События case.accepted, input.ready, question.opened, result.verified, approval.requested, action.queued и case.closed добавляются в журнал с case_id, trace_id и revision. Для внешних эффектов использовать существующие abop.<system>.commands и abop.<system>.events. Продвижение состояния и запись исходящего события выполнять в одной транзакции через outbox. Входящие события дедуплицировать. Проверка 403 при отсутствии полномочий, 409 при конфликте, 422 при несовместимых данных. Повторный запрос с тем же ключом и тем же телом возвращает прежний ответ.</p>
+<h2>4. Исполнение и продолжение</h2>
+<ol type="1">
+<li>Разрешить профиль и версию workflow. Проверить права как пересечение доступа инициатора, агента, отдела, операции и области данных. Системное событие имеет назначенного владельца либо ожидает разбора.</li>
+<li>Зафиксировать срез. Рецепт нормализует источник в сущность. Для данного шага проверить наличие, полноту, допустимую давность, происхождение и область каждого обязательного входа. Для первички из чата переиспользовать ADR-093.</li>
+<li>Сверить граф зависимостей. Отобрать исполнителей по выходу, схеме, разрешённым инструментам и доступным входам. Утверждённая привязка предпочтительнее автоматического выбора. Если нужен один результат из нескольких навыков одного графа, запустить граф целиком один раз.</li>
+<li>Независимые узлы направить в run_queue. Работать через существующий диспетчер и fencing из ADR-089. Сохранить внешнюю ссылку на результат и фактически использованные источники. Провести проверку структуры и предметных правил. Конфликт выводов направить арбитру либо владельцу.</li>
+<li>Если не хватает факта, перейти в waiting_input. После ответа пересчитать только затронутые узлы и потомков. Технический повтор вычисления ограничить двумя попытками в соответствии с логикой dept_tasks. Человеческое ожидание не расходует попытку.</li>
+<li>В review собрать решение. Отказ с причиной является полным исходом. После подтверждённых действий оставить дело в verifying, если требуется повторная проверка. Статусы completed, rejected, cancelled и escalated различимы. Частичное выполнение отражается на уровне действий.</li>
+</ol>
+<p><img src="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiIHN0YW5kYWxvbmU9Im5vIj8+CjwhRE9DVFlQRSBzdmcgUFVCTElDICItLy9XM0MvL0RURCBTVkcgMS4xLy9FTiIKICJodHRwOi8vd3d3LnczLm9yZy9HcmFwaGljcy9TVkcvMS4xL0RURC9zdmcxMS5kdGQiPgo8IS0tIEdlbmVyYXRlZCBieSBncmFwaHZpeiB2ZXJzaW9uIDIuNDIuNCAoMCkKIC0tPgo8IS0tIFRpdGxlOiBHIFBhZ2VzOiAxIC0tPgo8c3ZnIHdpZHRoPSI0MjdwdCIgaGVpZ2h0PSI1NTBwdCIKIHZpZXdCb3g9IjAuMDAgMC4wMCA0MjcuMTAgNTQ5LjYwIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHhtbG5zOnhsaW5rPSJodHRwOi8vd3d3LnczLm9yZy8xOTk5L3hsaW5rIj4KPGcgaWQ9ImdyYXBoMCIgY2xhc3M9ImdyYXBoIiB0cmFuc2Zvcm09InNjYWxlKDEgMSkgcm90YXRlKDApIHRyYW5zbGF0ZSgxMC44IDUzOC44KSI+Cjx0aXRsZT5HPC90aXRsZT4KPHBvbHlnb24gZmlsbD0id2hpdGUiIHN0cm9rZT0idHJhbnNwYXJlbnQiIHBvaW50cz0iLTEwLjgsMTAuOCAtMTAuOCwtNTM4LjggNDE2LjMsLTUzOC44IDQxNi4zLDEwLjggLTEwLjgsMTAuOCIvPgo8IS0tIG4wIC0tPgo8ZyBpZD0ibm9kZTEiIGNsYXNzPSJub2RlIj4KPHRpdGxlPm4wPC90aXRsZT4KPHBhdGggZmlsbD0iI2VmZjVmYSIgc3Ryb2tlPSIjYWFjM2Q0IiBkPSJNMjA5LjUsLTUyOEMyMDkuNSwtNTI4IDU1LjUsLTUyOCA1NS41LC01MjggNDkuNSwtNTI4IDQzLjUsLTUyMiA0My41LC01MTYgNDMuNSwtNTE2IDQzLjUsLTUwNCA0My41LC01MDQgNDMuNSwtNDk4IDQ5LjUsLTQ5MiA1NS41LC00OTIgNTUuNSwtNDkyIDIwOS41LC00OTIgMjA5LjUsLTQ5MiAyMTUuNSwtNDkyIDIyMS41LC00OTggMjIxLjUsLTUwNCAyMjEuNSwtNTA0IDIyMS41LC01MTYgMjIxLjUsLTUxNiAyMjEuNSwtNTIyIDIxNS41LC01MjggMjA5LjUsLTUyOCIvPgo8dGV4dCB0ZXh0LWFuY2hvcj0ibWlkZGxlIiB4PSIxMzIuNSIgeT0iLTUwNi45IiBmb250LWZhbWlseT0iRGVqYVZ1IFNhbnMiIGZvbnQtc2l6ZT0iMTIuMDAiPtCf0YDQvtCy0LXRgNC10L3QvdGL0Lkg0YDQtdC30YPQu9GM0YLQsNGCPC90ZXh0Pgo8L2c+CjwhLS0gbjEgLS0+CjxnIGlkPSJub2RlMiIgY2xhc3M9Im5vZGUiPgo8dGl0bGU+bjE8L3RpdGxlPgo8cGF0aCBmaWxsPSIjZWZmNWZhIiBzdHJva2U9IiNhYWMzZDQiIGQ9Ik0xOTAsLTQ2OUMxOTAsLTQ2OSA3NSwtNDY5IDc1LC00NjkgNjksLTQ2OSA2MywtNDYzIDYzLC00NTcgNjMsLTQ1NyA2MywtNDQ1IDYzLC00NDUgNjMsLTQzOSA2OSwtNDMzIDc1LC00MzMgNzUsLTQzMyAxOTAsLTQzMyAxOTAsLTQzMyAxOTYsLTQzMyAyMDIsLTQzOSAyMDIsLTQ0NSAyMDIsLTQ0NSAyMDIsLTQ1NyAyMDIsLTQ1NyAyMDIsLTQ2MyAxOTYsLTQ2OSAxOTAsLTQ2OSIvPgo8dGV4dCB0ZXh0LWFuY2hvcj0ibWlkZGxlIiB4PSIxMzIuNSIgeT0iLTQ0Ny45IiBmb250LWZhbWlseT0iRGVqYVZ1IFNhbnMiIGZvbnQtc2l6ZT0iMTIuMDAiPtCe0L/QtdGA0LDRhtC40Lgg0Lgg0L/RgNCw0LLQsDwvdGV4dD4KPC9nPgo8IS0tIG4wJiM0NTsmZ3Q7bjEgLS0+CjxnIGlkPSJlZGdlMSIgY2xhc3M9ImVkZ2UiPgo8dGl0bGU+bjAmIzQ1OyZndDtuMTwvdGl0bGU+CjxwYXRoIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzQwNjE4MCIgZD0iTTEzMi41LC00OTEuOUMxMzIuNSwtNDg2Ljk0IDEzMi41LC00ODEuNDMgMTMyLjUsLTQ3Ni4xMiIvPgo8cG9seWdvbiBmaWxsPSIjNDA2MTgwIiBzdHJva2U9IiM0MDYxODAiIHBvaW50cz0iMTM0Ljk1LC00NzYuMDkgMTMyLjUsLTQ2OS4wOSAxMzAuMDUsLTQ3Ni4wOSAxMzQuOTUsLTQ3Ni4wOSIvPgo8L2c+CjwhLS0gbjMgLS0+CjxnIGlkPSJub2RlNCIgY2xhc3M9Im5vZGUiPgo8dGl0bGU+bjM8L3RpdGxlPgo8cGF0aCBmaWxsPSIjZWZmNWZhIiBzdHJva2U9IiNhYWMzZDQiIGQ9Ik0yMzIsLTQxMEMyMzIsLTQxMCAzMywtNDEwIDMzLC00MTAgMjcsLTQxMCAyMSwtNDA0IDIxLC0zOTggMjEsLTM5OCAyMSwtMzg2IDIxLC0zODYgMjEsLTM4MCAyNywtMzc0IDMzLC0zNzQgMzMsLTM3NCAyMzIsLTM3NCAyMzIsLTM3NCAyMzgsLTM3NCAyNDQsLTM4MCAyNDQsLTM4NiAyNDQsLTM4NiAyNDQsLTM5OCAyNDQsLTM5OCAyNDQsLTQwNCAyMzgsLTQxMCAyMzIsLTQxMCIvPgo8dGV4dCB0ZXh0LWFuY2hvcj0ibWlkZGxlIiB4PSIxMzIuNSIgeT0iLTM4OC45IiBmb250LWZhbWlseT0iRGVqYVZ1IFNhbnMiIGZvbnQtc2l6ZT0iMTIuMDAiPtCS0LjQutGC0L7RgNC40L3QsCDQuNC70Lgg0LPQvtGC0L7QstGL0LUg0LrQvdC+0L/QutC4PC90ZXh0Pgo8L2c+CjwhLS0gbjEmIzQ1OyZndDtuMyAtLT4KPGcgaWQ9ImVkZ2UyIiBjbGFzcz0iZWRnZSI+Cjx0aXRsZT5uMSYjNDU7Jmd0O24zPC90aXRsZT4KPHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNDA2MTgwIiBkPSJNMTMyLjUsLTQzMi45QzEzMi41LC00MjcuOTQgMTMyLjUsLTQyMi40MyAxMzIuNSwtNDE3LjEyIi8+Cjxwb2x5Z29uIGZpbGw9IiM0MDYxODAiIHN0cm9rZT0iIzQwNjE4MCIgcG9pbnRzPSIxMzQuOTUsLTQxNy4wOSAxMzIuNSwtNDEwLjA5IDEzMC4wNSwtNDE3LjA5IDEzNC45NSwtNDE3LjA5Ii8+CjwvZz4KPCEtLSBuMiAtLT4KPGcgaWQ9Im5vZGUzIiBjbGFzcz0ibm9kZSI+Cjx0aXRsZT5uMjwvdGl0bGU+CjxwYXRoIGZpbGw9IiMxNDNkNWIiIHN0cm9rZT0iI2FhYzNkNCIgZD0iTTEwMywtMzQxQzEwMywtMzQxIDEyLC0zNDEgMTIsLTM0MSA2LC0zNDEgMCwtMzM1IDAsLTMyOSAwLC0zMjkgMCwtMzE3IDAsLTMxNyAwLC0zMTEgNiwtMzA1IDEyLC0zMDUgMTIsLTMwNSAxMDMsLTMwNSAxMDMsLTMwNSAxMDksLTMwNSAxMTUsLTMxMSAxMTUsLTMxNyAxMTUsLTMxNyAxMTUsLTMyOSAxMTUsLTMyOSAxMTUsLTMzNSAxMDksLTM0MSAxMDMsLTM0MSIvPgo8dGV4dCB0ZXh0LWFuY2hvcj0ibWlkZGxlIiB4PSI1Ny41IiB5PSItMzE5LjkiIGZvbnQtZmFtaWx5PSJEZWphVnUgU2FucyIgZm9udC1zaXplPSIxMi4wMCIgZmlsbD0id2hpdGUiPtCb0LjRh9C90YvQuSDQstGL0LHQvtGAPC90ZXh0Pgo8L2c+CjwhLS0gbjImIzQ1OyZndDtuMyAtLT4KPGcgaWQ9ImVkZ2UzIiBjbGFzcz0iZWRnZSI+Cjx0aXRsZT5uMiYjNDU7Jmd0O24zPC90aXRsZT4KPHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNDA2MTgwIiBkPSJNMTAyLjc2LC0zNDEuMDNDMTA3Ljc5LC0zNDQuMTcgMTEyLjUyLC0zNDcuOCAxMTYuNSwtMzUyIDEyMC41NCwtMzU2LjI2IDEyMy42MSwtMzYxLjY3IDEyNS45MywtMzY3LjEiLz4KPHBvbHlnb24gZmlsbD0iIzQwNjE4MCIgc3Ryb2tlPSIjNDA2MTgwIiBwb2ludHM9IjEyMy43MywtMzY4LjIxIDEyOC40OSwtMzczLjkgMTI4LjMyLC0zNjYuNDkgMTIzLjczLC0zNjguMjEiLz4KPC9nPgo8IS0tIG4zJiM0NTsmZ3Q7bjIgLS0+CjxnIGlkPSJlZGdlNCIgY2xhc3M9ImVkZ2UiPgo8dGl0bGU+bjMmIzQ1OyZndDtuMjwvdGl0bGU+CjxwYXRoIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzQwNjE4MCIgZD0iTTY0LjQ0LC0zNzMuOThDNjAuMjYsLTM3MC45MSA1Ni41MiwtMzY3LjI4IDUzLjUsLTM2MyA1MC40OCwtMzU4LjcyIDQ5LjYzLC0zNTMuNDkgNDkuOTMsLTM0OC4yNiIvPgo8cG9seWdvbiBmaWxsPSIjNDA2MTgwIiBzdHJva2U9IiM0MDYxODAiIHBvaW50cz0iNTIuMzcsLTM0OC41MSA1MC45NSwtMzQxLjIzIDQ3LjUyLC0zNDcuOCA1Mi4zNywtMzQ4LjUxIi8+Cjx0ZXh0IHRleHQtYW5jaG9yPSJtaWRkbGUiIHg9IjgyLjUiIHk9Ii0zNTUiIGZvbnQtZmFtaWx5PSJEZWphVnUgU2FucyIgZm9udC1zaXplPSIxMC4wMCI+0LfQsNC/0L7QvNC90LjRgtGMPC90ZXh0Pgo8L2c+CjwhLS0gbjQgLS0+CjxnIGlkPSJub2RlNSIgY2xhc3M9Im5vZGUiPgo8dGl0bGU+bjQ8L3RpdGxlPgo8cGF0aCBmaWxsPSIjZWZmNWZhIiBzdHJva2U9IiNhYWMzZDQiIGQ9Ik0zNDcsLTM0MUMzNDcsLTM0MSAxNTAsLTM0MSAxNTAsLTM0MSAxNDQsLTM0MSAxMzgsLTMzNSAxMzgsLTMyOSAxMzgsLTMyOSAxMzgsLTMxNyAxMzgsLTMxNyAxMzgsLTMxMSAxNDQsLTMwNSAxNTAsLTMwNSAxNTAsLTMwNSAzNDcsLTMwNSAzNDcsLTMwNSAzNTMsLTMwNSAzNTksLTMxMSAzNTksLTMxNyAzNTksLTMxNyAzNTksLTMyOSAzNTksLTMyOSAzNTksLTMzNSAzNTMsLTM0MSAzNDcsLTM0MSIvPgo8dGV4dCB0ZXh0LWFuY2hvcj0ibWlkZGxlIiB4PSIyNDguNSIgeT0iLTMxOS45IiBmb250LWZhbWlseT0iRGVqYVZ1IFNhbnMiIGZvbnQtc2l6ZT0iMTIuMDAiPtCn0LXRgNC90L7QstC40Log0Lgg0YLQvtGH0L3Ri9C5INC/0L7Qu9GD0YfQsNGC0LXQu9GMPC90ZXh0Pgo8L2c+CjwhLS0gbjMmIzQ1OyZndDtuNCAtLT4KPGcgaWQ9ImVkZ2U1IiBjbGFzcz0iZWRnZSI+Cjx0aXRsZT5uMyYjNDU7Jmd0O240PC90aXRsZT4KPHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNDA2MTgwIiBkPSJNMTYyLjA3LC0zNzMuOTJDMTc3LjQ4LC0zNjUuMDIgMTk2LjQ0LC0zNTQuMDcgMjEyLjY4LC0zNDQuNjkiLz4KPHBvbHlnb24gZmlsbD0iIzQwNjE4MCIgc3Ryb2tlPSIjNDA2MTgwIiBwb2ludHM9IjIxNC4xNSwtMzQ2LjY3IDIxOC45OCwtMzQxLjA1IDIxMS43LC0zNDIuNDMgMjE0LjE1LC0zNDYuNjciLz4KPC9nPgo8IS0tIG41IC0tPgo8ZyBpZD0ibm9kZTYiIGNsYXNzPSJub2RlIj4KPHRpdGxlPm41PC90aXRsZT4KPHBhdGggZmlsbD0iI2VmZjVmYSIgc3Ryb2tlPSIjYWFjM2Q0IiBkPSJNMzIzLjUsLTI4MkMzMjMuNSwtMjgyIDE3My41LC0yODIgMTczLjUsLTI4MiAxNjcuNSwtMjgyIDE2MS41LC0yNzYgMTYxLjUsLTI3MCAxNjEuNSwtMjcwIDE2MS41LC0yNTggMTYxLjUsLTI1OCAxNjEuNSwtMjUyIDE2Ny41LC0yNDYgMTczLjUsLTI0NiAxNzMuNSwtMjQ2IDMyMy41LC0yNDYgMzIzLjUsLTI0NiAzMjkuNSwtMjQ2IDMzNS41LC0yNTIgMzM1LjUsLTI1OCAzMzUuNSwtMjU4IDMzNS41LC0yNzAgMzM1LjUsLTI3MCAzMzUuNSwtMjc2IDMyOS41LC0yODIgMzIzLjUsLTI4MiIvPgo8dGV4dCB0ZXh0LWFuY2hvcj0ibWlkZGxlIiB4PSIyNDguNSIgeT0iLTI2MC45IiBmb250LWZhbWlseT0iRGVqYVZ1IFNhbnMiIGZvbnQtc2l6ZT0iMTIuMDAiPtCf0L7QtNGC0LLQtdGA0LbQtNC10L3QuNC1INCy0LXRgNGB0LjQuDwvdGV4dD4KPC9nPgo8IS0tIG40JiM0NTsmZ3Q7bjUgLS0+CjxnIGlkPSJlZGdlNiIgY2xhc3M9ImVkZ2UiPgo8dGl0bGU+bjQmIzQ1OyZndDtuNTwvdGl0bGU+CjxwYXRoIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzQwNjE4MCIgZD0iTTI0OC41LC0zMDQuOUMyNDguNSwtMjk5Ljk0IDI0OC41LC0yOTQuNDMgMjQ4LjUsLTI4OS4xMiIvPgo8cG9seWdvbiBmaWxsPSIjNDA2MTgwIiBzdHJva2U9IiM0MDYxODAiIHBvaW50cz0iMjUwLjk1LC0yODkuMDkgMjQ4LjUsLTI4Mi4wOSAyNDYuMDUsLTI4OS4wOSAyNTAuOTUsLTI4OS4wOSIvPgo8L2c+CjwhLS0gbjYgLS0+CjxnIGlkPSJub2RlNyIgY2xhc3M9Im5vZGUiPgo8dGl0bGU+bjY8L3RpdGxlPgo8cGF0aCBmaWxsPSIjMTQzZDViIiBzdHJva2U9IiNhYWMzZDQiIGQ9Ik0zMzIsLTIyM0MzMzIsLTIyMyAxNjUsLTIyMyAxNjUsLTIyMyAxNTksLTIyMyAxNTMsLTIxNyAxNTMsLTIxMSAxNTMsLTIxMSAxNTMsLTE5OSAxNTMsLTE5OSAxNTMsLTE5MyAxNTksLTE4NyAxNjUsLTE4NyAxNjUsLTE4NyAzMzIsLTE4NyAzMzIsLTE4NyAzMzgsLTE4NyAzNDQsLTE5MyAzNDQsLTE5OSAzNDQsLTE5OSAzNDQsLTIxMSAzNDQsLTIxMSAzNDQsLTIxNyAzMzgsLTIyMyAzMzIsLTIyMyIvPgo8dGV4dCB0ZXh0LWFuY2hvcj0ibWlkZGxlIiB4PSIyNDguNSIgeT0iLTIwMS45IiBmb250LWZhbWlseT0iRGVqYVZ1IFNhbnMiIGZvbnQtc2l6ZT0iMTIuMDAiIGZpbGw9IndoaXRlIj7Qn9GA0L7QstC10YDQutCwINC/0YDQsNCyINC4INC/0L7QstGC0L7RgNC+0LI8L3RleHQ+CjwvZz4KPCEtLSBuNSYjNDU7Jmd0O242IC0tPgo8ZyBpZD0iZWRnZTciIGNsYXNzPSJlZGdlIj4KPHRpdGxlPm41JiM0NTsmZ3Q7bjY8L3RpdGxlPgo8cGF0aCBmaWxsPSJub25lIiBzdHJva2U9IiM0MDYxODAiIGQ9Ik0yNDguNSwtMjQ1LjlDMjQ4LjUsLTI0MC45NCAyNDguNSwtMjM1LjQzIDI0OC41LC0yMzAuMTIiLz4KPHBvbHlnb24gZmlsbD0iIzQwNjE4MCIgc3Ryb2tlPSIjNDA2MTgwIiBwb2ludHM9IjI1MC45NSwtMjMwLjA5IDI0OC41LC0yMjMuMDkgMjQ2LjA1LC0yMzAuMDkgMjUwLjk1LC0yMzAuMDkiLz4KPC9nPgo8IS0tIG43IC0tPgo8ZyBpZD0ibm9kZTgiIGNsYXNzPSJub2RlIj4KPHRpdGxlPm43PC90aXRsZT4KPHBhdGggZmlsbD0iI2VmZjVmYSIgc3Ryb2tlPSIjYWFjM2Q0IiBkPSJNMzE1LC0xNjRDMzE1LC0xNjQgMTgyLC0xNjQgMTgyLC0xNjQgMTc2LC0xNjQgMTcwLC0xNTggMTcwLC0xNTIgMTcwLC0xNTIgMTcwLC0xNDAgMTcwLC0xNDAgMTcwLC0xMzQgMTc2LC0xMjggMTgyLC0xMjggMTgyLC0xMjggMzE1LC0xMjggMzE1LC0xMjggMzIxLC0xMjggMzI3LC0xMzQgMzI3LC0xNDAgMzI3LC0xNDAgMzI3LC0xNTIgMzI3LC0xNTIgMzI3LC0xNTggMzIxLC0xNjQgMzE1LC0xNjQiLz4KPHRleHQgdGV4dC1hbmNob3I9Im1pZGRsZSIgeD0iMjQ4LjUiIHk9Ii0xNDIuOSIgZm9udC1mYW1pbHk9IkRlamFWdSBTYW5zIiBmb250LXNpemU9IjEyLjAwIj7QmtC+0LzQsNC90LTQsCDQutC+0L3QvdC10LrRgtC+0YDRgzwvdGV4dD4KPC9nPgo8IS0tIG42JiM0NTsmZ3Q7bjcgLS0+CjxnIGlkPSJlZGdlOCIgY2xhc3M9ImVkZ2UiPgo8dGl0bGU+bjYmIzQ1OyZndDtuNzwvdGl0bGU+CjxwYXRoIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzQwNjE4MCIgZD0iTTI0OC41LC0xODYuOUMyNDguNSwtMTgxLjk0IDI0OC41LC0xNzYuNDMgMjQ4LjUsLTE3MS4xMiIvPgo8cG9seWdvbiBmaWxsPSIjNDA2MTgwIiBzdHJva2U9IiM0MDYxODAiIHBvaW50cz0iMjUwLjk1LC0xNzEuMDkgMjQ4LjUsLTE2NC4wOSAyNDYuMDUsLTE3MS4wOSAyNTAuOTUsLTE3MS4wOSIvPgo8L2c+CjwhLS0gbjggLS0+CjxnIGlkPSJub2RlOSIgY2xhc3M9Im5vZGUiPgo8dGl0bGU+bjg8L3RpdGxlPgo8cGF0aCBmaWxsPSIjZWZmNWZhIiBzdHJva2U9IiNhYWMzZDQiIGQ9Ik0yMDguNSwtOTVDMjA4LjUsLTk1IDE0MC41LC05NSAxNDAuNSwtOTUgMTM0LjUsLTk1IDEyOC41LC04OSAxMjguNSwtODMgMTI4LjUsLTgzIDEyOC41LC03MSAxMjguNSwtNzEgMTI4LjUsLTY1IDEzNC41LC01OSAxNDAuNSwtNTkgMTQwLjUsLTU5IDIwOC41LC01OSAyMDguNSwtNTkgMjE0LjUsLTU5IDIyMC41LC02NSAyMjAuNSwtNzEgMjIwLjUsLTcxIDIyMC41LC04MyAyMjAuNSwtODMgMjIwLjUsLTg5IDIxNC41LC05NSAyMDguNSwtOTUiLz4KPHRleHQgdGV4dC1hbmNob3I9Im1pZGRsZSIgeD0iMTc0LjUiIHk9Ii03My45IiBmb250LWZhbWlseT0iRGVqYVZ1IFNhbnMiIGZvbnQtc2l6ZT0iMTIuMDAiPtCa0LLQuNGC0LDQvdGG0LjRjzwvdGV4dD4KPC9nPgo8IS0tIG43JiM0NTsmZ3Q7bjggLS0+CjxnIGlkPSJlZGdlOSIgY2xhc3M9ImVkZ2UiPgo8dGl0bGU+bjcmIzQ1OyZndDtuODwvdGl0bGU+CjxwYXRoIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzQwNjE4MCIgZD0iTTIyOS40NCwtMTI3Ljc1QzIyMC4xMiwtMTE5LjMxIDIwOC43OSwtMTA5LjA1IDE5OC44NSwtMTAwLjA1Ii8+Cjxwb2x5Z29uIGZpbGw9IiM0MDYxODAiIHN0cm9rZT0iIzQwNjE4MCIgcG9pbnRzPSIyMDAuMzMsLTk4LjA4IDE5My40OSwtOTUuMiAxOTcuMDQsLTEwMS43MSAyMDAuMzMsLTk4LjA4Ii8+CjwvZz4KPCEtLSBuOSAtLT4KPGcgaWQ9Im5vZGUxMCIgY2xhc3M9Im5vZGUiPgo8dGl0bGU+bjk8L3RpdGxlPgo8cGF0aCBmaWxsPSIjZWZmNWZhIiBzdHJva2U9IiNhYWMzZDQiIGQ9Ik0zOTMuNSwtOTVDMzkzLjUsLTk1IDI1NS41LC05NSAyNTUuNSwtOTUgMjQ5LjUsLTk1IDI0My41LC04OSAyNDMuNSwtODMgMjQzLjUsLTgzIDI0My41LC03MSAyNDMuNSwtNzEgMjQzLjUsLTY1IDI0OS41LC01OSAyNTUuNSwtNTkgMjU1LjUsLTU5IDM5My41LC01OSAzOTMuNSwtNTkgMzk5LjUsLTU5IDQwNS41LC02NSA0MDUuNSwtNzEgNDA1LjUsLTcxIDQwNS41LC04MyA0MDUuNSwtODMgNDA1LjUsLTg5IDM5OS41LC05NSAzOTMuNSwtOTUiLz4KPHRleHQgdGV4dC1hbmNob3I9Im1pZGRsZSIgeD0iMzI0LjUiIHk9Ii03My45IiBmb250LWZhbWlseT0iRGVqYVZ1IFNhbnMiIGZvbnQtc2l6ZT0iMTIuMDAiPtCh0LLQtdGA0LrQsCDRgSDQv9GA0LjRkdC80L3QuNC60L7QvDwvdGV4dD4KPC9nPgo8IS0tIG43JiM0NTsmZ3Q7bjkgLS0+CjxnIGlkPSJlZGdlMTAiIGNsYXNzPSJlZGdlIj4KPHRpdGxlPm43JiM0NTsmZ3Q7bjk8L3RpdGxlPgo8cGF0aCBmaWxsPSJub25lIiBzdHJva2U9IiM0MDYxODAiIGQ9Ik0yNjguMDcsLTEyNy43NUMyNzcuNjUsLTExOS4zMSAyODkuMjgsLTEwOS4wNSAyOTkuNDksLTEwMC4wNSIvPgo8cG9seWdvbiBmaWxsPSIjNDA2MTgwIiBzdHJva2U9IiM0MDYxODAiIHBvaW50cz0iMzAxLjM2LC0xMDEuNjYgMzA0Ljk5LC05NS4yIDI5OC4xMiwtOTcuOTkgMzAxLjM2LC0xMDEuNjYiLz4KPHRleHQgdGV4dC1hbmNob3I9Im1pZGRsZSIgeD0iMzIxIiB5PSItMTA5IiBmb250LWZhbWlseT0iRGVqYVZ1IFNhbnMiIGZvbnQtc2l6ZT0iMTAuMDAiPtC90LXQuNC30LLQtdGB0YLQvdC+PC90ZXh0Pgo8L2c+CjwhLS0gbjEwIC0tPgo8ZyBpZD0ibm9kZTExIiBjbGFzcz0ibm9kZSI+Cjx0aXRsZT5uMTA8L3RpdGxlPgo8cGF0aCBmaWxsPSIjYjdmMGRkIiBzdHJva2U9IiNhYWMzZDQiIGQ9Ik0zMDYuNSwtMzZDMzA2LjUsLTM2IDE5MC41LC0zNiAxOTAuNSwtMzYgMTg0LjUsLTM2IDE3OC41LC0zMCAxNzguNSwtMjQgMTc4LjUsLTI0IDE3OC41LC0xMiAxNzguNSwtMTIgMTc4LjUsLTYgMTg0LjUsMCAxOTAuNSwwIDE5MC41LDAgMzA2LjUsMCAzMDYuNSwwIDMxMi41LDAgMzE4LjUsLTYgMzE4LjUsLTEyIDMxOC41LC0xMiAzMTguNSwtMjQgMzE4LjUsLTI0IDMxOC41LC0zMCAzMTIuNSwtMzYgMzA2LjUsLTM2Ii8+Cjx0ZXh0IHRleHQtYW5jaG9yPSJtaWRkbGUiIHg9IjI0OC41IiB5PSItMTQuOSIgZm9udC1mYW1pbHk9IkRlamFWdSBTYW5zIiBmb250LXNpemU9IjEyLjAwIj7QodGC0LDRgtGD0YEg0LIg0LrQsNGA0YLQvtGH0LrQtTwvdGV4dD4KPC9nPgo8IS0tIG44JiM0NTsmZ3Q7bjEwIC0tPgo8ZyBpZD0iZWRnZTExIiBjbGFzcz0iZWRnZSI+Cjx0aXRsZT5uOCYjNDU7Jmd0O24xMDwvdGl0bGU+CjxwYXRoIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzQwNjE4MCIgZD0iTTE5Ni43LC01OC45QzIwNC4xNywtNTMuMTUgMjEyLjU5LC00Ni42NiAyMjAuNDQsLTQwLjYxIi8+Cjxwb2x5Z29uIGZpbGw9IiM0MDYxODAiIHN0cm9rZT0iIzQwNjE4MCIgcG9pbnRzPSIyMjIuMjYsLTQyLjMgMjI2LjMxLC0zNi4wOSAyMTkuMjcsLTM4LjQyIDIyMi4yNiwtNDIuMyIvPgo8L2c+CjwhLS0gbjkmIzQ1OyZndDtuMTAgLS0+CjxnIGlkPSJlZGdlMTIiIGNsYXNzPSJlZGdlIj4KPHRpdGxlPm45JiM0NTsmZ3Q7bjEwPC90aXRsZT4KPHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNDA2MTgwIiBkPSJNMzAxLjcsLTU4LjlDMjk0LjAzLC01My4xNSAyODUuMzgsLTQ2LjY2IDI3Ny4zMSwtNDAuNjEiLz4KPHBvbHlnb24gZmlsbD0iIzQwNjE4MCIgc3Ryb2tlPSIjNDA2MTgwIiBwb2ludHM9IjI3OC4zNiwtMzguMzMgMjcxLjI5LC0zNi4wOSAyNzUuNDIsLTQyLjI1IDI3OC4zNiwtMzguMzMiLz4KPC9nPgo8L2c+Cjwvc3ZnPgo=" alt="Результат, согласование и внешние действия" /></p>
+<h2>5. Выходные действия</h2>
+<p>Список предложений строится пересечением правил сценария, класса результата, возможностей адаптера, прав и доступности системы. Предпочтение меняет порядок. Пользовательский текст и вывод модели не могут добавлять команды в реестр.</p>
+<p>Ключ действия образуют tenant, case_id, версия результата, операция, версия привязки, получатель, идентификатор элемента и хеш нормализованного содержимого. При смене привязки старый черновик аннулируется. Уже подтверждённый результат не переносится в новый трекер автоматически. До выдачи нового ключа проверить завершённые и неопределённые эффекты того же логического элемента.</p>
+<div class="scroll"><table>
+<thead>
+<tr class="header">
+<th>Операция</th>
+<th>Реальный обработчик</th>
+<th>Преобразование</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>tracker.issue.create</td>
+<td>redmine / issue.create</td>
+<td>project, subject, description → issue_id, url</td>
+</tr>
+<tr class="even">
+<td>tracker.issue.create</td>
+<td>openproject / task.create</td>
+<td>project, subject, description → work_package_id, url</td>
+</tr>
+<tr class="odd">
+<td>knowledge.publish</td>
+<td>bookstack / page.publish</td>
+<td>Заголовок, тело и разрешённая книга по схеме поставщика</td>
+</tr>
+<tr class="even">
+<td>mail.send</td>
+<td>mailpit / email.send</td>
+<td>Тестовый транспорт. В рабочем профиле отключён</td>
+</tr>
+<tr class="odd">
+<td>erp.export.request</td>
+<td>1c / export.request</td>
+<td>Создаёт файл запроса. Готовность выгрузки подтверждается отдельно</td>
+</tr>
+</tbody>
+</table></div>
+<p>Общий результат трекера — provider, external_id, url, project, operation_id, state. Ограничения длины и обязательные поля проверять до показа черновика. Для отсутствующего сопоставления не подставлять демонстрационный проект.</p>
+<p>При неизвестном внешнем исходе установить unknown и остановить повтор. Запросить статус по внешнему ключу или направить на ручную сверку. При частичном успехе сохранить все квитанции. Повторять только элемент с доказанным отсутствием записи. Попадание команды в очередь не подтверждает бизнес-результат.</p>
+<h2>6. Ввод в эксплуатацию</h2>
+<p>Миграция добавляет таблицы и индексы без перезаписи текущих рецептов. Разрешать новые сценарии по отделам флагом. Сначала выполнить чтение и построение черновиков с отключёнными отправками. Затем включить отдельные тестовые назначения. Для отката запретить новые запуски, остановить неподтверждённые операции, сверить уже отправленные, вернуть профиль предыдущей версии. Сохранить квитанции. Внешние записи автоматически не удалять.</p>
+<p>Минимальная телеметрия — длительность шага, источник и давность, версия графа, причина отказа, стоимость, число повторов и неопределённых действий. Содержимое первички и секреты в технические журналы не передавать. Нагрузочный профиль определить по фактической очереди пилота. Сроки ожидания и хранения задаёт политика заказчика.</p>
+<p>Обязательные регрессии — прежняя установка без workflows.yaml, восстановление после падения между отправкой и квитанцией, два конкурентных ответа, потеря прав, конфликт клиентов, дубли событий, независимая смена адаптера и границы расчёта ОДДС.</p>
+<h2>7. Специализация finance</h2>
+<p>FINANCE.md, разделы 2–4, определяет обязательные схемы входных снимков, версии норм и функций, состояния публикации, блокировки и десять регрессий. Расчёт FIN-05 исполняет зарегистрированный обработчик с ограниченным входом. При отказе проверки FIN-07 возможен выпуск диагностического списка без финальных финансовых значений. Отправка запроса недостающих документов проходит отдельное подтверждение.</p>
+<a href="#README">К содержанию ↑</a></section><section id="FINANCE"><h1>Финансовый отдел · От нормы в sLAVA до воспроизводимого расчёта</h1>
+<p><strong>Дополнение к PRD, ADR и TDD · P0 · 23.12.2026.</strong> Здесь описана проверка реализации и требования к расчётам. Состав и актуальность реальной коллекции sLAVA, конфигурация 1С и применимость конкретных норм к клиенту не проверялись. Документ не удостоверяет корректность отчётности.</p>
+<h2>1. Что подтверждено и где обрывается цепочка</h2>
+<div class="scroll"><table>
+<thead>
+<tr class="header">
+<th>Этап</th>
+<th>Что есть в репозитории</th>
+<th>Ограничение</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Размещение и поиск норм</td>
+<td><a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/server/slava.py">server/slava.py</a>, <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/cli/ape.py#L5059">cli/ape.py:5059</a> и <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/cli/ape.py#L994">cli/ape.py:994</a></td>
+<td>Есть поиск и объяснение находок. Поиск релевантных выдержек не доказывает полноту и применимость нормативных правил для суммы</td>
+</tr>
+<tr class="even">
+<td>Методология</td>
+<td><a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/server/methodology.py">server/methodology.py</a> сверяет размеченные фрагменты, матрицу и конфигурацию. <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/server/reglament_store.py">server/reglament_store.py</a> содержит отдельный слой регламентов</td>
+<td>Ключ процесса НСИ не заменяет идентификатор счёта. Нужна явная связь коллекции, версии требования, правила и вычисленного результата</td>
+</tr>
+<tr class="odd">
+<td>Проверки</td>
+<td><a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/cli/checks.py">cli/checks.py</a>, <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/cli/ape.py#L7010">cli/ape.py:7010</a>, <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/server/rules_store.py">server/rules_store.py</a></td>
+<td>Детерминированные предикаты и наборы проверок есть. Выбор зависит от присутствующих предметов и профиля. Нужен отчёт о правилах, которые не исполнились из-за отсутствующих данных</td>
+</tr>
+<tr class="even">
+<td>Способы исправления</td>
+<td><a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/verticals/finance/data/fix_rules.json">verticals/finance/data/fix_rules.json</a> содержит основания, даты и версии</td>
+<td>Рекомендация по находке не задаёт формулу расчёта проводки или показателя</td>
+</tr>
+<tr class="odd">
+<td>Справочник</td>
+<td><a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/cli/ape.py#L5383">cli/ape.py:5383</a> читает ChartOfAccounts_Хозрасчетный по страницам</td>
+<td>В этой ветке возвращаются ID, код, наименование и тип объекта. Нет полной иерархии, требований к аналитикам и доказательства совпадения с утверждённым рабочим планом</td>
+</tr>
+<tr class="even">
+<td>Обороты</td>
+<td><a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/cli/ape.py#L5505">cli/ape.py:5505</a> агрегирует по контрагенту и счёту</td>
+<td>Специально отбираются префиксы 60 и 62, документы без контрагента пропускаются. Ключ группировки не содержит организацию. Поле остаток считается как Дт минус Кт без начального сальдо. Нельзя использовать как универсальную ОСВ</td>
+</tr>
+<tr class="odd">
+<td>ОДДС</td>
+<td><a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/cli/ape.py#L8261">cli/ape.py:8261</a>, <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/demo/oddc/lines.json">demo/oddc/lines.json</a>, <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/demo/oddc/rules.json">demo/oddc/rules.json</a></td>
+<td>Классификация по тексту статьи и признакам. В этом пути не обнаружена обязательная проверка движения против полного плана. При нескольких проводках для объяснения берётся первая и количество остальных</td>
+</tr>
+<tr class="even">
+<td>Нормативный пример</td>
+<td><a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/verticals/audit1c/norms/07_plan_schetov_provodki.md">verticals/audit1c/norms/07_plan_schetov_provodki.md</a></td>
+<td>Это подборка используемых счетов и корреспонденций. По файлам репозитория нельзя судить о полноте удалённого индекса</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Заключение.</strong> В ABOP есть раздельные механизмы проверки, расчёта и поиска нормативных пояснений. В просмотренных путях не подтверждён обязательный сквозной контроль «редакция нормы → проверенное правило → все применимые записи → результат с доказательствами». Полную готовность финансовой вертикали заявлять преждевременно.</p>
+<p><img src="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiIHN0YW5kYWxvbmU9Im5vIj8+CjwhRE9DVFlQRSBzdmcgUFVCTElDICItLy9XM0MvL0RURCBTVkcgMS4xLy9FTiIKICJodHRwOi8vd3d3LnczLm9yZy9HcmFwaGljcy9TVkcvMS4xL0RURC9zdmcxMS5kdGQiPgo8IS0tIEdlbmVyYXRlZCBieSBncmFwaHZpeiB2ZXJzaW9uIDIuNDIuNCAoMCkKIC0tPgo8IS0tIFRpdGxlOiBHIFBhZ2VzOiAxIC0tPgo8c3ZnIHdpZHRoPSI1NTNwdCIgaGVpZ2h0PSI0NDJwdCIKIHZpZXdCb3g9IjAuMDAgMC4wMCA1NTMuMTAgNDQxLjYwIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHhtbG5zOnhsaW5rPSJodHRwOi8vd3d3LnczLm9yZy8xOTk5L3hsaW5rIj4KPGcgaWQ9ImdyYXBoMCIgY2xhc3M9ImdyYXBoIiB0cmFuc2Zvcm09InNjYWxlKDEgMSkgcm90YXRlKDApIHRyYW5zbGF0ZSgxMC44IDQzMC44KSI+Cjx0aXRsZT5HPC90aXRsZT4KPHBvbHlnb24gZmlsbD0id2hpdGUiIHN0cm9rZT0idHJhbnNwYXJlbnQiIHBvaW50cz0iLTEwLjgsMTAuOCAtMTAuOCwtNDMwLjggNTQyLjMsLTQzMC44IDU0Mi4zLDEwLjggLTEwLjgsMTAuOCIvPgo8IS0tIG4wIC0tPgo8ZyBpZD0ibm9kZTEiIGNsYXNzPSJub2RlIj4KPHRpdGxlPm4wPC90aXRsZT4KPHBhdGggZmlsbD0iI2VmZjVmYSIgc3Ryb2tlPSIjYWFjM2Q0IiBkPSJNMTcyLC00MjBDMTcyLC00MjAgMTIsLTQyMCAxMiwtNDIwIDYsLTQyMCAwLC00MTQgMCwtNDA4IDAsLTQwOCAwLC0zOTYgMCwtMzk2IDAsLTM5MCA2LC0zODQgMTIsLTM4NCAxMiwtMzg0IDE3MiwtMzg0IDE3MiwtMzg0IDE3OCwtMzg0IDE4NCwtMzkwIDE4NCwtMzk2IDE4NCwtMzk2IDE4NCwtNDA4IDE4NCwtNDA4IDE4NCwtNDE0IDE3OCwtNDIwIDE3MiwtNDIwIi8+Cjx0ZXh0IHRleHQtYW5jaG9yPSJtaWRkbGUiIHg9IjkyIiB5PSItMzk4LjkiIGZvbnQtZmFtaWx5PSJEZWphVnUgU2FucyIgZm9udC1zaXplPSIxMi4wMCI+c0xBVkEgwrcg0YDQtdC00LDQutGG0LjRjyDQuCDQv9GD0L3QutGCPC90ZXh0Pgo8L2c+CjwhLS0gbjIgLS0+CjxnIGlkPSJub2RlMyIgY2xhc3M9Im5vZGUiPgo8dGl0bGU+bjI8L3RpdGxlPgo8cGF0aCBmaWxsPSIjMTQzZDViIiBzdHJva2U9IiNhYWMzZDQiIGQ9Ik0yODksLTM2MUMyODksLTM2MSA5NSwtMzYxIDk1LC0zNjEgODksLTM2MSA4MywtMzU1IDgzLC0zNDkgODMsLTM0OSA4MywtMzM3IDgzLC0zMzcgODMsLTMzMSA4OSwtMzI1IDk1LC0zMjUgOTUsLTMyNSAyODksLTMyNSAyODksLTMyNSAyOTUsLTMyNSAzMDEsLTMzMSAzMDEsLTMzNyAzMDEsLTMzNyAzMDEsLTM0OSAzMDEsLTM0OSAzMDEsLTM1NSAyOTUsLTM2MSAyODksLTM2MSIvPgo8dGV4dCB0ZXh0LWFuY2hvcj0ibWlkZGxlIiB4PSIxOTIiIHk9Ii0zMzkuOSIgZm9udC1mYW1pbHk9IkRlamFWdSBTYW5zIiBmb250LXNpemU9IjEyLjAwIiBmaWxsPSJ3aGl0ZSI+0JzQtdGC0L7QtNC+0LvQvtCzINC4INGN0YLQsNC70L7QvdC90YvQtSDRgtC10YHRgtGLPC90ZXh0Pgo8L2c+CjwhLS0gbjAmIzQ1OyZndDtuMiAtLT4KPGcgaWQ9ImVkZ2UxIiBjbGFzcz0iZWRnZSI+Cjx0aXRsZT5uMCYjNDU7Jmd0O24yPC90aXRsZT4KPHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNDA2MTgwIiBkPSJNMTIyLC0zODMuOUMxMzIuNTgsLTM3Ny44NyAxNDQuNTksLTM3MS4wMiAxNTUuNjQsLTM2NC43MiIvPgo8cG9seWdvbiBmaWxsPSIjNDA2MTgwIiBzdHJva2U9IiM0MDYxODAiIHBvaW50cz0iMTU3LjE1LC0zNjYuNjggMTYyLjAyLC0zNjEuMDkgMTU0LjcyLC0zNjIuNDMgMTU3LjE1LC0zNjYuNjgiLz4KPC9nPgo8IS0tIG4xIC0tPgo8ZyBpZD0ibm9kZTIiIGNsYXNzPSJub2RlIj4KPHRpdGxlPm4xPC90aXRsZT4KPHBhdGggZmlsbD0iI2VmZjVmYSIgc3Ryb2tlPSIjYWFjM2Q0IiBkPSJNMzY1LC00MjBDMzY1LC00MjAgMjE5LC00MjAgMjE5LC00MjAgMjEzLC00MjAgMjA3LC00MTQgMjA3LC00MDggMjA3LC00MDggMjA3LC0zOTYgMjA3LC0zOTYgMjA3LC0zOTAgMjEzLC0zODQgMjE5LC0zODQgMjE5LC0zODQgMzY1LC0zODQgMzY1LC0zODQgMzcxLC0zODQgMzc3LC0zOTAgMzc3LC0zOTYgMzc3LC0zOTYgMzc3LC00MDggMzc3LC00MDggMzc3LC00MTQgMzcxLC00MjAgMzY1LC00MjAiLz4KPHRleHQgdGV4dC1hbmNob3I9Im1pZGRsZSIgeD0iMjkyIiB5PSItMzk4LjkiIGZvbnQtZmFtaWx5PSJEZWphVnUgU2FucyIgZm9udC1zaXplPSIxMi4wMCI+0J/QvtC70LjRgtC40LrQsCDQvtGA0LPQsNC90LjQt9Cw0YbQuNC4PC90ZXh0Pgo8L2c+CjwhLS0gbjEmIzQ1OyZndDtuMiAtLT4KPGcgaWQ9ImVkZ2UyIiBjbGFzcz0iZWRnZSI+Cjx0aXRsZT5uMSYjNDU7Jmd0O24yPC90aXRsZT4KPHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNDA2MTgwIiBkPSJNMjYyLC0zODMuOUMyNTEuNDIsLTM3Ny44NyAyMzkuNDEsLTM3MS4wMiAyMjguMzYsLTM2NC43MiIvPgo8cG9seWdvbiBmaWxsPSIjNDA2MTgwIiBzdHJva2U9IiM0MDYxODAiIHBvaW50cz0iMjI5LjI4LC0zNjIuNDMgMjIxLjk4LC0zNjEuMDkgMjI2Ljg1LC0zNjYuNjggMjI5LjI4LC0zNjIuNDMiLz4KPC9nPgo8IS0tIG4zIC0tPgo8ZyBpZD0ibm9kZTQiIGNsYXNzPSJub2RlIj4KPHRpdGxlPm4zPC90aXRsZT4KPHBhdGggZmlsbD0iI2VmZjVmYSIgc3Ryb2tlPSIjYWFjM2Q0IiBkPSJNMjkyLC0zMDJDMjkyLC0zMDIgMTA4LC0zMDIgMTA4LC0zMDIgMTAyLC0zMDIgOTYsLTI5NiA5NiwtMjkwIDk2LC0yOTAgOTYsLTI3OCA5NiwtMjc4IDk2LC0yNzIgMTAyLC0yNjYgMTA4LC0yNjYgMTA4LC0yNjYgMjkyLC0yNjYgMjkyLC0yNjYgMjk4LC0yNjYgMzA0LC0yNzIgMzA0LC0yNzggMzA0LC0yNzggMzA0LC0yOTAgMzA0LC0yOTAgMzA0LC0yOTYgMjk4LC0zMDIgMjkyLC0zMDIiLz4KPHRleHQgdGV4dC1hbmNob3I9Im1pZGRsZSIgeD0iMjAwIiB5PSItMjgwLjkiIGZvbnQtZmFtaWx5PSJEZWphVnUgU2FucyIgZm9udC1zaXplPSIxMi4wMCI+0KPRgtCy0LXRgNC20LTRkdC90L3Ri9C5INC/0LDQutC10YIg0L/RgNCw0LLQuNC7PC90ZXh0Pgo8L2c+CjwhLS0gbjImIzQ1OyZndDtuMyAtLT4KPGcgaWQ9ImVkZ2UzIiBjbGFzcz0iZWRnZSI+Cjx0aXRsZT5uMiYjNDU7Jmd0O24zPC90aXRsZT4KPHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNDA2MTgwIiBkPSJNMTk0LjQsLTMyNC45QzE5NS4xLC0zMTkuOTQgMTk1Ljg3LC0zMTQuNDMgMTk2LjYxLC0zMDkuMTIiLz4KPHBvbHlnb24gZmlsbD0iIzQwNjE4MCIgc3Ryb2tlPSIjNDA2MTgwIiBwb2ludHM9IjE5OS4wNSwtMzA5LjM2IDE5Ny42LC0zMDIuMDkgMTk0LjIsLTMwOC42OCAxOTkuMDUsLTMwOS4zNiIvPgo8L2c+CjwhLS0gbjYgLS0+CjxnIGlkPSJub2RlNyIgY2xhc3M9Im5vZGUiPgo8dGl0bGU+bjY8L3RpdGxlPgo8cGF0aCBmaWxsPSIjMTQzZDViIiBzdHJva2U9IiNhYWMzZDQiIGQ9Ik0zNTAsLTIzM0MzNTAsLTIzMyAyMTAsLTIzMyAyMTAsLTIzMyAyMDQsLTIzMyAxOTgsLTIyNyAxOTgsLTIyMSAxOTgsLTIyMSAxOTgsLTIwOSAxOTgsLTIwOSAxOTgsLTIwMyAyMDQsLTE5NyAyMTAsLTE5NyAyMTAsLTE5NyAzNTAsLTE5NyAzNTAsLTE5NyAzNTYsLTE5NyAzNjIsLTIwMyAzNjIsLTIwOSAzNjIsLTIwOSAzNjIsLTIyMSAzNjIsLTIyMSAzNjIsLTIyNyAzNTYsLTIzMyAzNTAsLTIzMyIvPgo8dGV4dCB0ZXh0LWFuY2hvcj0ibWlkZGxlIiB4PSIyODAiIHk9Ii0yMTEuOSIgZm9udC1mYW1pbHk9IkRlamFWdSBTYW5zIiBmb250LXNpemU9IjEyLjAwIiBmaWxsPSJ3aGl0ZSI+0KDQsNGB0YfRkdGCINC60L7QtNC+0Lwg0LHQtdC3IExMTTwvdGV4dD4KPC9nPgo8IS0tIG4zJiM0NTsmZ3Q7bjYgLS0+CjxnIGlkPSJlZGdlNSIgY2xhc3M9ImVkZ2UiPgo8dGl0bGU+bjMmIzQ1OyZndDtuNjwvdGl0bGU+CjxwYXRoIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzQwNjE4MCIgZD0iTTIyMC42LC0yNjUuNzVDMjMwLjc3LC0yNTcuMjMgMjQzLjE1LC0yNDYuODYgMjUzLjk3LC0yMzcuOCIvPgo8cG9seWdvbiBmaWxsPSIjNDA2MTgwIiBzdHJva2U9IiM0MDYxODAiIHBvaW50cz0iMjU1LjY3LC0yMzkuNTcgMjU5LjQ3LC0yMzMuMiAyNTIuNTMsLTIzNS44MSAyNTUuNjcsLTIzOS41NyIvPgo8L2c+CjwhLS0gbjQgLS0+CjxnIGlkPSJub2RlNSIgY2xhc3M9Im5vZGUiPgo8dGl0bGU+bjQ8L3RpdGxlPgo8cGF0aCBmaWxsPSIjZWZmNWZhIiBzdHJva2U9IiNhYWMzZDQiIGQ9Ik01MTkuNSwtMzYxQzUxOS41LC0zNjEgMzM2LjUsLTM2MSAzMzYuNSwtMzYxIDMzMC41LC0zNjEgMzI0LjUsLTM1NSAzMjQuNSwtMzQ5IDMyNC41LC0zNDkgMzI0LjUsLTMzNyAzMjQuNSwtMzM3IDMyNC41LC0zMzEgMzMwLjUsLTMyNSAzMzYuNSwtMzI1IDMzNi41LC0zMjUgNTE5LjUsLTMyNSA1MTkuNSwtMzI1IDUyNS41LC0zMjUgNTMxLjUsLTMzMSA1MzEuNSwtMzM3IDUzMS41LC0zMzcgNTMxLjUsLTM0OSA1MzEuNSwtMzQ5IDUzMS41LC0zNTUgNTI1LjUsLTM2MSA1MTkuNSwtMzYxIi8+Cjx0ZXh0IHRleHQtYW5jaG9yPSJtaWRkbGUiIHg9IjQyOCIgeT0iLTMzOS45IiBmb250LWZhbWlseT0iRGVqYVZ1IFNhbnMiIGZvbnQtc2l6ZT0iMTIuMDAiPtCf0LvQsNC9LCDRgdGC0LDRgtGM0LgsINC/0YDQvtCy0L7QtNC60LgsINCe0KHQkjwvdGV4dD4KPC9nPgo8IS0tIG41IC0tPgo8ZyBpZD0ibm9kZTYiIGNsYXNzPSJub2RlIj4KPHRpdGxlPm41PC90aXRsZT4KPHBhdGggZmlsbD0iI2VmZjVmYSIgc3Ryb2tlPSIjYWFjM2Q0IiBkPSJNNTExLjUsLTMwMkM1MTEuNSwtMzAyIDM0Mi41LC0zMDIgMzQyLjUsLTMwMiAzMzYuNSwtMzAyIDMzMC41LC0yOTYgMzMwLjUsLTI5MCAzMzAuNSwtMjkwIDMzMC41LC0yNzggMzMwLjUsLTI3OCAzMzAuNSwtMjcyIDMzNi41LC0yNjYgMzQyLjUsLTI2NiAzNDIuNSwtMjY2IDUxMS41LC0yNjYgNTExLjUsLTI2NiA1MTcuNSwtMjY2IDUyMy41LC0yNzIgNTIzLjUsLTI3OCA1MjMuNSwtMjc4IDUyMy41LC0yOTAgNTIzLjUsLTI5MCA1MjMuNSwtMjk2IDUxNy41LC0zMDIgNTExLjUsLTMwMiIvPgo8dGV4dCB0ZXh0LWFuY2hvcj0ibWlkZGxlIiB4PSI0MjciIHk9Ii0yODAuOSIgZm9udC1mYW1pbHk9IkRlamFWdSBTYW5zIiBmb250LXNpemU9IjEyLjAwIj7Qn9GA0L7QstC10YDQutCwINC/0L7Qu9C90L7RgtGLINGB0L3QuNC80LrQsDwvdGV4dD4KPC9nPgo8IS0tIG40JiM0NTsmZ3Q7bjUgLS0+CjxnIGlkPSJlZGdlNCIgY2xhc3M9ImVkZ2UiPgo8dGl0bGU+bjQmIzQ1OyZndDtuNTwvdGl0bGU+CjxwYXRoIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzQwNjE4MCIgZD0iTTQyNy43LC0zMjQuOUM0MjcuNjEsLTMxOS45NCA0MjcuNTIsLTMxNC40MyA0MjcuNDIsLTMwOS4xMiIvPgo8cG9seWdvbiBmaWxsPSIjNDA2MTgwIiBzdHJva2U9IiM0MDYxODAiIHBvaW50cz0iNDI5Ljg3LC0zMDkuMDUgNDI3LjMsLTMwMi4wOSA0MjQuOTcsLTMwOS4xMyA0MjkuODcsLTMwOS4wNSIvPgo8L2c+CjwhLS0gbjUmIzQ1OyZndDtuNiAtLT4KPGcgaWQ9ImVkZ2U2IiBjbGFzcz0iZWRnZSI+Cjx0aXRsZT5uNSYjNDU7Jmd0O242PC90aXRsZT4KPHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNDA2MTgwIiBkPSJNMzg5LjUzLC0yNjUuOTJDMzY5LjU3LC0yNTYuODIgMzQ0LjksLTI0NS41OCAzMjQuMDQsLTIzNi4wNyIvPgo8cG9seWdvbiBmaWxsPSIjNDA2MTgwIiBzdHJva2U9IiM0MDYxODAiIHBvaW50cz0iMzI0Ljc5LC0yMzMuNzIgMzE3LjQxLC0yMzMuMDUgMzIyLjc2LC0yMzguMTggMzI0Ljc5LC0yMzMuNzIiLz4KPHRleHQgdGV4dC1hbmNob3I9Im1pZGRsZSIgeD0iMzc4LjUiIHk9Ii0yNDciIGZvbnQtZmFtaWx5PSJEZWphVnUgU2FucyIgZm9udC1zaXplPSIxMC4wMCI+0L/QvtC70L3QvjwvdGV4dD4KPC9nPgo8IS0tIG44IC0tPgo8ZyBpZD0ibm9kZTkiIGNsYXNzPSJub2RlIj4KPHRpdGxlPm44PC90aXRsZT4KPHBhdGggZmlsbD0iI2VmZjVmYSIgc3Ryb2tlPSIjYWFjM2Q0IiBkPSJNNDg5LC05NUM0ODksLTk1IDM2NSwtOTUgMzY1LC05NSAzNTksLTk1IDM1MywtODkgMzUzLC04MyAzNTMsLTgzIDM1MywtNzEgMzUzLC03MSAzNTMsLTY1IDM1OSwtNTkgMzY1LC01OSAzNjUsLTU5IDQ4OSwtNTkgNDg5LC01OSA0OTUsLTU5IDUwMSwtNjUgNTAxLC03MSA1MDEsLTcxIDUwMSwtODMgNTAxLC04MyA1MDEsLTg5IDQ5NSwtOTUgNDg5LC05NSIvPgo8dGV4dCB0ZXh0LWFuY2hvcj0ibWlkZGxlIiB4PSI0MjciIHk9Ii03My45IiBmb250LWZhbWlseT0iRGVqYVZ1IFNhbnMiIGZvbnQtc2l6ZT0iMTIuMDAiPtCX0LDQtNCw0YfQsCDQvNC10YLQvtC00L7Qu9C+0LPRgzwvdGV4dD4KPC9nPgo8IS0tIG41JiM0NTsmZ3Q7bjggLS0+CjxnIGlkPSJlZGdlNyIgY2xhc3M9ImVkZ2UiPgo8dGl0bGU+bjUmIzQ1OyZndDtuODwvdGl0bGU+CjxwYXRoIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzQwNjE4MCIgZD0iTTQyNywtMjY1Ljg3QzQyNywtMjI5LjQ3IDQyNywtMTQ0LjMgNDI3LC0xMDIuMyIvPgo8cG9seWdvbiBmaWxsPSIjNDA2MTgwIiBzdHJva2U9IiM0MDYxODAiIHBvaW50cz0iNDI5LjQ1LC0xMDIuMjIgNDI3LC05NS4yMiA0MjQuNTUsLTEwMi4yMiA0MjkuNDUsLTEwMi4yMiIvPgo8dGV4dCB0ZXh0LWFuY2hvcj0ibWlkZGxlIiB4PSI0NDYiIHk9Ii0xNzgiIGZvbnQtZmFtaWx5PSJEZWphVnUgU2FucyIgZm9udC1zaXplPSIxMC4wMCI+0L/RgNC+0LHQtdC7PC90ZXh0Pgo8L2c+CjwhLS0gbjcgLS0+CjxnIGlkPSJub2RlOCIgY2xhc3M9Im5vZGUiPgo8dGl0bGU+bjc8L3RpdGxlPgo8cGF0aCBmaWxsPSIjZWZmNWZhIiBzdHJva2U9IiNhYWMzZDQiIGQ9Ik0zNjMsLTE2NEMzNjMsLTE2NCAxOTcsLTE2NCAxOTcsLTE2NCAxOTEsLTE2NCAxODUsLTE1OCAxODUsLTE1MiAxODUsLTE1MiAxODUsLTE0MCAxODUsLTE0MCAxODUsLTEzNCAxOTEsLTEyOCAxOTcsLTEyOCAxOTcsLTEyOCAzNjMsLTEyOCAzNjMsLTEyOCAzNjksLTEyOCAzNzUsLTEzNCAzNzUsLTE0MCAzNzUsLTE0MCAzNzUsLTE1MiAzNzUsLTE1MiAzNzUsLTE1OCAzNjksLTE2NCAzNjMsLTE2NCIvPgo8dGV4dCB0ZXh0LWFuY2hvcj0ibWlkZGxlIiB4PSIyODAiIHk9Ii0xNDIuOSIgZm9udC1mYW1pbHk9IkRlamFWdSBTYW5zIiBmb250LXNpemU9IjEyLjAwIj7QndC10LfQsNCy0LjRgdC40LzQsNGPINGB0LLQtdGA0LrQsCDRgdGD0LzQvDwvdGV4dD4KPC9nPgo8IS0tIG42JiM0NTsmZ3Q7bjcgLS0+CjxnIGlkPSJlZGdlOCIgY2xhc3M9ImVkZ2UiPgo8dGl0bGU+bjYmIzQ1OyZndDtuNzwvdGl0bGU+CjxwYXRoIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzQwNjE4MCIgZD0iTTI4MCwtMTk2Ljc1QzI4MCwtMTg5LjA3IDI4MCwtMTc5Ljg5IDI4MCwtMTcxLjUyIi8+Cjxwb2x5Z29uIGZpbGw9IiM0MDYxODAiIHN0cm9rZT0iIzQwNjE4MCIgcG9pbnRzPSIyODIuNDUsLTE3MS40MyAyODAsLTE2NC40MyAyNzcuNTUsLTE3MS40MyAyODIuNDUsLTE3MS40MyIvPgo8L2c+CjwhLS0gbjcmIzQ1OyZndDtuOCAtLT4KPGcgaWQ9ImVkZ2U5IiBjbGFzcz0iZWRnZSI+Cjx0aXRsZT5uNyYjNDU7Jmd0O244PC90aXRsZT4KPHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNDA2MTgwIiBkPSJNMzEyLjI5LC0xMjcuODVDMzI1Ljk1LC0xMjAuOCAzNDIuMTIsLTExMi43MyAzNTcsLTEwNiAzNjMuMTcsLTEwMy4yMSAzNjkuNzEsLTEwMC40IDM3Ni4yMSwtOTcuNyIvPgo8cG9seWdvbiBmaWxsPSIjNDA2MTgwIiBzdHJva2U9IiM0MDYxODAiIHBvaW50cz0iMzc3LjE1LC05OS45NyAzODIuNjksLTk1LjA0IDM3NS4yOCwtOTUuNDMgMzc3LjE1LC05OS45NyIvPgo8dGV4dCB0ZXh0LWFuY2hvcj0ibWlkZGxlIiB4PSIzODMuNSIgeT0iLTEwOSIgZm9udC1mYW1pbHk9IkRlamFWdSBTYW5zIiBmb250LXNpemU9IjEwLjAwIj7QutC+0L3RhNC70LjQutGCPC90ZXh0Pgo8L2c+CjwhLS0gbjkgLS0+CjxnIGlkPSJub2RlMTAiIGNsYXNzPSJub2RlIj4KPHRpdGxlPm45PC90aXRsZT4KPHBhdGggZmlsbD0iI2VmZjVmYSIgc3Ryb2tlPSIjYWFjM2Q0IiBkPSJNMzE4LC05NUMzMTgsLTk1IDE0NiwtOTUgMTQ2LC05NSAxNDAsLTk1IDEzNCwtODkgMTM0LC04MyAxMzQsLTgzIDEzNCwtNzEgMTM0LC03MSAxMzQsLTY1IDE0MCwtNTkgMTQ2LC01OSAxNDYsLTU5IDMxOCwtNTkgMzE4LC01OSAzMjQsLTU5IDMzMCwtNjUgMzMwLC03MSAzMzAsLTcxIDMzMCwtODMgMzMwLC04MyAzMzAsLTg5IDMyNCwtOTUgMzE4LC05NSIvPgo8dGV4dCB0ZXh0LWFuY2hvcj0ibWlkZGxlIiB4PSIyMzIiIHk9Ii03My45IiBmb250LWZhbWlseT0iRGVqYVZ1IFNhbnMiIGZvbnQtc2l6ZT0iMTIuMDAiPtCg0LDRgdGI0LjRhNGA0L7QstC60LAg0LTQviDQv9GA0L7QstC+0LTQutC4PC90ZXh0Pgo8L2c+CjwhLS0gbjcmIzQ1OyZndDtuOSAtLT4KPGcgaWQ9ImVkZ2UxMCIgY2xhc3M9ImVkZ2UiPgo8dGl0bGU+bjcmIzQ1OyZndDtuOTwvdGl0bGU+CjxwYXRoIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzQwNjE4MCIgZD0iTTI2Ny42NCwtMTI3Ljc1QzI2MS44NiwtMTE5LjY4IDI1NC45LC0xMDkuOTYgMjQ4LjY2LC0xMDEuMjYiLz4KPHBvbHlnb24gZmlsbD0iIzQwNjE4MCIgc3Ryb2tlPSIjNDA2MTgwIiBwb2ludHM9IjI1MC41NSwtOTkuNjkgMjQ0LjQ5LC05NS40MyAyNDYuNTcsLTEwMi41NSAyNTAuNTUsLTk5LjY5Ii8+Cjx0ZXh0IHRleHQtYW5jaG9yPSJtaWRkbGUiIHg9IjI4My41IiB5PSItMTA5IiBmb250LWZhbWlseT0iRGVqYVZ1IFNhbnMiIGZvbnQtc2l6ZT0iMTAuMDAiPtGB0YXQvtC00LjRgtGB0Y88L3RleHQ+CjwvZz4KPCEtLSBuMTAgLS0+CjxnIGlkPSJub2RlMTEiIGNsYXNzPSJub2RlIj4KPHRpdGxlPm4xMDwvdGl0bGU+CjxwYXRoIGZpbGw9IiNiN2YwZGQiIHN0cm9rZT0iI2FhYzNkNCIgZD0iTTMyMSwtMzZDMzIxLC0zNiAxNDMsLTM2IDE0MywtMzYgMTM3LC0zNiAxMzEsLTMwIDEzMSwtMjQgMTMxLC0yNCAxMzEsLTEyIDEzMSwtMTIgMTMxLC02IDEzNywwIDE0MywwIDE0MywwIDMyMSwwIDMyMSwwIDMyNywwIDMzMywtNiAzMzMsLTEyIDMzMywtMTIgMzMzLC0yNCAzMzMsLTI0IDMzMywtMzAgMzI3LC0zNiAzMjEsLTM2Ii8+Cjx0ZXh0IHRleHQtYW5jaG9yPSJtaWRkbGUiIHg9IjIzMiIgeT0iLTE0LjkiIGZvbnQtZmFtaWx5PSJEZWphVnUgU2FucyIgZm9udC1zaXplPSIxMi4wMCI+0J/QvtC00YLQstC10YDQttC00LXQvdC40LUg0LHRg9GF0LPQsNC70YLQtdGA0LA8L3RleHQ+CjwvZz4KPCEtLSBuOSYjNDU7Jmd0O24xMCAtLT4KPGcgaWQ9ImVkZ2UxMSIgY2xhc3M9ImVkZ2UiPgo8dGl0bGU+bjkmIzQ1OyZndDtuMTA8L3RpdGxlPgo8cGF0aCBmaWxsPSJub25lIiBzdHJva2U9IiM0MDYxODAiIGQ9Ik0yMzIsLTU4LjlDMjMyLC01My45NCAyMzIsLTQ4LjQzIDIzMiwtNDMuMTIiLz4KPHBvbHlnb24gZmlsbD0iIzQwNjE4MCIgc3Ryb2tlPSIjNDA2MTgwIiBwb2ludHM9IjIzNC40NSwtNDMuMDkgMjMyLC0zNi4wOSAyMjkuNTUsLTQzLjA5IDIzNC40NSwtNDMuMDkiLz4KPC9nPgo8L2c+Cjwvc3ZnPgo=" alt="Версия нормы, утверждение и исполнение" /></p>
+<h2>2. Требования владельца и условия выпуска</h2>
+<div class="scroll"><table>
+<thead>
+<tr class="header">
+<th>ID</th>
+<th>Обязательное поведение</th>
+<th>Критерий</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>FIN-01</td>
+<td>Импортировать эталонный план применимого режима и полный утверждённый рабочий план организации, включая пользовательские субсчета, забалансовые и неактивные позиции</td>
+<td>Для каждого узла известны версия, период действия, родитель и статус. Сопоставлены контрольные количества, ID и хеш выгрузки. Пробелы показаны поимённо</td>
+</tr>
+<tr class="even">
+<td>FIN-02</td>
+<td>Раздельно импортировать справочники статей ДДС, доходов, расходов, затрат и иных аналитик клиента</td>
+<td>У каждого типа свой ID и классификатор. Одинаковое название в разных классификаторах не объединяет статьи</td>
+</tr>
+<tr class="odd">
+<td>FIN-03</td>
+<td>Получить полные регистры и независимые контрольные итоги</td>
+<td>По всем счетам, организациям, периодам и валютам сверены остатки, обороты и полнота страниц. Учитываются документы без контрагента и все строки проводок</td>
+</tr>
+<tr class="even">
+<td>FIN-04</td>
+<td>Составить утверждённый перечень применимых требований по каждой операции и форме</td>
+<td>Каждый пункт связан с версией источника, условиями применимости и исполняемым правилом либо обоснованным решением методолога</td>
+</tr>
+<tr class="odd">
+<td>FIN-05</td>
+<td>Считать только версионированными функциями и правилами</td>
+<td>Один снимок и пакет правил при отключённой LLM дают идентичные суммы, состав строк и хеш расчёта</td>
+</tr>
+<tr class="even">
+<td>FIN-06</td>
+<td>Показать путь от каждой суммы до правила и документа</td>
+<td>Из строки видны все слагаемые, проводки, ставки и округление, реквизиты первички, ссылка на редакцию и пункт, версия политики</td>
+</tr>
+<tr class="odd">
+<td>FIN-07</td>
+<td>Заблокировать финал при пробеле</td>
+<td>Неопознанный счёт, конфликт статей, отсутствующее основание, неполное чтение или расхождение контрольной суммы порождают задачу методологу. Разрешена только явно обозначенная диагностика</td>
+</tr>
+<tr class="even">
+<td>FIN-08</td>
+<td>Обновлять правила управляемо</td>
+<td>Изменение источника выявляет зависимые функции и дела. Пересчёт создаёт новую версию с разницей и требует переподтверждения</td>
+</tr>
+</tbody>
+</table></div>
+<p>Полный охват означает инвентаризацию всего рабочего плана и классификацию каждого применимого факта. В ОДДС попадают только операции, отнесённые к этой форме правилами. Остальные получают доказуемое основание исключения или статус «не применяется». Список счетов из демопакета не определяет границы финансового отдела.</p>
+<h2>3. Проект технического контура</h2>
+<p><strong>Реестр нормативных оснований.</strong> Снимок коллекции sLAVA сопоставить с контрольным перечнем документов методолога. Хранить norm_id, источник, редакцию, пункт, collection_id, chunk_id, hash текста, даты действия, дату получения и применимость. При переиндексации сверять хеш и пункт. Нельзя считать выдачу top-k полным списком нормативных требований. Нет возможности перечислить индекс — использовать утверждённый реестр первичных документов и сверять ссылки.</p>
+<p><strong>Публикация.</strong> Агент-методолог предлагает связь и формулирует тестовые примеры. Бухгалтер-методолог проверяет применимость, исключения и учётную политику. Разработчик регистрирует чистую вычислительную функцию или декларативный предикат. Независимый контролёр принимает эталоны. Статусы draft → reviewed → tested → approved → active → retired. Противоречие между нормой и локальным правилом блокирует выпуск. При недоступной sLAVA разрешён только ранее утверждённый и действующий зафиксированный пакет с полным сохранённым основанием.</p>
+<p><strong>Исполнение.</strong> Выбирать версию правила по заданной им дате факта или отчётной дате. При смене редакции внутри периода разделять операции по применимости. Фиксировать версию данных, правил, кода, политики и классификатора. Машинная арифметика — Decimal с валютой, точностью и явным этапом округления. Для исправлений, сторно, валюты, забалансовых позиций и операций с несколькими проводками требуются отдельные утверждённые эталоны. Балансные проверки применяются только к соответствующим видам счетов.</p>
+<p><strong>Роли.</strong> Адаптер читает, исполнитель считает, контролёр независимо сверяет, агент объясняет, методолог разрешает неоднозначность, бухгалтер утверждает. Ответ модели не может менять расчёт, выбирать пропущенный счёт или проводить операцию. Разрешена подсказка по классификации с ручным принятием и повторным расчётом.</p>
+<h3>Контракты данных</h3>
+<div class="scroll"><table>
+<thead>
+<tr class="header">
+<th>Сущность</th>
+<th>Ключ и необходимые атрибуты</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>chart_snapshot / account</td>
+<td>tenant, org, source, plan_version, account_id, parent_id, code, kind, analytic_dimensions, valid_from/to</td>
+</tr>
+<tr class="even">
+<td>article / mapping</td>
+<td>org, dictionary_type, article_id, revision, valid_from/to, applicable_accounts, operation_type, target_line, rule_id</td>
+</tr>
+<tr class="odd">
+<td>ledger_entry</td>
+<td>org, register, recorder_id, line_no, revision, posting_date, debit_ref, credit_ref, analytics, amount, currency, source_document</td>
+</tr>
+<tr class="even">
+<td>norm_ref / rule_release</td>
+<td>norm_id, paragraph, revision_hash, policy_ref, applicable_scope, function_id, parameters, tests_hash, approved_by, effective_range</td>
+</tr>
+<tr class="odd">
+<td>contribution</td>
+<td>run_id, line_id, ledger_ref, component_id, amount_before, transform, signed_amount, rule_release, reason, evidence_ref</td>
+</tr>
+<tr class="even">
+<td>coverage</td>
+<td>snapshot_id, scope, expected_ids, received_ids, missing_ids, rejected_ids, totals_diff, unresolved_count</td>
+</tr>
+</tbody>
+</table></div>
+<p>Замена последнего совпадения словаря статей запрещена. Если более одного правила претендует на один и тот же компонент суммы, требуется явная утверждённая схема разбиения с проверкой сохранения суммы. При нескольких организациях ключи счёта, документа, статьи и аналитик обязательно включают организацию и источник.</p>
+<h3>Формальные критерии полноты</h3>
+<ol type="1">
+<li>Контрольный набор ID из системы-источника равен импортированному. Проверка счётчиков без сравнения ID недостаточна. При отсутствии контрольной выгрузки статус «полнота неизвестна».</li>
+<li>Для каждого элемента рабочего плана фиксируется один статус по сценарию — применим, неприменим с основанием, ожидает решения. Позиции без движения видны отдельно. Для полного выпуска ожидающих решений должно быть ноль.</li>
+<li>Для каждого исходного факта фиксируется доказуемый исход — распределён, исключён, заблокирован. Разбиение сохраняет исходную сумму с оговорёнными преобразованиями. Неизвестные и потерянные факты блокируют финал даже при нулевом общем отклонении.</li>
+<li>Покрытие норм измеряется против утверждённого перечня применимых пунктов. Каждому соответствуют активные протестированные правила. Отдельно показываются непроверенные редакции, неисполненные правила и устаревшие ссылки. Пустой знаменатель означает «нет базы проверки».</li>
+<li>Данные разных клиентов, валют и периодов сверяются независимо. Для начального и конечного сальдо требуется правильный срез на границе периода. Календарный последний день преобразуется к исключающей верхней границе OData. Сумма формы сверяется с независимым контрольным расчётом.</li>
+</ol>
+<h2>4. Приёмка финансового отдела</h2>
+<div class="scroll"><table>
+<thead>
+<tr class="header">
+<th>Тест</th>
+<th>Воздействие</th>
+<th>Обязательный результат</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>FIN-T01</td>
+<td>Импортировать план с пользовательским субсчётом, забалансовым счётом и позицией без оборота</td>
+<td>Все три видны с применимостью. При удалении одной строки из импорта публикация закрыта</td>
+</tr>
+<tr class="even">
+<td>FIN-T02</td>
+<td>Передать запись без контрагента и движение вне 60/62</td>
+<td>Универсальный регистр сохраняет их. Специализированная сверка показывает основание отбора</td>
+</tr>
+<tr class="odd">
+<td>FIN-T03</td>
+<td>Передать неизвестный код либо две статьи с равным названием и разными ID</td>
+<td>Код блокирует расчёт. Корректные ID различаются. При отсутствии ID вопрос методологу</td>
+</tr>
+<tr class="even">
+<td>FIN-T04</td>
+<td>Выключить модель и повторить расчёт по тому же снимку</td>
+<td>Совпадают суммы, классификация и хеш. Доступно объяснение из журнала</td>
+</tr>
+<tr class="odd">
+<td>FIN-T05</td>
+<td>Изменить редакцию нормы в середине периода</td>
+<td>Каждая запись получает нужную редакцию. Пробел или пересечение периодов без разрешённого приоритета блокирует результат</td>
+</tr>
+<tr class="even">
+<td>FIN-T06</td>
+<td>Две организации с одинаковым номером платёжки, переоценка другой даты</td>
+<td>Чужие данные не меняют итог. По каждой сумме доступен полный список проводок</td>
+</tr>
+<tr class="odd">
+<td>FIN-T07</td>
+<td>Одна страница выгрузки недоступна, последняя запись дублируется</td>
+<td>Нет ложной полноты. Показаны отсутствующие и повторные ID</td>
+</tr>
+<tr class="even">
+<td>FIN-T08</td>
+<td>Сменить правило исключения или округления</td>
+<td>Старая версия воспроизводится. Новая выдаёт протокол разницы и требует утверждения</td>
+</tr>
+<tr class="odd">
+<td>FIN-T09</td>
+<td>Вставить неизвестную статью и проверить общий флаг</td>
+<td>Есть блокирующая находка. Финальный PDF, публикация и сообщение об успешной сверке недоступны</td>
+</tr>
+<tr class="even">
+<td>FIN-T10</td>
+<td>Сменить версию текста в индексе без подтверждения</td>
+<td>Новая версия не применяется автоматически. Сведения о затронутых правилах доступны методологу</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Порядок работ.</strong> Вначале снять версионированные контрольные выгрузки 1С и перечня нормативных источников. Затем собрать матрицу применимости, сверить справочники, исправить границы расчёта и представить методологу протокол расхождений. Пилотная сверка может работать как диагностика до подтверждения покрытия. На полноценное ведение финансового отдела допускать только после FIN-T01–10 и согласованных эталонных примеров для всех применимых групп операций.</p>
+<a href="#README">К содержанию ↑</a></section><section id="E2E"><h1>Приёмочный протокол · Четыре сквозных сценария</h1>
+<p><strong>Статус всех четырёх — спроектированы, не запускались на стенде.</strong> Контрольные данные условны. Использовать отдельный тестовый профиль, тестовую книгу, трекеры и Mailpit. Тестовые квитанции не являются доказательством производственной готовности. В каждом прогоне фиксировать commit, workflow_version, binding_version, principal, case_id, snapshot_id и trace_id.</p>
+<h2>E2E-01 · Redmine → решение → BookStack и Redmine</h2>
+<p><strong>Исходные условия.</strong> Проект pilot, инициатива 42 «ИИ-помощник для 300 операторов», версия 3. Известны проблема, заказчик, срок, бюджет и тестовый набор источников. Владелец имеет права на проект и книгу. Установлены product и три графа. Для отсутствующих шагов нужен опубликованный граф или явно заявленный ручной шаг. Заглушка не засчитывается как успешная интеграция.</p>
+<p><img src="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiIHN0YW5kYWxvbmU9Im5vIj8+CjwhRE9DVFlQRSBzdmcgUFVCTElDICItLy9XM0MvL0RURCBTVkcgMS4xLy9FTiIKICJodHRwOi8vd3d3LnczLm9yZy9HcmFwaGljcy9TVkcvMS4xL0RURC9zdmcxMS5kdGQiPgo8IS0tIEdlbmVyYXRlZCBieSBncmFwaHZpeiB2ZXJzaW9uIDIuNDIuNCAoMCkKIC0tPgo8IS0tIFRpdGxlOiBHIFBhZ2VzOiAxIC0tPgo8c3ZnIHdpZHRoPSI1NTVwdCIgaGVpZ2h0PSI0NjRwdCIKIHZpZXdCb3g9IjAuMDAgMC4wMCA1NTUuMTAgNDYzLjYwIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHhtbG5zOnhsaW5rPSJodHRwOi8vd3d3LnczLm9yZy8xOTk5L3hsaW5rIj4KPGcgaWQ9ImdyYXBoMCIgY2xhc3M9ImdyYXBoIiB0cmFuc2Zvcm09InNjYWxlKDEgMSkgcm90YXRlKDApIHRyYW5zbGF0ZSgxMC44IDQ1Mi44KSI+Cjx0aXRsZT5HPC90aXRsZT4KPHBvbHlnb24gZmlsbD0id2hpdGUiIHN0cm9rZT0idHJhbnNwYXJlbnQiIHBvaW50cz0iLTEwLjgsMTAuOCAtMTAuOCwtNDUyLjggNTQ0LjMsLTQ1Mi44IDU0NC4zLDEwLjggLTEwLjgsMTAuOCIvPgo8IS0tIG4wIC0tPgo8ZyBpZD0ibm9kZTEiIGNsYXNzPSJub2RlIj4KPHRpdGxlPm4wPC90aXRsZT4KPHBhdGggZmlsbD0iI2VmZjVmYSIgc3Ryb2tlPSIjYWFjM2Q0IiBkPSJNMTM1LC00NDJDMTM1LC00NDIgMTIsLTQ0MiAxMiwtNDQyIDYsLTQ0MiAwLC00MzYgMCwtNDMwIDAsLTQzMCAwLC00MTggMCwtNDE4IDAsLTQxMiA2LC00MDYgMTIsLTQwNiAxMiwtNDA2IDEzNSwtNDA2IDEzNSwtNDA2IDE0MSwtNDA2IDE0NywtNDEyIDE0NywtNDE4IDE0NywtNDE4IDE0NywtNDMwIDE0NywtNDMwIDE0NywtNDM2IDE0MSwtNDQyIDEzNSwtNDQyIi8+Cjx0ZXh0IHRleHQtYW5jaG9yPSJtaWRkbGUiIHg9IjczLjUiIHk9Ii00MjAuOSIgZm9udC1mYW1pbHk9IkRlamFWdSBTYW5zIiBmb250LXNpemU9IjEyLjAwIj5SZWRtaW5lIMK3INC60LDRgNGC0L7Rh9C60LA8L3RleHQ+CjwvZz4KPCEtLSBuMiAtLT4KPGcgaWQ9Im5vZGUzIiBjbGFzcz0ibm9kZSI+Cjx0aXRsZT5uMjwvdGl0bGU+CjxwYXRoIGZpbGw9IiMxNDNkNWIiIHN0cm9rZT0iI2FhYzNkNCIgZD0iTTE3OSwtMzg0QzE3OSwtMzg0IDExNiwtMzg0IDExNiwtMzg0IDExMCwtMzg0IDEwNCwtMzc4IDEwNCwtMzcyIDEwNCwtMzcyIDEwNCwtMzYwIDEwNCwtMzYwIDEwNCwtMzU0IDExMCwtMzQ4IDExNiwtMzQ4IDExNiwtMzQ4IDE3OSwtMzQ4IDE3OSwtMzQ4IDE4NSwtMzQ4IDE5MSwtMzU0IDE5MSwtMzYwIDE5MSwtMzYwIDE5MSwtMzcyIDE5MSwtMzcyIDE5MSwtMzc4IDE4NSwtMzg0IDE3OSwtMzg0Ii8+Cjx0ZXh0IHRleHQtYW5jaG9yPSJtaWRkbGUiIHg9IjE0Ny41IiB5PSItMzYyLjkiIGZvbnQtZmFtaWx5PSJEZWphVnUgU2FucyIgZm9udC1zaXplPSIxMi4wMCIgZmlsbD0id2hpdGUiPnBtX2ludGFrZTwvdGV4dD4KPC9nPgo8IS0tIG4wJiM0NTsmZ3Q7bjIgLS0+CjxnIGlkPSJlZGdlMSIgY2xhc3M9ImVkZ2UiPgo8dGl0bGU+bjAmIzQ1OyZndDtuMjwvdGl0bGU+CjxwYXRoIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzQwNjE4MCIgZD0iTTk2LjEsLTQwNS44OUMxMDMuNDIsLTQwMC4zNiAxMTEuNjMsLTM5NC4xNSAxMTkuMywtMzg4LjM0Ii8+Cjxwb2x5Z29uIGZpbGw9IiM0MDYxODAiIHN0cm9rZT0iIzQwNjE4MCIgcG9pbnRzPSIxMjAuOTMsLTM5MC4xOCAxMjUuMDMsLTM4NCAxMTcuOTcsLTM4Ni4yNyAxMjAuOTMsLTM5MC4xOCIvPgo8L2c+CjwhLS0gbjEgLS0+CjxnIGlkPSJub2RlMiIgY2xhc3M9Im5vZGUiPgo8dGl0bGU+bjE8L3RpdGxlPgo8cGF0aCBmaWxsPSIjZWZmNWZhIiBzdHJva2U9IiNhYWMzZDQiIGQ9Ik0yNjAuNSwtNDQyQzI2MC41LC00NDIgMTgyLjUsLTQ0MiAxODIuNSwtNDQyIDE3Ni41LC00NDIgMTcwLjUsLTQzNiAxNzAuNSwtNDMwIDE3MC41LC00MzAgMTcwLjUsLTQxOCAxNzAuNSwtNDE4IDE3MC41LC00MTIgMTc2LjUsLTQwNiAxODIuNSwtNDA2IDE4Mi41LC00MDYgMjYwLjUsLTQwNiAyNjAuNSwtNDA2IDI2Ni41LC00MDYgMjcyLjUsLTQxMiAyNzIuNSwtNDE4IDI3Mi41LC00MTggMjcyLjUsLTQzMCAyNzIuNSwtNDMwIDI3Mi41LC00MzYgMjY2LjUsLTQ0MiAyNjAuNSwtNDQyIi8+Cjx0ZXh0IHRleHQtYW5jaG9yPSJtaWRkbGUiIHg9IjIyMS41IiB5PSItNDIwLjkiIGZvbnQtZmFtaWx5PSJEZWphVnUgU2FucyIgZm9udC1zaXplPSIxMi4wMCI+0KfQsNGCIMK3INC30LDRj9Cy0LrQsDwvdGV4dD4KPC9nPgo8IS0tIG4xJiM0NTsmZ3Q7bjIgLS0+CjxnIGlkPSJlZGdlMiIgY2xhc3M9ImVkZ2UiPgo8dGl0bGU+bjEmIzQ1OyZndDtuMjwvdGl0bGU+CjxwYXRoIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzQwNjE4MCIgZD0iTTE5OC45LC00MDUuODlDMTkxLjU4LC00MDAuMzYgMTgzLjM3LC0zOTQuMTUgMTc1LjcsLTM4OC4zNCIvPgo8cG9seWdvbiBmaWxsPSIjNDA2MTgwIiBzdHJva2U9IiM0MDYxODAiIHBvaW50cz0iMTc3LjAzLC0zODYuMjcgMTY5Ljk3LC0zODQgMTc0LjA3LC0zOTAuMTggMTc3LjAzLC0zODYuMjciLz4KPC9nPgo8IS0tIG4zIC0tPgo8ZyBpZD0ibm9kZTQiIGNsYXNzPSJub2RlIj4KPHRpdGxlPm4zPC90aXRsZT4KPHBhdGggZmlsbD0iI2VmZjVmYSIgc3Ryb2tlPSIjYWFjM2Q0IiBkPSJNMjMzLC0zMjZDMjMzLC0zMjYgNjIsLTMyNiA2MiwtMzI2IDU2LC0zMjYgNTAsLTMyMCA1MCwtMzE0IDUwLC0zMTQgNTAsLTMwMiA1MCwtMzAyIDUwLC0yOTYgNTYsLTI5MCA2MiwtMjkwIDYyLC0yOTAgMjMzLC0yOTAgMjMzLC0yOTAgMjM5LC0yOTAgMjQ1LC0yOTYgMjQ1LC0zMDIgMjQ1LC0zMDIgMjQ1LC0zMTQgMjQ1LC0zMTQgMjQ1LC0zMjAgMjM5LC0zMjYgMjMzLC0zMjYiLz4KPHRleHQgdGV4dC1hbmNob3I9Im1pZGRsZSIgeD0iMTQ3LjUiIHk9Ii0zMDQuOSIgZm9udC1mYW1pbHk9IkRlamFWdSBTYW5zIiBmb250LXNpemU9IjEyLjAwIj7QmNGB0YHQu9C10LTQvtCy0LDQvdC40LUg0Lgg0LjRgdGC0L7Rh9C90LjQutC4PC90ZXh0Pgo8L2c+CjwhLS0gbjImIzQ1OyZndDtuMyAtLT4KPGcgaWQ9ImVkZ2UzIiBjbGFzcz0iZWRnZSI+Cjx0aXRsZT5uMiYjNDU7Jmd0O24zPC90aXRsZT4KPHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNDA2MTgwIiBkPSJNMTQ3LjUsLTM0Ny44OUMxNDcuNSwtMzQzLjIzIDE0Ny41LC0zMzguMDggMTQ3LjUsLTMzMy4xIi8+Cjxwb2x5Z29uIGZpbGw9IiM0MDYxODAiIHN0cm9rZT0iIzQwNjE4MCIgcG9pbnRzPSIxNDkuOTUsLTMzMyAxNDcuNSwtMzI2IDE0NS4wNSwtMzMzIDE0OS45NSwtMzMzIi8+CjwvZz4KPCEtLSBuNCAtLT4KPGcgaWQ9Im5vZGU1IiBjbGFzcz0ibm9kZSI+Cjx0aXRsZT5uNDwvdGl0bGU+CjxwYXRoIGZpbGw9IiNlZmY1ZmEiIHN0cm9rZT0iI2FhYzNkNCIgZD0iTTE5MywtMjY4QzE5MywtMjY4IDEwMiwtMjY4IDEwMiwtMjY4IDk2LC0yNjggOTAsLTI2MiA5MCwtMjU2IDkwLC0yNTYgOTAsLTI0NCA5MCwtMjQ0IDkwLC0yMzggOTYsLTIzMiAxMDIsLTIzMiAxMDIsLTIzMiAxOTMsLTIzMiAxOTMsLTIzMiAxOTksLTIzMiAyMDUsLTIzOCAyMDUsLTI0NCAyMDUsLTI0NCAyMDUsLTI1NiAyMDUsLTI1NiAyMDUsLTI2MiAxOTksLTI2OCAxOTMsLTI2OCIvPgo8dGV4dCB0ZXh0LWFuY2hvcj0ibWlkZGxlIiB4PSIxNDcuNSIgeT0iLTI0Ni45IiBmb250LWZhbWlseT0iRGVqYVZ1IFNhbnMiIGZvbnQtc2l6ZT0iMTIuMDAiPtCh0LrQvtGA0LjQvdCzIE3QmNCg0JA8L3RleHQ+CjwvZz4KPCEtLSBuMyYjNDU7Jmd0O240IC0tPgo8ZyBpZD0iZWRnZTQiIGNsYXNzPSJlZGdlIj4KPHRpdGxlPm4zJiM0NTsmZ3Q7bjQ8L3RpdGxlPgo8cGF0aCBmaWxsPSJub25lIiBzdHJva2U9IiM0MDYxODAiIGQ9Ik0xNDcuNSwtMjg5Ljg5QzE0Ny41LC0yODUuMjMgMTQ3LjUsLTI4MC4wOCAxNDcuNSwtMjc1LjEiLz4KPHBvbHlnb24gZmlsbD0iIzQwNjE4MCIgc3Ryb2tlPSIjNDA2MTgwIiBwb2ludHM9IjE0OS45NSwtMjc1IDE0Ny41LC0yNjggMTQ1LjA1LC0yNzUgMTQ5Ljk1LC0yNzUiLz4KPC9nPgo8IS0tIG41IC0tPgo8ZyBpZD0ibm9kZTYiIGNsYXNzPSJub2RlIj4KPHRpdGxlPm41PC90aXRsZT4KPHBhdGggZmlsbD0iI2VmZjVmYSIgc3Ryb2tlPSIjYWFjM2Q0IiBkPSJNMjA0LjUsLTIxMEMyMDQuNSwtMjEwIDkwLjUsLTIxMCA5MC41LC0yMTAgODQuNSwtMjEwIDc4LjUsLTIwNCA3OC41LC0xOTggNzguNSwtMTk4IDc4LjUsLTE4NiA3OC41LC0xODYgNzguNSwtMTgwIDg0LjUsLTE3NCA5MC41LC0xNzQgOTAuNSwtMTc0IDIwNC41LC0xNzQgMjA0LjUsLTE3NCAyMTAuNSwtMTc0IDIxNi41LC0xODAgMjE2LjUsLTE4NiAyMTYuNSwtMTg2IDIxNi41LC0xOTggMjE2LjUsLTE5OCAyMTYuNSwtMjA0IDIxMC41LC0yMTAgMjA0LjUsLTIxMCIvPgo8dGV4dCB0ZXh0LWFuY2hvcj0ibWlkZGxlIiB4PSIxNDcuNSIgeT0iLTE4OC45IiBmb250LWZhbWlseT0iRGVqYVZ1IFNhbnMiIGZvbnQtc2l6ZT0iMTIuMDAiPtCX0LDQv9GA0L7RgSDRg9GC0L7Rh9C90LXQvdC40Y88L3RleHQ+CjwvZz4KPCEtLSBuNCYjNDU7Jmd0O241IC0tPgo8ZyBpZD0iZWRnZTUiIGNsYXNzPSJlZGdlIj4KPHRpdGxlPm40JiM0NTsmZ3Q7bjU8L3RpdGxlPgo8cGF0aCBmaWxsPSJub25lIiBzdHJva2U9IiM0MDYxODAiIGQ9Ik0xMzkuODMsLTIzMS44OUMxMzkuMzEsLTIyNy4yMyAxMzkuMTQsLTIyMi4wOCAxMzkuMzIsLTIxNy4xIi8+Cjxwb2x5Z29uIGZpbGw9IiM0MDYxODAiIHN0cm9rZT0iIzQwNjE4MCIgcG9pbnRzPSIxNDEuNzcsLTIxNy4xNiAxMzkuODQsLTIxMCAxMzYuODksLTIxNi44IDE0MS43NywtMjE3LjE2Ii8+CjwvZz4KPCEtLSBuNiAtLT4KPGcgaWQ9Im5vZGU3IiBjbGFzcz0ibm9kZSI+Cjx0aXRsZT5uNjwvdGl0bGU+CjxwYXRoIGZpbGw9IiMxNDNkNWIiIHN0cm9rZT0iI2FhYzNkNCIgZD0iTTQwNS41LC0yMTBDNDA1LjUsLTIxMCAyNTEuNSwtMjEwIDI1MS41LC0yMTAgMjQ1LjUsLTIxMCAyMzkuNSwtMjA0IDIzOS41LC0xOTggMjM5LjUsLTE5OCAyMzkuNSwtMTg2IDIzOS41LC0xODYgMjM5LjUsLTE4MCAyNDUuNSwtMTc0IDI1MS41LC0xNzQgMjUxLjUsLTE3NCA0MDUuNSwtMTc0IDQwNS41LC0xNzQgNDExLjUsLTE3NCA0MTcuNSwtMTgwIDQxNy41LC0xODYgNDE3LjUsLTE4NiA0MTcuNSwtMTk4IDQxNy41LC0xOTggNDE3LjUsLTIwNCA0MTEuNSwtMjEwIDQwNS41LC0yMTAiLz4KPHRleHQgdGV4dC1hbmNob3I9Im1pZGRsZSIgeD0iMzI4LjUiIHk9Ii0xODguOSIgZm9udC1mYW1pbHk9IkRlamFWdSBTYW5zIiBmb250LXNpemU9IjEyLjAwIiBmaWxsPSJ3aGl0ZSI+0JfQsNGC0YDQsNGC0Ysg0Lgg0YLRgNC4INGB0YbQtdC90LDRgNC40Y88L3RleHQ+CjwvZz4KPCEtLSBuNCYjNDU7Jmd0O242IC0tPgo8ZyBpZD0iZWRnZTciIGNsYXNzPSJlZGdlIj4KPHRpdGxlPm40JiM0NTsmZ3Q7bjY8L3RpdGxlPgo8cGF0aCBmaWxsPSJub25lIiBzdHJva2U9IiM0MDYxODAiIGQ9Ik0yMDIuNzksLTIzMS44OUMyMjIuOTYsLTIyNS42NSAyNDUuOTEsLTIxOC41NSAyNjYuNjIsLTIxMi4xNSIvPgo8cG9seWdvbiBmaWxsPSIjNDA2MTgwIiBzdHJva2U9IiM0MDYxODAiIHBvaW50cz0iMjY3LjU5LC0yMTQuNDEgMjczLjU1LC0yMTAgMjY2LjE0LC0yMDkuNzMgMjY3LjU5LC0yMTQuNDEiLz4KPC9nPgo8IS0tIG41JiM0NTsmZ3Q7bjQgLS0+CjxnIGlkPSJlZGdlNiIgY2xhc3M9ImVkZ2UiPgo8dGl0bGU+bjUmIzQ1OyZndDtuNDwvdGl0bGU+CjxwYXRoIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzQwNjE4MCIgZD0iTTE1NS44NSwtMjEwQzE1Ni40MywtMjE0LjY2IDE1Ni42MiwtMjE5LjgxIDE1Ni40MywtMjI0Ljc5Ii8+Cjxwb2x5Z29uIGZpbGw9IiM0MDYxODAiIHN0cm9rZT0iIzQwNjE4MCIgcG9pbnRzPSIxNTMuOTcsLTIyNC43MiAxNTUuODYsLTIzMS44OSAxNTguODYsLTIyNS4xMSAxNTMuOTcsLTIyNC43MiIvPgo8L2c+CjwhLS0gbjcgLS0+CjxnIGlkPSJub2RlOCIgY2xhc3M9Im5vZGUiPgo8dGl0bGU+bjc8L3RpdGxlPgo8cGF0aCBmaWxsPSIjZWZmNWZhIiBzdHJva2U9IiNhYWMzZDQiIGQ9Ik0zOTIuNSwtMTUyQzM5Mi41LC0xNTIgMjY0LjUsLTE1MiAyNjQuNSwtMTUyIDI1OC41LC0xNTIgMjUyLjUsLTE0NiAyNTIuNSwtMTQwIDI1Mi41LC0xNDAgMjUyLjUsLTEyOCAyNTIuNSwtMTI4IDI1Mi41LC0xMjIgMjU4LjUsLTExNiAyNjQuNSwtMTE2IDI2NC41LC0xMTYgMzkyLjUsLTExNiAzOTIuNSwtMTE2IDM5OC41LC0xMTYgNDA0LjUsLTEyMiA0MDQuNSwtMTI4IDQwNC41LC0xMjggNDA0LjUsLTE0MCA0MDQuNSwtMTQwIDQwNC41LC0xNDYgMzk4LjUsLTE1MiAzOTIuNSwtMTUyIi8+Cjx0ZXh0IHRleHQtYW5jaG9yPSJtaWRkbGUiIHg9IjMyOC41IiB5PSItMTMwLjkiIGZvbnQtZmFtaWx5PSJEZWphVnUgU2FucyIgZm9udC1zaXplPSIxMi4wMCI+0KDQtdGI0LXQvdC40LUg0LLQu9Cw0LTQtdC70YzRhtCwPC90ZXh0Pgo8L2c+CjwhLS0gbjYmIzQ1OyZndDtuNyAtLT4KPGcgaWQ9ImVkZ2U4IiBjbGFzcz0iZWRnZSI+Cjx0aXRsZT5uNiYjNDU7Jmd0O243PC90aXRsZT4KPHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNDA2MTgwIiBkPSJNMzI4LjUsLTE3My44OUMzMjguNSwtMTY5LjIzIDMyOC41LC0xNjQuMDggMzI4LjUsLTE1OS4xIi8+Cjxwb2x5Z29uIGZpbGw9IiM0MDYxODAiIHN0cm9rZT0iIzQwNjE4MCIgcG9pbnRzPSIzMzAuOTUsLTE1OSAzMjguNSwtMTUyIDMyNi4wNSwtMTU5IDMzMC45NSwtMTU5Ii8+CjwvZz4KPCEtLSBuOCAtLT4KPGcgaWQ9Im5vZGU5IiBjbGFzcz0ibm9kZSI+Cjx0aXRsZT5uODwvdGl0bGU+CjxwYXRoIGZpbGw9IiNlZmY1ZmEiIHN0cm9rZT0iI2FhYzNkNCIgZD0iTTI4Ni41LC05NEMyODYuNSwtOTQgMTc0LjUsLTk0IDE3NC41LC05NCAxNjguNSwtOTQgMTYyLjUsLTg4IDE2Mi41LC04MiAxNjIuNSwtODIgMTYyLjUsLTcwIDE2Mi41LC03MCAxNjIuNSwtNjQgMTY4LjUsLTU4IDE3NC41LC01OCAxNzQuNSwtNTggMjg2LjUsLTU4IDI4Ni41LC01OCAyOTIuNSwtNTggMjk4LjUsLTY0IDI5OC41LC03MCAyOTguNSwtNzAgMjk4LjUsLTgyIDI5OC41LC04MiAyOTguNSwtODggMjkyLjUsLTk0IDI4Ni41LC05NCIvPgo8dGV4dCB0ZXh0LWFuY2hvcj0ibWlkZGxlIiB4PSIyMzAuNSIgeT0iLTcyLjkiIGZvbnQtZmFtaWx5PSJEZWphVnUgU2FucyIgZm9udC1zaXplPSIxMi4wMCI+0J7RgtC60LDQtyDRgSDQv9GA0LjRh9C40L3QvtC5PC90ZXh0Pgo8L2c+CjwhLS0gbjcmIzQ1OyZndDtuOCAtLT4KPGcgaWQ9ImVkZ2U5IiBjbGFzcz0iZWRnZSI+Cjx0aXRsZT5uNyYjNDU7Jmd0O244PC90aXRsZT4KPHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNDA2MTgwIiBkPSJNMjk4LjU2LC0xMTUuODlDMjg4LjQsLTExMC4wOSAyNzYuOTQsLTEwMy41NCAyNjYuMzYsLTk3LjQ5Ii8+Cjxwb2x5Z29uIGZpbGw9IiM0MDYxODAiIHN0cm9rZT0iIzQwNjE4MCIgcG9pbnRzPSIyNjcuNTUsLTk1LjM1IDI2MC4yNSwtOTQgMjY1LjExLC05OS42IDI2Ny41NSwtOTUuMzUiLz4KPC9nPgo8IS0tIG45IC0tPgo8ZyBpZD0ibm9kZTEwIiBjbGFzcz0ibm9kZSI+Cjx0aXRsZT5uOTwvdGl0bGU+CjxwYXRoIGZpbGw9IiNlZmY1ZmEiIHN0cm9rZT0iI2FhYzNkNCIgZD0iTTUyMS41LC05NEM1MjEuNSwtOTQgMzMzLjUsLTk0IDMzMy41LC05NCAzMjcuNSwtOTQgMzIxLjUsLTg4IDMyMS41LC04MiAzMjEuNSwtODIgMzIxLjUsLTcwIDMyMS41LC03MCAzMjEuNSwtNjQgMzI3LjUsLTU4IDMzMy41LC01OCAzMzMuNSwtNTggNTIxLjUsLTU4IDUyMS41LC01OCA1MjcuNSwtNTggNTMzLjUsLTY0IDUzMy41LC03MCA1MzMuNSwtNzAgNTMzLjUsLTgyIDUzMy41LC04MiA1MzMuNSwtODggNTI3LjUsLTk0IDUyMS41LC05NCIvPgo8dGV4dCB0ZXh0LWFuY2hvcj0ibWlkZGxlIiB4PSI0MjcuNSIgeT0iLTcyLjkiIGZvbnQtZmFtaWx5PSJEZWphVnUgU2FucyIgZm9udC1zaXplPSIxMi4wMCI+0J/QvtGB0YLQsNC90L7QstGJ0LjQuiDCtyBQUkQg0Lgg0LjRgdGC0L7RgNC40Lg8L3RleHQ+CjwvZz4KPCEtLSBuNyYjNDU7Jmd0O245IC0tPgo8ZyBpZD0iZWRnZTEwIiBjbGFzcz0iZWRnZSI+Cjx0aXRsZT5uNyYjNDU7Jmd0O245PC90aXRsZT4KPHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNDA2MTgwIiBkPSJNMzU4Ljc0LC0xMTUuODlDMzY5LjAxLC0xMTAuMDkgMzgwLjU5LC0xMDMuNTQgMzkxLjI3LC05Ny40OSIvPgo8cG9seWdvbiBmaWxsPSIjNDA2MTgwIiBzdHJva2U9IiM0MDYxODAiIHBvaW50cz0iMzkyLjU2LC05OS41OCAzOTcuNDQsLTk0IDM5MC4xNCwtOTUuMzIgMzkyLjU2LC05OS41OCIvPgo8L2c+CjwhLS0gbjEwIC0tPgo8ZyBpZD0ibm9kZTExIiBjbGFzcz0ibm9kZSI+Cjx0aXRsZT5uMTA8L3RpdGxlPgo8cGF0aCBmaWxsPSIjYjdmMGRkIiBzdHJva2U9IiNhYWMzZDQiIGQ9Ik01MTgsLTM2QzUxOCwtMzYgMzM3LC0zNiAzMzcsLTM2IDMzMSwtMzYgMzI1LC0zMCAzMjUsLTI0IDMyNSwtMjQgMzI1LC0xMiAzMjUsLTEyIDMyNSwtNiAzMzEsMCAzMzcsMCAzMzcsMCA1MTgsMCA1MTgsMCA1MjQsMCA1MzAsLTYgNTMwLC0xMiA1MzAsLTEyIDUzMCwtMjQgNTMwLC0yNCA1MzAsLTMwIDUyNCwtMzYgNTE4LC0zNiIvPgo8dGV4dCB0ZXh0LWFuY2hvcj0ibWlkZGxlIiB4PSI0MjcuNSIgeT0iLTE0LjkiIGZvbnQtZmFtaWx5PSJEZWphVnUgU2FucyIgZm9udC1zaXplPSIxMi4wMCI+Qm9va1N0YWNrIOKGkiDQt9Cw0LTQsNGH0Lgg0YLRgNC10LrQtdGA0LA8L3RleHQ+CjwvZz4KPCEtLSBuOSYjNDU7Jmd0O24xMCAtLT4KPGcgaWQ9ImVkZ2UxMSIgY2xhc3M9ImVkZ2UiPgo8dGl0bGU+bjkmIzQ1OyZndDtuMTA8L3RpdGxlPgo8cGF0aCBmaWxsPSJub25lIiBzdHJva2U9IiM0MDYxODAiIGQ9Ik00MjcuNSwtNTcuODlDNDI3LjUsLTUzLjIzIDQyNy41LC00OC4wOCA0MjcuNSwtNDMuMSIvPgo8cG9seWdvbiBmaWxsPSIjNDA2MTgwIiBzdHJva2U9IiM0MDYxODAiIHBvaW50cz0iNDI5Ljk1LC00MyA0MjcuNSwtMzYgNDI1LjA1LC00MyA0MjkuOTUsLTQzIi8+CjwvZz4KPC9nPgo8L3N2Zz4K" alt="Продуктовый сценарий" /></p>
+<div class="scroll"><table>
+<thead>
+<tr class="header">
+<th>Шаг</th>
+<th>Исполнение</th>
+<th>Ожидаемое доказательство</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1</td>
+<td>Обработать сигнал новой версии задачи либо загрузить её по расписанию. Получить карточку и журнал через HTTP</td>
+<td>Рецепт на основе <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/verticals/flow/recipes/flow_issues.json">verticals/flow/recipes/flow_issues.json</a> преобразует поля в pm_intake. Сохранены исходный ID, версия и ссылка</td>
+</tr>
+<tr class="even">
+<td>2</td>
+<td>Сопоставить subject, description и согласованные поля заказчика. Проверить срок, ожидаемый эффект и нагрузку</td>
+<td>Отсутствие нагрузки вызывает вопрос владельцу при закрытом клиенте. После ответа продолжается то же дело</td>
+</tr>
+<tr class="odd">
+<td>3</td>
+<td>Исследователь использует data_get, web_search, web_reader, market_intel, open_data по необходимости</td>
+<td>pm_opportunity содержит происхождение выводов и список пробелов. Симуляции отделены от фактов</td>
+</tr>
+<tr class="even">
+<td>4</td>
+<td>Оценщик запускает grill-me, idea-scorer и idea-selector с mira-calc</td>
+<td>pm_assessment содержит initiative_score и prioritize с версией. Отказ по порогу останавливает последующие расходы</td>
+</tr>
+<tr class="odd">
+<td>5</td>
+<td>Подтвердить план инфраструктуры, тарифы, курс, нагрузку и допущения. Запустить cost-estimator и unit-economics-checker</td>
+<td>Три pm_scenario связаны с той же инициативой. Один запуск графа экономиста</td>
+</tr>
+<tr class="even">
+<td>6</td>
+<td>Владелец выбирает «Согласовать». Постановщик готовит PRD и две истории с критериями</td>
+<td>Видны решение, версия документа, заголовки, книга, проект и предпросмотр двух задач</td>
+</tr>
+<tr class="odd">
+<td>7</td>
+<td>Подтвердить публикацию, затем задачи со ссылкой на опубликованный документ</td>
+<td>Одна страница BookStack, две задачи Redmine, три квитанции. Проверить чтением или в интерфейсе приёмников</td>
+</tr>
+<tr class="even">
+<td>8</td>
+<td>Повторить исходное событие и подтверждение</td>
+<td>Сохраняются прежние идентификаторы. Новых объектов нет</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Разрывы до запуска.</strong> Готовый product_intake читает Markdown. Требуются маппинг Redmine, маршрутизация в единое дело, составной план, согласование, привязка постановщика и действия после PDF. При недоступной книге не создавать задачи с выдуманной ссылкой. Отказ владельца завершает дело с причиной и нулём внешних записей.</p>
+<h2>E2E-02 · Чат → то же решение и те же действия</h2>
+<p><strong>Подготовка.</strong> Использовать чистый тестовый контекст с эквивалентной версией входов из E2E-01. Повтор с исходным ID в той же среде проверяется отдельно как дедупликация.</p>
+<ol type="1">
+<li>В чате сотрудник пишет «Оцени идею помощника для 300 операторов» и прилагает карточку либо даёт ссылку. Адаптер читает разрешённый документ. Параметры, не извлечённые из файла, остаются пустыми.</li>
+<li>Викторина уточняет проект и нагрузку. Ответ сохранить в том же деле. При конфликте значения из файла и трекера показать оба источника. Привязка к существующей инициативе требует проверки прав.</li>
+<li>Выполнить шаги 3–7 E2E-01. Сравнить схему входа, версии расчётов, набор разрешённых операций, числовые итоги на одинаковых снимках и внешние типы объектов. Дословное совпадение текста модели и числа вызовов не требуется.</li>
+<li>Отметить «Предлагать публикацию и задачи для этого проекта». В следующем деле те же действия предложены первыми без автоматической записи. После «Забыть» порядок возвращается к стандартному. В другом проекте подсказка не наследуется.</li>
+<li>Открыть из чата исходное дело E2E-01 по ID. Проверить показ существующих квитанций без новой публикации. Изменить версию карточки после предпросмотра. Старый запрос подтверждения возвращает конфликт.</li>
+</ol>
+<p><strong>Блокировки.</strong> Нет доступа к проекту — данные не читаются. Нет калькулятора — показан пробел, числовой результат отсутствует. Свободный ответ «отправить всем» не даёт разрешения. Нужна реализация нормализации чата в pm_intake, устойчивых идентификаторов ответов и памяти действий.</p>
+<h2>E2E-03 · 1С → сверка → запрос → исправление → повторная сверка</h2>
+<p><strong>Исходные условия.</strong> Тестовые организации A и B с одинаковым номером платёжки, ноябрь 2026 года. Для A заложены один недостающий документ и одно подтверждаемое расхождение. Отдельно подготовлены снимок после исправления и независимые эталонные итоги.</p>
+<p><img src="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiIHN0YW5kYWxvbmU9Im5vIj8+CjwhRE9DVFlQRSBzdmcgUFVCTElDICItLy9XM0MvL0RURCBTVkcgMS4xLy9FTiIKICJodHRwOi8vd3d3LnczLm9yZy9HcmFwaGljcy9TVkcvMS4xL0RURC9zdmcxMS5kdGQiPgo8IS0tIEdlbmVyYXRlZCBieSBncmFwaHZpeiB2ZXJzaW9uIDIuNDIuNCAoMCkKIC0tPgo8IS0tIFRpdGxlOiBHIFBhZ2VzOiAxIC0tPgo8c3ZnIHdpZHRoPSI2NzNwdCIgaGVpZ2h0PSI0MzJwdCIKIHZpZXdCb3g9IjAuMDAgMC4wMCA2NzIuNjAgNDMxLjYwIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHhtbG5zOnhsaW5rPSJodHRwOi8vd3d3LnczLm9yZy8xOTk5L3hsaW5rIj4KPGcgaWQ9ImdyYXBoMCIgY2xhc3M9ImdyYXBoIiB0cmFuc2Zvcm09InNjYWxlKDEgMSkgcm90YXRlKDApIHRyYW5zbGF0ZSgxMC44IDQyMC44KSI+Cjx0aXRsZT5HPC90aXRsZT4KPHBvbHlnb24gZmlsbD0id2hpdGUiIHN0cm9rZT0idHJhbnNwYXJlbnQiIHBvaW50cz0iLTEwLjgsMTAuOCAtMTAuOCwtNDIwLjggNjYxLjgsLTQyMC44IDY2MS44LDEwLjggLTEwLjgsMTAuOCIvPgo8IS0tIG4wIC0tPgo8ZyBpZD0ibm9kZTEiIGNsYXNzPSJub2RlIj4KPHRpdGxlPm4wPC90aXRsZT4KPHBhdGggZmlsbD0iI2VmZjVmYSIgc3Ryb2tlPSIjYWFjM2Q0IiBkPSJNMzM1LC00MTBDMzM1LC00MTAgMjQ1LC00MTAgMjQ1LC00MTAgMjM5LC00MTAgMjMzLC00MDQgMjMzLC0zOTggMjMzLC0zOTggMjMzLC0zODYgMjMzLC0zODYgMjMzLC0zODAgMjM5LC0zNzQgMjQ1LC0zNzQgMjQ1LC0zNzQgMzM1LC0zNzQgMzM1LC0zNzQgMzQxLC0zNzQgMzQ3LC0zODAgMzQ3LC0zODYgMzQ3LC0zODYgMzQ3LC0zOTggMzQ3LC0zOTggMzQ3LC00MDQgMzQxLC00MTAgMzM1LC00MTAiLz4KPHRleHQgdGV4dC1hbmNob3I9Im1pZGRsZSIgeD0iMjkwIiB5PSItMzg4LjkiIGZvbnQtZmFtaWx5PSJEZWphVnUgU2FucyIgZm9udC1zaXplPSIxMi4wMCI+MdChINC4INC/0LXRgNCy0LjRh9C60LA8L3RleHQ+CjwvZz4KPCEtLSBuMiAtLT4KPGcgaWQ9Im5vZGUzIiBjbGFzcz0ibm9kZSI+Cjx0aXRsZT5uMjwvdGl0bGU+CjxwYXRoIGZpbGw9IiMxNDNkNWIiIHN0cm9rZT0iI2FhYzNkNCIgZD0iTTQ0MC41LC0zNTFDNDQwLjUsLTM1MSAyOTUuNSwtMzUxIDI5NS41LC0zNTEgMjg5LjUsLTM1MSAyODMuNSwtMzQ1IDI4My41LC0zMzkgMjgzLjUsLTMzOSAyODMuNSwtMzI3IDI4My41LC0zMjcgMjgzLjUsLTMyMSAyODkuNSwtMzE1IDI5NS41LC0zMTUgMjk1LjUsLTMxNSA0NDAuNSwtMzE1IDQ0MC41LC0zMTUgNDQ2LjUsLTMxNSA0NTIuNSwtMzIxIDQ1Mi41LC0zMjcgNDUyLjUsLTMyNyA0NTIuNSwtMzM5IDQ1Mi41LC0zMzkgNDUyLjUsLTM0NSA0NDYuNSwtMzUxIDQ0MC41LC0zNTEiLz4KPHRleHQgdGV4dC1hbmNob3I9Im1pZGRsZSIgeD0iMzY4IiB5PSItMzI5LjkiIGZvbnQtZmFtaWx5PSJEZWphVnUgU2FucyIgZm9udC1zaXplPSIxMi4wMCIgZmlsbD0id2hpdGUiPtCe0YDQs9Cw0L3QuNC30LDRhtC40Y8g0Lgg0L/QtdGA0LjQvtC0PC90ZXh0Pgo8L2c+CjwhLS0gbjAmIzQ1OyZndDtuMiAtLT4KPGcgaWQ9ImVkZ2UxIiBjbGFzcz0iZWRnZSI+Cjx0aXRsZT5uMCYjNDU7Jmd0O24yPC90aXRsZT4KPHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNDA2MTgwIiBkPSJNMzEzLjQsLTM3My45QzMyMS40MiwtMzY4LjA0IDMzMC41LC0zNjEuNCAzMzguOTEsLTM1NS4yNSIvPgo8cG9seWdvbiBmaWxsPSIjNDA2MTgwIiBzdHJva2U9IiM0MDYxODAiIHBvaW50cz0iMzQwLjQxLC0zNTcuMiAzNDQuNjEsLTM1MS4wOSAzMzcuNTIsLTM1My4yNCAzNDAuNDEsLTM1Ny4yIi8+CjwvZz4KPCEtLSBuMSAtLT4KPGcgaWQ9Im5vZGUyIiBjbGFzcz0ibm9kZSI+Cjx0aXRsZT5uMTwvdGl0bGU+CjxwYXRoIGZpbGw9IiNlZmY1ZmEiIHN0cm9rZT0iI2FhYzNkNCIgZD0iTTUwOS41LC00MTBDNTA5LjUsLTQxMCAzODIuNSwtNDEwIDM4Mi41LC00MTAgMzc2LjUsLTQxMCAzNzAuNSwtNDA0IDM3MC41LC0zOTggMzcwLjUsLTM5OCAzNzAuNSwtMzg2IDM3MC41LC0zODYgMzcwLjUsLTM4MCAzNzYuNSwtMzc0IDM4Mi41LC0zNzQgMzgyLjUsLTM3NCA1MDkuNSwtMzc0IDUwOS41LC0zNzQgNTE1LjUsLTM3NCA1MjEuNSwtMzgwIDUyMS41LC0zODYgNTIxLjUsLTM4NiA1MjEuNSwtMzk4IDUyMS41LC0zOTggNTIxLjUsLTQwNCA1MTUuNSwtNDEwIDUwOS41LC00MTAiLz4KPHRleHQgdGV4dC1hbmNob3I9Im1pZGRsZSIgeD0iNDQ2IiB5PSItMzg4LjkiIGZvbnQtZmFtaWx5PSJEZWphVnUgU2FucyIgZm9udC1zaXplPSIxMi4wMCI+0KfQsNGCINC40LvQuCDRgNCw0YHQv9C40YHQsNC90LjQtTwvdGV4dD4KPC9nPgo8IS0tIG4xJiM0NTsmZ3Q7bjIgLS0+CjxnIGlkPSJlZGdlMiIgY2xhc3M9ImVkZ2UiPgo8dGl0bGU+bjEmIzQ1OyZndDtuMjwvdGl0bGU+CjxwYXRoIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzQwNjE4MCIgZD0iTTQyMi42LC0zNzMuOUM0MTQuNTgsLTM2OC4wNCA0MDUuNSwtMzYxLjQgMzk3LjA5LC0zNTUuMjUiLz4KPHBvbHlnb24gZmlsbD0iIzQwNjE4MCIgc3Ryb2tlPSIjNDA2MTgwIiBwb2ludHM9IjM5OC40OCwtMzUzLjI0IDM5MS4zOSwtMzUxLjA5IDM5NS41OSwtMzU3LjIgMzk4LjQ4LC0zNTMuMjQiLz4KPC9nPgo8IS0tIG4zIC0tPgo8ZyBpZD0ibm9kZTQiIGNsYXNzPSJub2RlIj4KPHRpdGxlPm4zPC90aXRsZT4KPHBhdGggZmlsbD0iI2VmZjVmYSIgc3Ryb2tlPSIjYWFjM2Q0IiBkPSJNNDU3LC0yOTJDNDU3LC0yOTIgMjc5LC0yOTIgMjc5LC0yOTIgMjczLC0yOTIgMjY3LC0yODYgMjY3LC0yODAgMjY3LC0yODAgMjY3LC0yNjggMjY3LC0yNjggMjY3LC0yNjIgMjczLC0yNTYgMjc5LC0yNTYgMjc5LC0yNTYgNDU3LC0yNTYgNDU3LC0yNTYgNDYzLC0yNTYgNDY5LC0yNjIgNDY5LC0yNjggNDY5LC0yNjggNDY5LC0yODAgNDY5LC0yODAgNDY5LC0yODYgNDYzLC0yOTIgNDU3LC0yOTIiLz4KPHRleHQgdGV4dC1hbmNob3I9Im1pZGRsZSIgeD0iMzY4IiB5PSItMjcwLjkiIGZvbnQtZmFtaWx5PSJEZWphVnUgU2FucyIgZm9udC1zaXplPSIxMi4wMCI+0J/RgNC+0LLQtdGA0LrQsCDQv9C+0LvQvdC+0YLRiyDQuCDQv9GA0LDQstC40Ls8L3RleHQ+CjwvZz4KPCEtLSBuMiYjNDU7Jmd0O24zIC0tPgo8ZyBpZD0iZWRnZTMiIGNsYXNzPSJlZGdlIj4KPHRpdGxlPm4yJiM0NTsmZ3Q7bjM8L3RpdGxlPgo8cGF0aCBmaWxsPSJub25lIiBzdHJva2U9IiM0MDYxODAiIGQ9Ik0zNjgsLTMxNC45QzM2OCwtMzA5Ljk0IDM2OCwtMzA0LjQzIDM2OCwtMjk5LjEyIi8+Cjxwb2x5Z29uIGZpbGw9IiM0MDYxODAiIHN0cm9rZT0iIzQwNjE4MCIgcG9pbnRzPSIzNzAuNDUsLTI5OS4wOSAzNjgsLTI5Mi4wOSAzNjUuNTUsLTI5OS4wOSAzNzAuNDUsLTI5OS4wOSIvPgo8L2c+CjwhLS0gbjQgLS0+CjxnIGlkPSJub2RlNSIgY2xhc3M9Im5vZGUiPgo8dGl0bGU+bjQ8L3RpdGxlPgo8cGF0aCBmaWxsPSIjZWZmNWZhIiBzdHJva2U9IiNhYWMzZDQiIGQ9Ik0yMzEuNSwtMjIzQzIzMS41LC0yMjMgODYuNSwtMjIzIDg2LjUsLTIyMyA4MC41LC0yMjMgNzQuNSwtMjE3IDc0LjUsLTIxMSA3NC41LC0yMTEgNzQuNSwtMTk5IDc0LjUsLTE5OSA3NC41LC0xOTMgODAuNSwtMTg3IDg2LjUsLTE4NyA4Ni41LC0xODcgMjMxLjUsLTE4NyAyMzEuNSwtMTg3IDIzNy41LC0xODcgMjQzLjUsLTE5MyAyNDMuNSwtMTk5IDI0My41LC0xOTkgMjQzLjUsLTIxMSAyNDMuNSwtMjExIDI0My41LC0yMTcgMjM3LjUsLTIyMyAyMzEuNSwtMjIzIi8+Cjx0ZXh0IHRleHQtYW5jaG9yPSJtaWRkbGUiIHg9IjE1OSIgeT0iLTIwMS45IiBmb250LWZhbWlseT0iRGVqYVZ1IFNhbnMiIGZvbnQtc2l6ZT0iMTIuMDAiPtCU0LjQsNCz0L3QvtGB0YLQuNC60LAg0L/RgNC+0LHQtdC70L7QsjwvdGV4dD4KPC9nPgo8IS0tIG4zJiM0NTsmZ3Q7bjQgLS0+CjxnIGlkPSJlZGdlNCIgY2xhc3M9ImVkZ2UiPgo8dGl0bGU+bjMmIzQ1OyZndDtuNDwvdGl0bGU+CjxwYXRoIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzQwNjE4MCIgZD0iTTMxNC43MiwtMjU1LjkyQzI4NS40OSwtMjQ2LjU1IDI0OS4xNSwtMjM0LjkgMjE4LjkzLC0yMjUuMjEiLz4KPHBvbHlnb24gZmlsbD0iIzQwNjE4MCIgc3Ryb2tlPSIjNDA2MTgwIiBwb2ludHM9IjIxOS42LC0yMjIuODUgMjEyLjE4LC0yMjMuMDUgMjE4LjEsLTIyNy41MiAyMTkuNiwtMjIyLjg1Ii8+Cjx0ZXh0IHRleHQtYW5jaG9yPSJtaWRkbGUiIHg9IjI5NiIgeT0iLTIzNyIgZm9udC1mYW1pbHk9IkRlamFWdSBTYW5zIiBmb250LXNpemU9IjEwLjAwIj7Qv9GA0L7QsdC10Ls8L3RleHQ+CjwvZz4KPCEtLSBuNSAtLT4KPGcgaWQ9Im5vZGU2IiBjbGFzcz0ibm9kZSI+Cjx0aXRsZT5uNTwvdGl0bGU+CjxwYXRoIGZpbGw9IiNlZmY1ZmEiIHN0cm9rZT0iI2FhYzNkNCIgZD0iTTQ1NywtMjIzQzQ1NywtMjIzIDI3OSwtMjIzIDI3OSwtMjIzIDI3MywtMjIzIDI2NywtMjE3IDI2NywtMjExIDI2NywtMjExIDI2NywtMTk5IDI2NywtMTk5IDI2NywtMTkzIDI3MywtMTg3IDI3OSwtMTg3IDI3OSwtMTg3IDQ1NywtMTg3IDQ1NywtMTg3IDQ2MywtMTg3IDQ2OSwtMTkzIDQ2OSwtMTk5IDQ2OSwtMTk5IDQ2OSwtMjExIDQ2OSwtMjExIDQ2OSwtMjE3IDQ2MywtMjIzIDQ1NywtMjIzIi8+Cjx0ZXh0IHRleHQtYW5jaG9yPSJtaWRkbGUiIHg9IjM2OCIgeT0iLTIwMS45IiBmb250LWZhbWlseT0iRGVqYVZ1IFNhbnMiIGZvbnQtc2l6ZT0iMTIuMDAiPtCU0LXRgtC10YDQvNC40L3QuNGA0L7QstCw0L3QvdCw0Y8g0YHQstC10YDQutCwPC90ZXh0Pgo8L2c+CjwhLS0gbjMmIzQ1OyZndDtuNSAtLT4KPGcgaWQ9ImVkZ2U1IiBjbGFzcz0iZWRnZSI+Cjx0aXRsZT5uMyYjNDU7Jmd0O241PC90aXRsZT4KPHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNDA2MTgwIiBkPSJNMzY4LC0yNTUuNzVDMzY4LC0yNDguMDcgMzY4LC0yMzguODkgMzY4LC0yMzAuNTIiLz4KPHBvbHlnb24gZmlsbD0iIzQwNjE4MCIgc3Ryb2tlPSIjNDA2MTgwIiBwb2ludHM9IjM3MC40NSwtMjMwLjQzIDM2OCwtMjIzLjQzIDM2NS41NSwtMjMwLjQzIDM3MC40NSwtMjMwLjQzIi8+Cjx0ZXh0IHRleHQtYW5jaG9yPSJtaWRkbGUiIHg9IjM4Ni41IiB5PSItMjM3IiBmb250LWZhbWlseT0iRGVqYVZ1IFNhbnMiIGZvbnQtc2l6ZT0iMTAuMDAiPtC00L7Qv9GD0YHQujwvdGV4dD4KPC9nPgo8IS0tIG42IC0tPgo8ZyBpZD0ibm9kZTciIGNsYXNzPSJub2RlIj4KPHRpdGxlPm42PC90aXRsZT4KPHBhdGggZmlsbD0iIzE0M2Q1YiIgc3Ryb2tlPSIjYWFjM2Q0IiBkPSJNNDA2LC0xNjRDNDA2LC0xNjQgMjc0LC0xNjQgMjc0LC0xNjQgMjY4LC0xNjQgMjYyLC0xNTggMjYyLC0xNTIgMjYyLC0xNTIgMjYyLC0xNDAgMjYyLC0xNDAgMjYyLC0xMzQgMjY4LC0xMjggMjc0LC0xMjggMjc0LC0xMjggNDA2LC0xMjggNDA2LC0xMjggNDEyLC0xMjggNDE4LC0xMzQgNDE4LC0xNDAgNDE4LC0xNDAgNDE4LC0xNTIgNDE4LC0xNTIgNDE4LC0xNTggNDEyLC0xNjQgNDA2LC0xNjQiLz4KPHRleHQgdGV4dC1hbmNob3I9Im1pZGRsZSIgeD0iMzQwIiB5PSItMTQyLjkiIGZvbnQtZmFtaWx5PSJEZWphVnUgU2FucyIgZm9udC1zaXplPSIxMi4wMCIgZmlsbD0id2hpdGUiPtCg0LXRiNC10L3QuNC1INCx0YPRhdCz0LDQu9GC0LXRgNCwPC90ZXh0Pgo8L2c+CjwhLS0gbjUmIzQ1OyZndDtuNiAtLT4KPGcgaWQ9ImVkZ2U2IiBjbGFzcz0iZWRnZSI+Cjx0aXRsZT5uNSYjNDU7Jmd0O242PC90aXRsZT4KPHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNDA2MTgwIiBkPSJNMzU5LjYsLTE4Ni45QzM1Ny4wNSwtMTgxLjcxIDM1NC4yMSwtMTc1LjkyIDM1MS41LC0xNzAuNCIvPgo8cG9seWdvbiBmaWxsPSIjNDA2MTgwIiBzdHJva2U9IiM0MDYxODAiIHBvaW50cz0iMzUzLjY4LC0xNjkuMjkgMzQ4LjM5LC0xNjQuMDkgMzQ5LjI4LC0xNzEuNDUgMzUzLjY4LC0xNjkuMjkiLz4KPC9nPgo8IS0tIG43IC0tPgo8ZyBpZD0ibm9kZTgiIGNsYXNzPSJub2RlIj4KPHRpdGxlPm43PC90aXRsZT4KPHBhdGggZmlsbD0iI2VmZjVmYSIgc3Ryb2tlPSIjYWFjM2Q0IiBkPSJNMTM2LC05NUMxMzYsLTk1IDEyLC05NSAxMiwtOTUgNiwtOTUgMCwtODkgMCwtODMgMCwtODMgMCwtNzEgMCwtNzEgMCwtNjUgNiwtNTkgMTIsLTU5IDEyLC01OSAxMzYsLTU5IDEzNiwtNTkgMTQyLC01OSAxNDgsLTY1IDE0OCwtNzEgMTQ4LC03MSAxNDgsLTgzIDE0OCwtODMgMTQ4LC04OSAxNDIsLTk1IDEzNiwtOTUiLz4KPHRleHQgdGV4dC1hbmNob3I9Im1pZGRsZSIgeD0iNzQiIHk9Ii03My45IiBmb250LWZhbWlseT0iRGVqYVZ1IFNhbnMiIGZvbnQtc2l6ZT0iMTIuMDAiPtCX0LDQv9GA0L7RgSDQtNC+0LrRg9C80LXQvdGC0L7QsjwvdGV4dD4KPC9nPgo8IS0tIG42JiM0NTsmZ3Q7bjcgLS0+CjxnIGlkPSJlZGdlNyIgY2xhc3M9ImVkZ2UiPgo8dGl0bGU+bjYmIzQ1OyZndDtuNzwvdGl0bGU+CjxwYXRoIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzQwNjE4MCIgZD0iTTI3Mi4xOSwtMTI3LjkyQzIzNC41MSwtMTE4LjQzIDE4Ny41NywtMTA2LjYgMTQ4LjgyLC05Ni44NSIvPgo8cG9seWdvbiBmaWxsPSIjNDA2MTgwIiBzdHJva2U9IiM0MDYxODAiIHBvaW50cz0iMTQ5LjA3LC05NC4zOCAxNDEuNjksLTk1LjA1IDE0Ny44OCwtOTkuMTMgMTQ5LjA3LC05NC4zOCIvPgo8L2c+CjwhLS0gbjggLS0+CjxnIGlkPSJub2RlOSIgY2xhc3M9Im5vZGUiPgo8dGl0bGU+bjg8L3RpdGxlPgo8cGF0aCBmaWxsPSIjZWZmNWZhIiBzdHJva2U9IiNhYWMzZDQiIGQ9Ik0zMzIuNSwtOTVDMzMyLjUsLTk1IDE4My41LC05NSAxODMuNSwtOTUgMTc3LjUsLTk1IDE3MS41LC04OSAxNzEuNSwtODMgMTcxLjUsLTgzIDE3MS41LC03MSAxNzEuNSwtNzEgMTcxLjUsLTY1IDE3Ny41LC01OSAxODMuNSwtNTkgMTgzLjUsLTU5IDMzMi41LC01OSAzMzIuNSwtNTkgMzM4LjUsLTU5IDM0NC41LC02NSAzNDQuNSwtNzEgMzQ0LjUsLTcxIDM0NC41LC04MyAzNDQuNSwtODMgMzQ0LjUsLTg5IDMzOC41LC05NSAzMzIuNSwtOTUiLz4KPHRleHQgdGV4dC1hbmNob3I9Im1pZGRsZSIgeD0iMjU4IiB5PSItNzMuOSIgZm9udC1mYW1pbHk9IkRlamFWdSBTYW5zIiBmb250LXNpemU9IjEyLjAwIj7Ql9Cw0LTQsNGH0LAg0L3QsCDQuNGB0L/RgNCw0LLQu9C10L3QuNC1PC90ZXh0Pgo8L2c+CjwhLS0gbjYmIzQ1OyZndDtuOCAtLT4KPGcgaWQ9ImVkZ2U4IiBjbGFzcz0iZWRnZSI+Cjx0aXRsZT5uNiYjNDU7Jmd0O244PC90aXRsZT4KPHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNDA2MTgwIiBkPSJNMzE4Ljg4LC0xMjcuNzVDMzA4LjQ2LC0xMTkuMjMgMjk1Ljc3LC0xMDguODYgMjg0LjY4LC05OS44Ii8+Cjxwb2x5Z29uIGZpbGw9IiM0MDYxODAiIHN0cm9rZT0iIzQwNjE4MCIgcG9pbnRzPSIyODYuMDIsLTk3LjczIDI3OS4wNSwtOTUuMiAyODIuOTIsLTEwMS41MiAyODYuMDIsLTk3LjczIi8+CjwvZz4KPCEtLSBuMTAgLS0+CjxnIGlkPSJub2RlMTEiIGNsYXNzPSJub2RlIj4KPHRpdGxlPm4xMDwvdGl0bGU+CjxwYXRoIGZpbGw9IiNiN2YwZGQiIHN0cm9rZT0iI2FhYzNkNCIgZD0iTTU2Ni41LC05NUM1NjYuNSwtOTUgMzc5LjUsLTk1IDM3OS41LC05NSAzNzMuNSwtOTUgMzY3LjUsLTg5IDM2Ny41LC04MyAzNjcuNSwtODMgMzY3LjUsLTcxIDM2Ny41LC03MSAzNjcuNSwtNjUgMzczLjUsLTU5IDM3OS41LC01OSAzNzkuNSwtNTkgNTY2LjUsLTU5IDU2Ni41LC01OSA1NzIuNSwtNTkgNTc4LjUsLTY1IDU3OC41LC03MSA1NzguNSwtNzEgNTc4LjUsLTgzIDU3OC41LC04MyA1NzguNSwtODkgNTcyLjUsLTk1IDU2Ni41LC05NSIvPgo8dGV4dCB0ZXh0LWFuY2hvcj0ibWlkZGxlIiB4PSI0NzMiIHk9Ii03My45IiBmb250LWZhbWlseT0iRGVqYVZ1IFNhbnMiIGZvbnQtc2l6ZT0iMTIuMDAiPtCf0L7QtNGC0LLQtdGA0LbQtNGR0L3QvdC+0LUg0YPRgdGC0YDQsNC90LXQvdC40LU8L3RleHQ+CjwvZz4KPCEtLSBuNiYjNDU7Jmd0O24xMCAtLT4KPGcgaWQ9ImVkZ2UxMiIgY2xhc3M9ImVkZ2UiPgo8dGl0bGU+bjYmIzQ1OyZndDtuMTA8L3RpdGxlPgo8cGF0aCBmaWxsPSJub25lIiBzdHJva2U9IiM0MDYxODAiIGQ9Ik0zNzMuOTEsLTEyNy45MkMzOTEuNzMsLTExOC45NCA0MTMuNywtMTA3Ljg3IDQzMi40MiwtOTguNDQiLz4KPHBvbHlnb24gZmlsbD0iIzQwNjE4MCIgc3Ryb2tlPSIjNDA2MTgwIiBwb2ludHM9IjQzNC4wMSwtMTAwLjM5IDQzOS4xNiwtOTUuMDUgNDMxLjgsLTk2LjAxIDQzNC4wMSwtMTAwLjM5Ii8+Cjx0ZXh0IHRleHQtYW5jaG9yPSJtaWRkbGUiIHg9IjQzNi41IiB5PSItMTA5IiBmb250LWZhbWlseT0iRGVqYVZ1IFNhbnMiIGZvbnQtc2l6ZT0iMTAuMDAiPtGB0LLQtdGA0LXQvdC+PC90ZXh0Pgo8L2c+CjwhLS0gbjkgLS0+CjxnIGlkPSJub2RlMTAiIGNsYXNzPSJub2RlIj4KPHRpdGxlPm45PC90aXRsZT4KPHBhdGggZmlsbD0iI2VmZjVmYSIgc3Ryb2tlPSIjYWFjM2Q0IiBkPSJNMzI2LC0zNkMzMjYsLTM2IDE5MCwtMzYgMTkwLC0zNiAxODQsLTM2IDE3OCwtMzAgMTc4LC0yNCAxNzgsLTI0IDE3OCwtMTIgMTc4LC0xMiAxNzgsLTYgMTg0LDAgMTkwLDAgMTkwLDAgMzI2LDAgMzI2LDAgMzMyLDAgMzM4LC02IDMzOCwtMTIgMzM4LC0xMiAzMzgsLTI0IDMzOCwtMjQgMzM4LC0zMCAzMzIsLTM2IDMyNiwtMzYiLz4KPHRleHQgdGV4dC1hbmNob3I9Im1pZGRsZSIgeD0iMjU4IiB5PSItMTQuOSIgZm9udC1mYW1pbHk9IkRlamFWdSBTYW5zIiBmb250LXNpemU9IjEyLjAwIj7QntCx0L3QvtCy0LvRkdC90L3Ri9C5INGB0L3QuNC80L7QujwvdGV4dD4KPC9nPgo8IS0tIG43JiM0NTsmZ3Q7bjkgLS0+CjxnIGlkPSJlZGdlOSIgY2xhc3M9ImVkZ2UiPgo8dGl0bGU+bjcmIzQ1OyZndDtuOTwvdGl0bGU+CjxwYXRoIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzQwNjE4MCIgZD0iTTEyOS4yMSwtNTguOUMxNTAuMjIsLTUyLjM5IDE3NC4zLC00NC45MyAxOTUuOTEsLTM4LjIzIi8+Cjxwb2x5Z29uIGZpbGw9IiM0MDYxODAiIHN0cm9rZT0iIzQwNjE4MCIgcG9pbnRzPSIxOTYuODcsLTQwLjUgMjAyLjgzLC0zNi4wOSAxOTUuNDIsLTM1LjgyIDE5Ni44NywtNDAuNSIvPgo8L2c+CjwhLS0gbjgmIzQ1OyZndDtuOSAtLT4KPGcgaWQ9ImVkZ2UxMCIgY2xhc3M9ImVkZ2UiPgo8dGl0bGU+bjgmIzQ1OyZndDtuOTwvdGl0bGU+CjxwYXRoIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzQwNjE4MCIgZD0iTTI1OCwtNTguOUMyNTgsLTUzLjk0IDI1OCwtNDguNDMgMjU4LC00My4xMiIvPgo8cG9seWdvbiBmaWxsPSIjNDA2MTgwIiBzdHJva2U9IiM0MDYxODAiIHBvaW50cz0iMjYwLjQ1LC00My4wOSAyNTgsLTM2LjA5IDI1NS41NSwtNDMuMDkgMjYwLjQ1LC00My4wOSIvPgo8L2c+CjwhLS0gbjkmIzQ1OyZndDtuMyAtLT4KPGcgaWQ9ImVkZ2UxMSIgY2xhc3M9ImVkZ2UiPgo8dGl0bGU+bjkmIzQ1OyZndDtuMzwvdGl0bGU+CjxwYXRoIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzQwNjE4MCIgZD0iTTMzOC4zNCwtMjMuOTlDNDQzLjM0LC0zMS42MSA2MTQsLTQ4LjI2IDYxNCwtNzYgNjE0LC0yMDYgNjE0LC0yMDYgNjE0LC0yMDYgNjE0LC0yMzYuNTkgNTQyLjI5LC0yNTMuNjggNDc2LjMxLC0yNjIuOTMiLz4KPHBvbHlnb24gZmlsbD0iIzQwNjE4MCIgc3Ryb2tlPSIjNDA2MTgwIiBwb2ludHM9IjQ3NS43MywtMjYwLjUzIDQ2OS4xMiwtMjYzLjkxIDQ3Ni4zOSwtMjY1LjM5IDQ3NS43MywtMjYwLjUzIi8+Cjx0ZXh0IHRleHQtYW5jaG9yPSJtaWRkbGUiIHg9IjYzMi41IiB5PSItMTQzLjUiIGZvbnQtZmFtaWx5PSJEZWphVnUgU2FucyIgZm9udC1zaXplPSIxMC4wMCI+0L/QvtCy0YLQvtGAPC90ZXh0Pgo8L2c+CjwvZz4KPC9zdmc+Cg==" alt="Бухгалтерский сценарий" /></p>
+<div class="scroll"><table>
+<thead>
+<tr class="header">
+<th>Шаг</th>
+<th>Действие</th>
+<th>Приёмка</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1</td>
+<td>Запуск по расписанию или «Сверь организацию A за ноябрь»</td>
+<td>Проверены ID клиента и границы периода. При двух совпадениях запрос выбора</td>
+</tr>
+<tr class="even">
+<td>2</td>
+<td>Получить документы и справочники через audit1c или согласованный odata1c, загрузить первичку через inbox, OCR при необходимости</td>
+<td>Снимки имеют контрольные количества. Ветка 60/62 не выдаётся за полную ОСВ. Сравнить с FIN-01–03</td>
+</tr>
+<tr class="odd">
+<td>3</td>
+<td>Проверить пакет правил, редакции норм sLAVA, политику организации и классификаторы</td>
+<td>Неполная база даёт только диагностику. Расчётные утверждения доступны при FIN-04–07</td>
+</tr>
+<tr class="even">
+<td>4</td>
+<td>Запустить audit1c-checks → audit1c-root-cause → audit1c-rank → sverka-report</td>
+<td>У каждой находки есть документ, сработавшее правило, доказательства и клиент. У B нет изменений</td>
+</tr>
+<tr class="odd">
+<td>5</td>
+<td>Бухгалтер выбирает запрос первички и задачу на исправление. Проверяет получателя и подтверждает</td>
+<td>По одному тестовому письму и задаче. При сбое трекера письмо повторно не отправляется</td>
+</tr>
+<tr class="even">
+<td>6</td>
+<td>Получить первичку через папку или вложение чата. Ответственный исправляет данные в 1С. Снять новую версию</td>
+<td>Закрытие задачи при неизменном снимке не устраняет находку. Пустая выгрузка не считается успешной</td>
+</tr>
+<tr class="odd">
+<td>7</td>
+<td>Повторить проверку с идентичной областью и сопоставимой методикой</td>
+<td>По каждому ID видны прежнее и новое состояние. При полном устранении зафиксированы ссылки на оба среза и решение бухгалтера</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Отрицательный прогон.</strong> Примешать переоценку другого периода, неизвестный счёт и неизвестную статью. Суммы чужого периода исключаются, неподтверждённая классификация блокирует итог. При смене редакции правила отметить изменение методики отдельно от исправления данных. Полная финансовая приёмка требует FIN-T01–10.</p>
+<h2>E2E-04 · Заменить Redmine на OpenProject</h2>
+<p><strong>Объект проверки — выходная операция создания задачи.</strong> Вход из чата фиксируется, чтобы не смешать перенос чтения и записи. Для полного отключения Redmine отдельно перенести входной рецепт и сопоставление статусов.</p>
+<p><img src="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiIHN0YW5kYWxvbmU9Im5vIj8+CjwhRE9DVFlQRSBzdmcgUFVCTElDICItLy9XM0MvL0RURCBTVkcgMS4xLy9FTiIKICJodHRwOi8vd3d3LnczLm9yZy9HcmFwaGljcy9TVkcvMS4xL0RURC9zdmcxMS5kdGQiPgo8IS0tIEdlbmVyYXRlZCBieSBncmFwaHZpeiB2ZXJzaW9uIDIuNDIuNCAoMCkKIC0tPgo8IS0tIFRpdGxlOiBHIFBhZ2VzOiAxIC0tPgo8c3ZnIHdpZHRoPSIzODBwdCIgaGVpZ2h0PSIzNjNwdCIKIHZpZXdCb3g9IjAuMDAgMC4wMCAzODAuMTAgMzYyLjYwIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHhtbG5zOnhsaW5rPSJodHRwOi8vd3d3LnczLm9yZy8xOTk5L3hsaW5rIj4KPGcgaWQ9ImdyYXBoMCIgY2xhc3M9ImdyYXBoIiB0cmFuc2Zvcm09InNjYWxlKDEgMSkgcm90YXRlKDApIHRyYW5zbGF0ZSgxMC44IDM1MS44KSI+Cjx0aXRsZT5HPC90aXRsZT4KPHBvbHlnb24gZmlsbD0id2hpdGUiIHN0cm9rZT0idHJhbnNwYXJlbnQiIHBvaW50cz0iLTEwLjgsMTAuOCAtMTAuOCwtMzUxLjggMzY5LjMsLTM1MS44IDM2OS4zLDEwLjggLTEwLjgsMTAuOCIvPgo8IS0tIG4wIC0tPgo8ZyBpZD0ibm9kZTEiIGNsYXNzPSJub2RlIj4KPHRpdGxlPm4wPC90aXRsZT4KPHBhdGggZmlsbD0iI2VmZjVmYSIgc3Ryb2tlPSIjYWFjM2Q0IiBkPSJNMjY1LC0zNDFDMjY1LC0zNDEgODUsLTM0MSA4NSwtMzQxIDc5LC0zNDEgNzMsLTMzNSA3MywtMzI5IDczLC0zMjkgNzMsLTMxNyA3MywtMzE3IDczLC0zMTEgNzksLTMwNSA4NSwtMzA1IDg1LC0zMDUgMjY1LC0zMDUgMjY1LC0zMDUgMjcxLC0zMDUgMjc3LC0zMTEgMjc3LC0zMTcgMjc3LC0zMTcgMjc3LC0zMjkgMjc3LC0zMjkgMjc3LC0zMzUgMjcxLC0zNDEgMjY1LC0zNDEiLz4KPHRleHQgdGV4dC1hbmNob3I9Im1pZGRsZSIgeD0iMTc1IiB5PSItMzE5LjkiIGZvbnQtZmFtaWx5PSJEZWphVnUgU2FucyIgZm9udC1zaXplPSIxMi4wMCI+0KHQvtCz0LvQsNGB0L7QstCw0L3QvdGL0Lkg0L3QsNCx0L7RgCDQt9Cw0LTQsNGHPC90ZXh0Pgo8L2c+CjwhLS0gbjEgLS0+CjxnIGlkPSJub2RlMiIgY2xhc3M9Im5vZGUiPgo8dGl0bGU+bjE8L3RpdGxlPgo8cGF0aCBmaWxsPSIjZWZmNWZhIiBzdHJva2U9IiNhYWMzZDQiIGQ9Ik0yMzQsLTI4MkMyMzQsLTI4MiAxMTYsLTI4MiAxMTYsLTI4MiAxMTAsLTI4MiAxMDQsLTI3NiAxMDQsLTI3MCAxMDQsLTI3MCAxMDQsLTI1OCAxMDQsLTI1OCAxMDQsLTI1MiAxMTAsLTI0NiAxMTYsLTI0NiAxMTYsLTI0NiAyMzQsLTI0NiAyMzQsLTI0NiAyNDAsLTI0NiAyNDYsLTI1MiAyNDYsLTI1OCAyNDYsLTI1OCAyNDYsLTI3MCAyNDYsLTI3MCAyNDYsLTI3NiAyNDAsLTI4MiAyMzQsLTI4MiIvPgo8dGV4dCB0ZXh0LWFuY2hvcj0ibWlkZGxlIiB4PSIxNzUiIHk9Ii0yNjAuOSIgZm9udC1mYW1pbHk9IkRlamFWdSBTYW5zIiBmb250LXNpemU9IjEyLjAwIj50cmFja2VyLmlzc3VlLmNyZWF0ZTwvdGV4dD4KPC9nPgo8IS0tIG4wJiM0NTsmZ3Q7bjEgLS0+CjxnIGlkPSJlZGdlMSIgY2xhc3M9ImVkZ2UiPgo8dGl0bGU+bjAmIzQ1OyZndDtuMTwvdGl0bGU+CjxwYXRoIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzQwNjE4MCIgZD0iTTE3NSwtMzA0LjlDMTc1LC0yOTkuOTQgMTc1LC0yOTQuNDMgMTc1LC0yODkuMTIiLz4KPHBvbHlnb24gZmlsbD0iIzQwNjE4MCIgc3Ryb2tlPSIjNDA2MTgwIiBwb2ludHM9IjE3Ny40NSwtMjg5LjA5IDE3NSwtMjgyLjA5IDE3Mi41NSwtMjg5LjA5IDE3Ny40NSwtMjg5LjA5Ii8+CjwvZz4KPCEtLSBuMiAtLT4KPGcgaWQ9Im5vZGUzIiBjbGFzcz0ibm9kZSI+Cjx0aXRsZT5uMjwvdGl0bGU+CjxwYXRoIGZpbGw9IiMxNDNkNWIiIHN0cm9rZT0iI2FhYzNkNCIgZD0iTTI2NCwtMjIzQzI2NCwtMjIzIDg2LC0yMjMgODYsLTIyMyA4MCwtMjIzIDc0LC0yMTcgNzQsLTIxMSA3NCwtMjExIDc0LC0xOTkgNzQsLTE5OSA3NCwtMTkzIDgwLC0xODcgODYsLTE4NyA4NiwtMTg3IDI2NCwtMTg3IDI2NCwtMTg3IDI3MCwtMTg3IDI3NiwtMTkzIDI3NiwtMTk5IDI3NiwtMTk5IDI3NiwtMjExIDI3NiwtMjExIDI3NiwtMjE3IDI3MCwtMjIzIDI2NCwtMjIzIi8+Cjx0ZXh0IHRleHQtYW5jaG9yPSJtaWRkbGUiIHg9IjE3NSIgeT0iLTIwMS45IiBmb250LWZhbWlseT0iRGVqYVZ1IFNhbnMiIGZvbnQtc2l6ZT0iMTIuMDAiIGZpbGw9IndoaXRlIj7QkNC60YLQuNCy0L3QsNGPINC/0YDQuNCy0Y/Qt9C60LAg0L/RgNC+0LXQutGC0LA8L3RleHQ+CjwvZz4KPCEtLSBuMSYjNDU7Jmd0O24yIC0tPgo8ZyBpZD0iZWRnZTIiIGNsYXNzPSJlZGdlIj4KPHRpdGxlPm4xJiM0NTsmZ3Q7bjI8L3RpdGxlPgo8cGF0aCBmaWxsPSJub25lIiBzdHJva2U9IiM0MDYxODAiIGQ9Ik0xNzUsLTI0NS45QzE3NSwtMjQwLjk0IDE3NSwtMjM1LjQzIDE3NSwtMjMwLjEyIi8+Cjxwb2x5Z29uIGZpbGw9IiM0MDYxODAiIHN0cm9rZT0iIzQwNjE4MCIgcG9pbnRzPSIxNzcuNDUsLTIzMC4wOSAxNzUsLTIyMy4wOSAxNzIuNTUsLTIzMC4wOSAxNzcuNDUsLTIzMC4wOSIvPgo8L2c+CjwhLS0gbjMgLS0+CjxnIGlkPSJub2RlNCIgY2xhc3M9Im5vZGUiPgo8dGl0bGU+bjM8L3RpdGxlPgo8cGF0aCBmaWxsPSIjZWZmNWZhIiBzdHJva2U9IiNhYWMzZDQiIGQ9Ik0xNDgsLTE1NEMxNDgsLTE1NCAxMiwtMTU0IDEyLC0xNTQgNiwtMTU0IDAsLTE0OCAwLC0xNDIgMCwtMTQyIDAsLTEzMCAwLC0xMzAgMCwtMTI0IDYsLTExOCAxMiwtMTE4IDEyLC0xMTggMTQ4LC0xMTggMTQ4LC0xMTggMTU0LC0xMTggMTYwLC0xMjQgMTYwLC0xMzAgMTYwLC0xMzAgMTYwLC0xNDIgMTYwLC0xNDIgMTYwLC0xNDggMTU0LC0xNTQgMTQ4LC0xNTQiLz4KPHRleHQgdGV4dC1hbmNob3I9Im1pZGRsZSIgeD0iODAiIHk9Ii0xMzIuOSIgZm9udC1mYW1pbHk9IkRlamFWdSBTYW5zIiBmb250LXNpemU9IjEyLjAwIj5SZWRtaW5lIMK3IGlzc3VlLmNyZWF0ZTwvdGV4dD4KPC9nPgo8IS0tIG4yJiM0NTsmZ3Q7bjMgLS0+CjxnIGlkPSJlZGdlMyIgY2xhc3M9ImVkZ2UiPgo8dGl0bGU+bjImIzQ1OyZndDtuMzwvdGl0bGU+CjxwYXRoIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzQwNjE4MCIgZD0iTTE1MC41NCwtMTg2Ljc1QzEzOC4yNCwtMTc4LjA3IDEyMy4yMiwtMTY3LjQ4IDExMC4yLC0xNTguMyIvPgo8cG9seWdvbiBmaWxsPSIjNDA2MTgwIiBzdHJva2U9IiM0MDYxODAiIHBvaW50cz0iMTExLjUxLC0xNTYuMjMgMTA0LjM4LC0xNTQuMiAxMDguNjksLTE2MC4yMyAxMTEuNTEsLTE1Ni4yMyIvPgo8dGV4dCB0ZXh0LWFuY2hvcj0ibWlkZGxlIiB4PSIxNjMuNSIgeT0iLTE2OCIgZm9udC1mYW1pbHk9IkRlamFWdSBTYW5zIiBmb250LXNpemU9IjEwLjAwIj7Qv9GA0L7RhNC40LvRjF9BPC90ZXh0Pgo8L2c+CjwhLS0gbjQgLS0+CjxnIGlkPSJub2RlNSIgY2xhc3M9Im5vZGUiPgo8dGl0bGU+bjQ8L3RpdGxlPgo8cGF0aCBmaWxsPSIjZWZmNWZhIiBzdHJva2U9IiNhYWMzZDQiIGQ9Ik0zNDYuNSwtMTU0QzM0Ni41LC0xNTQgMTk1LjUsLTE1NCAxOTUuNSwtMTU0IDE4OS41LC0xNTQgMTgzLjUsLTE0OCAxODMuNSwtMTQyIDE4My41LC0xNDIgMTgzLjUsLTEzMCAxODMuNSwtMTMwIDE4My41LC0xMjQgMTg5LjUsLTExOCAxOTUuNSwtMTE4IDE5NS41LC0xMTggMzQ2LjUsLTExOCAzNDYuNSwtMTE4IDM1Mi41LC0xMTggMzU4LjUsLTEyNCAzNTguNSwtMTMwIDM1OC41LC0xMzAgMzU4LjUsLTE0MiAzNTguNSwtMTQyIDM1OC41LC0xNDggMzUyLjUsLTE1NCAzNDYuNSwtMTU0Ii8+Cjx0ZXh0IHRleHQtYW5jaG9yPSJtaWRkbGUiIHg9IjI3MSIgeT0iLTEzMi45IiBmb250LWZhbWlseT0iRGVqYVZ1IFNhbnMiIGZvbnQtc2l6ZT0iMTIuMDAiPk9wZW5Qcm9qZWN0IMK3IHRhc2suY3JlYXRlPC90ZXh0Pgo8L2c+CjwhLS0gbjImIzQ1OyZndDtuNCAtLT4KPGcgaWQ9ImVkZ2U0IiBjbGFzcz0iZWRnZSI+Cjx0aXRsZT5uMiYjNDU7Jmd0O240PC90aXRsZT4KPHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNDA2MTgwIiBkPSJNMTk5LjQ3LC0xODYuOTJDMjEyLC0xNzguMTggMjI3LjM2LC0xNjcuNDYgMjQwLjY0LC0xNTguMTkiLz4KPHBvbHlnb24gZmlsbD0iIzQwNjE4MCIgc3Ryb2tlPSIjNDA2MTgwIiBwb2ludHM9IjI0Mi4yMywtMTYwLjA2IDI0Ni41NywtMTU0LjA1IDIzOS40MywtMTU2LjA1IDI0Mi4yMywtMTYwLjA2Ii8+Cjx0ZXh0IHRleHQtYW5jaG9yPSJtaWRkbGUiIHg9IjI1Ny41IiB5PSItMTY4IiBmb250LWZhbWlseT0iRGVqYVZ1IFNhbnMiIGZvbnQtc2l6ZT0iMTAuMDAiPtC/0YDQvtGE0LjQu9GMX0I8L3RleHQ+CjwvZz4KPCEtLSBuNSAtLT4KPGcgaWQ9Im5vZGU2IiBjbGFzcz0ibm9kZSI+Cjx0aXRsZT5uNTwvdGl0bGU+CjxwYXRoIGZpbGw9IiNlZmY1ZmEiIHN0cm9rZT0iI2FhYzNkNCIgZD0iTTE1NC41LC05NUMxNTQuNSwtOTUgMTA3LjUsLTk1IDEwNy41LC05NSAxMDEuNSwtOTUgOTUuNSwtODkgOTUuNSwtODMgOTUuNSwtODMgOTUuNSwtNzEgOTUuNSwtNzEgOTUuNSwtNjUgMTAxLjUsLTU5IDEwNy41LC01OSAxMDcuNSwtNTkgMTU0LjUsLTU5IDE1NC41LC01OSAxNjAuNSwtNTkgMTY2LjUsLTY1IDE2Ni41LC03MSAxNjYuNSwtNzEgMTY2LjUsLTgzIDE2Ni41LC04MyAxNjYuNSwtODkgMTYwLjUsLTk1IDE1NC41LC05NSIvPgo8dGV4dCB0ZXh0LWFuY2hvcj0ibWlkZGxlIiB4PSIxMzEiIHk9Ii03My45IiBmb250LWZhbWlseT0iRGVqYVZ1IFNhbnMiIGZvbnQtc2l6ZT0iMTIuMDAiPmlzc3VlX2lkPC90ZXh0Pgo8L2c+CjwhLS0gbjMmIzQ1OyZndDtuNSAtLT4KPGcgaWQ9ImVkZ2U1IiBjbGFzcz0iZWRnZSI+Cjx0aXRsZT5uMyYjNDU7Jmd0O241PC90aXRsZT4KPHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNDA2MTgwIiBkPSJNOTUuMywtMTE3LjlDMTAwLjI0LC0xMTIuMzcgMTA1LjgsLTEwNi4xNyAxMTEuMDMsLTEwMC4zMiIvPgo8cG9seWdvbiBmaWxsPSIjNDA2MTgwIiBzdHJva2U9IiM0MDYxODAiIHBvaW50cz0iMTEyLjg3LC0xMDEuOTQgMTE1LjcxLC05NS4wOSAxMDkuMjIsLTk4LjY3IDExMi44NywtMTAxLjk0Ii8+CjwvZz4KPCEtLSBuNiAtLT4KPGcgaWQ9Im5vZGU3IiBjbGFzcz0ibm9kZSI+Cjx0aXRsZT5uNjwvdGl0bGU+CjxwYXRoIGZpbGw9IiMxNDNkNWIiIHN0cm9rZT0iI2FhYzNkNCIgZD0iTTMxMy41LC05NUMzMTMuNSwtOTUgMjEwLjUsLTk1IDIxMC41LC05NSAyMDQuNSwtOTUgMTk4LjUsLTg5IDE5OC41LC04MyAxOTguNSwtODMgMTk4LjUsLTcxIDE5OC41LC03MSAxOTguNSwtNjUgMjA0LjUsLTU5IDIxMC41LC01OSAyMTAuNSwtNTkgMzEzLjUsLTU5IDMxMy41LC01OSAzMTkuNSwtNTkgMzI1LjUsLTY1IDMyNS41LC03MSAzMjUuNSwtNzEgMzI1LjUsLTgzIDMyNS41LC04MyAzMjUuNSwtODkgMzE5LjUsLTk1IDMxMy41LC05NSIvPgo8dGV4dCB0ZXh0LWFuY2hvcj0ibWlkZGxlIiB4PSIyNjIiIHk9Ii03My45IiBmb250LWZhbWlseT0iRGVqYVZ1IFNhbnMiIGZvbnQtc2l6ZT0iMTIuMDAiIGZpbGw9IndoaXRlIj53b3JrX3BhY2thZ2VfaWQ8L3RleHQ+CjwvZz4KPCEtLSBuNCYjNDU7Jmd0O242IC0tPgo8ZyBpZD0iZWRnZTYiIGNsYXNzPSJlZGdlIj4KPHRpdGxlPm40JiM0NTsmZ3Q7bjY8L3RpdGxlPgo8cGF0aCBmaWxsPSJub25lIiBzdHJva2U9IiM0MDYxODAiIGQ9Ik0yNjguMywtMTE3LjlDMjY3LjUyLC0xMTIuOTQgMjY2LjY1LC0xMDcuNDMgMjY1LjgxLC0xMDIuMTIiLz4KPHBvbHlnb24gZmlsbD0iIzQwNjE4MCIgc3Ryb2tlPSIjNDA2MTgwIiBwb2ludHM9IjI2OC4yMSwtMTAxLjYyIDI2NC43LC05NS4wOSAyNjMuMzcsLTEwMi4zOSAyNjguMjEsLTEwMS42MiIvPgo8L2c+CjwhLS0gbjcgLS0+CjxnIGlkPSJub2RlOCIgY2xhc3M9Im5vZGUiPgo8dGl0bGU+bjc8L3RpdGxlPgo8cGF0aCBmaWxsPSIjYjdmMGRkIiBzdHJva2U9IiNhYWMzZDQiIGQ9Ik0yODUuNSwtMzZDMjg1LjUsLTM2IDk2LjUsLTM2IDk2LjUsLTM2IDkwLjUsLTM2IDg0LjUsLTMwIDg0LjUsLTI0IDg0LjUsLTI0IDg0LjUsLTEyIDg0LjUsLTEyIDg0LjUsLTYgOTAuNSwwIDk2LjUsMCA5Ni41LDAgMjg1LjUsMCAyODUuNSwwIDI5MS41LDAgMjk3LjUsLTYgMjk3LjUsLTEyIDI5Ny41LC0xMiAyOTcuNSwtMjQgMjk3LjUsLTI0IDI5Ny41LC0zMCAyOTEuNSwtMzYgMjg1LjUsLTM2Ii8+Cjx0ZXh0IHRleHQtYW5jaG9yPSJtaWRkbGUiIHg9IjE5MSIgeT0iLTE0LjkiIGZvbnQtZmFtaWx5PSJEZWphVnUgU2FucyIgZm9udC1zaXplPSIxMi4wMCI+0J7QsdGJ0LDRjyDQutCy0LjRgtCw0L3RhtC40Y8g0Lgg0L/RgNC+0LLQtdGA0LrQsDwvdGV4dD4KPC9nPgo8IS0tIG41JiM0NTsmZ3Q7bjcgLS0+CjxnIGlkPSJlZGdlNyIgY2xhc3M9ImVkZ2UiPgo8dGl0bGU+bjUmIzQ1OyZndDtuNzwvdGl0bGU+CjxwYXRoIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzQwNjE4MCIgZD0iTTE0OSwtNTguOUMxNTQuOTMsLTUzLjI2IDE2MS42MiwtNDYuOTEgMTY3Ljg4LC00MC45NyIvPgo8cG9seWdvbiBmaWxsPSIjNDA2MTgwIiBzdHJva2U9IiM0MDYxODAiIHBvaW50cz0iMTY5LjYyLC00Mi42OSAxNzMuMDEsLTM2LjA5IDE2Ni4yNSwtMzkuMTMgMTY5LjYyLC00Mi42OSIvPgo8L2c+CjwhLS0gbjYmIzQ1OyZndDtuNyAtLT4KPGcgaWQ9ImVkZ2U4IiBjbGFzcz0iZWRnZSI+Cjx0aXRsZT5uNiYjNDU7Jmd0O243PC90aXRsZT4KPHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNDA2MTgwIiBkPSJNMjQwLjcsLTU4LjlDMjMzLjU0LC01My4xNSAyMjUuNDUsLTQ2LjY2IDIxNy45MiwtNDAuNjEiLz4KPHBvbHlnb24gZmlsbD0iIzQwNjE4MCIgc3Ryb2tlPSIjNDA2MTgwIiBwb2ludHM9IjIxOS4yOCwtMzguNTYgMjEyLjI5LC0zNi4wOSAyMTYuMjEsLTQyLjM4IDIxOS4yOCwtMzguNTYiLz4KPC9nPgo8L2c+Cjwvc3ZnPgo=" alt="Смена привязки трекера" /></p>
+<ol type="1">
+<li>Заморозить графы, версии навыков, workflow и эталонный объект задачи. Зафиксировать их хеши. В тестовом деле A отправить одну задачу через redmine / issue.create. Сохранить issue_id и url.</li>
+<li>Создать второй черновик, не подтверждать. Изменить только привязку tracker.issue.create на openproject / task.create и целевой проект. Проверить доступ и обязательные поля. Старый черновик должен потребовать пересмотра. Уже выполненную задачу не переносить.</li>
+<li>В отдельном деле B с тем же контрольным содержанием подтвердить новую операцию. Ожидается один work_package_id и URL. Сверить заголовок, описание и проект чтением из OpenProject. В Redmine количество задач прежнее.</li>
+<li>Повторить подтверждение, затем смоделировать потерю ответа. Повтор без проверки внешнего состояния запрещён. Отозвать доступ и проверить объяснимый отказ без отправки в резервный трекер.</li>
+<li>Вернуть прежний профиль. Для нового дела C выбрана Redmine. Историческая ссылка B остаётся в OpenProject. Хеши графов, навыков и определения процесса неизменны.</li>
+</ol>
+<p><strong>Что готово.</strong> Оба обработчика есть в <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/connector/worker.py#L409">connector/worker.py:409</a>. Настройки чтения экрана отдела по ADR-104 не переключают автоматически OUT. Требуется общий преобразователь операций и версионирование профиля.</p>
+<h2>Протокол результата</h2>
+<p>На каждый шаг сохранить ожидаемое и фактическое состояние, ссылку на журнал, исполнителя, время, версию рецепта и внешние ID. Итоги PASS, FAIL, BLOCKED или NOT RUN. После теста пометить созданные объекты тестовыми, очистку выполнять отдельно по согласованному регламенту. Приёмка запрещена при неизвестном внешнем исходе или неподтверждённой полноте обязательного входа.</p>
+<a href="#README">К содержанию ↑</a></section><section id="TEMPLATE"><h1>Шаблон тиражирования отдела</h1>
+<p><strong>Назначение.</strong> Методолог заполняет карточку совместно с владельцем процесса и администратором. Примеры в examples — проект расширения для разработки. Действующий установщик их напрямую не принимает. При публикации разделить неизменяемое описание сценария и profile_example, который иллюстрирует размещаемые отдельно привязки.</p>
+<h2>1. Паспорт для копирования</h2>
+<div class="scroll"><table>
+<thead>
+<tr class="header">
+<th>Поле</th>
+<th>Что указать</th>
+<th>Проверка перед включением</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Семья и место</td>
+<td>ID семьи, версия, владелец, профиль места, термины и разделы</td>
+<td>Отдел назначен через JWT. Состав ролей совместим с реестром</td>
+</tr>
+<tr class="even">
+<td>Поручение</td>
+<td>Глагол, объект, целевой исход, мотивированный отказ</td>
+<td>Ясно, когда закончить и кто принимает результат</td>
+</tr>
+<tr class="odd">
+<td>Вход</td>
+<td>Событие, текст, файл, расписание, внешний ID и ревизия</td>
+<td>Два канала формируют один тип предмета с устойчивым ключом</td>
+</tr>
+<tr class="even">
+<td>Область</td>
+<td>Арендатор, организация или проект, период, владелец вопроса</td>
+<td>Нет расширения доступа при передаче или повторе</td>
+</tr>
+<tr class="odd">
+<td>Источник</td>
+<td>system_id, рецепт, entity, поля, origin, контрольные итоги и давность</td>
+<td>Источник доступен, версия определена, нет демопримеси</td>
+</tr>
+<tr class="even">
+<td>Шаг</td>
+<td>Входное условие, тип выхода, проверка, тайм-аут, разрешённая роль</td>
+<td>Исполнитель найден по контракту. Непокрытый результат блокирует публикацию</td>
+</tr>
+<tr class="odd">
+<td>Артефакт</td>
+<td>Схема, версия, автор, доступ, срок жизни, место хранения</td>
+<td>Показано происхождение. Правило повторного использования задано</td>
+</tr>
+<tr class="even">
+<td>Викторина</td>
+<td>ID вопроса, варианты, свой ответ, условие, обязательность, кому адресован</td>
+<td>Можно продолжить после разрыва сессии. Личные настройки удаляемы</td>
+</tr>
+<tr class="odd">
+<td>Действие</td>
+<td>Логическая операция, условие, поля предпросмотра, подтверждение, статус</td>
+<td>Есть совместимый провайдер и проверка факта исполнения</td>
+</tr>
+<tr class="even">
+<td>Метрики</td>
+<td>Знаменатель, результат, длительность и стоимость</td>
+<td>Журнал связывает их с одним делом</td>
+</tr>
+<tr class="odd">
+<td>Откат</td>
+<td>Предыдущая версия, владелец и незаконченные действия</td>
+<td>Уже выполненные операции не повторяются</td>
+</tr>
+</tbody>
+</table></div>
+<h2>2. Состав поставки</h2>
+<p>Сохранить существующий vertical.json, contract.json, agent_body.json, scenarios/, recipes/, rules/ и при необходимости panels/. Добавить версионированное описание процессов и ссылок на схемы результатов. Данные профиля заказчика хранить отдельно от дистрибутива. При добавлении нового провайдера зарегистрировать его в systems_store с auth_ref и отдельно проверить учётные данные фактического обработчика.</p>
+<div class="scroll"><table>
+<thead>
+<tr class="header">
+<th>Пример</th>
+<th>Существующие графы</th>
+<th>Что добавить</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>examples/product.yaml</td>
+<td><a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/verticals/product/vertical.json">verticals/product/vertical.json</a></td>
+<td>Источник Redmine и нормализация чата, графы инфраструктуры и спецификации, решение владельца перед spec</td>
+</tr>
+<tr class="even">
+<td>examples/finance.yaml</td>
+<td><a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/verticals/finance/vertical.json">verticals/finance/vertical.json</a> и <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/verticals/audit1c/vertical.json">verticals/audit1c/vertical.json</a></td>
+<td>Контроль FIN, правила sLAVA, статусы повторной сверки. mailpit только для теста</td>
+</tr>
+<tr class="odd">
+<td>examples/engineering.yaml</td>
+<td>Ростер engineering, отдельного пакета в данном срезе нет</td>
+<td>Адаптер Cat Factory и подтверждённое право на изменение статуса. unbound блокирует эту операцию</td>
+</tr>
+</tbody>
+</table></div>
+<p>Упрощённые YAML показывают основной успешный путь. Полный сценарий включает исключения из E2E.md, дополнительные входы, условия остановки и контракты. Для неизвестных имён gate/operation возвращать ошибку проверки, не исполнять произвольный код. Условие перед запуском и проверку результата реализовать раздельными зарегистрированными проверками.</p>
+<h2>3. Подключение систем клиента</h2>
+<ol type="1">
+<li>Составить таблицу «нужная операция → реальные доступные системы». Для существующего адаптера указать адрес, ссылку на секрет, область проекта, версию схемы и преобразование полей.</li>
+<li>Для чтения использовать совместимые HTTP JSON, PostgreSQL, OData, файлы и другие адаптеры из GET /api/data/adapters. Проверить авторизацию, пагинацию, удаление, часовой пояс, валюту и ключи. Наличие REST API само по себе не подтверждает совместимость.</li>
+<li>Для одобренного MCP проверить описание инструмента, границы данных, режим действия и ответ на повтор. Если операции нет, реализовать и протестировать отдельный обработчик. Не подменять отсутствие действия текстом модели.</li>
+<li>Выполнить предпросмотр рецепта, сверить выборку и контрольные итоги. На копии проверить базовое сканирование. POST /api/verticals/{vid}/zero-scan запускает рецепты с reset. На работающем наборе не применять как безобидный просмотр.</li>
+<li>Проверить назначение роли, отсутствующую систему, отказ доступа, частичное выполнение и откат. Публиковать на пилотную группу после прохождения профиля.</li>
+</ol>
+<p><strong>Статусы готовности.</strong> Готов — все обязательные зависимости проверены. Ограничен — доступен результат, отсутствует необязательное действие. Заблокирован — нет обязательного входа, проверки или права. Не проверен — работоспособность не установлена. Для каждого статуса показывать дату, проверявшую роль и следующее действие.</p>
+<p><strong>Проверка независимости.</strong> Заменить одного исполнителя совместимым графом, один формат результата совместимым преобразователем и один трекер профилем. Сравнить хеши неизменных частей и значения контрольных полей. Допускаются разные внешние ID. Несовместимая схема требует новой версии.</p>
+<h3>engineering.yaml</h3>
+<pre class="yaml"><code>schema: abop.workflow.draft/v1
+family: engineering
+workflow_id: change.review
+version: 1
+entry: [chat, system]
+subject: approved_spec
+scope: [project_id, issue_ref, revision]
+steps:
+  - id: ready
+    input: approved_spec
+    output: dev_contract
+    gate: dor_approved
+  - id: execute
+    input: dev_contract
+    output: merge_request
+    gate: ci_for_head_sha
+  - id: review
+    input: merge_request
+    output: review_decision
+    gate: human_review
+actions:
+  - operation: tracker.status.update
+    when: review_signed
+    approval: per_payload
+remember: suggestion_only
+profile_example:
+  mode: test
+  bindings:
+    tracker.status.update: unbound
+</code></pre>
+<h3>finance.yaml</h3>
+<pre class="yaml"><code>schema: abop.workflow.draft/v1
+family: finance
+workflow_id: period.reconcile
+version: 1
+entry: [chat, system]
+subject: accounting_snapshot
+scope: [org_id, period, ledger_version]
+steps:
+  - id: coverage
+    input: accounting_snapshot
+    output: verified_ledger
+    gate: FIN_01_04
+  - id: reconcile
+    input: verified_ledger
+    output: finding_register
+    gate: FIN_05_07
+  - id: review
+    input: finding_register
+    output: reviewed_findings
+    gate: accountant_approved
+actions:
+  - operation: mail.send
+    when: missing_document
+    approval: per_payload
+  - operation: tracker.issue.create
+    when: confirmed_discrepancy
+    approval: per_payload
+remember: suggestion_only
+profile_example:
+  mode: test
+  bindings:
+    mail.send: mailpit.email.send
+    tracker.issue.create: redmine.issue.create
+</code></pre>
+<h3>product.yaml</h3>
+<pre class="yaml"><code>schema: abop.workflow.draft/v1
+family: product
+workflow_id: initiative.review
+version: 1
+entry: [chat, system]
+subject: pm_intake
+scope: [project_id, intake_id]
+steps:
+  - id: discovery
+    input: pm_intake
+    output: pm_opportunity
+    gate: sources_verified
+  - id: assessment
+    input: pm_opportunity
+    output: pm_assessment
+    gate: score_verified
+  - id: infra
+    input: pm_assessment
+    output: pm_infra_plan
+    gate: costs_approved
+  - id: economics
+    input: pm_infra_plan
+    output: pm_scenario
+    gate: three_cases
+  - id: spec
+    input: pm_scenario
+    output: specification
+    gate: owner_approved
+actions:
+  - operation: knowledge.publish
+    when: spec_approved
+    approval: per_payload
+  - operation: tracker.issue.create
+    when: stories_ready
+    approval: per_payload
+remember: suggestion_only
+profile_example:
+  mode: test
+  bindings:
+    knowledge.publish: bookstack.page.publish
+    tracker.issue.create: redmine.issue.create
+</code></pre>
+<a href="#README">К содержанию ↑</a></section><section id="DEV_FABRIC"><h1>AI Dev Fabric · Инженерный отдел ABOP и Cat Factory</h1>
+<p><strong>Проект целевой модели.</strong> Основа — материалы заказчика TKB_AI_Fabric_Board_v8.pptx, слайды 13 и 24, и PLATFORM_ARCHITECTURE_FULL_2026-12-10(1).md, раздел 16. Описание пилота принято как архитектурный ориентир. Доступность API Cat Factory, Jira, GitLab, Archestra и Coder на стенде ABOP не подтверждена.</p>
+<h2>1. Граница ответственности</h2>
+<p>Продуктовый отдел передаёт согласованную постановку, версию спецификации и критерии приёмки. Супервайзер engineering проверяет готовность, права и бюджет. Cat Factory принимает одну версию задачи и управляет инженерным исполнением. Выход отдела — проверяемый MR с результатами CI, тестов и решением инженера. Решение о выпуске остаётся у уполномоченных сотрудников.</p>
+<p><img src="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiIHN0YW5kYWxvbmU9Im5vIj8+CjwhRE9DVFlQRSBzdmcgUFVCTElDICItLy9XM0MvL0RURCBTVkcgMS4xLy9FTiIKICJodHRwOi8vd3d3LnczLm9yZy9HcmFwaGljcy9TVkcvMS4xL0RURC9zdmcxMS5kdGQiPgo8IS0tIEdlbmVyYXRlZCBieSBncmFwaHZpeiB2ZXJzaW9uIDIuNDIuNCAoMCkKIC0tPgo8IS0tIFRpdGxlOiBHIFBhZ2VzOiAxIC0tPgo8c3ZnIHdpZHRoPSI0NDhwdCIgaGVpZ2h0PSI1NDBwdCIKIHZpZXdCb3g9IjAuMDAgMC4wMCA0NDcuNjAgNTM5LjYwIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHhtbG5zOnhsaW5rPSJodHRwOi8vd3d3LnczLm9yZy8xOTk5L3hsaW5rIj4KPGcgaWQ9ImdyYXBoMCIgY2xhc3M9ImdyYXBoIiB0cmFuc2Zvcm09InNjYWxlKDEgMSkgcm90YXRlKDApIHRyYW5zbGF0ZSgxMC44IDUyOC44KSI+Cjx0aXRsZT5HPC90aXRsZT4KPHBvbHlnb24gZmlsbD0id2hpdGUiIHN0cm9rZT0idHJhbnNwYXJlbnQiIHBvaW50cz0iLTEwLjgsMTAuOCAtMTAuOCwtNTI4LjggNDM2LjgsLTUyOC44IDQzNi44LDEwLjggLTEwLjgsMTAuOCIvPgo8IS0tIG4wIC0tPgo8ZyBpZD0ibm9kZTEiIGNsYXNzPSJub2RlIj4KPHRpdGxlPm4wPC90aXRsZT4KPHBhdGggZmlsbD0iI2VmZjVmYSIgc3Ryb2tlPSIjYWFjM2Q0IiBkPSJNNDE0LC01MThDNDE0LC01MTggMTkyLC01MTggMTkyLC01MTggMTg2LC01MTggMTgwLC01MTIgMTgwLC01MDYgMTgwLC01MDYgMTgwLC00OTQgMTgwLC00OTQgMTgwLC00ODggMTg2LC00ODIgMTkyLC00ODIgMTkyLC00ODIgNDE0LC00ODIgNDE0LC00ODIgNDIwLC00ODIgNDI2LC00ODggNDI2LC00OTQgNDI2LC00OTQgNDI2LC01MDYgNDI2LC01MDYgNDI2LC01MTIgNDIwLC01MTggNDE0LC01MTgiLz4KPHRleHQgdGV4dC1hbmNob3I9Im1pZGRsZSIgeD0iMzAzIiB5PSItNDk2LjkiIGZvbnQtZmFtaWx5PSJEZWphVnUgU2FucyIgZm9udC1zaXplPSIxMi4wMCI+0J/RgNC+0LTRg9C60YIgwrcg0YPRgtCy0LXRgNC20LTRkdC90L3Ri9C1INC60YDQuNGC0LXRgNC40Lg8L3RleHQ+CjwvZz4KPCEtLSBuMSAtLT4KPGcgaWQ9Im5vZGUyIiBjbGFzcz0ibm9kZSI+Cjx0aXRsZT5uMTwvdGl0bGU+CjxwYXRoIGZpbGw9IiNlZmY1ZmEiIHN0cm9rZT0iI2FhYzNkNCIgZD0iTTQwNywtNDU5QzQwNywtNDU5IDE5OSwtNDU5IDE5OSwtNDU5IDE5MywtNDU5IDE4NywtNDUzIDE4NywtNDQ3IDE4NywtNDQ3IDE4NywtNDM1IDE4NywtNDM1IDE4NywtNDI5IDE5MywtNDIzIDE5OSwtNDIzIDE5OSwtNDIzIDQwNywtNDIzIDQwNywtNDIzIDQxMywtNDIzIDQxOSwtNDI5IDQxOSwtNDM1IDQxOSwtNDM1IDQxOSwtNDQ3IDQxOSwtNDQ3IDQxOSwtNDUzIDQxMywtNDU5IDQwNywtNDU5Ii8+Cjx0ZXh0IHRleHQtYW5jaG9yPSJtaWRkbGUiIHg9IjMwMyIgeT0iLTQzNy45IiBmb250LWZhbWlseT0iRGVqYVZ1IFNhbnMiIGZvbnQtc2l6ZT0iMTIuMDAiPkFCT1AgZW5naW5lZXJpbmcgwrcg0L/RgNC+0LLQtdGA0LrQsCBEb1I8L3RleHQ+CjwvZz4KPCEtLSBuMCYjNDU7Jmd0O24xIC0tPgo8ZyBpZD0iZWRnZTEiIGNsYXNzPSJlZGdlIj4KPHRpdGxlPm4wJiM0NTsmZ3Q7bjE8L3RpdGxlPgo8cGF0aCBmaWxsPSJub25lIiBzdHJva2U9IiM0MDYxODAiIGQ9Ik0zMDMsLTQ4MS45QzMwMywtNDc2Ljk0IDMwMywtNDcxLjQzIDMwMywtNDY2LjEyIi8+Cjxwb2x5Z29uIGZpbGw9IiM0MDYxODAiIHN0cm9rZT0iIzQwNjE4MCIgcG9pbnRzPSIzMDUuNDUsLTQ2Ni4wOSAzMDMsLTQ1OS4wOSAzMDAuNTUsLTQ2Ni4wOSAzMDUuNDUsLTQ2Ni4wOSIvPgo8L2c+CjwhLS0gbjIgLS0+CjxnIGlkPSJub2RlMyIgY2xhc3M9Im5vZGUiPgo8dGl0bGU+bjI8L3RpdGxlPgo8cGF0aCBmaWxsPSIjMTQzZDViIiBzdHJva2U9IiNhYWMzZDQiIGQ9Ik0zOTEuNSwtNDAwQzM5MS41LC00MDAgMjE0LjUsLTQwMCAyMTQuNSwtNDAwIDIwOC41LC00MDAgMjAyLjUsLTM5NCAyMDIuNSwtMzg4IDIwMi41LC0zODggMjAyLjUsLTM3NiAyMDIuNSwtMzc2IDIwMi41LC0zNzAgMjA4LjUsLTM2NCAyMTQuNSwtMzY0IDIxNC41LC0zNjQgMzkxLjUsLTM2NCAzOTEuNSwtMzY0IDM5Ny41LC0zNjQgNDAzLjUsLTM3MCA0MDMuNSwtMzc2IDQwMy41LC0zNzYgNDAzLjUsLTM4OCA0MDMuNSwtMzg4IDQwMy41LC0zOTQgMzk3LjUsLTQwMCAzOTEuNSwtNDAwIi8+Cjx0ZXh0IHRleHQtYW5jaG9yPSJtaWRkbGUiIHg9IjMwMyIgeT0iLTM3OC45IiBmb250LWZhbWlseT0iRGVqYVZ1IFNhbnMiIGZvbnQtc2l6ZT0iMTIuMDAiIGZpbGw9IndoaXRlIj7QntC00LjQvSDQutCw0L3QsNC7INC30LDQv9GD0YHQutCwIMK3IFJlYWR5PC90ZXh0Pgo8L2c+CjwhLS0gbjEmIzQ1OyZndDtuMiAtLT4KPGcgaWQ9ImVkZ2UyIiBjbGFzcz0iZWRnZSI+Cjx0aXRsZT5uMSYjNDU7Jmd0O24yPC90aXRsZT4KPHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNDA2MTgwIiBkPSJNMzAzLC00MjIuOUMzMDMsLTQxNy45NCAzMDMsLTQxMi40MyAzMDMsLTQwNy4xMiIvPgo8cG9seWdvbiBmaWxsPSIjNDA2MTgwIiBzdHJva2U9IiM0MDYxODAiIHBvaW50cz0iMzA1LjQ1LC00MDcuMDkgMzAzLC00MDAuMDkgMzAwLjU1LC00MDcuMDkgMzA1LjQ1LC00MDcuMDkiLz4KPC9nPgo8IS0tIG4zIC0tPgo8ZyBpZD0ibm9kZTQiIGNsYXNzPSJub2RlIj4KPHRpdGxlPm4zPC90aXRsZT4KPHBhdGggZmlsbD0iI2VmZjVmYSIgc3Ryb2tlPSIjYWFjM2Q0IiBkPSJNMzkwLC0zNDFDMzkwLC0zNDEgMjE2LC0zNDEgMjE2LC0zNDEgMjEwLC0zNDEgMjA0LC0zMzUgMjA0LC0zMjkgMjA0LC0zMjkgMjA0LC0zMTcgMjA0LC0zMTcgMjA0LC0zMTEgMjEwLC0zMDUgMjE2LC0zMDUgMjE2LC0zMDUgMzkwLC0zMDUgMzkwLC0zMDUgMzk2LC0zMDUgNDAyLC0zMTEgNDAyLC0zMTcgNDAyLC0zMTcgNDAyLC0zMjkgNDAyLC0zMjkgNDAyLC0zMzUgMzk2LC0zNDEgMzkwLC0zNDEiLz4KPHRleHQgdGV4dC1hbmNob3I9Im1pZGRsZSIgeD0iMzAzIiB5PSItMzE5LjkiIGZvbnQtZmFtaWx5PSJEZWphVnUgU2FucyIgZm9udC1zaXplPSIxMi4wMCI+Q2F0IEZhY3Rvcnkgwrcg0LDRgNC10L3QtNCwINC30LDQtNCw0YfQuDwvdGV4dD4KPC9nPgo8IS0tIG4yJiM0NTsmZ3Q7bjMgLS0+CjxnIGlkPSJlZGdlMyIgY2xhc3M9ImVkZ2UiPgo8dGl0bGU+bjImIzQ1OyZndDtuMzwvdGl0bGU+CjxwYXRoIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzQwNjE4MCIgZD0iTTMwMywtMzYzLjlDMzAzLC0zNTguOTQgMzAzLC0zNTMuNDMgMzAzLC0zNDguMTIiLz4KPHBvbHlnb24gZmlsbD0iIzQwNjE4MCIgc3Ryb2tlPSIjNDA2MTgwIiBwb2ludHM9IjMwNS40NSwtMzQ4LjA5IDMwMywtMzQxLjA5IDMwMC41NSwtMzQ4LjA5IDMwNS40NSwtMzQ4LjA5Ii8+CjwvZz4KPCEtLSBuNCAtLT4KPGcgaWQ9Im5vZGU1IiBjbGFzcz0ibm9kZSI+Cjx0aXRsZT5uNDwvdGl0bGU+CjxwYXRoIGZpbGw9IiNlZmY1ZmEiIHN0cm9rZT0iI2FhYzNkNCIgZD0iTTMyNCwtMjgyQzMyNCwtMjgyIDE0OCwtMjgyIDE0OCwtMjgyIDE0MiwtMjgyIDEzNiwtMjc2IDEzNiwtMjcwIDEzNiwtMjcwIDEzNiwtMjU4IDEzNiwtMjU4IDEzNiwtMjUyIDE0MiwtMjQ2IDE0OCwtMjQ2IDE0OCwtMjQ2IDMyNCwtMjQ2IDMyNCwtMjQ2IDMzMCwtMjQ2IDMzNiwtMjUyIDMzNiwtMjU4IDMzNiwtMjU4IDMzNiwtMjcwIDMzNiwtMjcwIDMzNiwtMjc2IDMzMCwtMjgyIDMyNCwtMjgyIi8+Cjx0ZXh0IHRleHQtYW5jaG9yPSJtaWRkbGUiIHg9IjIzNiIgeT0iLTI2MC45IiBmb250LWZhbWlseT0iRGVqYVZ1IFNhbnMiIGZvbnQtc2l6ZT0iMTIuMDAiPtCY0LfQvtC70LjRgNC+0LLQsNC90L3QvtC1INC40YHQv9C+0LvQvdC10L3QuNC1PC90ZXh0Pgo8L2c+CjwhLS0gbjMmIzQ1OyZndDtuNCAtLT4KPGcgaWQ9ImVkZ2U0IiBjbGFzcz0iZWRnZSI+Cjx0aXRsZT5uMyYjNDU7Jmd0O240PC90aXRsZT4KPHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNDA2MTgwIiBkPSJNMjgyLjksLTMwNC45QzI3Ni4yNywtMjk5LjI2IDI2OC44MSwtMjkyLjkxIDI2MS44MiwtMjg2Ljk3Ii8+Cjxwb2x5Z29uIGZpbGw9IiM0MDYxODAiIHN0cm9rZT0iIzQwNjE4MCIgcG9pbnRzPSIyNjMuMDEsLTI4NC43NiAyNTYuMDksLTI4Mi4wOSAyNTkuODMsLTI4OC40OSAyNjMuMDEsLTI4NC43NiIvPgo8L2c+CjwhLS0gbjUgLS0+CjxnIGlkPSJub2RlNiIgY2xhc3M9Im5vZGUiPgo8dGl0bGU+bjU8L3RpdGxlPgo8cGF0aCBmaWxsPSIjZWZmNWZhIiBzdHJva2U9IiNhYWMzZDQiIGQ9Ik0zMjQuNSwtMjIzQzMyNC41LC0yMjMgMTc5LjUsLTIyMyAxNzkuNSwtMjIzIDE3My41LC0yMjMgMTY3LjUsLTIxNyAxNjcuNSwtMjExIDE2Ny41LC0yMTEgMTY3LjUsLTE5OSAxNjcuNSwtMTk5IDE2Ny41LC0xOTMgMTczLjUsLTE4NyAxNzkuNSwtMTg3IDE3OS41LC0xODcgMzI0LjUsLTE4NyAzMjQuNSwtMTg3IDMzMC41LC0xODcgMzM2LjUsLTE5MyAzMzYuNSwtMTk5IDMzNi41LC0xOTkgMzM2LjUsLTIxMSAzMzYuNSwtMjExIDMzNi41LC0yMTcgMzMwLjUsLTIyMyAzMjQuNSwtMjIzIi8+Cjx0ZXh0IHRleHQtYW5jaG9yPSJtaWRkbGUiIHg9IjI1MiIgeT0iLTIwMS45IiBmb250LWZhbWlseT0iRGVqYVZ1IFNhbnMiIGZvbnQtc2l6ZT0iMTIuMDAiPkxMTSDQuCBNQ1Ag0YfQtdGA0LXQtyDRiNC70Y7QtzwvdGV4dD4KPC9nPgo8IS0tIG40JiM0NTsmZ3Q7bjUgLS0+CjxnIGlkPSJlZGdlNSIgY2xhc3M9ImVkZ2UiPgo8dGl0bGU+bjQmIzQ1OyZndDtuNTwvdGl0bGU+CjxwYXRoIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzQwNjE4MCIgZD0iTTI0Mi43NywtMjM4Ljg2QzI0My42MSwtMjM1Ljg4IDI0NC40NywtMjMyLjgzIDI0NS4zLC0yMjkuODUiLz4KPHBvbHlnb24gZmlsbD0iIzQwNjE4MCIgc3Ryb2tlPSIjNDA2MTgwIiBwb2ludHM9IjI0MC4zMywtMjM4LjUgMjQwLjgsLTI0NS45IDI0NS4wNSwtMjM5LjgyIDI0MC4zMywtMjM4LjUiLz4KPHBvbHlnb24gZmlsbD0iIzQwNjE4MCIgc3Ryb2tlPSIjNDA2MTgwIiBwb2ludHM9IjI0Ny42NywtMjMwLjQ5IDI0Ny4yLC0yMjMuMDkgMjQyLjk1LC0yMjkuMTcgMjQ3LjY3LC0yMzAuNDkiLz4KPC9nPgo8IS0tIG42IC0tPgo8ZyBpZD0ibm9kZTciIGNsYXNzPSJub2RlIj4KPHRpdGxlPm42PC90aXRsZT4KPHBhdGggZmlsbD0iIzE0M2Q1YiIgc3Ryb2tlPSIjYWFjM2Q0IiBkPSJNMTMyLC0yMjNDMTMyLC0yMjMgMTIsLTIyMyAxMiwtMjIzIDYsLTIyMyAwLC0yMTcgMCwtMjExIDAsLTIxMSAwLC0xOTkgMCwtMTk5IDAsLTE5MyA2LC0xODcgMTIsLTE4NyAxMiwtMTg3IDEzMiwtMTg3IDEzMiwtMTg3IDEzOCwtMTg3IDE0NCwtMTkzIDE0NCwtMTk5IDE0NCwtMTk5IDE0NCwtMjExIDE0NCwtMjExIDE0NCwtMjE3IDEzOCwtMjIzIDEzMiwtMjIzIi8+Cjx0ZXh0IHRleHQtYW5jaG9yPSJtaWRkbGUiIHg9IjcyIiB5PSItMjAxLjkiIGZvbnQtZmFtaWx5PSJEZWphVnUgU2FucyIgZm9udC1zaXplPSIxMi4wMCIgZmlsbD0id2hpdGUiPkdpdExhYiDCtyDQstC10YLQutCwINC4IE1SPC90ZXh0Pgo8L2c+CjwhLS0gbjQmIzQ1OyZndDtuNiAtLT4KPGcgaWQ9ImVkZ2U2IiBjbGFzcz0iZWRnZSI+Cjx0aXRsZT5uNCYjNDU7Jmd0O242PC90aXRsZT4KPHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNDA2MTgwIiBkPSJNMTg2Ljc5LC0yNDUuOUMxNjguMjMsLTIzOS40NCAxNDYuOTcsLTIzMi4wNiAxMjcuODQsLTIyNS40MSIvPgo8cG9seWdvbiBmaWxsPSIjNDA2MTgwIiBzdHJva2U9IiM0MDYxODAiIHBvaW50cz0iMTI4LjU5LC0yMjMuMDcgMTIxLjE3LC0yMjMuMDkgMTI2Ljk4LC0yMjcuNyAxMjguNTksLTIyMy4wNyIvPgo8L2c+CjwhLS0gbjcgLS0+CjxnIGlkPSJub2RlOCIgY2xhc3M9Im5vZGUiPgo8dGl0bGU+bjc8L3RpdGxlPgo8cGF0aCBmaWxsPSIjZWZmNWZhIiBzdHJva2U9IiNhYWMzZDQiIGQ9Ik0xOTAsLTE2NEMxOTAsLTE2NCA0OCwtMTY0IDQ4LC0xNjQgNDIsLTE2NCAzNiwtMTU4IDM2LC0xNTIgMzYsLTE1MiAzNiwtMTQwIDM2LC0xNDAgMzYsLTEzNCA0MiwtMTI4IDQ4LC0xMjggNDgsLTEyOCAxOTAsLTEyOCAxOTAsLTEyOCAxOTYsLTEyOCAyMDIsLTEzNCAyMDIsLTE0MCAyMDIsLTE0MCAyMDIsLTE1MiAyMDIsLTE1MiAyMDIsLTE1OCAxOTYsLTE2NCAxOTAsLTE2NCIvPgo8dGV4dCB0ZXh0LWFuY2hvcj0ibWlkZGxlIiB4PSIxMTkiIHk9Ii0xNDIuOSIgZm9udC1mYW1pbHk9IkRlamFWdSBTYW5zIiBmb250LXNpemU9IjEyLjAwIj5DSSDQuCDQv9GA0L7QstC10YDQutC4INC00LvRjyBTSEE8L3RleHQ+CjwvZz4KPCEtLSBuNiYjNDU7Jmd0O243IC0tPgo8ZyBpZD0iZWRnZTciIGNsYXNzPSJlZGdlIj4KPHRpdGxlPm42JiM0NTsmZ3Q7bjc8L3RpdGxlPgo8cGF0aCBmaWxsPSJub25lIiBzdHJva2U9IiM0MDYxODAiIGQ9Ik04Ni4xLC0xODYuOUM5MC41NiwtMTgxLjQ5IDk1LjU3LC0xNzUuNDIgMTAwLjMsLTE2OS42OCIvPgo8cG9seWdvbiBmaWxsPSIjNDA2MTgwIiBzdHJva2U9IiM0MDYxODAiIHBvaW50cz0iMTAyLjM1LC0xNzEuMDUgMTA0LjkxLC0xNjQuMDkgOTguNTYsLTE2Ny45MyAxMDIuMzUsLTE3MS4wNSIvPgo8L2c+CjwhLS0gbjggLS0+CjxnIGlkPSJub2RlOSIgY2xhc3M9Im5vZGUiPgo8dGl0bGU+bjg8L3RpdGxlPgo8cGF0aCBmaWxsPSIjZWZmNWZhIiBzdHJva2U9IiNhYWMzZDQiIGQ9Ik0yMzgsLTEwNUMyMzgsLTEwNSAxMzIsLTEwNSAxMzIsLTEwNSAxMjYsLTEwNSAxMjAsLTk5IDEyMCwtOTMgMTIwLC05MyAxMjAsLTgxIDEyMCwtODEgMTIwLC03NSAxMjYsLTY5IDEzMiwtNjkgMTMyLC02OSAyMzgsLTY5IDIzOCwtNjkgMjQ0LC02OSAyNTAsLTc1IDI1MCwtODEgMjUwLC04MSAyNTAsLTkzIDI1MCwtOTMgMjUwLC05OSAyNDQsLTEwNSAyMzgsLTEwNSIvPgo8dGV4dCB0ZXh0LWFuY2hvcj0ibWlkZGxlIiB4PSIxODUiIHk9Ii04My45IiBmb250LWZhbWlseT0iRGVqYVZ1IFNhbnMiIGZvbnQtc2l6ZT0iMTIuMDAiPtCg0LXQstGM0Y4g0LjQvdC20LXQvdC10YDQsDwvdGV4dD4KPC9nPgo8IS0tIG43JiM0NTsmZ3Q7bjggLS0+CjxnIGlkPSJlZGdlOCIgY2xhc3M9ImVkZ2UiPgo8dGl0bGU+bjcmIzQ1OyZndDtuODwvdGl0bGU+CjxwYXRoIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzQwNjE4MCIgZD0iTTEzOC44LC0xMjcuOUMxNDUuMzMsLTEyMi4yNiAxNTIuNjgsLTExNS45MSAxNTkuNTcsLTEwOS45NyIvPgo8cG9seWdvbiBmaWxsPSIjNDA2MTgwIiBzdHJva2U9IiM0MDYxODAiIHBvaW50cz0iMTYxLjUyLC0xMTEuNTIgMTY1LjIxLC0xMDUuMDkgMTU4LjMxLC0xMDcuODEgMTYxLjUyLC0xMTEuNTIiLz4KPC9nPgo8IS0tIG45IC0tPgo8ZyBpZD0ibm9kZTEwIiBjbGFzcz0ibm9kZSI+Cjx0aXRsZT5uOTwvdGl0bGU+CjxwYXRoIGZpbGw9IiNlZmY1ZmEiIHN0cm9rZT0iI2FhYzNkNCIgZD0iTTQwMiwtMzZDNDAyLC0zNiAzMzIsLTM2IDMzMiwtMzYgMzI2LC0zNiAzMjAsLTMwIDMyMCwtMjQgMzIwLC0yNCAzMjAsLTEyIDMyMCwtMTIgMzIwLC02IDMyNiwwIDMzMiwwIDMzMiwwIDQwMiwwIDQwMiwwIDQwOCwwIDQxNCwtNiA0MTQsLTEyIDQxNCwtMTIgNDE0LC0yNCA0MTQsLTI0IDQxNCwtMzAgNDA4LC0zNiA0MDIsLTM2Ii8+Cjx0ZXh0IHRleHQtYW5jaG9yPSJtaWRkbGUiIHg9IjM2NyIgeT0iLTE0LjkiIGZvbnQtZmFtaWx5PSJEZWphVnUgU2FucyIgZm9udC1zaXplPSIxMi4wMCI+0JTQvtGA0LDQsdC+0YLQutCwPC90ZXh0Pgo8L2c+CjwhLS0gbjgmIzQ1OyZndDtuOSAtLT4KPGcgaWQ9ImVkZ2U5IiBjbGFzcz0iZWRnZSI+Cjx0aXRsZT5uOCYjNDU7Jmd0O245PC90aXRsZT4KPHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNDA2MTgwIiBkPSJNMjMxLjQsLTY4LjkyQzI1Ni41MywtNTkuNjcgMjg3LjcsLTQ4LjE5IDMxMy44MiwtMzguNTgiLz4KPHBvbHlnb24gZmlsbD0iIzQwNjE4MCIgc3Ryb2tlPSIjNDA2MTgwIiBwb2ludHM9IjMxNC45NiwtNDAuNzcgMzIwLjY5LC0zNi4wNSAzMTMuMjcsLTM2LjE3IDMxNC45NiwtNDAuNzciLz4KPC9nPgo8IS0tIG4xMCAtLT4KPGcgaWQ9Im5vZGUxMSIgY2xhc3M9Im5vZGUiPgo8dGl0bGU+bjEwPC90aXRsZT4KPHBhdGggZmlsbD0iI2I3ZjBkZCIgc3Ryb2tlPSIjYWFjM2Q0IiBkPSJNMjc2LjUsLTM2QzI3Ni41LC0zNiA5My41LC0zNiA5My41LC0zNiA4Ny41LC0zNiA4MS41LC0zMCA4MS41LC0yNCA4MS41LC0yNCA4MS41LC0xMiA4MS41LC0xMiA4MS41LC02IDg3LjUsMCA5My41LDAgOTMuNSwwIDI3Ni41LDAgMjc2LjUsMCAyODIuNSwwIDI4OC41LC02IDI4OC41LC0xMiAyODguNSwtMTIgMjg4LjUsLTI0IDI4OC41LC0yNCAyODguNSwtMzAgMjgyLjUsLTM2IDI3Ni41LC0zNiIvPgo8dGV4dCB0ZXh0LWFuY2hvcj0ibWlkZGxlIiB4PSIxODUiIHk9Ii0xNC45IiBmb250LWZhbWlseT0iRGVqYVZ1IFNhbnMiIGZvbnQtc2l6ZT0iMTIuMDAiPtCa0LLQuNGC0LDQvdGG0LjRjyDQsiBBQk9QINC4INGC0YDQtdC60LXRgNC1PC90ZXh0Pgo8L2c+CjwhLS0gbjgmIzQ1OyZndDtuMTAgLS0+CjxnIGlkPSJlZGdlMTEiIGNsYXNzPSJlZGdlIj4KPHRpdGxlPm44JiM0NTsmZ3Q7bjEwPC90aXRsZT4KPHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNDA2MTgwIiBkPSJNMTg1LC02OC43NUMxODUsLTYxLjA3IDE4NSwtNTEuODkgMTg1LC00My41MiIvPgo8cG9seWdvbiBmaWxsPSIjNDA2MTgwIiBzdHJva2U9IiM0MDYxODAiIHBvaW50cz0iMTg3LjQ1LC00My40MyAxODUsLTM2LjQzIDE4Mi41NSwtNDMuNDMgMTg3LjQ1LC00My40MyIvPgo8dGV4dCB0ZXh0LWFuY2hvcj0ibWlkZGxlIiB4PSIyMDcuNSIgeT0iLTUwIiBmb250LWZhbWlseT0iRGVqYVZ1IFNhbnMiIGZvbnQtc2l6ZT0iMTAuMDAiPtC/0YDQuNC90Y/RgtC+PC90ZXh0Pgo8L2c+CjwhLS0gbjkmIzQ1OyZndDtuMyAtLT4KPGcgaWQ9ImVkZ2UxMCIgY2xhc3M9ImVkZ2UiPgo8dGl0bGU+bjkmIzQ1OyZndDtuMzwvdGl0bGU+CjxwYXRoIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzQwNjE4MCIgZD0iTTM2OC41OCwtMzYuMDZDMzY5LjcsLTQ5LjU5IDM3MSwtNjguOTkgMzcxLC04NiAzNzEsLTI2NSAzNzEsLTI2NSAzNzEsLTI2NSAzNzEsLTI3OS45NiAzNjEuMjIsLTI5MS43NyAzNDkuMDcsLTMwMC42NyIvPgo8cG9seWdvbiBmaWxsPSIjNDA2MTgwIiBzdHJva2U9IiM0MDYxODAiIHBvaW50cz0iMzQ3LjM4LC0yOTguODYgMzQyLjk1LC0zMDQuODEgMzUwLjEyLC0zMDIuOTIgMzQ3LjM4LC0yOTguODYiLz4KPC9nPgo8L2c+Cjwvc3ZnPgo=" alt="Передача в инженерный отдел" /></p>
+<div class="scroll"><table>
+<thead>
+<tr class="header">
+<th>Слой</th>
+<th>Зона ответственности</th>
+<th>Ограничение</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>ABOP</td>
+<td>ID дела, межотдельная передача, пользователь, согласования, бюджет, состояние и ссылки</td>
+<td>Не запускает дублирующий инженерный pipeline</td>
+</tr>
+<tr class="even">
+<td>Jira или иной трекер</td>
+<td>Статус Ready, владелец, условия приёмки и версия</td>
+<td>Единственный назначенный владелец автоматического обновления статуса</td>
+</tr>
+<tr class="odd">
+<td>Cat Factory</td>
+<td>Собственные backend, frontend, PostgreSQL, оркестрация, попытки, исполнитель</td>
+<td>Привязка внешнего run_id к делу, только разрешённый репозиторий</td>
+</tr>
+<tr class="even">
+<td>Coder / Kubernetes</td>
+<td>Среда человека либо отдельный исполнитель фабрики</td>
+<td>Отдельная область, квоты, время жизни и допустимая сеть. Coder не является обязательным вторым исполнителем</td>
+</tr>
+<tr class="odd">
+<td>Archestra</td>
+<td>В описанном пилоте LLM Proxy и MCP Gateway</td>
+<td>Сохранить действующий маршрут. При переходе на шлюз ABOP нужна отдельная проверка паритета политик</td>
+</tr>
+<tr class="even">
+<td>GitLab и CI</td>
+<td>Ветка, коммиты, MR и результаты проверок</td>
+<td>Защищённые ветки и серверные запреты merge и deployment для агента</td>
+</tr>
+</tbody>
+</table></div>
+<p>В коде ABOP есть <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/cli/ape.py#L1386">cli/ape.py:1386</a> с backend, platform, agent-builder и supervisor, <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/server/worktrees.py">server/worktrees.py</a> с отдельной рабочей копией и <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/server/engine_acp.py">server/engine_acp.py</a> с внешним движком. Поддержка ACP не подтверждает совместимость фабрики. Сначала согласовать экспорт статуса и протокол запуска. Если Cat Factory уже самостоятельно выбирает задачи из Jira, единственным триггером остаётся перевод в Ready с разрешением. Прямой запуск из ABOP тогда отключён.</p>
+<h2>2. Состав и роли</h2>
+<p>P0–P3 обозначают порядок включения агентских помощников. Контроль качества и ИБ человека обязателен уже в первом пилоте. Супервайзер ABOP координирует 12 ролей. Роли не требуют двенадцати постоянно работающих агентов.</p>
+<div class="scroll"><table>
+<thead>
+<tr class="header">
+<th>Роль</th>
+<th>Очередь</th>
+<th>Вход и работа</th>
+<th>Выход и проверка</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>System Analyst</td>
+<td>P0</td>
+<td>PRD, Jira, Confluence. Уточняет API, данные и исключения</td>
+<td>SRS, контракт, трассировка критериев. Владелец подтверждает полноту</td>
+</tr>
+<tr class="even">
+<td>Solution Architect</td>
+<td>P1</td>
+<td>Зависимости сервисов, ограничения и ADR</td>
+<td>Вариант решения, TDD, риски и границы. Архитектор согласует</td>
+</tr>
+<tr class="odd">
+<td>Backend Developer</td>
+<td>P0</td>
+<td>SRS и тесты. Cat Factory, GitLab</td>
+<td>Код и unit-тесты в ветке, проверяет независимый инженер</td>
+</tr>
+<tr class="even">
+<td>Frontend Developer</td>
+<td>P0</td>
+<td>Макет, состояния, API. Coder, GitLab, при наличии OpenDesign</td>
+<td>Изменение UI и проверки состояний, приёмка по критериям</td>
+</tr>
+<tr class="odd">
+<td>QA Engineer</td>
+<td>P0</td>
+<td>Критерии, diff, тестовые данные</td>
+<td>Набор тестов и отчёт регрессии с SHA, проверены отрицательные случаи</td>
+</tr>
+<tr class="even">
+<td>Code Reviewer</td>
+<td>P1</td>
+<td>MR и ограничения задачи</td>
+<td>Замечания с местом и обоснованием. Автор не одобряет собственное изменение</td>
+</tr>
+<tr class="odd">
+<td>AppSec Engineer</td>
+<td>P2</td>
+<td>Отчёты разрешённых проверок CI и политики</td>
+<td>Решение по блокирующим рискам, исключения согласует ИБ</td>
+</tr>
+<tr class="even">
+<td>DevOps Engineer</td>
+<td>P2</td>
+<td>Конфигурация среды и pipeline</td>
+<td>Воспроизводимая сборка и отчёт CI, без выпуска в production</td>
+</tr>
+<tr class="odd">
+<td>SRE Engineer</td>
+<td>P2</td>
+<td>Цели доступности, журналы и метрики</td>
+<td>План наблюдения, отката и проверки деградации</td>
+</tr>
+<tr class="even">
+<td>DBA / Data Engineer</td>
+<td>P3</td>
+<td>Изменения модели данных</td>
+<td>Проверенные на тестовой копии миграции и порядок восстановления</td>
+</tr>
+<tr class="odd">
+<td>Technical Writer</td>
+<td>P1</td>
+<td>Утверждённое изменение и evidence</td>
+<td>Черновик документации и release notes, публикация по согласованию</td>
+</tr>
+<tr class="even">
+<td>Release Manager</td>
+<td>P3</td>
+<td>Версия, доказательства, открытые риски</td>
+<td>Пакет решения о выпуске. Окончательный допуск у человека</td>
+</tr>
+</tbody>
+</table></div>
+<h2>3. Контракт передачи</h2>
+<p><strong>DoR.</strong> Требуются утверждённые ID и версия задачи, цель, ограничения, критерии, ссылка на репозиторий, базовый SHA, разрешённые пути, владелец, тестовый план и лимиты. Данные финансового клиента заменяются согласованными синтетическими примерами. При изменении требований повторно проверить допуск.</p>
+<p>Пример проектного контракта моста. Имена полей не являются заявлением о текущем API фабрики.</p>
+<pre class="json"><code>{&quot;case_id&quot;:&quot;DEV-41&quot;,&quot;issue_ref&quot;:&quot;PILOT-41&quot;,&quot;revision&quot;:3,&quot;spec_ref&quot;:&quot;spec:41:3&quot;,
+ &quot;repo_ref&quot;:&quot;pilot/service&quot;,&quot;base_sha&quot;:&quot;&lt;verified-sha&gt;&quot;,&quot;allowed_paths&quot;:[&quot;src/&quot;,&quot;tests/&quot;],
+ &quot;acceptance&quot;:[&quot;AC-1&quot;,&quot;AC-2&quot;],&quot;execution_owner&quot;:&quot;cat_factory&quot;,
+ &quot;lease_id&quot;:&quot;lease-41-3&quot;,&quot;max_attempts&quot;:2,&quot;approval_ref&quot;:&quot;apr-41-3&quot;,
+ &quot;permissions&quot;:{&quot;merge&quot;:false,&quot;deploy&quot;:false}}</code></pre>
+<p><strong>Статусы.</strong> Ready → leased → designing → implementing → validating → awaiting_review → accepted или changes_requested. Дополнительно blocked, cancelled, failed. Входные события содержат run_id, sequence, revision, head_sha и trace_id. Событие старой попытки сохраняется для аудита без изменения актуального статуса. При тайм-ауте сначала запросить состояние имеющейся задачи. Два запуска с одним ключом не должны создавать две ветки или MR.</p>
+<p><strong>DoD.</strong> Связаны задача, спецификация, базовый и текущий SHA, MR, выполненные тесты, версия CI, результаты согласованных проверок, остаточные риски, инструкции отката и решение проверяющего. Новый коммит делает старые доказательства непригодными для приёмки. Слияние и выпуск отделены от статуса «MR принят».</p>
+<p><strong>Полномочия.</strong> Раздельно ограничить GitLab project token исполнителя, личный OAuth MCP, ключ LLM и токен платформы MCP. Проверить права на каждом пути. У исполнителя нет полномочий на merge, production и выдачу доступов. Временная среда закрывается после завершения или исчерпания лимита. Локальная история сессии отделена от согласованных Decisions и Fixes в devlog.md.</p>
+<h2>4. DEV-01 · Дополнительный пилот интеграции</h2>
+<p>Задача из финансового аудита — исключить переоценку за чужой период. Продуктовый владелец передаёт утверждённый критерий и синтетический тест. Аналитик фиксирует трактовку дат с методологом. QA воспроизводит отклонение на старой версии. Фабрика готовит патч и тест. Инженер получает MR с доказательствами для конкретного SHA. Бухгалтер подтверждает эталон. Агент не сливает код.</p>
+<p>Контрольные отказы — нет Ready, изменился SHA, истекла аренда, поступило повторное событие, CI упал, доступ отозван. В первых трёх случаях возобновление требует актуальной проверки условий. При исчерпании лимита вернуть задачу ответственному с последним успешным шагом.</p>
+<p>Метрики — время от Ready до проверенного MR, доля MR с полным набором доказательств, возвраты после ревью, стоимость принятого изменения, дубли MR. До интеграции проверить возможности фактического API и назначить одного автора записи статуса в трекер.</p>
+<a href="#README">К содержанию ↑</a></section></body></html>

@@ -1,0 +1,26 @@
+digraph G {
+graph[bgcolor="white",pad=.15,ranksep=.31,nodesep=.32];node[shape=box,style="filled,rounded",fillcolor="#eff5fa",color="#aac3d4",fontname="DejaVu Sans",fontsize=12,margin=".16,.10"];edge[color="#406180",fontname="DejaVu Sans",fontsize=10,arrowsize=.7];
+n0[label="1С и первичка"]
+n1[label="Чат или расписание"]
+n2[label="Организация и период",fillcolor="#143d5b",fontcolor="white"]
+n3[label="Проверка полноты и правил"]
+n4[label="Диагностика пробелов"]
+n5[label="Детерминированная сверка"]
+n6[label="Решение бухгалтера",fillcolor="#143d5b",fontcolor="white"]
+n7[label="Запрос документов"]
+n8[label="Задача на исправление"]
+n9[label="Обновлённый снимок"]
+n10[label="Подтверждённое устранение",fillcolor="#b7f0dd"]
+n0->n2
+n1->n2
+n2->n3
+n3->n4[label="пробел"]
+n3->n5[label="допуск"]
+n5->n6
+n6->n7
+n6->n8
+n7->n9
+n8->n9
+n9->n3[label="повтор"]
+n6->n10[label="сверено"]
+}

@@ -1,0 +1,27 @@
+digraph G {
+graph[bgcolor="white",pad=.15,ranksep=.31,nodesep=.32];node[shape=box,style="filled,rounded",fillcolor="#eff5fa",color="#aac3d4",fontname="DejaVu Sans",fontsize=12,margin=".16,.10"];edge[color="#406180",fontname="DejaVu Sans",fontsize=10,arrowsize=.7];
+n0[label="Событие системы"]
+n1[label="Чат или файл"]
+n2[label="Адаптер и единое поручение",fillcolor="#143d5b",fontcolor="white"]
+n3[label="Область, версия и права"]
+n4[label="Супервайзер отдела"]
+n5[label="Вопрос ответственному"]
+n6[label="Граф A",fillcolor="#143d5b",fontcolor="white"]
+n7[label="Граф B"]
+n8[label="Data Plane · MCP · инструменты"]
+n9[label="Доска результатов и проверка"]
+n10[label="Карточка и действия",fillcolor="#b7f0dd"]
+n0->n2
+n1->n2
+n2->n3
+n3->n4
+n4->n5[label="пробел"]
+n5->n4[label="ответ"]
+n4->n6
+n4->n7
+n6->n8[dir=both]
+n7->n8[dir=both]
+n6->n9
+n7->n9
+n9->n10
+}

@@ -1,0 +1,230 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ABOP_ODDS_Audit</title><style>body{font:17px/1.6 system-ui;color:#162e42;max-width:1070px;margin:auto;padding:3vw 4vw 10vh}section{margin-bottom:5em}h1{font-size:clamp(29px,4.1vw,48px);letter-spacing:-.03em;line-height:1.12;border-top:5px solid #12685d;padding-top:.7em}h2{font-size:1.42em;margin-top:1.8em;line-height:1.28}a,h2,h3{color:#11665f}p,td,li{overflow-wrap:anywhere}table{border-collapse:collapse;font-size:.92em;min-width:640px;width:100%}td,th{padding:10px;text-align:left;vertical-align:top;border-bottom:1px solid #cddbe0}th,nav{background:#12354c;color:white}nav a{color:white;display:inline-block;padding:.3em .6em}nav{padding:.75em}tr:nth-child(even),pre{background:#f1f6f7}.scroll,pre{overflow:auto}pre{padding:1em}img{display:block;max-width:100%;margin:auto}figure{margin:1em 0}figcaption{text-align:center;color:#456}code{font-size:.92em}li{margin-bottom:.55em}@media(max-width:680px){body{font-size:16px}table{font-size:14px}td{padding:7px}.scroll{border-right:4px solid #87bcb0}}@media print{section{break-before:page}tr,figure{break-inside:avoid}table{font-size:10px;min-width:0}img{max-height:70vh}nav{display:none}}</style><body><section id="ABOP_ODDS_Audit"><h1>ОДДС в ABOP. Откуда берутся демонстрационные цифры</h1>
+<p><strong>Аудит исходного кода и изолированный эксперимент · 23.12.2026 · main b1603ee · без изменений стенда</strong></p>
+<h2>Вывод для владельца</h2>
+<p>В демонстрационном пакете «Агент банковских выписок» подпись источника обещает 1С, но рецепт движений указывает на JSON внутри образа. Период зафиксирован в вычисляемом рецепте. Если эти рецепты загружены и выполнены в вашей среде, агент получит вполне воспроизводимые демоцифры даже при подключённой 1С. Замена модели или промпта источник не исправит.</p>
+<p><strong>Отдельный дефект расчёта воспроизведён.</strong> Переоценка другой даты изменила остаток за отчётный квартал. До сверки границ данных и происхождения строк рекомендую запретить внешнюю доставку такого отчёта. Параметры работающей установки и журнал вашего конкретного запуска не читались. Состав репозитория не доказывает, какие рецепты стоят на сервере.</p>
+<h2>1. Цепочка доказательств</h2>
+<ol type="1">
+<li><a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/Dockerfile.webapi#L29">Dockerfile.webapi:29</a> копирует каталог demo в образ. <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/demo/oddc/agent_body.json">demo/oddc/agent_body.json</a> задаёт шесть источников, навык oddc-build и выход Yandex. В графе указан конкретный личный получатель и тема за III квартал 2026 года. run=false и hitl=true. Факта отправки нет. Контракт <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/demo/oddc/contract_oddc.json">demo/oddc/contract_oddc.json</a> имеет ID oddc-2026q3.</li>
+<li><a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/server/routes/admin.py#L732">server/routes/admin.py:732</a> подготавливает контракт и черновик агента из demo. Этот обработчик сам по себе не загружает восемь рецептов. <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/server/routes/verticals.py#L544">server/routes/verticals.py:544</a> ставит рецепты при установке вертикали. В проверенном дереве отдельной verticals/oddc нет. Требуется сверить, кто и когда установил рецепты в данной среде.</li>
+<li><a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/demo/oddc/recipes.json">demo/oddc/recipes.json</a> содержит восемь записей со статусом «опубликован». <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/tests/test_oddc_recipes.py">tests/test_oddc_recipes.py</a> намеренно проверяет комплект. Публикация в JSON и фактическое исполнение на стенде различны.</li>
+<li><a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/cli/ape.py#L6444">cli/ape.py:6444</a> записывает результат рецепта в хранилище. <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/cli/ape.py#L6661">cli/ape.py:6661</a> выбирает последнюю версию по ID. Изменение URL не гарантирует исчезновение прежних записей с другими ID. В PostgreSQL очистка по имени рецепта предусмотрена в <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/server/dataplane_records.py">server/dataplane_records.py</a>. Файловый режим при reset переписывает сущность целиком.</li>
+<li><a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/server/run_exec.py#L1090">server/run_exec.py:1090</a> обновляет вычисляемый oddc перед запуском. Адаптеры json и bank в этот список не входят. Ошибка обновления логируется как run.source_refresh_failed, выполнение может продолжиться со старым хранилищем. Отбор идёт по сущности и типу адаптера. При совпадении нескольких рецептов нужна явная привязка.</li>
+<li><a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/cli/ape.py#L8495">cli/ape.py:8495</a> вызывает раскладку по датам рецепта. <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/cli/ape.py#L8237">cli/ape.py:8237</a> читает движения, правила и справочники. Проводки связаны по документу. <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/server/run_exec.py#L1245">server/run_exec.py:1245</a> получает до 5 000 строк oddc_report_line без явного фильтра дела. <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/server/run_exec.py#L2412">server/run_exec.py:2412</a> подставляет вычисленные блоки в структурированные находки. При отсутствии блоков эта функция пишет oddc.substitute_skipped и выходит. Это повод проверять итоговый статус до выдачи.</li>
+</ol>
+<h2>2. Инвентаризация всех рецептов ОДДС</h2>
+<div class="scroll"><table>
+<thead>
+<tr class="header">
+<th>Рецепт</th>
+<th>Сущность</th>
+<th>Источник в поставке</th>
+<th>Решение</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>oddc_balances</td>
+<td>cash_balance</td>
+<td>/app/demo/oddc/balances.json</td>
+<td>5 остатков и корректировок. Заменить срезом клиента</td>
+</tr>
+<tr class="even">
+<td>oddc_cash</td>
+<td>cash_movement</td>
+<td>/app/demo/oddc/cash.json</td>
+<td>36 движений. Загрузить из учёта по организации</td>
+</tr>
+<tr class="odd">
+<td>oddc_lines</td>
+<td>oddc_line</td>
+<td>/app/demo/oddc/lines.json</td>
+<td>41 строка формы. Версионировать и проверить привязки статей</td>
+</tr>
+<tr class="even">
+<td>oddc_purposes</td>
+<td>payment_purpose_rule</td>
+<td>/app/demo/oddc/purposes.json</td>
+<td>15 правил назначения. Согласовать с методологом клиента</td>
+</tr>
+<tr class="odd">
+<td>oddc_report</td>
+<td>oddc_report_line</td>
+<td>oddc · 01.07–30.09.2026</td>
+<td>Передавать даты из поручения, изолировать результат</td>
+</tr>
+<tr class="even">
+<td>oddc_rules</td>
+<td>oddc_rule</td>
+<td>/app/demo/oddc/rules.json</td>
+<td>6 правил. Зафиксировать утверждённую редакцию</td>
+</tr>
+<tr class="odd">
+<td>oddc_transactions</td>
+<td>transaction</td>
+<td>/app/demo/oddc/transactions.json</td>
+<td>36 проводок. Уточнить составной ключ документа</td>
+</tr>
+<tr class="even">
+<td>oddc_bank</td>
+<td>bank_statement</td>
+<td>/app/demo/oddc/bank</td>
+<td>Выписки за июль–сентябрь. Проверить разбор и связь с движениями</td>
+</tr>
+</tbody>
+</table></div>
+<p>Есть три разных слоя. Движения, остатки и проводки являются данными организации. Справочник строк, правила и классификатор назначения платежа содержат методику и клиентские сопоставления. Удалять их все подряд нельзя. Вычисляемая раскладка зависит от первых двух слоёв. Загрузка bank_statement сама по себе не наполняет cash_movement в проверенной функции.</p>
+<h2>3. Что проверено экспериментом</h2>
+<p>Из <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/cli/ape.py#L8177">cli/ape.py:8177</a> извлечены функции расчёта из строк 8177–8500. В памяти подставлены шесть JSON-наборов по ключам сущностей рецептов. Локальная замена data_query возвращала строки соответствующего набора и применяла заданный диапазон дат к движениям. Запуск изолирован от БД, интерфейса, модели, банковских файлов и внешних адресатов. Проверка не оценивает соответствие бухгалтерским стандартам.</p>
+<div class="scroll"><table>
+<thead>
+<tr class="header">
+<th>Опыт</th>
+<th>Результат</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>01.07–30.09.2026</td>
+<td>28 движений, 17 разнесено, 8 исключено, 3 к дозаполнению. Сальдо 2 231 800 ₽, начало 5 000 000 ₽, конец 7 231 800 ₽</td>
+</tr>
+<tr class="even">
+<td>Увеличение суммы БВ-001 на 1 000 ₽</td>
+<td>Сальдо 2 232 800 ₽, конец 7 232 800 ₽</td>
+</tr>
+<tr class="odd">
+<td>Пустой cash_movement</td>
+<td>Функция сообщает об отсутствии движений</td>
+</tr>
+<tr class="even">
+<td>Все входы пусты</td>
+<td>Сообщение о пустом oddc_line</td>
+</tr>
+<tr class="odd">
+<td>Исходные данные плюс переоценка +900 ₽ от 01.01.2025</td>
+<td>Влияние курса 900 ₽, конец 7 232 700 ₽. Посторонний период повлиял на итог</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Как воспроизвести последний тест.</strong> В копии исходного набора добавить в cash_balance запись с полями вид=переоценка, на_дату=2025-01-01, сумма=900. Повторить вызов функции _оддс_раскладка за III квартал. После исправления ожидается 7 231 800 ₽. В <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/cli/ape.py#L8371">cli/ape.py:8371</a> начало фильтруется по дате, переоценка и баланс выбираются по виду. Граница периода должна учитывать смысл записи, дату баланса и настройки организации.</p>
+<h2>4. Другие библиотеки и поставки</h2>
+<p>Проверены 88 инструкций SKILL.md и 82 шаблона навыков по строковым маркерам демонстрационных путей, проектов, адресатов и характерных документов. Также проверены 24 рецепта вертикалей, три комплекта demo с recipes.json и шесть демонстрационных графов. Поиск по маркерам не исключает произвольных числовых констант или переопределений в БД.</p>
+<div class="scroll"><table>
+<thead>
+<tr class="header">
+<th>Где</th>
+<th>Наблюдение</th>
+<th>Риск и вывод</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/skills/oddc-build/SKILL.md">skills/oddc-build/SKILL.md</a> и <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/skills/oddc-build/template.json">skills/oddc-build/template.json</a></td>
+<td>Инструкция вызывает rollup, шаблон ожидает готовые строки. В проверенных материалах не обнаружена фиксированная итоговая сумма</td>
+<td>Проверить согласованность путей запуска и фактическую версию шаблона в БД</td>
+</tr>
+<tr class="even">
+<td><a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/demo/plan/recipes.json">demo/plan/recipes.json</a></td>
+<td>Каталог этапов, правила, план, связи, протокол и XML из demo, фиксированные параметры расчёта</td>
+<td>Подмена реального проекта учебным при переносе комплекта</td>
+</tr>
+<tr class="odd">
+<td><a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/demo/flow/recipes.json">demo/flow/recipes.json</a> и <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/verticals/flow/recipes/flow_quality.json">verticals/flow/recipes/flow_quality.json</a></td>
+<td>Демопроект, статические метрики и quality_stub.json</td>
+<td>В пакете вертикали тоже есть заглушка. Не показывать её как измеренное качество</td>
+</tr>
+<tr class="even">
+<td><a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/verticals/flow/recipes/flow_issues.json">verticals/flow/recipes/flow_issues.json</a></td>
+<td>Проект flow-demo и локальный адрес в исходной конфигурации</td>
+<td>Даже успешный HTTP-ответ может относиться к чужому проекту</td>
+</tr>
+<tr class="odd">
+<td><a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/verticals/audit1c/recipes/audit1c_docs.json">verticals/audit1c/recipes/audit1c_docs.json</a> и <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/verticals/audit1c/recipes/audit1c_refs.json">verticals/audit1c/recipes/audit1c_refs.json</a></td>
+<td>Задан конкретный адрес выгрузки dump.json</td>
+<td>Общий источник требует замены и проверки принадлежности. Содержание удалённой базы не проверялось</td>
+</tr>
+<tr class="even">
+<td><a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/demo/plan/agent_body.json">demo/plan/agent_body.json</a> и <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/demo/oddc/agent_body.json">demo/oddc/agent_body.json</a></td>
+<td>Настроены получатели Yandex, запуск выключен, требуется согласование</td>
+<td>При копировании графа обнулять адресатов и тему</td>
+</tr>
+<tr class="odd">
+<td><a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/skills/status-report/template.json">skills/status-report/template.json</a> и <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/skills/weekly-update/template.json">skills/weekly-update/template.json</a></td>
+<td>Сентябрьские даты приведены в описании формата</td>
+<td>Пример не доказывает автоподстановку. Не считать дефектом без воспроизведения</td>
+</tr>
+</tbody>
+</table></div>
+<h2>5. Как подтвердить причину на конкретном стенде</h2>
+<p>Проверка только на чтение в контексте нужного арендатора. Использовать текущие разрешения администратора данных.</p>
+<ol type="1">
+<li>Взять ID прогона, версию агента, audit_id, выбранную организацию, даты и ветку запуска. Сопоставить входные сущности и узел доставки с демонстрационным графом ОДДС.</li>
+<li>Через GET /api/data/recipes и GET /api/data/recipes/{name} проверить все восемь имён и другие рецепты тех же сущностей. Сверить путь, идентификатор системы, расписание, период и автора последней правки. Секреты в отчёт не включать.</li>
+<li>Через GET /api/data/query/{entity} проверить выборки, provenance.recipe, даты загрузки, БВ-001, ПП-1041 и остатки. API показывает ограниченную выборку. Отсутствие маркера в первых строках не исключает его в полном наборе. Проверить историю импорта и эталонный реестр клиента.</li>
+<li>Сопоставить время обновления oddc_report_line с прогоном. Проверить run.source_refresh_failed, oddc.rows_failed и oddc.substitute_skipped. Если в отчёте старые строки при новом рецепте, проверить записи прежнего источника и кэш прогона.</li>
+<li>Только при совпадении рецепта, версии входа и журнала присвоить причину конкретному запуску. Если всё чисто, сравнить сохранённую версию шаблона в БД, приложенный пользователем файл и выданный PDF.</li>
+</ol>
+<h2>6. Исправления и критерии закрытия</h2>
+<div class="scroll"><table>
+<thead>
+<tr class="header">
+<th>Приоритет</th>
+<th>Изменение</th>
+<th>Контроль</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>P0</td>
+<td>Блокировать финальный финансовый отчёт и отправку при demo, unknown, устаревшем срезе или сбое пересчёта</td>
+<td>Сбой источника при наличии старой раскладки вызывает «обновление не выполнено». Старый результат доступен отдельно с датой</td>
+</tr>
+<tr class="even">
+<td>P0</td>
+<td>Ограничить все чтения и ключи связей организацией, периодом, версией среза и арендатором. Проверять лимиты выборки</td>
+<td>Два клиента с одинаковым номером платёжки, две даты переоценки, более 5 000 строк. Данные не смешиваются и не обрезаются молча</td>
+</tr>
+<tr class="odd">
+<td>P0</td>
+<td>Исключить сохранённых демополучателей и вычислять тему из параметров</td>
+<td>В новом профиле требуется выбрать адресата. Изменение адресата отменяет подтверждение</td>
+</tr>
+<tr class="even">
+<td>P1</td>
+<td>Разделить поставки demo и production. Проверять origin у каждой зависимости. Переносить справочники только после утверждения</td>
+<td>Пустая установка не создаёт отчёт с суммами. Деморежим виден в карточке и PDF</td>
+</tr>
+<tr class="odd">
+<td>P1</td>
+<td>Снять резервную копию и сверить состав по provenance. Загрузить новые данные в изолированный набор, проверить остатки, переключить привязку</td>
+<td>Откат возвращает прежнюю версию конфигурации. Чужие данные не затронуты. Массовое удаление и общий reset исключены</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Итог.</strong> Проблема затрагивает поставку источников, жизненный цикл записей и границы расчёта. Фактический набор конкретного клиента остаётся предметом проверки. Данные и конфигурация ABOP не менялись.</p>
+<h2>7. Дополнительная проверка плана счетов и статей</h2>
+<p>Два независимых теста на исходном наборе в той же изолированной функции.</p>
+<div class="scroll"><table>
+<thead>
+<tr class="header">
+<th>Изменение в БВ-001</th>
+<th>Выход</th>
+<th>Интерпретация</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Вместо 51 указан X.TEST, остальные поля сохранены</td>
+<td>Конец 7 231 800 ₽, спорных 0</td>
+<td>Нет блокирующей сверки кода движения с рабочим планом внутри раскладки. Это не проверка всей цепочки загрузки</td>
+</tr>
+<tr class="even">
+<td>Вместо статьи указано UNKNOWN</td>
+<td>Одна спорная запись ПП-1041, на дозаполнение 3, сальдо −7 768 200 ₽, конец −2 768 200 ₽, все_учтены=True</td>
+<td>Изменение на 10 млн ₽. Спорная строка видна, флаг не говорит о готовности отчёта</td>
+</tr>
+</tbody>
+</table></div>
+<p><a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/cli/ape.py#L8425">cli/ape.py, строки 8425–8428</a> выставляет флаг по условию «разнесено ≥ 0». Для выпуска отчёта необходимы отдельные признаки полноты источника, отсутствия неопределённых строк, применимости правил и успешной сверки. Конечный интерфейс не проверялся, поэтому выдача ошибочного финального отчёта на стенде не установлена.</p>
+<p><a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/cli/ape.py#L5505">Ветка оборотов OData</a> выбирает счета 60/62. Это отдельная специализированная процедура. Прямой причиной цифр демо-ОДДС она не является. В составе основного пакета FINANCE.md описывает целевой контроль рабочего плана, нормативной базы sLAVA и версий правил.</p>
+</section></body></html>

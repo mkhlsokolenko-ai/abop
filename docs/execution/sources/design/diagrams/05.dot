@@ -1,0 +1,19 @@
+digraph G {
+graph[bgcolor="white",pad=.15,ranksep=.31,nodesep=.32];node[shape=box,style="filled,rounded",fillcolor="#eff5fa",color="#aac3d4",fontname="DejaVu Sans",fontsize=12,margin=".16,.10"];edge[color="#406180",fontname="DejaVu Sans",fontsize=10,arrowsize=.7];
+n0[label="Согласованный набор задач"]
+n1[label="tracker.issue.create"]
+n2[label="Активная привязка проекта",fillcolor="#143d5b",fontcolor="white"]
+n3[label="Redmine · issue.create"]
+n4[label="OpenProject · task.create"]
+n5[label="issue_id"]
+n6[label="work_package_id",fillcolor="#143d5b",fontcolor="white"]
+n7[label="Общая квитанция и проверка",fillcolor="#b7f0dd"]
+n0->n1
+n1->n2
+n2->n3[label="профиль_A"]
+n2->n4[label="профиль_B"]
+n3->n5
+n4->n6
+n5->n7
+n6->n7
+}

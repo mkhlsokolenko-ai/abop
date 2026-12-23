@@ -1,0 +1,25 @@
+digraph G {
+graph[bgcolor="white",pad=.15,ranksep=.31,nodesep=.32];node[shape=box,style="filled,rounded",fillcolor="#eff5fa",color="#aac3d4",fontname="DejaVu Sans",fontsize=12,margin=".16,.10"];edge[color="#406180",fontname="DejaVu Sans",fontsize=10,arrowsize=.7];
+n0[label="Продукт · утверждённые критерии"]
+n1[label="ABOP engineering · проверка DoR"]
+n2[label="Один канал запуска · Ready",fillcolor="#143d5b",fontcolor="white"]
+n3[label="Cat Factory · аренда задачи"]
+n4[label="Изолированное исполнение"]
+n5[label="LLM и MCP через шлюз"]
+n6[label="GitLab · ветка и MR",fillcolor="#143d5b",fontcolor="white"]
+n7[label="CI и проверки для SHA"]
+n8[label="Ревью инженера"]
+n9[label="Доработка"]
+n10[label="Квитанция в ABOP и трекере",fillcolor="#b7f0dd"]
+n0->n1
+n1->n2
+n2->n3
+n3->n4
+n4->n5[dir=both]
+n4->n6
+n6->n7
+n7->n8
+n8->n9
+n9->n3
+n8->n10[label="принято"]
+}

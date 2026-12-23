@@ -1,0 +1,593 @@
+{
+  "collections": {
+    "slava_fam_finance": {
+      "documents": 18,
+      "chunks": 129
+    },
+    "slava_fam_audit": {
+      "documents": 31,
+      "chunks": 104
+    },
+    "slava_audit1c_norms": {
+      "documents": 11,
+      "chunks": 35
+    }
+  },
+  "norms": {
+    "01_nds_scheta_faktury.md": {
+      "sha256_local": "362d71512e8ac72ddac7a097cfc31dc67e874552c8fafcac1689d20ca180d2a4",
+      "local": 2952,
+      "index": 2952,
+      "status": "size_only"
+    },
+    "02_fsbu5_sebestoimost.md": {
+      "sha256_local": "84d12a9c11233a6799d1bf06c68ac347fbe49aed0d06c091a2b9c1273271decb",
+      "local": 2090,
+      "index": 2090,
+      "status": "size_only"
+    },
+    "03_vgo_konsolidatsiya.md": {
+      "sha256_local": "011ef17bdfb052aac74a5a1950f2440f09292b013ff43edd7a9210ef54d2f2d7",
+      "local": 4351,
+      "index": 2586,
+      "status": "drift"
+    },
+    "04_nsi_kontragenty.md": {
+      "sha256_local": "12688baa44ac0cee66dc8a95f58801b6206f6be04d7cf1a4632bc580c7bcb840",
+      "local": 2206,
+      "index": 2206,
+      "status": "size_only"
+    },
+    "05_deb_kred_raschety.md": {
+      "sha256_local": "0c2bd3f11eab9d42c5d271aec37880b5c6988be612177c20b7964ded4e38b6a5",
+      "local": 12050,
+      "index": 3650,
+      "status": "drift"
+    },
+    "06_period_cutoff.md": {
+      "sha256_local": "6b2079c8cec775513db71b6e4db968cae6496c8ba97dae0c1b96122bd43f56a8",
+      "local": 2633,
+      "index": 2633,
+      "status": "size_only"
+    },
+    "07_plan_schetov_provodki.md": {
+      "sha256_local": "ecd6592119799dd105894d17f839b1d82f439f31e2bb6dd17fb9aab547eae6d1",
+      "local": 2564,
+      "index": 2564,
+      "status": "size_only"
+    }
+  },
+  "rules": [
+    {
+      "pack": "bank-base",
+      "version": 1,
+      "code": "B1",
+      "predicate": "дубль_строк",
+      "citation": "ч. 1 ст. 9 402-ФЗ — каждый факт хозяйственной жизни оформляется одним первичным документом",
+      "verified": false
+    },
+    {
+      "pack": "bank-base",
+      "version": 1,
+      "code": "B2",
+      "predicate": "сходимость_выписки",
+      "citation": "ПБУ 23/2011 — движение денежных средств за период увязывается с остатками на начало и конец периода",
+      "verified": false
+    },
+    {
+      "pack": "bank-base",
+      "version": 1,
+      "code": "B3",
+      "predicate": "непрерывность_периодов",
+      "citation": "ПБУ 23/2011 — движение за период; период без выписки не подтверждён первичным документом банка (ч. 1 ст. 9 402-ФЗ)",
+      "verified": false
+    },
+    {
+      "pack": "bank-base",
+      "version": 1,
+      "code": "B4",
+      "predicate": "поле_обязательно",
+      "citation": "ПБУ 23/2011 — остаток на конец периода увязывается с остатком на начало и движением",
+      "verified": false
+    },
+    {
+      "pack": "bank-sverka",
+      "version": 1,
+      "code": "S1",
+      "predicate": "сверка_сторон",
+      "citation": "ч. 1 ст. 9 402-ФЗ — каждый факт хозяйственной жизни оформляется первичным документом; выписка банка — основание отражения движения в учёте",
+      "verified": false
+    },
+    {
+      "pack": "bank-sverka",
+      "version": 1,
+      "code": "S2",
+      "predicate": "сверка_сторон",
+      "citation": "ПБУ 23/2011 — остаток денежных средств на конец периода увязывается с остатком на начало и движением за период",
+      "verified": false
+    },
+    {
+      "pack": "pervichka-base",
+      "version": "1.0.0",
+      "code": "P1",
+      "predicate": "не_меньше",
+      "citation": null,
+      "verified": false
+    },
+    {
+      "pack": "pervichka-base",
+      "version": "1.0.0",
+      "code": "P2",
+      "predicate": "не_меньше",
+      "citation": null,
+      "verified": false
+    },
+    {
+      "pack": "pervichka-base",
+      "version": "1.0.0",
+      "code": "P3",
+      "predicate": "дубль_по_ключу",
+      "citation": null,
+      "verified": false
+    },
+    {
+      "pack": "pervichka-base",
+      "version": "1.0.0",
+      "code": "P4",
+      "predicate": "значение_из_словаря",
+      "citation": null,
+      "verified": false
+    },
+    {
+      "pack": "pervichka-base",
+      "version": "1.0.0",
+      "code": "P5",
+      "predicate": "разные_значения_по_ключу",
+      "citation": null,
+      "verified": false
+    },
+    {
+      "pack": "pervichka-base",
+      "version": "1.0.0",
+      "code": "P6",
+      "predicate": "связанный_документ_есть",
+      "citation": null,
+      "verified": false
+    },
+    {
+      "pack": "audit1c-bank-minus",
+      "version": 1,
+      "code": "M1",
+      "predicate": "остаток_нарастающий",
+      "citation": "ст. 855 ГК РФ — очерёдность списания денежных средств со счёта; п. 2 ст. 850 ГК РФ — овердрафт только по соглашению с банком",
+      "verified": false
+    },
+    {
+      "pack": "audit1c-base",
+      "version": 1,
+      "code": "B1",
+      "predicate": "связанный_документ_есть",
+      "citation": "п. 3 ст. 168, ст. 169 НК РФ",
+      "verified": false
+    },
+    {
+      "pack": "audit1c-base",
+      "version": 1,
+      "code": "B2",
+      "predicate": "связанный_документ_есть",
+      "citation": "п. 1 ст. 169, п. 1 ст. 172 НК РФ",
+      "verified": false
+    },
+    {
+      "pack": "audit1c-base",
+      "version": 1,
+      "code": "A1",
+      "predicate": "есть_строка_со_значением",
+      "citation": "ФСБУ 5/2019 «Запасы» — себестоимость проданных товаров списывается в расходы периода признания выручки",
+      "verified": false
+    },
+    {
+      "pack": "audit1c-base",
+      "version": 1,
+      "code": "D1",
+      "predicate": "значение_из_словаря",
+      "citation": null,
+      "verified": false
+    },
+    {
+      "pack": "audit1c-base",
+      "version": 1,
+      "code": "D2",
+      "predicate": "период_совпадает",
+      "citation": "п. 5 ПБУ 1/2008",
+      "verified": false
+    },
+    {
+      "pack": "audit1c-klassifikaciya",
+      "version": 1,
+      "code": "P4",
+      "predicate": "назначение_против_счёта",
+      "citation": "ст. 333.19 НК РФ — госпошлина за рассмотрение дел судами; п. 18 ПБУ 10/99 — судебные издержки относятся к расходам по обычным видам деятельности или прочим расходам по их назначению",
+      "verified": false
+    },
+    {
+      "pack": "audit1c-nsi",
+      "version": 1,
+      "code": "C1",
+      "predicate": "дубль_по_ключу",
+      "citation": null,
+      "verified": false
+    },
+    {
+      "pack": "audit1c-nsi",
+      "version": 1,
+      "code": "C2",
+      "predicate": "поле_обязательно",
+      "citation": "подп. 2 п. 5 ст. 169 НК РФ",
+      "verified": false
+    },
+    {
+      "pack": "audit1c-nsi",
+      "version": 1,
+      "code": "C3",
+      "predicate": "разные_значения_по_ключу",
+      "citation": "подп. 2 п. 5 ст. 169 НК РФ",
+      "verified": false
+    },
+    {
+      "pack": "audit1c-pairs",
+      "version": 1,
+      "code": "P1",
+      "predicate": "сверка_сторон",
+      "citation": "сверка внутригруппных оборотов перед консолидацией (IFRS 10); ФСБУ 28/2023 — инвентаризация расчётов",
+      "verified": false
+    },
+    {
+      "pack": "audit1c-platezhi",
+      "version": 1,
+      "code": "P1",
+      "predicate": "связанный_документ_есть",
+      "citation": "ст. 421, 486 ГК РФ — обязательство исполняется по условиям конкретного договора; регламент сверки, п. 2[02][002] — авансы и оплаты зачтены в счёт долга по тому же договору",
+      "verified": false
+    },
+    {
+      "pack": "audit1c-platezhi",
+      "version": 1,
+      "code": "P2",
+      "predicate": "погашение_без_долга",
+      "citation": "п. 3 ст. 487 ГК РФ — предварительная оплата: до передачи товара должник по оплате, не поставщик; регламент сверки, п. 2[02][002]",
+      "verified": false
+    },
+    {
+      "pack": "audit1c-platezhi",
+      "version": 1,
+      "code": "P3",
+      "predicate": "связанный_документ_есть",
+      "citation": "п. 3 ст. 487 ГК РФ — возврат суммы предварительной оплаты; регламент сверки, п. 2[02][001] — сверка по документам",
+      "verified": false
+    },
+    {
+      "pack": "audit1c-rozn",
+      "version": 1,
+      "code": "B2",
+      "predicate": "связанный_документ_есть",
+      "citation": "п. 1 ст. 169, п. 1 ст. 172 НК РФ",
+      "verified": false
+    },
+    {
+      "pack": "audit1c-rozn",
+      "version": 1,
+      "code": "E1",
+      "predicate": "поле_обязательно",
+      "citation": "ч. 1 ст. 10 № 402-ФЗ",
+      "verified": false
+    },
+    {
+      "pack": "audit1c-rozn",
+      "version": 1,
+      "code": "D1",
+      "predicate": "значение_из_словаря",
+      "citation": null,
+      "verified": false
+    },
+    {
+      "pack": "audit1c-rozn",
+      "version": 1,
+      "code": "D2",
+      "predicate": "период_совпадает",
+      "citation": "п. 5 ПБУ 1/2008",
+      "verified": false
+    },
+    {
+      "pack": "audit1c-saldo",
+      "version": 1,
+      "code": "F1",
+      "predicate": "парные_значения",
+      "citation": "ФСБУ 4/2023 — зачёт между статьями активов и обязательств не допускается",
+      "verified": false
+    },
+    {
+      "pack": "audit1c-saldo",
+      "version": 1,
+      "code": "F2",
+      "predicate": "не_меньше",
+      "citation": null,
+      "verified": false
+    },
+    {
+      "pack": "audit1c-saldo",
+      "version": 1,
+      "code": "F3",
+      "predicate": "не_больше",
+      "citation": null,
+      "verified": false
+    },
+    {
+      "pack": "audit1c-sverka",
+      "version": 1,
+      "code": "S1",
+      "predicate": "сверка_сторон",
+      "citation": "ФСБУ 28/2023 — инвентаризация расчётов перед годовой отчётностью",
+      "verified": false
+    },
+    {
+      "pack": "audit1c-sverka",
+      "version": 1,
+      "code": "S2",
+      "predicate": "сверка_сторон",
+      "citation": "ФСБУ 28/2023 — инвентаризация расчётов перед годовой отчётностью",
+      "verified": false
+    }
+  ],
+  "lines": [
+    {
+      "id": "4110",
+      "type": "итог",
+      "articles": []
+    },
+    {
+      "id": "4111",
+      "type": "статья",
+      "articles": [
+        "Оплата от покупателей",
+        "Выручка от продаж"
+      ]
+    },
+    {
+      "id": "4112",
+      "type": "статья",
+      "articles": [
+        "Арендные платежи полученные",
+        "Лицензионные платежи полученные"
+      ]
+    },
+    {
+      "id": "4113",
+      "type": "статья",
+      "articles": []
+    },
+    {
+      "id": "4119",
+      "type": "статья",
+      "articles": [
+        "Возврат подотчётных сумм",
+        "Проценты полученные",
+        "Прочие поступления"
+      ]
+    },
+    {
+      "id": "4120",
+      "type": "итог",
+      "articles": []
+    },
+    {
+      "id": "4121",
+      "type": "статья",
+      "articles": [
+        "Оплата поставщикам",
+        "Оплата подрядчикам"
+      ]
+    },
+    {
+      "id": "4122",
+      "type": "статья",
+      "articles": [
+        "Оплата труда",
+        "Заработная плата"
+      ]
+    },
+    {
+      "id": "4123",
+      "type": "статья",
+      "articles": [
+        "Проценты по кредитам",
+        "Проценты уплаченные"
+      ]
+    },
+    {
+      "id": "4124",
+      "type": "статья",
+      "articles": [
+        "Налог на прибыль"
+      ]
+    },
+    {
+      "id": "4129",
+      "type": "статья",
+      "articles": [
+        "Штрафы и неустойки уплаченные",
+        "Прочие платежи",
+        "Курсовые разницы"
+      ]
+    },
+    {
+      "id": "4100",
+      "type": "сальдо",
+      "articles": []
+    },
+    {
+      "id": "4210",
+      "type": "итог",
+      "articles": []
+    },
+    {
+      "id": "4211",
+      "type": "статья",
+      "articles": [
+        "Продажа основных средств",
+        "Продажа внеоборотных активов"
+      ]
+    },
+    {
+      "id": "4212",
+      "type": "статья",
+      "articles": []
+    },
+    {
+      "id": "4213",
+      "type": "статья",
+      "articles": []
+    },
+    {
+      "id": "4214",
+      "type": "статья",
+      "articles": []
+    },
+    {
+      "id": "4219",
+      "type": "статья",
+      "articles": []
+    },
+    {
+      "id": "4220",
+      "type": "итог",
+      "articles": []
+    },
+    {
+      "id": "4221",
+      "type": "статья",
+      "articles": [
+        "Приобретение основных средств",
+        "Капитальные вложения"
+      ]
+    },
+    {
+      "id": "4222",
+      "type": "статья",
+      "articles": []
+    },
+    {
+      "id": "4223",
+      "type": "статья",
+      "articles": []
+    },
+    {
+      "id": "4224",
+      "type": "статья",
+      "articles": []
+    },
+    {
+      "id": "4229",
+      "type": "статья",
+      "articles": []
+    },
+    {
+      "id": "4200",
+      "type": "сальдо",
+      "articles": []
+    },
+    {
+      "id": "4310",
+      "type": "итог",
+      "articles": []
+    },
+    {
+      "id": "4311",
+      "type": "статья",
+      "articles": [
+        "Получение кредитов и займов"
+      ]
+    },
+    {
+      "id": "4312",
+      "type": "статья",
+      "articles": []
+    },
+    {
+      "id": "4313",
+      "type": "статья",
+      "articles": []
+    },
+    {
+      "id": "4314",
+      "type": "статья",
+      "articles": []
+    },
+    {
+      "id": "4319",
+      "type": "статья",
+      "articles": []
+    },
+    {
+      "id": "4320",
+      "type": "итог",
+      "articles": []
+    },
+    {
+      "id": "4321",
+      "type": "статья",
+      "articles": []
+    },
+    {
+      "id": "4322",
+      "type": "статья",
+      "articles": [
+        "Дивиденды уплаченные"
+      ]
+    },
+    {
+      "id": "4323",
+      "type": "статья",
+      "articles": [
+        "Возврат кредитов и займов",
+        "Погашение займов"
+      ]
+    },
+    {
+      "id": "4329",
+      "type": "статья",
+      "articles": []
+    },
+    {
+      "id": "4300",
+      "type": "сальдо",
+      "articles": []
+    },
+    {
+      "id": "4400",
+      "type": "сальдо",
+      "articles": []
+    },
+    {
+      "id": "4450",
+      "type": "остаток",
+      "articles": []
+    },
+    {
+      "id": "4500",
+      "type": "остаток",
+      "articles": []
+    },
+    {
+      "id": "4490",
+      "type": "корректировка",
+      "articles": []
+    }
+  ],
+  "unmatched_index_ids": [
+    "norm_0",
+    "norm_1",
+    "norm_2",
+    "norm_3"
+  ]
+}

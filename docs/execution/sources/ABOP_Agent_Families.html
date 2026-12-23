@@ -1,0 +1,719 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ABOP · Семьи агентов</title><style>body{margin:auto;padding:5vw;max-width:970px;font:17px/1.6 system-ui;color:#172d42}header,h2,b,a{color:#10665f}h1{font-size:clamp(34px,5vw,58px);line-height:1.07;letter-spacing:-.04em}h2{margin-top:2.6em;line-height:1.22}.lead{font-size:1.25em}nav,aside,pre,figure{padding:20px;background:#eff6f6;border-radius:12px;margin:20px 0}aside{border-left:4px solid #0e8875}pre,figure{overflow:auto}table{border-collapse:collapse;font-size:.92em}td,th{padding:12px;text-align:left;vertical-align:top;border-bottom:1px solid #ccd9df;overflow-wrap:anywhere}th{background:#18344c;color:white}svg{display:block;margin:auto;max-width:100%;height:auto}.main polygon,.main path{fill:#193f5f;stroke:#193f5f}.main text{fill:white}.ask path{fill:#fff0d6;stroke:#c88730}.end path{fill:#cef4e6;stroke:#199074}@media(max-width:600px){td,th{padding:6px}table{font-size:13px}svg{min-width:470px}figure{padding:5px}}@media print{figure,tr,aside{break-inside:avoid}svg{max-height:85vh}h2{break-after:avoid}}</style><body><header>ABOP &nbsp; / &nbsp; Архитектура продукта &nbsp; · &nbsp; 23 декабря 2026</header>
+<h1>Как тиражировать отделы агентов</h1>
+<p class="lead">Пользователь выбирает задачу и видит результат. Сценарий определяет, какие данные нужны, кто может выполнить работу, как проверить результат и что с ним можно сделать.</p>
+<p>Статический разбор ветки main, <a href="https://github.com/mkhlsokolenko-ai/abop/tree/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b">b1603ee</a>. Под PM здесь понимается продуктовый менеджмент. Код, манифесты и тесты прочитаны без запуска стенда. Все четыре схемы показывают целевое поведение.</p>
+<nav><a href="#now">Код</a> · <a href="#flow">Общая схема</a> · <a href="#pm">Продукт</a> · <a href="#fin">Бухгалтерия</a> · <a href="#act">Викторина</a> · <a href="#pack">Шаблон</a> · <a href="#test">Приёмка</a></nav>
+<h2 id="now">01 / Что есть в репозитории</h2>
+<p><b>Семья</b> задаёт специализацию и роли. <b>Пакет вертикали</b> устанавливает контракты, графы, рецепты и настройки интерфейса. <b>Рабочий отдел</b> располагает конкретными исполнителями и доступами. В текущем установщике дополнительный «сценарий» связан с одним агентом и одним контрактом. Для поручения, которое проходит через несколько ролей, нужен отдельный уровень описания.</p>
+<table><tr><th>Область</th><th>Подтверждено в коде</th><th>Что требуется для тиражирования</th></tr>
+<tr><td>Состав</td><td><a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/cli/ape.py#L1248">Финансы</a> и <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/cli/ape.py#L1358">продукт</a> описаны в Python. <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/server/routes/verticals.py">Установщик</a> поддерживает несколько агентов.</td><td>Вынести описание новых ролей в пакет с проверкой конфликтов. Сохранить совместимость старых семей.</td></tr>
+<tr><td>Графы</td><td><a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/webapp/src/template.html#L3923">Узел «Навык»</a>, <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/webapp/src/template.html#L5038">загрузка графа</a>, <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/server/assembly.py">проверка контракта</a>. Отдельно есть <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/server/pipeline_graph.py">ветвление и слияние цепочек</a>.</td><td>Ссылаться из сценария на опубликованные графы. Проверять зависимости между результатами разных агентов.</td></tr>
+<tr><td>Супервайзер</td><td><a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/server/supervisor.py#L89">Декомпозиция</a> ограничена четырьмя шагами. В каталог подставлены пустые inputs, produces и набор сущностей. Подбор по навыку, при совпадениях побеждает старшая версия агента.</td><td>Передавать реальные контракты и доступные данные. Фильтровать исполнителей по правам и совместимости результата до выбора версии.</td></tr>
+<tr><td>Очередь</td><td><a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/server/routes/departments.py#L24">Создание задачи</a> требует manager и запускает подзадачи в цикле. <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/server/supervisor.py#L201">В очередь</a> попадает агент целиком. <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/server/supervisor.py#L222">Проверка</a> ищет выход целевого навыка.</td><td>При нескольких навыках одного графа возможны повторные запуски. Планировать единицу исполнения один раз, зависимые шаги отпускать после проверки результата. Для рядового сотрудника определить право запуска сценария.</td></tr>
+<tr><td>Инструменты</td><td><a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/server/chat_tools.py">Чат</a> и <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/server/skill_tools.py">навыки</a> используют общий механизм вызова. <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/server/department_tools.py">Реестр отдела</a> ограничивает доступ. <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/server/triggers.py">События</a> запускают агентов.</td><td>Свести поручения из чата и событий к одному запуску сценария. Свободный диалог сохраняет режим чтения и расчёта.</td></tr>
+<tr><td>Память</td><td><a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/server/blackboard.py">Доска выводов</a>, <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/server/run_exec.py#L2954">запись после волны</a> и <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/server/skill_records.py">предметные обработчики</a>. Сопоставления навыков с pm_* зашиты в код.</td><td>Хранить связи результатов с делом и версией. Простые отображения вынести в пакет, сложные вычисления оставить проверяемым обработчикам.</td></tr>
+<tr><td>Действия</td><td><a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/server/skill_tools.py#L44">ACTION_TOOLS</a> фиксирован. <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/server/delivery.py">delivery</a> уже допускает шаблон, фильтр, перебор и лимит. <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/connector/worker.py#L409">Коннектор</a> содержит Redmine, Gitea и Mailpit.</td><td>Предлагать допустимые действия по ситуации. Jira требует отдельного проверенного подключения. Mailpit подходит для демонстрации, доставку во внешнюю корпоративную почту надо проверить отдельно.</td></tr></table>
+<aside>Ключевая проверка для PM — запрос «Оцени идею и посчитай экономику». Если планировщик выбрал два навыка одного экономиста, его граф должен исполниться один раз. До подтверждения затрат экономика не запускается. Обычный цикл постановки подзадач сам по себе этого не гарантирует.</aside>
+<h2 id="flow">02 / Два входа, одно поручение</h2>
+<figure><svg width="647pt" height="450pt"
+ viewBox="0.00 0.00 647.00 450.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 446)">
+<title>G</title>
+<!-- a -->
+<g id="node1" class="node">
+<title>a</title>
+<path fill="white" stroke="#81a3b6" d="M162,-442C162,-442 12,-442 12,-442 6,-442 0,-436 0,-430 0,-430 0,-412 0,-412 0,-406 6,-400 12,-400 12,-400 162,-400 162,-400 168,-400 174,-406 174,-412 174,-412 174,-430 174,-430 174,-436 168,-442 162,-442"/>
+<text text-anchor="middle" x="87" y="-424.4" font-family="DejaVu Sans" font-size="12.00">Подключённая система</text>
+<text text-anchor="middle" x="87" y="-411.4" font-family="DejaVu Sans" font-size="12.00">событие + ссылка</text>
+</g>
+<!-- c -->
+<g id="node3" class="node main">
+<title>c</title>
+<path fill="white" stroke="#81a3b6" d="M302.5,-375C302.5,-375 63.5,-375 63.5,-375 57.5,-375 51.5,-369 51.5,-363 51.5,-363 51.5,-345 51.5,-345 51.5,-339 57.5,-333 63.5,-333 63.5,-333 302.5,-333 302.5,-333 308.5,-333 314.5,-339 314.5,-345 314.5,-345 314.5,-363 314.5,-363 314.5,-369 308.5,-375 302.5,-375"/>
+<text text-anchor="middle" x="183" y="-357.4" font-family="DejaVu Sans" font-size="12.00">Единое поручение</text>
+<text text-anchor="middle" x="183" y="-344.4" font-family="DejaVu Sans" font-size="12.00">сценарий, объект, инициатор, версия</text>
+</g>
+<!-- a&#45;&gt;c -->
+<g id="edge1" class="edge">
+<title>a&#45;&gt;c</title>
+<path fill="none" stroke="#456880" d="M116.59,-399.97C126.35,-393.36 137.31,-385.94 147.47,-379.06"/>
+<polygon fill="#456880" stroke="#456880" points="148.92,-381.03 153.35,-375.08 146.18,-376.97 148.92,-381.03"/>
+</g>
+<!-- b -->
+<g id="node2" class="node">
+<title>b</title>
+<path fill="white" stroke="#81a3b6" d="M355,-442C355,-442 203,-442 203,-442 197,-442 191,-436 191,-430 191,-430 191,-412 191,-412 191,-406 197,-400 203,-400 203,-400 355,-400 355,-400 361,-400 367,-406 367,-412 367,-412 367,-430 367,-430 367,-436 361,-442 355,-442"/>
+<text text-anchor="middle" x="279" y="-424.4" font-family="DejaVu Sans" font-size="12.00">Чат ABOP</text>
+<text text-anchor="middle" x="279" y="-411.4" font-family="DejaVu Sans" font-size="12.00">текст, файл или ссылка</text>
+</g>
+<!-- b&#45;&gt;c -->
+<g id="edge2" class="edge">
+<title>b&#45;&gt;c</title>
+<path fill="none" stroke="#456880" d="M249.41,-399.97C239.65,-393.36 228.69,-385.94 218.53,-379.06"/>
+<polygon fill="#456880" stroke="#456880" points="219.82,-376.97 212.65,-375.08 217.08,-381.03 219.82,-376.97"/>
+</g>
+<!-- d -->
+<g id="node4" class="node">
+<title>d</title>
+<path fill="white" stroke="#81a3b6" d="M290,-308C290,-308 76,-308 76,-308 70,-308 64,-302 64,-296 64,-296 64,-284 64,-284 64,-278 70,-272 76,-272 76,-272 290,-272 290,-272 296,-272 302,-278 302,-284 302,-284 302,-296 302,-296 302,-302 296,-308 290,-308"/>
+<text text-anchor="middle" x="183" y="-286.9" font-family="DejaVu Sans" font-size="12.00">Проверка прав и входных данных</text>
+</g>
+<!-- c&#45;&gt;d -->
+<g id="edge3" class="edge">
+<title>c&#45;&gt;d</title>
+<path fill="none" stroke="#456880" d="M183,-332.7C183,-327.14 183,-321.05 183,-315.29"/>
+<polygon fill="#456880" stroke="#456880" points="185.45,-315.23 183,-308.23 180.55,-315.23 185.45,-315.23"/>
+</g>
+<!-- q -->
+<g id="node5" class="node ask">
+<title>q</title>
+<path fill="white" stroke="#81a3b6" d="M258,-237C258,-237 46,-237 46,-237 40,-237 34,-231 34,-225 34,-225 34,-207 34,-207 34,-201 40,-195 46,-195 46,-195 258,-195 258,-195 264,-195 270,-201 270,-207 270,-207 270,-225 270,-225 270,-231 264,-237 258,-237"/>
+<text text-anchor="middle" x="152" y="-219.4" font-family="DejaVu Sans" font-size="12.00">Викторина или запрос владельцу</text>
+<text text-anchor="middle" x="152" y="-206.4" font-family="DejaVu Sans" font-size="12.00">сохранить ответ и продолжить</text>
+</g>
+<!-- d&#45;&gt;q -->
+<g id="edge4" class="edge">
+<title>d&#45;&gt;q</title>
+<path fill="none" stroke="#456880" d="M175.65,-271.94C172.02,-263.5 167.56,-253.13 163.49,-243.68"/>
+<polygon fill="#456880" stroke="#456880" points="165.63,-242.47 160.61,-237.01 161.13,-244.4 165.63,-242.47"/>
+<text text-anchor="middle" x="200" y="-252" font-family="DejaVu Sans" font-size="10.00">не хватает</text>
+</g>
+<!-- e -->
+<g id="node6" class="node main">
+<title>e</title>
+<path fill="white" stroke="#81a3b6" d="M561,-237C561,-237 299,-237 299,-237 293,-237 287,-231 287,-225 287,-225 287,-207 287,-207 287,-201 293,-195 299,-195 299,-195 561,-195 561,-195 567,-195 573,-201 573,-207 573,-207 573,-225 573,-225 573,-231 567,-237 561,-237"/>
+<text text-anchor="middle" x="430" y="-219.4" font-family="DejaVu Sans" font-size="12.00">Супервайзер</text>
+<text text-anchor="middle" x="430" y="-206.4" font-family="DejaVu Sans" font-size="12.00">выбрать план и доступных исполнителей</text>
+</g>
+<!-- d&#45;&gt;e -->
+<g id="edge6" class="edge">
+<title>d&#45;&gt;e</title>
+<path fill="none" stroke="#456880" d="M241.54,-271.94C275.24,-262.11 317.97,-249.66 354.21,-239.09"/>
+<polygon fill="#456880" stroke="#456880" points="355.34,-241.32 361.37,-237.01 353.97,-236.61 355.34,-241.32"/>
+<text text-anchor="middle" x="331" y="-252" font-family="DejaVu Sans" font-size="10.00">готово</text>
+</g>
+<!-- q&#45;&gt;d -->
+<g id="edge5" class="edge">
+<title>q&#45;&gt;d</title>
+<path fill="none" stroke="#456880" d="M156.9,-237.09C158.99,-244.45 161.72,-252.75 165,-260 165.85,-261.87 166.79,-263.77 167.8,-265.65"/>
+<polygon fill="#456880" stroke="#456880" points="165.78,-267.06 171.38,-271.93 170.04,-264.63 165.78,-267.06"/>
+</g>
+<!-- f -->
+<g id="node7" class="node">
+<title>f</title>
+<path fill="white" stroke="#81a3b6" d="M396,-170C396,-170 304,-170 304,-170 298,-170 292,-164 292,-158 292,-158 292,-146 292,-146 292,-140 298,-134 304,-134 304,-134 396,-134 396,-134 402,-134 408,-140 408,-146 408,-146 408,-158 408,-158 408,-164 402,-170 396,-170"/>
+<text text-anchor="middle" x="350" y="-148.9" font-family="DejaVu Sans" font-size="12.00">Граф агента A</text>
+</g>
+<!-- e&#45;&gt;f -->
+<g id="edge7" class="edge">
+<title>e&#45;&gt;f</title>
+<path fill="none" stroke="#456880" d="M403.81,-194.7C395.44,-188.21 386.15,-181.02 377.68,-174.45"/>
+<polygon fill="#456880" stroke="#456880" points="379,-172.38 371.97,-170.03 376,-176.25 379,-172.38"/>
+</g>
+<!-- g -->
+<g id="node8" class="node">
+<title>g</title>
+<path fill="white" stroke="#81a3b6" d="M529,-170C529,-170 437,-170 437,-170 431,-170 425,-164 425,-158 425,-158 425,-146 425,-146 425,-140 431,-134 437,-134 437,-134 529,-134 529,-134 535,-134 541,-140 541,-146 541,-146 541,-158 541,-158 541,-164 535,-170 529,-170"/>
+<text text-anchor="middle" x="483" y="-148.9" font-family="DejaVu Sans" font-size="12.00">Граф агента B</text>
+</g>
+<!-- e&#45;&gt;g -->
+<g id="edge8" class="edge">
+<title>e&#45;&gt;g</title>
+<path fill="none" stroke="#456880" d="M447.35,-194.7C452.53,-188.64 458.24,-181.96 463.54,-175.76"/>
+<polygon fill="#456880" stroke="#456880" points="465.59,-177.14 468.27,-170.23 461.86,-173.96 465.59,-177.14"/>
+</g>
+<!-- h -->
+<g id="node9" class="node">
+<title>h</title>
+<path fill="white" stroke="#81a3b6" d="M369.5,-109C369.5,-109 120.5,-109 120.5,-109 114.5,-109 108.5,-103 108.5,-97 108.5,-97 108.5,-79 108.5,-79 108.5,-73 114.5,-67 120.5,-67 120.5,-67 369.5,-67 369.5,-67 375.5,-67 381.5,-73 381.5,-79 381.5,-79 381.5,-97 381.5,-97 381.5,-103 375.5,-109 369.5,-109"/>
+<text text-anchor="middle" x="245" y="-91.4" font-family="DejaVu Sans" font-size="12.00">Общий каталог и вызов инструментов</text>
+<text text-anchor="middle" x="245" y="-78.4" font-family="DejaVu Sans" font-size="12.00">Data Plane · встроенные функции · MCP</text>
+</g>
+<!-- f&#45;&gt;h -->
+<g id="edge9" class="edge">
+<title>f&#45;&gt;h</title>
+<path fill="none" stroke="#456880" d="M314.78,-130.2C305.34,-124.63 295.06,-118.56 285.36,-112.83"/>
+<polygon fill="#456880" stroke="#456880" points="313.76,-132.44 321.03,-133.89 316.25,-128.23 313.76,-132.44"/>
+<polygon fill="#456880" stroke="#456880" points="286.36,-110.58 279.08,-109.13 283.87,-114.8 286.36,-110.58"/>
+</g>
+<!-- i -->
+<g id="node10" class="node">
+<title>i</title>
+<path fill="white" stroke="#81a3b6" d="M627,-109C627,-109 411,-109 411,-109 405,-109 399,-103 399,-97 399,-97 399,-79 399,-79 399,-73 405,-67 411,-67 411,-67 627,-67 627,-67 633,-67 639,-73 639,-79 639,-79 639,-97 639,-97 639,-103 633,-109 627,-109"/>
+<text text-anchor="middle" x="519" y="-91.4" font-family="DejaVu Sans" font-size="12.00">Проверенные результаты по делу</text>
+<text text-anchor="middle" x="519" y="-78.4" font-family="DejaVu Sans" font-size="12.00">версии, источники, авторы</text>
+</g>
+<!-- f&#45;&gt;i -->
+<g id="edge11" class="edge">
+<title>f&#45;&gt;i</title>
+<path fill="none" stroke="#456880" d="M396.63,-133.89C415.5,-126.97 437.55,-118.88 457.69,-111.49"/>
+<polygon fill="#456880" stroke="#456880" points="458.72,-113.73 464.45,-109.01 457.03,-109.13 458.72,-113.73"/>
+</g>
+<!-- g&#45;&gt;h -->
+<g id="edge10" class="edge">
+<title>g&#45;&gt;h</title>
+<path fill="none" stroke="#456880" d="M417.77,-134.01C390.33,-126.86 358.07,-118.46 328.9,-110.86"/>
+<polygon fill="#456880" stroke="#456880" points="417.39,-136.44 424.78,-135.83 418.62,-131.7 417.39,-136.44"/>
+<polygon fill="#456880" stroke="#456880" points="329.34,-108.44 321.95,-109.05 328.11,-113.18 329.34,-108.44"/>
+</g>
+<!-- g&#45;&gt;i -->
+<g id="edge12" class="edge">
+<title>g&#45;&gt;i</title>
+<path fill="none" stroke="#456880" d="M493.03,-133.73C496.34,-128.03 500.09,-121.56 503.7,-115.34"/>
+<polygon fill="#456880" stroke="#456880" points="505.85,-116.53 507.24,-109.25 501.61,-114.07 505.85,-116.53"/>
+</g>
+<!-- j -->
+<g id="node11" class="node end">
+<title>j</title>
+<path fill="white" stroke="#81a3b6" d="M617,-42C617,-42 421,-42 421,-42 415,-42 409,-36 409,-30 409,-30 409,-12 409,-12 409,-6 415,0 421,0 421,0 617,0 617,0 623,0 629,-6 629,-12 629,-12 629,-30 629,-30 629,-36 623,-42 617,-42"/>
+<text text-anchor="middle" x="519" y="-24.4" font-family="DejaVu Sans" font-size="12.00">Карточка результата</text>
+<text text-anchor="middle" x="519" y="-11.4" font-family="DejaVu Sans" font-size="12.00">допустимые действия и статус</text>
+</g>
+<!-- i&#45;&gt;j -->
+<g id="edge13" class="edge">
+<title>i&#45;&gt;j</title>
+<path fill="none" stroke="#456880" d="M519,-66.79C519,-61.34 519,-55.35 519,-49.57"/>
+<polygon fill="#456880" stroke="#456880" points="521.45,-49.42 519,-42.42 516.55,-49.42 521.45,-49.42"/>
+</g>
+</g>
+</svg>
+</figure>
+<p>В вашем эскизе клиент стоит на пути от МИРА к супервайзеру. При системном событии сервер должен принять поручение и при закрытом десктопе. Клиент показывает вопросы, прогресс и результат. Если система прислала ссылку, ABOP загружает запись через разрешённый инструмент. Если сотрудник прислал файл, адаптер создаёт версию тех же входных данных.</p>
+<p>При одинаковых данных, полномочиях и версии сценария доступны одни и те же инструменты. Фактическое число вызовов может различаться, например когда документ уже приложен. Источник данных и канал обращения хранятся отдельно. MCP нужен только для соответствующих интеграций. Встроенные проверки и чтение Data Plane остаются доступными напрямую через общий механизм вызова.</p>
+<p>У каждого дела есть идентификатор, инициатор, организация, объект, версия входа, состояние, ожидаемый ответ и журнал. Системное событие получает назначенного ответственного. Если ответственного нет, поручение остаётся в очереди разбора. Ответ из чата продолжает исходное дело. При обращении в соседний отдел передаётся разрешённая версия артефакта через доску с указанием требуемого ответа.</p>
+<h2 id="pm">03 / Продукт · Стоит ли брать инициативу в работу?</h2>
+<p><a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/verticals/product/vertical.json">Пакет product 1.2.1</a> устанавливает три графа. В ростере ещё четыре исполнительские роли — планировщик ИИ-инфраструктуры, постановщик, аналитик и хранитель роадмапа. Отдельно предусмотрен супервайзер. <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/tests/test_vertical_product.py#L84">Тесты пакета</a> различают состав поставки и ростер.</p>
+<figure><svg width="611pt" height="537pt"
+ viewBox="0.00 0.00 611.00 537.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 533)">
+<title>G</title>
+<!-- a -->
+<g id="node1" class="node">
+<title>a</title>
+<path fill="white" stroke="#81a3b6" d="M158,-529C158,-529 12,-529 12,-529 6,-529 0,-523 0,-517 0,-517 0,-505 0,-505 0,-499 6,-493 12,-493 12,-493 158,-493 158,-493 164,-493 170,-499 170,-505 170,-505 170,-517 170,-517 170,-523 164,-529 158,-529"/>
+<text text-anchor="middle" x="85" y="-507.9" font-family="DejaVu Sans" font-size="12.00">МИРА или файл заявки</text>
+</g>
+<!-- c -->
+<g id="node3" class="node main">
+<title>c</title>
+<path fill="white" stroke="#81a3b6" d="M254.5,-468C254.5,-468 79.5,-468 79.5,-468 73.5,-468 67.5,-462 67.5,-456 67.5,-456 67.5,-444 67.5,-444 67.5,-438 73.5,-432 79.5,-432 79.5,-432 254.5,-432 254.5,-432 260.5,-432 266.5,-438 266.5,-444 266.5,-444 266.5,-456 266.5,-456 266.5,-462 260.5,-468 254.5,-468"/>
+<text text-anchor="middle" x="167" y="-446.9" font-family="DejaVu Sans" font-size="12.00">Заявка pm_intake · intake_id</text>
+</g>
+<!-- a&#45;&gt;c -->
+<g id="edge1" class="edge">
+<title>a&#45;&gt;c</title>
+<path fill="none" stroke="#456880" d="M108.72,-492.93C117.73,-486.45 128.1,-478.99 137.57,-472.17"/>
+<polygon fill="#456880" stroke="#456880" points="139.08,-474.1 143.34,-468.03 136.22,-470.13 139.08,-474.1"/>
+</g>
+<!-- b -->
+<g id="node2" class="node">
+<title>b</title>
+<path fill="white" stroke="#81a3b6" d="M301,-529C301,-529 199,-529 199,-529 193,-529 187,-523 187,-517 187,-517 187,-505 187,-505 187,-499 193,-493 199,-493 199,-493 301,-493 301,-493 307,-493 313,-499 313,-505 313,-505 313,-517 313,-517 313,-523 307,-529 301,-529"/>
+<text text-anchor="middle" x="250" y="-507.9" font-family="DejaVu Sans" font-size="12.00">Чат с гипотезой</text>
+</g>
+<!-- b&#45;&gt;c -->
+<g id="edge2" class="edge">
+<title>b&#45;&gt;c</title>
+<path fill="none" stroke="#456880" d="M225.99,-492.93C216.87,-486.45 206.38,-478.99 196.79,-472.17"/>
+<polygon fill="#456880" stroke="#456880" points="198.08,-470.09 190.95,-468.03 195.24,-474.08 198.08,-470.09"/>
+</g>
+<!-- d -->
+<g id="node4" class="node">
+<title>d</title>
+<path fill="white" stroke="#81a3b6" d="M286.5,-407C286.5,-407 47.5,-407 47.5,-407 41.5,-407 35.5,-401 35.5,-395 35.5,-395 35.5,-377 35.5,-377 35.5,-371 41.5,-365 47.5,-365 47.5,-365 286.5,-365 286.5,-365 292.5,-365 298.5,-371 298.5,-377 298.5,-377 298.5,-395 298.5,-395 298.5,-401 292.5,-407 286.5,-407"/>
+<text text-anchor="middle" x="167" y="-389.4" font-family="DejaVu Sans" font-size="12.00">Исследователь</text>
+<text text-anchor="middle" x="167" y="-376.4" font-family="DejaVu Sans" font-size="12.00">источники, рынок, JTBD, проверка ICP</text>
+</g>
+<!-- c&#45;&gt;d -->
+<g id="edge3" class="edge">
+<title>c&#45;&gt;d</title>
+<path fill="none" stroke="#456880" d="M167,-431.73C167,-426.39 167,-420.37 167,-414.51"/>
+<polygon fill="#456880" stroke="#456880" points="169.45,-414.25 167,-407.25 164.55,-414.25 169.45,-414.25"/>
+</g>
+<!-- e -->
+<g id="node5" class="node">
+<title>e</title>
+<path fill="white" stroke="#81a3b6" d="M263.5,-330C263.5,-330 70.5,-330 70.5,-330 64.5,-330 58.5,-324 58.5,-318 58.5,-318 58.5,-300 58.5,-300 58.5,-294 64.5,-288 70.5,-288 70.5,-288 263.5,-288 263.5,-288 269.5,-288 275.5,-294 275.5,-300 275.5,-300 275.5,-318 275.5,-318 275.5,-324 269.5,-330 263.5,-330"/>
+<text text-anchor="middle" x="167" y="-312.4" font-family="DejaVu Sans" font-size="12.00">Оценщик</text>
+<text text-anchor="middle" x="167" y="-299.4" font-family="DejaVu Sans" font-size="12.00">grill&#45;me → оценка → приоритет</text>
+</g>
+<!-- d&#45;&gt;e -->
+<g id="edge4" class="edge">
+<title>d&#45;&gt;e</title>
+<path fill="none" stroke="#456880" d="M167,-364.9C167,-356.41 167,-346.39 167,-337.25"/>
+<polygon fill="#456880" stroke="#456880" points="169.45,-337.15 167,-330.15 164.55,-337.15 169.45,-337.15"/>
+<text text-anchor="middle" x="206" y="-345" font-family="DejaVu Sans" font-size="10.00">pm_opportunity</text>
+</g>
+<!-- f -->
+<g id="node6" class="node ask">
+<title>f</title>
+<path fill="white" stroke="#81a3b6" d="M183.5,-253C183.5,-253 14.5,-253 14.5,-253 8.5,-253 2.5,-247 2.5,-241 2.5,-241 2.5,-223 2.5,-223 2.5,-217 8.5,-211 14.5,-211 14.5,-211 183.5,-211 183.5,-211 189.5,-211 195.5,-217 195.5,-223 195.5,-223 195.5,-241 195.5,-241 195.5,-247 189.5,-253 183.5,-253"/>
+<text text-anchor="middle" x="99" y="-235.4" font-family="DejaVu Sans" font-size="12.00">Владелец уточняет факты</text>
+<text text-anchor="middle" x="99" y="-222.4" font-family="DejaVu Sans" font-size="12.00">или останавливает оценку</text>
+</g>
+<!-- e&#45;&gt;f -->
+<g id="edge5" class="edge">
+<title>e&#45;&gt;f</title>
+<path fill="none" stroke="#456880" d="M110.98,-287.83C106.72,-284.46 102.94,-280.55 100,-276 96.98,-271.33 95.63,-265.73 95.24,-260.14"/>
+<polygon fill="#456880" stroke="#456880" points="97.69,-260.13 95.2,-253.14 92.79,-260.16 97.69,-260.13"/>
+<text text-anchor="middle" x="123" y="-268" font-family="DejaVu Sans" font-size="10.00">пробелы</text>
+</g>
+<!-- g -->
+<g id="node7" class="node">
+<title>g</title>
+<path fill="white" stroke="#81a3b6" d="M403.5,-253C403.5,-253 224.5,-253 224.5,-253 218.5,-253 212.5,-247 212.5,-241 212.5,-241 212.5,-223 212.5,-223 212.5,-217 218.5,-211 224.5,-211 224.5,-211 403.5,-211 403.5,-211 409.5,-211 415.5,-217 415.5,-223 415.5,-223 415.5,-241 415.5,-241 415.5,-247 409.5,-253 403.5,-253"/>
+<text text-anchor="middle" x="314" y="-235.4" font-family="DejaVu Sans" font-size="12.00">План инфраструктуры</text>
+<text text-anchor="middle" x="314" y="-222.4" font-family="DejaVu Sans" font-size="12.00">или согласованные затраты</text>
+</g>
+<!-- e&#45;&gt;g -->
+<g id="edge7" class="edge">
+<title>e&#45;&gt;g</title>
+<path fill="none" stroke="#456880" d="M206.39,-287.9C225.5,-278.15 248.56,-266.39 268.43,-256.25"/>
+<polygon fill="#456880" stroke="#456880" points="269.63,-258.39 274.75,-253.02 267.4,-254.02 269.63,-258.39"/>
+<text text-anchor="middle" x="288.5" y="-268" font-family="DejaVu Sans" font-size="10.00">порог пройден</text>
+</g>
+<!-- f&#45;&gt;e -->
+<g id="edge6" class="edge">
+<title>f&#45;&gt;e</title>
+<path fill="none" stroke="#456880" d="M133.13,-253.05C137.79,-256.66 142.25,-260.67 146,-265 150.14,-269.78 153.68,-275.53 156.61,-281.24"/>
+<polygon fill="#456880" stroke="#456880" points="154.54,-282.6 159.76,-287.87 158.96,-280.49 154.54,-282.6"/>
+<text text-anchor="middle" x="169.5" y="-268" font-family="DejaVu Sans" font-size="10.00">ответ</text>
+</g>
+<!-- h -->
+<g id="node8" class="node">
+<title>h</title>
+<path fill="white" stroke="#81a3b6" d="M426,-186C426,-186 202,-186 202,-186 196,-186 190,-180 190,-174 190,-174 190,-156 190,-156 190,-150 196,-144 202,-144 202,-144 426,-144 426,-144 432,-144 438,-150 438,-156 438,-156 438,-174 438,-174 438,-180 432,-186 426,-186"/>
+<text text-anchor="middle" x="314" y="-168.4" font-family="DejaVu Sans" font-size="12.00">Экономист</text>
+<text text-anchor="middle" x="314" y="-155.4" font-family="DejaVu Sans" font-size="12.00">стоимость вызовов → три сценария</text>
+</g>
+<!-- g&#45;&gt;h -->
+<g id="edge8" class="edge">
+<title>g&#45;&gt;h</title>
+<path fill="none" stroke="#456880" d="M314,-210.79C314,-205.34 314,-199.35 314,-193.57"/>
+<polygon fill="#456880" stroke="#456880" points="316.45,-193.42 314,-186.42 311.55,-193.42 316.45,-193.42"/>
+</g>
+<!-- i -->
+<g id="node9" class="node main">
+<title>i</title>
+<path fill="white" stroke="#81a3b6" d="M448.5,-109C448.5,-109 179.5,-109 179.5,-109 173.5,-109 167.5,-103 167.5,-97 167.5,-97 167.5,-79 167.5,-79 167.5,-73 173.5,-67 179.5,-67 179.5,-67 448.5,-67 448.5,-67 454.5,-67 460.5,-73 460.5,-79 460.5,-79 460.5,-97 460.5,-97 460.5,-103 454.5,-109 448.5,-109"/>
+<text text-anchor="middle" x="314" y="-91.4" font-family="DejaVu Sans" font-size="12.00">Решение владельца</text>
+<text text-anchor="middle" x="314" y="-78.4" font-family="DejaVu Sans" font-size="12.00">доказательства, баллы, экономика, риски</text>
+</g>
+<!-- h&#45;&gt;i -->
+<g id="edge9" class="edge">
+<title>h&#45;&gt;i</title>
+<path fill="none" stroke="#456880" d="M314,-143.9C314,-135.41 314,-125.39 314,-116.25"/>
+<polygon fill="#456880" stroke="#456880" points="316.45,-116.15 314,-109.15 311.55,-116.15 316.45,-116.15"/>
+<text text-anchor="middle" x="345.5" y="-124" font-family="DejaVu Sans" font-size="10.00">pm_scenario</text>
+</g>
+<!-- j -->
+<g id="node10" class="node">
+<title>j</title>
+<path fill="white" stroke="#81a3b6" d="M189.5,-42C189.5,-42 82.5,-42 82.5,-42 76.5,-42 70.5,-36 70.5,-30 70.5,-30 70.5,-12 70.5,-12 70.5,-6 76.5,0 82.5,0 82.5,0 189.5,0 189.5,0 195.5,0 201.5,-6 201.5,-12 201.5,-12 201.5,-30 201.5,-30 201.5,-36 195.5,-42 189.5,-42"/>
+<text text-anchor="middle" x="136" y="-24.4" font-family="DejaVu Sans" font-size="12.00">Доработать</text>
+<text text-anchor="middle" x="136" y="-11.4" font-family="DejaVu Sans" font-size="12.00">вернуть вопросы</text>
+</g>
+<!-- i&#45;&gt;j -->
+<g id="edge10" class="edge">
+<title>i&#45;&gt;j</title>
+<path fill="none" stroke="#456880" d="M259.14,-66.97C239.69,-59.86 217.66,-51.82 197.68,-44.52"/>
+<polygon fill="#456880" stroke="#456880" points="198.4,-42.18 190.98,-42.08 196.72,-46.78 198.4,-42.18"/>
+</g>
+<!-- k -->
+<g id="node11" class="node">
+<title>k</title>
+<path fill="white" stroke="#81a3b6" d="M397.5,-42C397.5,-42 230.5,-42 230.5,-42 224.5,-42 218.5,-36 218.5,-30 218.5,-30 218.5,-12 218.5,-12 218.5,-6 224.5,0 230.5,0 230.5,0 397.5,0 397.5,0 403.5,0 409.5,-6 409.5,-12 409.5,-12 409.5,-30 409.5,-30 409.5,-36 403.5,-42 397.5,-42"/>
+<text text-anchor="middle" x="314" y="-24.4" font-family="DejaVu Sans" font-size="12.00">Продолжить</text>
+<text text-anchor="middle" x="314" y="-11.4" font-family="DejaVu Sans" font-size="12.00">подготовить PRD и задачи</text>
+</g>
+<!-- i&#45;&gt;k -->
+<g id="edge11" class="edge">
+<title>i&#45;&gt;k</title>
+<path fill="none" stroke="#456880" d="M314,-66.79C314,-61.34 314,-55.35 314,-49.57"/>
+<polygon fill="#456880" stroke="#456880" points="316.45,-49.42 314,-42.42 311.55,-49.42 316.45,-49.42"/>
+</g>
+<!-- l -->
+<g id="node12" class="node">
+<title>l</title>
+<path fill="white" stroke="#81a3b6" d="M591,-42C591,-42 439,-42 439,-42 433,-42 427,-36 427,-30 427,-30 427,-12 427,-12 427,-6 433,0 439,0 439,0 591,0 591,0 597,0 603,-6 603,-12 603,-12 603,-30 603,-30 603,-36 597,-42 591,-42"/>
+<text text-anchor="middle" x="515" y="-24.4" font-family="DejaVu Sans" font-size="12.00">Остановить</text>
+<text text-anchor="middle" x="515" y="-11.4" font-family="DejaVu Sans" font-size="12.00">зафиксировать причину</text>
+</g>
+<!-- i&#45;&gt;l -->
+<g id="edge12" class="edge">
+<title>i&#45;&gt;l</title>
+<path fill="none" stroke="#456880" d="M375.95,-66.97C398.2,-59.77 423.43,-51.61 446.24,-44.24"/>
+<polygon fill="#456880" stroke="#456880" points="447.01,-46.56 452.91,-42.08 445.5,-41.9 447.01,-46.56"/>
+</g>
+</g>
+</svg>
+</figure>
+<table><tr><th>Исполнитель</th><th>Источники и инструменты</th><th>Контроль результата</th></tr>
+<tr><td><a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/verticals/product/scenarios/researcher.json">Исследователь</a></td><td>researcher → market-research → jtbd-formulator → icp-interviewer. data_get, web_search, web_reader, market_intel, open_data.</td><td>В pm_opportunity связываются разделы досье. Проверяем ссылки на факты. Симуляцию интервью маркируем отдельно от реальных интервью.</td></tr>
+<tr><td><a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/verticals/product/agent_body.json">Оценщик</a></td><td>grill-me → idea-scorer → idea-selector. Заявка, портфель, mira-calc с initiative_score и prioritize.</td><td>pm_assessment. При отсутствии расчёта возвращаем пробел. Порог продолжения задаёт владелец сценария.</td></tr>
+<tr><td><a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/verticals/product/scenarios/economist.json">Экономист</a></td><td>cost-estimator → unit-economics-checker. Нагрузка, тарифы, курс, затраты на инфраструктуру, mira-calc с unit_economics.</td><td>Три pm_scenario по одной заявке. Для каждой цифры доступны версия расчёта и допущения.</td></tr></table>
+<p><a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/verticals/product/recipes/product_intake.json">Рецепт заявки</a> читает каталог файлов. Наличие калькуляторов МИРА не подтверждает приём событий из интерфейса МИРА. <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/docs/PRODUCT_FAMILY_ARCHITECTURE.md#L154">Архитектура</a> описывает путь до решения, работу после него и обновление справочников. <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/docs/AI_PRODUCT_DEPARTMENT.md#L84">Пять примеров</a> включают исследование идеи, недельный отчёт, подготовку фичи, анализ конкурентов и обработку встречи. Это проектные сценарии. В трёх поставляемых графах конечный узел — PDF с подтверждением.</p>
+<aside><b>Карточка для продакта.</b> Если не подтверждён объём запросов, предлагаем «Запросить нагрузку у владельца» и «Пересчитать с допущением». После принятия инициативы появляются «Подготовить PRD» и «Собрать задачи». Создание задач в трекере доступно после просмотра списка.</aside>
+<h2 id="fin">04 / Бухгалтерия · Что не сходится за период?</h2>
+<p>В <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/verticals/finance/vertical.json">finance 1.0.0</a> уже есть пакет с зависимостью от audit1c, рецептами входящих файлов, OCR, разбора, сверки, приоритетов и правил исправления. В ростере finance сосуществуют бухгалтерия и закрытие, аудитор 1С, сверщик и другие финансовые роли. Для пилота достаточно выделить рабочую группу внутри finance и ограничить её сценарии и данные.</p>
+<figure><svg width="861pt" height="523pt"
+ viewBox="0.00 0.00 861.00 523.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 519)">
+<title>G</title>
+<!-- a -->
+<g id="node1" class="node">
+<title>a</title>
+<path fill="white" stroke="#81a3b6" d="M189,-512C189,-512 33,-512 33,-512 27,-512 21,-506 21,-500 21,-500 21,-488 21,-488 21,-482 27,-476 33,-476 33,-476 189,-476 189,-476 195,-476 201,-482 201,-488 201,-488 201,-500 201,-500 201,-506 195,-512 189,-512"/>
+<text text-anchor="middle" x="111" y="-490.9" font-family="DejaVu Sans" font-size="12.00">Выгрузка 1С + первичка</text>
+</g>
+<!-- c -->
+<g id="node3" class="node main">
+<title>c</title>
+<path fill="white" stroke="#81a3b6" d="M330.5,-448C330.5,-448 107.5,-448 107.5,-448 101.5,-448 95.5,-442 95.5,-436 95.5,-436 95.5,-418 95.5,-418 95.5,-412 101.5,-406 107.5,-406 107.5,-406 330.5,-406 330.5,-406 336.5,-406 342.5,-412 342.5,-418 342.5,-418 342.5,-436 342.5,-436 342.5,-442 336.5,-448 330.5,-448"/>
+<text text-anchor="middle" x="219" y="-430.4" font-family="DejaVu Sans" font-size="12.00">Подтвердить организацию, период</text>
+<text text-anchor="middle" x="219" y="-417.4" font-family="DejaVu Sans" font-size="12.00">и версию данных</text>
+</g>
+<!-- a&#45;&gt;c -->
+<g id="edge1" class="edge">
+<title>a&#45;&gt;c</title>
+<path fill="none" stroke="#456880" d="M139.38,-475.92C151.62,-468.55 166.16,-459.8 179.44,-451.81"/>
+<polygon fill="#456880" stroke="#456880" points="180.71,-453.91 185.44,-448.2 178.18,-449.71 180.71,-453.91"/>
+</g>
+<!-- b -->
+<g id="node2" class="node">
+<title>b</title>
+<path fill="white" stroke="#81a3b6" d="M426,-515C426,-515 230,-515 230,-515 224,-515 218,-509 218,-503 218,-503 218,-485 218,-485 218,-479 224,-473 230,-473 230,-473 426,-473 426,-473 432,-473 438,-479 438,-485 438,-485 438,-503 438,-503 438,-509 432,-515 426,-515"/>
+<text text-anchor="middle" x="328" y="-497.4" font-family="DejaVu Sans" font-size="12.00">Чат</text>
+<text text-anchor="middle" x="328" y="-484.4" font-family="DejaVu Sans" font-size="12.00">«Сверь ООО Альфа за ноябрь»</text>
+</g>
+<!-- b&#45;&gt;c -->
+<g id="edge2" class="edge">
+<title>b&#45;&gt;c</title>
+<path fill="none" stroke="#456880" d="M294.41,-472.97C283.11,-466.23 270.41,-458.66 258.69,-451.67"/>
+<polygon fill="#456880" stroke="#456880" points="259.94,-449.56 252.67,-448.08 257.43,-453.77 259.94,-449.56"/>
+</g>
+<!-- d -->
+<g id="node4" class="node ask">
+<title>d</title>
+<path fill="white" stroke="#81a3b6" d="M234,-368C234,-368 12,-368 12,-368 6,-368 0,-362 0,-356 0,-356 0,-344 0,-344 0,-338 6,-332 12,-332 12,-332 234,-332 234,-332 240,-332 246,-338 246,-344 246,-344 246,-356 246,-356 246,-362 240,-368 234,-368"/>
+<text text-anchor="middle" x="123" y="-346.9" font-family="DejaVu Sans" font-size="12.00">Запросить недостающий документ</text>
+</g>
+<!-- c&#45;&gt;d -->
+<g id="edge3" class="edge">
+<title>c&#45;&gt;d</title>
+<path fill="none" stroke="#456880" d="M136.08,-405.99C131.51,-402.59 127.4,-398.63 124,-394 120.18,-388.81 118.82,-382.24 118.7,-375.8"/>
+<polygon fill="#456880" stroke="#456880" points="121.17,-375.51 119.05,-368.4 116.27,-375.28 121.17,-375.51"/>
+<text text-anchor="middle" x="165" y="-386" font-family="DejaVu Sans" font-size="10.00">неполный ввод</text>
+</g>
+<!-- e -->
+<g id="node5" class="node">
+<title>e</title>
+<path fill="white" stroke="#81a3b6" d="M542.5,-371C542.5,-371 275.5,-371 275.5,-371 269.5,-371 263.5,-365 263.5,-359 263.5,-359 263.5,-341 263.5,-341 263.5,-335 269.5,-329 275.5,-329 275.5,-329 542.5,-329 542.5,-329 548.5,-329 554.5,-335 554.5,-341 554.5,-341 554.5,-359 554.5,-359 554.5,-365 548.5,-371 542.5,-371"/>
+<text text-anchor="middle" x="409" y="-353.4" font-family="DejaVu Sans" font-size="12.00">Сверщик</text>
+<text text-anchor="middle" x="409" y="-340.4" font-family="DejaVu Sans" font-size="12.00">проверки → причины → приоритет → отчёт</text>
+</g>
+<!-- c&#45;&gt;e -->
+<g id="edge5" class="edge">
+<title>c&#45;&gt;e</title>
+<path fill="none" stroke="#456880" d="M269.92,-405.9C295.15,-395.94 325.71,-383.88 351.76,-373.6"/>
+<polygon fill="#456880" stroke="#456880" points="352.66,-375.87 358.27,-371.02 350.86,-371.32 352.66,-375.87"/>
+</g>
+<!-- d&#45;&gt;c -->
+<g id="edge4" class="edge">
+<title>d&#45;&gt;c</title>
+<path fill="none" stroke="#456880" d="M186.3,-368.14C193.61,-372.11 200.43,-377 206,-383 210.12,-387.44 212.93,-393.14 214.86,-398.93"/>
+<polygon fill="#456880" stroke="#456880" points="212.5,-399.6 216.73,-405.69 217.23,-398.29 212.5,-399.6"/>
+</g>
+<!-- f -->
+<g id="node6" class="node">
+<title>f</title>
+<path fill="white" stroke="#81a3b6" d="M540.5,-304C540.5,-304 277.5,-304 277.5,-304 271.5,-304 265.5,-298 265.5,-292 265.5,-292 265.5,-280 265.5,-280 265.5,-274 271.5,-268 277.5,-268 277.5,-268 540.5,-268 540.5,-268 546.5,-268 552.5,-274 552.5,-280 552.5,-280 552.5,-292 552.5,-292 552.5,-298 546.5,-304 540.5,-304"/>
+<text text-anchor="middle" x="409" y="-282.9" font-family="DejaVu Sans" font-size="12.00">Проверка полноты и правил организации</text>
+</g>
+<!-- e&#45;&gt;f -->
+<g id="edge6" class="edge">
+<title>e&#45;&gt;f</title>
+<path fill="none" stroke="#456880" d="M409,-328.7C409,-323.14 409,-317.05 409,-311.29"/>
+<polygon fill="#456880" stroke="#456880" points="411.45,-311.23 409,-304.23 406.55,-311.23 411.45,-311.23"/>
+</g>
+<!-- g -->
+<g id="node7" class="node end">
+<title>g</title>
+<path fill="white" stroke="#81a3b6" d="M490.5,-243C490.5,-243 305.5,-243 305.5,-243 299.5,-243 293.5,-237 293.5,-231 293.5,-231 293.5,-213 293.5,-213 293.5,-207 299.5,-201 305.5,-201 305.5,-201 490.5,-201 490.5,-201 496.5,-201 502.5,-207 502.5,-213 502.5,-213 502.5,-231 502.5,-231 502.5,-237 496.5,-243 490.5,-243"/>
+<text text-anchor="middle" x="398" y="-225.4" font-family="DejaVu Sans" font-size="12.00">Нет расхождений</text>
+<text text-anchor="middle" x="398" y="-212.4" font-family="DejaVu Sans" font-size="12.00">предложить сохранить отчёт</text>
+</g>
+<!-- f&#45;&gt;g -->
+<g id="edge7" class="edge">
+<title>f&#45;&gt;g</title>
+<path fill="none" stroke="#456880" d="M405.94,-267.73C404.99,-262.39 403.92,-256.37 402.88,-250.51"/>
+<polygon fill="#456880" stroke="#456880" points="405.23,-249.71 401.59,-243.25 400.4,-250.57 405.23,-249.71"/>
+</g>
+<!-- h -->
+<g id="node8" class="node">
+<title>h</title>
+<path fill="white" stroke="#81a3b6" d="M776,-243C776,-243 532,-243 532,-243 526,-243 520,-237 520,-231 520,-231 520,-213 520,-213 520,-207 526,-201 532,-201 532,-201 776,-201 776,-201 782,-201 788,-207 788,-213 788,-213 788,-231 788,-231 788,-237 782,-243 776,-243"/>
+<text text-anchor="middle" x="654" y="-225.4" font-family="DejaVu Sans" font-size="12.00">Есть расхождения</text>
+<text text-anchor="middle" x="654" y="-212.4" font-family="DejaVu Sans" font-size="12.00">показать доказательства и основания</text>
+</g>
+<!-- f&#45;&gt;h -->
+<g id="edge8" class="edge">
+<title>f&#45;&gt;h</title>
+<path fill="none" stroke="#456880" d="M476.27,-267.98C504.47,-260.84 537.6,-252.46 567.57,-244.87"/>
+<polygon fill="#456880" stroke="#456880" points="568.53,-247.16 574.72,-243.06 567.33,-242.41 568.53,-247.16"/>
+</g>
+<!-- i -->
+<g id="node9" class="node">
+<title>i</title>
+<path fill="white" stroke="#81a3b6" d="M603.5,-176C603.5,-176 424.5,-176 424.5,-176 418.5,-176 412.5,-170 412.5,-164 412.5,-164 412.5,-146 412.5,-146 412.5,-140 418.5,-134 424.5,-134 424.5,-134 603.5,-134 603.5,-134 609.5,-134 615.5,-140 615.5,-146 615.5,-146 615.5,-164 615.5,-164 615.5,-170 609.5,-176 603.5,-176"/>
+<text text-anchor="middle" x="514" y="-158.4" font-family="DejaVu Sans" font-size="12.00">Подготовить письмо</text>
+<text text-anchor="middle" x="514" y="-145.4" font-family="DejaVu Sans" font-size="12.00">по отсутствующей первичке</text>
+</g>
+<!-- h&#45;&gt;i -->
+<g id="edge9" class="edge">
+<title>h&#45;&gt;i</title>
+<path fill="none" stroke="#456880" d="M610.85,-200.97C595.95,-194.05 579.13,-186.24 563.74,-179.1"/>
+<polygon fill="#456880" stroke="#456880" points="564.63,-176.8 557.25,-176.08 562.56,-181.25 564.63,-176.8"/>
+</g>
+<!-- j -->
+<g id="node10" class="node">
+<title>j</title>
+<path fill="white" stroke="#81a3b6" d="M841,-176C841,-176 645,-176 645,-176 639,-176 633,-170 633,-164 633,-164 633,-146 633,-146 633,-140 639,-134 645,-134 645,-134 841,-134 841,-134 847,-134 853,-140 853,-146 853,-146 853,-164 853,-164 853,-170 847,-176 841,-176"/>
+<text text-anchor="middle" x="743" y="-158.4" font-family="DejaVu Sans" font-size="12.00">Подготовить задачи</text>
+<text text-anchor="middle" x="743" y="-145.4" font-family="DejaVu Sans" font-size="12.00">по подтверждённым находкам</text>
+</g>
+<!-- h&#45;&gt;j -->
+<g id="edge10" class="edge">
+<title>h&#45;&gt;j</title>
+<path fill="none" stroke="#456880" d="M681.67,-200.79C690.46,-194.37 700.28,-187.2 709.44,-180.51"/>
+<polygon fill="#456880" stroke="#456880" points="711.14,-182.3 715.34,-176.2 708.25,-178.35 711.14,-182.3"/>
+</g>
+<!-- k -->
+<g id="node11" class="node ask">
+<title>k</title>
+<path fill="white" stroke="#81a3b6" d="M755.5,-109C755.5,-109 500.5,-109 500.5,-109 494.5,-109 488.5,-103 488.5,-97 488.5,-97 488.5,-79 488.5,-79 488.5,-73 494.5,-67 500.5,-67 500.5,-67 755.5,-67 755.5,-67 761.5,-67 767.5,-73 767.5,-79 767.5,-79 767.5,-97 767.5,-97 767.5,-103 761.5,-109 755.5,-109"/>
+<text text-anchor="middle" x="628" y="-91.4" font-family="DejaVu Sans" font-size="12.00">Бухгалтер проверяет адресата и состав</text>
+<text text-anchor="middle" x="628" y="-78.4" font-family="DejaVu Sans" font-size="12.00">подтверждает выбранные действия</text>
+</g>
+<!-- i&#45;&gt;k -->
+<g id="edge11" class="edge">
+<title>i&#45;&gt;k</title>
+<path fill="none" stroke="#456880" d="M549.13,-133.97C560.94,-127.23 574.23,-119.66 586.49,-112.67"/>
+<polygon fill="#456880" stroke="#456880" points="587.92,-114.67 592.79,-109.08 585.49,-110.42 587.92,-114.67"/>
+</g>
+<!-- j&#45;&gt;k -->
+<g id="edge12" class="edge">
+<title>j&#45;&gt;k</title>
+<path fill="none" stroke="#456880" d="M707.56,-133.97C695.64,-127.23 682.24,-119.66 669.88,-112.67"/>
+<polygon fill="#456880" stroke="#456880" points="670.82,-110.39 663.52,-109.08 668.41,-114.66 670.82,-110.39"/>
+</g>
+<!-- l -->
+<g id="node12" class="node end">
+<title>l</title>
+<path fill="white" stroke="#81a3b6" d="M770,-42C770,-42 486,-42 486,-42 480,-42 474,-36 474,-30 474,-30 474,-12 474,-12 474,-6 480,0 486,0 486,0 770,0 770,0 776,0 782,-6 782,-12 782,-12 782,-30 782,-30 782,-36 776,-42 770,-42"/>
+<text text-anchor="middle" x="628" y="-24.4" font-family="DejaVu Sans" font-size="12.00">Статус доставки и повторная сверка</text>
+<text text-anchor="middle" x="628" y="-11.4" font-family="DejaVu Sans" font-size="12.00">исправления проверяются по новым данным</text>
+</g>
+<!-- k&#45;&gt;l -->
+<g id="edge13" class="edge">
+<title>k&#45;&gt;l</title>
+<path fill="none" stroke="#456880" d="M628,-66.79C628,-61.34 628,-55.35 628,-49.57"/>
+<polygon fill="#456880" stroke="#456880" points="630.45,-49.42 628,-42.42 625.55,-49.42 630.45,-49.42"/>
+</g>
+</g>
+</svg>
+</figure>
+<p><a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/verticals/finance/agent_body.json">Граф сверщика</a> содержит audit1c-checks → audit1c-root-cause → audit1c-rank → sverka-report → PDF. Источники включают doc1c, ref1c и первичку. Инструменты audit1c_graph и audit1c_checks анализируют связи документов и расхождения. Способ устранения зависит от правил конкретной организации. В целевой карточке нужны документ, основание, версия правила и ответственное лицо.</p>
+<aside><b>Карточка для бухгалтера.</b> При неполной выгрузке показываем «Запросить данные» и блокируем вывод «Расхождений нет». Если сверка завершена, отдельно показываем «Запросить первичку» и «Создать задачи по подтверждённым расхождениям». Статусы «Письмо отправлено» и «Расхождение устранено» проверяются независимо. Запись проводок в пилот не входит.</aside><h2 id="act">05 / Как запоминать действия</h2>
+<p><a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/desktop/ui/core/wire113.js#L296">Викторина</a> разбирает текст «Вопрос N из M», <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/desktop/ui/core/wire113.js#L3909">клик</a> отправляет букву и текст ответа. <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/server/choice_store.py">Журнал выбора</a> помогает при подборе навыков, <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/server/prefs_store.py">личные настройки</a> хранят шаблоны и предпочтения десктопа. Для повторяемых действий нужен устойчивый идентификатор варианта.</p>
+<figure><svg width="531pt" height="527pt"
+ viewBox="0.00 0.00 531.00 527.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 523)">
+<title>G</title>
+<!-- a -->
+<g id="node1" class="node main">
+<title>a</title>
+<path fill="white" stroke="#81a3b6" d="M253.5,-519C253.5,-519 105.5,-519 105.5,-519 99.5,-519 93.5,-513 93.5,-507 93.5,-507 93.5,-495 93.5,-495 93.5,-489 99.5,-483 105.5,-483 105.5,-483 253.5,-483 253.5,-483 259.5,-483 265.5,-489 265.5,-495 265.5,-495 265.5,-507 265.5,-507 265.5,-513 259.5,-519 253.5,-519"/>
+<text text-anchor="middle" x="179.5" y="-497.9" font-family="DejaVu Sans" font-size="12.00">Результат и его версия</text>
+</g>
+<!-- b -->
+<g id="node2" class="node">
+<title>b</title>
+<path fill="white" stroke="#81a3b6" d="M312.5,-458C312.5,-458 46.5,-458 46.5,-458 40.5,-458 34.5,-452 34.5,-446 34.5,-446 34.5,-428 34.5,-428 34.5,-422 40.5,-416 46.5,-416 46.5,-416 312.5,-416 312.5,-416 318.5,-416 324.5,-422 324.5,-428 324.5,-428 324.5,-446 324.5,-446 324.5,-452 318.5,-458 312.5,-458"/>
+<text text-anchor="middle" x="179.5" y="-440.4" font-family="DejaVu Sans" font-size="12.00">Действия сценария ∩ условия результата</text>
+<text text-anchor="middle" x="179.5" y="-427.4" font-family="DejaVu Sans" font-size="12.00">∩ права ∩ доступные коннекторы</text>
+</g>
+<!-- a&#45;&gt;b -->
+<g id="edge1" class="edge">
+<title>a&#45;&gt;b</title>
+<path fill="none" stroke="#456880" d="M179.5,-482.73C179.5,-477.39 179.5,-471.37 179.5,-465.51"/>
+<polygon fill="#456880" stroke="#456880" points="181.95,-465.25 179.5,-458.25 177.05,-465.25 181.95,-465.25"/>
+</g>
+<!-- d -->
+<g id="node4" class="node">
+<title>d</title>
+<path fill="white" stroke="#81a3b6" d="M291.5,-391C291.5,-391 67.5,-391 67.5,-391 61.5,-391 55.5,-385 55.5,-379 55.5,-379 55.5,-361 55.5,-361 55.5,-355 61.5,-349 67.5,-349 67.5,-349 291.5,-349 291.5,-349 297.5,-349 303.5,-355 303.5,-361 303.5,-361 303.5,-379 303.5,-379 303.5,-385 297.5,-391 291.5,-391"/>
+<text text-anchor="middle" x="179.5" y="-373.4" font-family="DejaVu Sans" font-size="12.00">Викторина или кнопки на карточке</text>
+<text text-anchor="middle" x="179.5" y="-360.4" font-family="DejaVu Sans" font-size="12.00">выбор действия либо завершение</text>
+</g>
+<!-- b&#45;&gt;d -->
+<g id="edge2" class="edge">
+<title>b&#45;&gt;d</title>
+<path fill="none" stroke="#456880" d="M179.5,-415.79C179.5,-410.34 179.5,-404.35 179.5,-398.57"/>
+<polygon fill="#456880" stroke="#456880" points="181.95,-398.42 179.5,-391.42 177.05,-398.42 181.95,-398.42"/>
+</g>
+<!-- c -->
+<g id="node3" class="node">
+<title>c</title>
+<path fill="white" stroke="#81a3b6" d="M203,-247C203,-247 12,-247 12,-247 6,-247 0,-241 0,-235 0,-235 0,-217 0,-217 0,-211 6,-205 12,-205 12,-205 203,-205 203,-205 209,-205 215,-211 215,-217 215,-217 215,-235 215,-235 215,-241 209,-247 203,-247"/>
+<text text-anchor="middle" x="107.5" y="-229.4" font-family="DejaVu Sans" font-size="12.00">Личное предпочтение</text>
+<text text-anchor="middle" x="107.5" y="-216.4" font-family="DejaVu Sans" font-size="12.00">только порядок предложений</text>
+</g>
+<!-- c&#45;&gt;d -->
+<g id="edge3" class="edge">
+<title>c&#45;&gt;d</title>
+<path fill="none" stroke="#456880" d="M96.78,-247.09C87.31,-267.84 77.07,-300.41 91.5,-324 96.57,-332.28 103.69,-339.1 111.72,-344.7"/>
+<polygon fill="#456880" stroke="#456880" points="110.8,-347.02 118.01,-348.75 113.45,-342.9 110.8,-347.02"/>
+</g>
+<!-- e -->
+<g id="node5" class="node">
+<title>e</title>
+<path fill="white" stroke="#81a3b6" d="M246.5,-324C246.5,-324 112.5,-324 112.5,-324 106.5,-324 100.5,-318 100.5,-312 100.5,-312 100.5,-294 100.5,-294 100.5,-288 106.5,-282 112.5,-282 112.5,-282 246.5,-282 246.5,-282 252.5,-282 258.5,-288 258.5,-294 258.5,-294 258.5,-312 258.5,-312 258.5,-318 252.5,-324 246.5,-324"/>
+<text text-anchor="middle" x="179.5" y="-306.4" font-family="DejaVu Sans" font-size="12.00">Запомнить выбор</text>
+<text text-anchor="middle" x="179.5" y="-293.4" font-family="DejaVu Sans" font-size="12.00">для такого сценария</text>
+</g>
+<!-- d&#45;&gt;e -->
+<g id="edge4" class="edge">
+<title>d&#45;&gt;e</title>
+<path fill="none" stroke="#456880" stroke-dasharray="5,2" d="M179.5,-348.79C179.5,-343.34 179.5,-337.35 179.5,-331.57"/>
+<polygon fill="#456880" stroke="#456880" points="181.95,-331.42 179.5,-324.42 177.05,-331.42 181.95,-331.42"/>
+</g>
+<!-- f -->
+<g id="node6" class="node">
+<title>f</title>
+<path fill="white" stroke="#81a3b6" d="M496,-324C496,-324 287,-324 287,-324 281,-324 275,-318 275,-312 275,-312 275,-294 275,-294 275,-288 281,-282 287,-282 287,-282 496,-282 496,-282 502,-282 508,-288 508,-294 508,-294 508,-312 508,-312 508,-318 502,-324 496,-324"/>
+<text text-anchor="middle" x="391.5" y="-306.4" font-family="DejaVu Sans" font-size="12.00">Сформировать черновик</text>
+<text text-anchor="middle" x="391.5" y="-293.4" font-family="DejaVu Sans" font-size="12.00">адресат, содержимое, вложения</text>
+</g>
+<!-- d&#45;&gt;f -->
+<g id="edge6" class="edge">
+<title>d&#45;&gt;f</title>
+<path fill="none" stroke="#456880" d="M244.84,-348.97C268.41,-341.74 295.15,-333.54 319.28,-326.14"/>
+<polygon fill="#456880" stroke="#456880" points="320.04,-328.47 326.01,-324.08 318.6,-323.79 320.04,-328.47"/>
+</g>
+<!-- e&#45;&gt;c -->
+<g id="edge5" class="edge">
+<title>e&#45;&gt;c</title>
+<path fill="none" stroke="#456880" stroke-dasharray="5,2" d="M160.21,-281.9C151.49,-272.82 141.09,-261.99 131.85,-252.36"/>
+<polygon fill="#456880" stroke="#456880" points="133.46,-250.51 126.85,-247.15 129.93,-253.9 133.46,-250.51"/>
+<text text-anchor="middle" x="194.5" y="-262" font-family="DejaVu Sans" font-size="10.00">в следующий раз</text>
+</g>
+<!-- g -->
+<g id="node7" class="node ask">
+<title>g</title>
+<path fill="white" stroke="#81a3b6" d="M505.5,-244C505.5,-244 277.5,-244 277.5,-244 271.5,-244 265.5,-238 265.5,-232 265.5,-232 265.5,-220 265.5,-220 265.5,-214 271.5,-208 277.5,-208 277.5,-208 505.5,-208 505.5,-208 511.5,-208 517.5,-214 517.5,-220 517.5,-220 517.5,-232 517.5,-232 517.5,-238 511.5,-244 505.5,-244"/>
+<text text-anchor="middle" x="391.5" y="-222.9" font-family="DejaVu Sans" font-size="12.00">Подтверждение конкретной версии</text>
+</g>
+<!-- f&#45;&gt;g -->
+<g id="edge7" class="edge">
+<title>f&#45;&gt;g</title>
+<path fill="none" stroke="#456880" d="M391.5,-281.9C391.5,-272.5 391.5,-261.22 391.5,-251.33"/>
+<polygon fill="#456880" stroke="#456880" points="393.95,-251.1 391.5,-244.1 389.05,-251.1 393.95,-251.1"/>
+</g>
+<!-- h -->
+<g id="node8" class="node">
+<title>h</title>
+<path fill="white" stroke="#81a3b6" d="M503,-180C503,-180 280,-180 280,-180 274,-180 268,-174 268,-168 268,-168 268,-150 268,-150 268,-144 274,-138 280,-138 280,-138 503,-138 503,-138 509,-138 515,-144 515,-150 515,-150 515,-168 515,-168 515,-174 509,-180 503,-180"/>
+<text text-anchor="middle" x="391.5" y="-162.4" font-family="DejaVu Sans" font-size="12.00">Повторная проверка прав и версии</text>
+<text text-anchor="middle" x="391.5" y="-149.4" font-family="DejaVu Sans" font-size="12.00">защита от дублей</text>
+</g>
+<!-- g&#45;&gt;h -->
+<g id="edge8" class="edge">
+<title>g&#45;&gt;h</title>
+<path fill="none" stroke="#456880" d="M391.5,-207.92C391.5,-201.73 391.5,-194.58 391.5,-187.71"/>
+<polygon fill="#456880" stroke="#456880" points="393.95,-187.43 391.5,-180.43 389.05,-187.43 393.95,-187.43"/>
+</g>
+<!-- i -->
+<g id="node9" class="node end">
+<title>i</title>
+<path fill="white" stroke="#81a3b6" d="M498.5,-113C498.5,-113 284.5,-113 284.5,-113 278.5,-113 272.5,-107 272.5,-101 272.5,-101 272.5,-89 272.5,-89 272.5,-83 278.5,-77 284.5,-77 284.5,-77 498.5,-77 498.5,-77 504.5,-77 510.5,-83 510.5,-89 510.5,-89 510.5,-101 510.5,-101 510.5,-107 504.5,-113 498.5,-113"/>
+<text text-anchor="middle" x="391.5" y="-91.9" font-family="DejaVu Sans" font-size="12.00">Коннектор → внешний ID и статус</text>
+</g>
+<!-- h&#45;&gt;i -->
+<g id="edge9" class="edge">
+<title>h&#45;&gt;i</title>
+<path fill="none" stroke="#456880" d="M391.5,-137.7C391.5,-132.14 391.5,-126.05 391.5,-120.29"/>
+<polygon fill="#456880" stroke="#456880" points="393.95,-120.23 391.5,-113.23 389.05,-120.23 393.95,-120.23"/>
+</g>
+<!-- j -->
+<g id="node10" class="node ask">
+<title>j</title>
+<path fill="white" stroke="#81a3b6" d="M511,-42C511,-42 272,-42 272,-42 266,-42 260,-36 260,-30 260,-30 260,-12 260,-12 260,-6 266,0 272,0 272,0 511,0 511,0 517,0 523,-6 523,-12 523,-12 523,-30 523,-30 523,-36 517,-42 511,-42"/>
+<text text-anchor="middle" x="391.5" y="-24.4" font-family="DejaVu Sans" font-size="12.00">Результат неизвестен</text>
+<text text-anchor="middle" x="391.5" y="-11.4" font-family="DejaVu Sans" font-size="12.00">сначала проверить внешнюю систему</text>
+</g>
+<!-- i&#45;&gt;j -->
+<g id="edge10" class="edge">
+<title>i&#45;&gt;j</title>
+<path fill="none" stroke="#456880" d="M391.5,-76.94C391.5,-68.67 391.5,-58.54 391.5,-49.23"/>
+<polygon fill="#456880" stroke="#456880" points="393.95,-49.01 391.5,-42.01 389.05,-49.01 393.95,-49.01"/>
+<text text-anchor="middle" x="416" y="-57" font-family="DejaVu Sans" font-size="10.00">тайм&#45;аут</text>
+</g>
+</g>
+</svg>
+</figure>
+<p><b>Первый раз.</b> «Что подготовить по итогам встречи?» Варианты — задачи по договорённостям, письмо участникам, оба черновика, только протокол. Флажок «Предлагать этот вариант для следующих встреч проекта» выключен по умолчанию. Свободный ответ можно сопоставить с разрешённым действием или сохранить как пожелание.</p>
+<p><b>Повторно.</b> При совпадении условий показываем «Обычно вы готовите задачи и письмо. Подготовить оба?» Рядом доступны «Изменить» и «Забыть». Не задаём вопрос при единственном варианте. Запоминание адресатов и копирование содержимого прошлого дела по умолчанию выключены.</p>
+<p><b>Хранение.</b> Отдельно сохраняем ответы по делу, личные настройки предложений и квитанции исполнения. Ключ предпочтения включает tenant, user, department, project или client, scenario, совместимую версию и класс результата. Значение — список action_id, дата и срок действия. Утверждение привязано к версии результата, получателю и хешу содержимого. Изменение любого из них требует нового подтверждения.</p>
+<h2 id="pack">06 / Шаблон нового отдела</h2>
+<p>Предлагаемое расширение манифеста. Пример иллюстрирует контракт и потребует доработки установщика. Существующее поле «сценарии» сохраняется для совместимости.</p>
+<pre>department:
+  id: product
+  role_catalog: roles.yaml
+  bindings:
+    evidence.read: product_sources
+    tracker.create: redmine.issue.create
+  workflows:
+    - id: initiative.review
+      version: 1
+      owner_role: initiative-assessor
+      entry: [chat, system_event]
+      subject: {schema: pm_intake, key: intake_id}
+      scope: [tenant_id, project_id]
+      steps:
+        - id: discovery
+          requires: [pm_intake]
+          produces: [pm_opportunity]
+          check: sources_present
+        - id: assess
+          requires: [pm_opportunity, pm_intake]
+          produces: [pm_assessment]
+          check: calculation_verified
+      actions:
+        - id: create_tasks
+          when: decision_approved_and_tasks_ready
+          uses: tracker.create
+          preview: ticket_list
+          approval: per_payload
+      remember: suggestion_only</pre>
+<p>Это фрагмент с двумя шагами. Условие создания задач остаётся ложным до решения владельца и подготовки списка задач. Для бухгалтерии меняются предмет, обязательные поля, производители результатов, правила проверки и привязки инструментов. Общий механизм остаётся прежним.</p>
+<table><tr><th>Что заполняет методолог</th><th>Что проверяет платформа при публикации</th></tr>
+<tr><td>Название результата, потребитель, успешный исход и остановка</td><td>У каждого пути есть конечный статус или ответственный за вопрос.</td></tr>
+<tr><td>Входы, идентификатор предмета, источник, допустимая давность</td><td>Оба входа приводятся к одной схеме. Область данных проверяется до чтения.</td></tr>
+<tr><td>Зависимости и типы результатов, критерии качества</td><td>Есть доступный исполнитель с совместимым контрактом. Нет циклов и пропущенных обязательных входов.</td></tr>
+<tr><td>Действия, условия, шаблоны и получатели</td><td>Есть разрешённая операция коннектора, известны схема параметров, способ подтверждения и проверка статуса.</td></tr>
+<tr><td>Вопросы и область запоминания</td><td>Ответ по делу не переносится между клиентами. Предпочтение не расширяет права.</td></tr></table>
+<p>Добавление отдела из существующих компонентов должно проходить без правки ядра. Новая интеграция, формула расчёта или сложное правило преобразования потребуют отдельной реализации и тестов. Подключать обработчики следует по зарегистрированному имени.</p>
+<h2 id="test">07 / Порядок внедрения и приёмка</h2>
+<ol><li><b>Два контрольных сценария.</b> Подключить «Оценить инициативу» и «Сверить период». Сохранить существующие графы. Выдать каждому делу стабильный ID и версию входа.</li>
+<li><b>Общий запуск.</b> Добавить нормализацию обоих входов, обязательные вопросы и возобновление. Подключить <a href="https://github.com/mkhlsokolenko-ai/abop/blob/b1603ee2dc223dfa0f5e42d12cf750fa9e5a533b/server/skill_contract.py">контракты навыков</a>. Проверять, что один граф не запущен несколько раз для одного набора входов.</li>
+<li><b>Выходные действия.</b> Ввести карточку результата, реестр разрешённых операций, предпросмотр, подтверждение и квитанции. Сначала проверить на Redmine и тестовой почте.</li>
+<li><b>Тиражирование.</b> Перенести описания ролей и сопоставления данных в пакеты. Проверить на третьем сценарии «Встреча → протокол → поручения» без изменений общего движка.</li></ol>
+<table><tr><th>Контрольный случай</th><th>Ожидаемое поведение</th></tr>
+<tr><td>Одинаковая заявка из чата и системы</td><td>При одинаковых правах совпадают версия сценария, доступные инструменты, требования к результату и действия. Повтор одного события не создаёт второе дело.</td></tr>
+<tr><td>Событие пришло при закрытом клиенте</td><td>Вопрос появляется у ответственного. Ответ возобновляет нужный шаг без повторного запуска готовых ветвей.</td></tr>
+<tr><td>Нет курса или расчёт не получен</td><td>Нет выдуманной экономики. Видны причина и способ дополнить данные.</td></tr>
+<tr><td>Сменился клиент или отозваны права</td><td>Старое предпочтение не раскрывает данные. Сервер отклоняет уже открытое действие при потере права.</td></tr>
+<tr><td>Письмо отправилось, трекер не ответил</td><td>Раздельные статусы. Проверяется внешний идентификатор или ключ операции. При неопределённости ручная сверка без повторной отправки.</td></tr>
+<tr><td>Поменяли агента, сохранив контракт</td><td>Сценарий проходит без правок интерфейса и зависимостей. Несовместимый граф блокируется при публикации.</td></tr></table>
+<p><b>Метрики пилота.</b> Доля дел с подтверждённым целевым исходом среди начатых, время до решения, доля повторных уточнений, доля принятых предложений, дубли внешних операций. Для продукта считать решения владельца, включая обоснованный отказ. Для бухгалтерии отдельно считать проверенные периоды и устранённые расхождения по повторным данным.</p></body></html>

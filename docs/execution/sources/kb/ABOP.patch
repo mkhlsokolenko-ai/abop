@@ -1,0 +1,848 @@
+diff --git a/ops/finance_coverage.py b/ops/finance_coverage.py
+new file mode 100644
+index 0000000..0b98d48
+--- /dev/null
++++ b/ops/finance_coverage.py
+@@ -0,0 +1,88 @@
++"""Offline reconciliation and strict pilot for allocation to ODDS lines. No external writes."""
++import argparse
++import hashlib
++import json
++from datetime import date
++from pathlib import Path
++
++
++def inventory(root, catalogs):
++    report = {"collections": {}, "norms": {}, "rules": [], "lines": []}
++    sizes = {}
++    for catalog in catalogs:
++        namespace, docs = catalog["collection"], catalog["documents"]
++        if namespace in report["collections"]:
++            raise ValueError("duplicate collection")
++        report["collections"][namespace] = {"documents": len(docs), "chunks": sum(d["chunks"] for d in docs)}
++        if namespace == "slava_audit1c_norms":
++            for doc in docs:
++                if doc["doc_id"] in sizes:
++                    raise ValueError("duplicate doc_id")
++                sizes[doc["doc_id"]] = doc.get("bytes")
++    for p in sorted((root / "verticals/audit1c/norms").glob("*.md")):
++        data = p.read_bytes()
++        n = sizes.get(p.name)
++        report["norms"][p.name] = {"sha256_local": hashlib.sha256(data).hexdigest(),
++                                   "local": len(data), "index": n, "status":
++                                   "unknown" if n is None else "size_only" if n == len(data) else "drift"}
++    report["unmatched_index_ids"] = sorted(set(sizes) - report["norms"].keys())
++    for vertical in ("finance", "audit1c"):
++        for p in sorted((root / "verticals" / vertical / "rules").glob("*.json")):
++            pack = json.loads(p.read_text(encoding="utf-8"))
++            for rule in pack["правила"]:
++                report["rules"].append({"pack": pack["id"], "version": pack.get("версия"),
++                    "code": rule["код"], "predicate": rule.get("предикат"),
++                    "citation": (rule.get("вывод") or {}).get("норма"), "verified": False})
++    lines = json.loads((root / "demo/oddc/lines.json").read_text(encoding="utf-8"))
++    report["lines"] = [{"id": x["id"], "type": x["вид"], "articles": x.get("статьи", [])} for x in lines]
++    if not report["norms"] or not report["rules"]:
++        raise ValueError("missing inputs")
++    return report
++
++
++def allocate(bundle):
++    """Trusted inputs from a reviewer and index exporter, integer kopecks, one period and one currency."""
++    rules = bundle["rules"]
++    start, end = (date.fromisoformat(bundle[k]) for k in ("start", "end"))
++    if start > end or not bundle["facts"]:
++        raise ValueError("empty period")
++    seen, totals, trace = set(), {}, []
++    for fact in bundle["facts"]:
++        day = date.fromisoformat(fact["date"])
++        if not (start <= day <= end) or fact["currency"] != "RUB":
++            raise ValueError("period or currency")
++        if not fact["id"] or fact["id"] in seen or type(fact["kopecks"]) is not int:
++            raise ValueError("invalid or duplicate fact")
++        seen.add(fact["id"])
++        if any(fact[k] not in bundle["accounts"] for k in ("debit", "credit")):
++            raise ValueError("unknown account")
++        matches = [r for r in rules if all(r[k] == fact[k] for k in ("debit", "credit", "article"))
++                   and date.fromisoformat(r["from"]) <= day <= date.fromisoformat(r["to"])
++                   and r["approved"] is True]
++        if len(matches) != 1:
++            raise ValueError("missing or ambiguous rule")
++        r = matches[0]
++        if not all(r[k] for k in ("id", "version", "section", "reviewer", "skill", "article", "doc_id")):
++            raise ValueError("incomplete provenance")
++        digest = bundle["indexed_sha256"][r["collection"]][r["doc_id"]]
++        if (len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest)
++                or digest != r["sha256"] or r["line"] not in bundle["lines"]):
++            raise ValueError("source changed or unknown line")
++        line = r["line"]
++        totals[line] = totals.get(line, 0) + fact["kopecks"]
++        trace.append({"fact": fact["id"], "kopecks": fact["kopecks"], "rule": r})
++    return {"kopecks_by_line": totals, "trace": trace}
++
++
++if __name__ == "__main__":
++    parser = argparse.ArgumentParser()
++    parser.add_argument("--root", type=Path, default=Path("."))
++    parser.add_argument("--bundle", type=Path)
++    parser.add_argument("catalog", nargs="*", type=Path)
++    args = parser.parse_args()
++    if bool(args.bundle) == bool(args.catalog):
++        parser.error("use --bundle or sLAVA document inventories")
++    def read(path):
++        return json.loads(path.read_text(encoding="utf-8"))
++    print(json.dumps(allocate(read(args.bundle)) if args.bundle else
++                     inventory(args.root, [read(p) for p in args.catalog]), ensure_ascii=False, indent=2))
+diff --git a/server/kb_access.py b/server/kb_access.py
+new file mode 100644
+index 0000000..3b2816b
+--- /dev/null
++++ b/server/kb_access.py
+@@ -0,0 +1,53 @@
++"""Read policy for ABOP family search. Personal KB and blackboard stay separate."""
++from fastapi import HTTPException
++
++from . import admin_store, slava, tenancy
++
++SHARED = frozenset({"slava_audit1c_norms", "slava_reglament_ru", "slava_pm_body",
++                    "slava_kd_norms", "slava_spravka", "slava_tz_reference", "outline",
++                    "slava_corpus2", "slava_baza_znanyi"})
++
++
++def supported():
++    return tenancy.текущий() == tenancy.ПО_УМОЛЧАНИЮ
++
++
++def key(family, collection):
++    return f"kb.read.v1:{family}:{collection}"
++
++
++def readable(family, config, *, graph=False):
++    if not family or family == "*":
++        return set()
++    result = {slava.fam_collection(family)}
++    if supported():
++        for name in SHARED:
++            rule = config.get(key(family, name))
++            if rule is True or (rule is None and graph and family == "management"
++                                and name == "slava_pm_body"):
++                result.add(name)
++    return result
++
++
++async def selection(gateway, names):
++    if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
++        raise HTTPException(422, "Ожидается список коллекций")
++    if not names:
++        return []
++    if not supported() or gateway.get("tier") not in ("M", "L"):
++        raise HTTPException(403, "Нужен шлюз M или L в основном контуре")
++    if not set(names) <= readable(gateway.get("department"), await admin_store.all()):
++        raise HTTPException(403, "Коллекция недоступна отделу")
++    return sorted(set(names))
++
++
++async def search(gid, department, collection, query):
++    config = await admin_store.all()
++    gw = next((g for g in config.get("mcpGateways", []) if g.get("id") == gid), {})
++    if (not supported() or gw.get("department") != department or gw.get("tier") not in ("M", "L")
++            or collection not in gw.get("knowledge", [])
++            or collection not in readable(department, config)):
++        raise PermissionError
++    if not query.strip() or len(query) > 2000:
++        raise ValueError
++    return await slava.query(collection, query.strip(), top_k=5, tenant="abop")
+diff --git a/server/mcp_server.py b/server/mcp_server.py
+index 278657f..07994dc 100644
+--- a/server/mcp_server.py
++++ b/server/mcp_server.py
+@@ -270,6 +270,27 @@ def собрать_шлюз(шлюз: dict):
+     gid = str(шлюз.get("id") or "")
+     mcp = FastMCP(имя)
+ 
++    if шлюз.get("knowledge") and тир in ("M", "L"):
++        @mcp.tool(name="knowledge_search", description="Поиск по базе отдела. Укажите collection и query")
++        async def knowledge_search(collection: str, query: str) -> str:
++            from . import access, kb_access
++            u, отказ, гейт = await _вызывающий(шлюз)
++            actor = u.get("name") or u.get("sub") or "unknown"
++            department = шлюз.get("department")
++            try:
++                if (отказ or not department or u.get("department") != department
++                        or not access.can_reach_family(u.get("department"), department)
++                        or collection not in шлюз["knowledge"]
++                        or (гейт is not None and not гейт.проверить(
++                            "abop-kb", "knowledge_search", audit=True).allow)):
++                    raise PermissionError
++                result = await kb_access.search(gid, department, collection, query)
++            except Exception:
++                _запись_журнала(gid, actor, "abop-kb", "knowledge_search", False, "поиск недоступен")
++                return _ответ({"error": "Проверьте доступ, индекс и запрос"})
++            _запись_журнала(gid, actor, "abop-kb", "knowledge_search", True)
++            return _ответ({"collection": collection, "result": result})
++
+     @mcp.tool(name="mcp_servers",
+               description="утверждённые MCP-серверы вашего шлюза: имя, ту́лы и цена контекста — "
+                           "вызов тулa через mcp_tool")
+diff --git a/server/rights/routes.py b/server/rights/routes.py
+index 3e99a38..9d0e10f 100644
+--- a/server/rights/routes.py
++++ b/server/rights/routes.py
+@@ -256,6 +256,8 @@ async def _catalog() -> dict[tuple[str, str], dict]:
+         scope = [str(x) for x in (s.get("scope") or [])]
+         add("system", s["id"], nm,
+             live={"on": True, "txt": f"{s.get('kind') or 'rest'} · " + ("область: " + ", ".join(scope) if scope else "всем")})
++    add("tool", "abop-kb", "Поиск по базам знаний отдела", items=["knowledge_search"],
++        live={"on": True, "txt": "доступ ограничен отделом и шлюзом"})
+     for s in await mcp_registry.all():
+         if s.get("status") != "approved":
+             continue  # черновик и отозванный — не ресурс, «Настроить» они не мусорят
+diff --git a/server/routes/families.py b/server/routes/families.py
+index 6bb6060..e0134c1 100644
+--- a/server/routes/families.py
++++ b/server/routes/families.py
+@@ -17,8 +17,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request
+ 
+ from cli import ape
+ 
+-from .. import access, audit_store, families_store, ika, slava
+-from ..deps import _uid_of, can_see_family, require_level, сквозной, user
++from .. import admin_store, kb_access, access, audit_store, families_store, ika, slava
++from ..deps import уровень_не_ниже, _uid_of, can_see_family, require_level, сквозной, user
+ 
+ router = APIRouter()
+ 
+@@ -34,7 +34,53 @@ async def family_collections(u: dict = Depends(user)) -> dict:
+         cols = await slava.collections()
+     except Exception as ex:  # noqa: BLE001
+         raise HTTPException(502, f"sLAVA недоступна: {ex}")
+-    return {"collections": cols, "department": u.get("department")}
++    dept = u.get("department")
++    manage = уровень_не_ниже(u, "admin") and kb_access.supported()
++    families = ([f["id"] for f in await families_store.all()] if manage else [dept])
++    config = await admin_store.all()
++    allowed = {f: kb_access.readable(f, config) for f in families if f and f != "*"}
++    rows = []
++    items = list(cols.get("collections") or [])
++    if manage:
++        missing = (set().union(*allowed.values()) & kb_access.SHARED) - {r.get("name") for r in items}
++        items.extend({"name": n, "missing": True} for n in sorted(missing))
++    for row in items:
++        name = row.get("name")
++        readers = sorted(f for f in allowed if name in allowed[f])
++        shared = name in kb_access.SHARED
++        if readers or (manage and shared):
++            rows.append({"name": name, "points": row.get("points", 0), "readers": readers,
++                         "editable": manage and shared, "missing": bool(row.get("missing")),
++                         "legacy": name == "slava_pm_body" and "management" in allowed
++                         and config.get(kb_access.key("management", name)) is None})
++    visible = {r["name"] for r in rows}
++    return {"collections": {"collections": rows,
++                            "active": [n for n in cols.get("active", []) if n in visible],
++                            "primary": cols.get("primary") if cols.get("primary") in visible else None},
++            "department": dept, "families": sorted(allowed), "supported": kb_access.supported(),
++            "scope": "family"}
++
++
++@router.put("/api/family/collections/read")
++async def collection_read(body: dict, u: dict = Depends(user)) -> dict:
++    require_level(u, "admin")
++    family, name, read = body.get("family"), body.get("collection"), body.get("read")
++    if not kb_access.supported():
++        raise HTTPException(403, "Только основной контур")
++    if (not isinstance(name, str) or name not in kb_access.SHARED or type(read) is not bool
++            or not isinstance(family, str) or family in ("", "*") or not await families_store.get(family)):
++        raise HTTPException(422, "Проверьте отдел, общий индекс и признак чтения")
++    if read:
++        try:
++            cols = await slava.collections()
++        except Exception:
++            raise HTTPException(503, "Каталог sLAVA недоступен")
++        if not any(r.get("name") == name for r in cols.get("collections", [])):
++            raise HTTPException(404, "Индекс не найден")
++    actor = u.get("name") or u.get("sub") or "dev"
++    await admin_store.save(kb_access.key(family, name), read, editor=actor)
++    await audit_store.record(actor, "knowledge.read.change", family, {"collection": name, "read": read})
++    return {"ok": True}
+ 
+ 
+ @router.post("/api/family/seed")
+@@ -169,7 +215,9 @@ async def family_query(body: dict, u: dict = Depends(user)) -> dict:
+         await access.audit_denial(u.get("name") or u.get("sub") or "dev", u.get("department"),
+                                   slava.fam_collection(family), "family.query", "отдел ≠ семья")
+         raise HTTPException(403, f"нет доступа к корпусу семьи «{family}» (изоляция знания)")
+-    col = slava.fam_collection(family)
++    col = str(body.get("collection") or slava.fam_collection(family))
++    if col not in kb_access.readable(family, await admin_store.all()):
++        raise HTTPException(403, "Нет доступа к индексу")
+     try:
+         res = await slava.query(col, q, top_k=int((body or {}).get("top_k") or 5), tenant="abop")
+     except Exception as ex:  # noqa: BLE001
+@@ -249,6 +297,9 @@ async def family_delete(fid: str, u: dict = Depends(user)) -> dict:
+     ok = await families_store.delete(fid)
+     if not ok:
+         raise HTTPException(400, "нельзя удалить (нет такой или встроенная семья)")
++    if kb_access.supported():
++        for name in kb_access.SHARED:
++            await admin_store.delete(kb_access.key(fid, name))
+     await audit_store.record(u.get("name") or u.get("sub") or "dev", "family.delete", fid, {})
+     return {"ok": True}
+ 
+diff --git a/server/routes/mcp_gateways.py b/server/routes/mcp_gateways.py
+index 697cebb..a2b39bd 100644
+--- a/server/routes/mcp_gateways.py
++++ b/server/routes/mcp_gateways.py
+@@ -23,7 +23,7 @@ from datetime import date, datetime, timedelta, timezone
+ 
+ from fastapi import APIRouter, Depends, HTTPException, Request
+ 
+-from .. import admin_store, audit_store, kc_admin, mcp_server
++from .. import kb_access, admin_store, audit_store, kc_admin, mcp_server
+ from ..deps import _LEVELS, require_level, user, уровень_не_ниже
+ 
+ router = APIRouter()
+@@ -97,11 +97,13 @@ async def gateway_create(body: dict, u: dict = Depends(user), request: Request =
+     шлюз = {"id": gid, "name": имя, "department": отдел, "tier": тир,
+             "created": datetime.now().isoformat(timespec="seconds"),
+             "createdBy": _кто(u)}
++    if "knowledge" in body:
++        шлюз["knowledge"] = await kb_access.selection(шлюз, body["knowledge"])
+     все.append(шлюз)
+     await admin_store.save("mcpGateways", все, editor=_кто(u))
+     mounted = await mcp_server.смонтировать_шлюз(request.app, шлюз) if request else False
+     await audit_store.record(_кто(u), "mcp.gateway.create", gid,
+-                             {"name": имя, "department": отдел, "tier": тир, "mounted": mounted},
++                             {"name": имя, "department": отдел, "tier": тир, "mounted": mounted, "knowledge": шлюз.get("knowledge", [])},
+                              severity="warn")
+     return {"gateway": шлюз, "mounted": mounted}
+ 
+@@ -206,6 +208,8 @@ async def gateway_tools(gid: str, body: dict, u: dict = Depends(user), request:
+                 raise HTTPException(422, f"тула «{т}» нет на сервере «{с}» (список — после discover)")
+             пары.append({"server": с, "tool": т})
+     шлюз = dict(шлюз)
++    if "knowledge" in body:
++        шлюз["knowledge"] = await kb_access.selection(шлюз, body["knowledge"])
+     if режим == "all":
+         шлюз.pop("tools", None)
+         шлюз.pop("tools_mode", None)
+@@ -227,7 +231,7 @@ async def gateway_tools(gid: str, body: dict, u: dict = Depends(user), request:
+         await mcp_server.смонтировать_шлюз(request.app, шлюз)
+     выбранный_режим = str(шлюз.get("tools_mode") or "all")
+     await audit_store.record(_кто(u), "mcp.bind" if выбранный_режим == "selected" else "mcp.unbind",
+-                             gid, {"tools": пары, "tools_mode": выбранный_режим,
++                             gid, {"knowledge": шлюз.get("knowledge", []), "tools": пары, "tools_mode": выбранный_режим,
+                                    "department": отдел}, severity="warn")
+     return {"gateway": шлюз, "tools_mode": выбранный_режим,
+             "наследует_отдел": выбранный_режим != "selected",
+diff --git a/server/run_exec.py b/server/run_exec.py
+index b8913d2..f31ff68 100644
+--- a/server/run_exec.py
++++ b/server/run_exec.py
+@@ -141,6 +141,7 @@ def _agent_knowledge_fn(agent: dict, actor: str):
+         корпуса.append((c.get("collection") or slava.fam_collection(c.get("family")),
+                         c.get("family"), int(c.get("top_k") or 4),
+                         str(n.get("title") or c.get("label") or "")))
++    explicit_sources = bool(корпуса)
+     if not корпуса and fam and fam != "*":
+         корпуса.append((slava.fam_collection(fam), fam, 4, ""))
+     if not корпуса:
+@@ -163,7 +164,15 @@ def _agent_knowledge_fn(agent: dict, actor: str):
+         # запрос из методики навыка (домен-релевантный) + сущности — иначе sLAVA отсекает по релевантности
+         q = ((hint or "")[:400] + " " + " ".join(entities)).strip() or f"нормы для {sid}"
+         куски = []
+-        for кол, _сем, k, подпись in разрешённые:
++        from . import admin_store, kb_access
++        allowed = kb_access.readable(fam, await admin_store.all(), graph=explicit_sources)
++        sources = list(разрешённые)
++        if not explicit_sources:
++            sources.extend((name, fam, 4, name) for name in sorted(allowed & kb_access.SHARED))
++        for кол, _сем, k, подпись in sources:
++            if кол not in allowed:
++                await access.audit_denial(actor, fam_key, кол, "knowledge", "индекс не выдан семье")
++                continue
+             if отказано:
+                 await access.audit_denial(actor, fam_key, отказано[0], "knowledge",
+                                           "семья без доступа к корпусу")
+diff --git a/tests/kb_gateway_ui.cjs b/tests/kb_gateway_ui.cjs
+new file mode 100644
+index 0000000..d69ef00
+--- /dev/null
++++ b/tests/kb_gateway_ui.cjs
+@@ -0,0 +1,32 @@
++// Run with Node from the repo root. No browser, package installation or server needed.
++const assert = require('node:assert/strict');
++const fs = require('node:fs');
++const src = fs.readFileSync('webapp/src/components/McpGateway.dc.html','utf8');
++assert.equal((src.match(/Подключение базы знаний/g)||[]).length,2);
++const js = src.split('<script data-dc-script')[1].split('</script>')[0].split('\n').slice(1).join('\n');
++class DCLogic {
++  constructor(props){this.props=props;}
++  setState(patch){Object.assign(this.state,patch);}
++}
++const Component = new Function('DCLogic','window','fetch',js+'\nreturn Component;')(DCLogic,{location:{origin:'https://test.invalid'}},()=>{throw Error('unexpected network')});
++const c = new Component({mg:{me:{level:'admin'}}});
++c._loadKbChoices = () => {};
++const index = 'slava_audit1c_norms';
++c.setState({myDept:'finance', kbCatalog:{supported:true,collections:{collections:[
++  {name:index,readers:['finance']}, {name:'other',readers:['audit']}
++]}}});
++c._openNewGw();
++assert.equal(c.render().kbChoices.length,1);
++c.render().kbChoices[0].fn();
++assert.deepEqual(c.state.draftKb,[index]);
++c._setDept({target:{value:'audit'}});
++assert.deepEqual(c.state.draftKb,[]);
++assert.match(c.render().kbChoices[0].label,/other/);
++c.render().tierOpts[0].fn();
++assert.equal(c.render().kbChoices.length,0);
++c.setState({drawer:'gw',sel:'g',gw:[{id:'g',name:'test',department:'finance',tier:'M',knowledge:[index]}]});
++c._ptab('edit');
++assert.deepEqual(c.state.draftKb,[index]);
++c.render().kbChoices[0].fn();
++assert.deepEqual(c.state.draftKb,[]);
++console.log('Gateway form OK');
+diff --git a/tests/test_finance_coverage_offline.py b/tests/test_finance_coverage_offline.py
+new file mode 100644
+index 0000000..23e2780
+--- /dev/null
++++ b/tests/test_finance_coverage_offline.py
+@@ -0,0 +1,40 @@
++"""Synthetic values only. These are not accounting recommendations."""
++import runpy
++import unittest
++from pathlib import Path
++
++allocate = runpy.run_path(str(Path(__file__).resolve().parents[1] / "ops/finance_coverage.py"))["allocate"]
++
++
++class Pilot(unittest.TestCase):
++    def setUp(self):
++        pair = dict(debit="test-A", credit="test-B", article="example")
++        rule = dict(pair, id="R", version=1, section="p1", reviewer="fixture", skill="demo",
++                    doc_id="n", collection="kb", sha256="a"*64, approved=True, line="L",
++                    to="2026-12-31", **{"from":"2026-01-01"})
++        self.b = dict(accounts=["test-A","test-B"], lines=["L"], rules=[rule],
++                      start="2026-01-01", end="2026-12-31", indexed_sha256={"kb":{"n":"a"*64}},
++                      facts=[dict(pair, id=str(i), date="2026-01-01", currency="RUB", kopecks=i)
++                             for i in [10,20]])
++
++    def test_exact(self):
++        result = allocate(self.b)
++        self.assertEqual(result["kopecks_by_line"], {"L":30})
++        self.assertEqual(len(result["trace"]), 2)
++
++    def test_boundary(self):
++        for delta in [{"id":"20"}, {"debit":"X"}, {"article":"?"}, {"date":"2027-01-01"},
++                      {"kopecks":0.1}, {"currency":"USD"}]:
++            with self.subTest(delta=delta), self.assertRaises(ValueError):
++                allocate(dict(self.b, facts=[dict(self.b["facts"][0], **delta), self.b["facts"][1]]))
++
++    def test_revision(self):
++        r = self.b["rules"][0]
++        for rules in [[], [r,r], [dict(r,sha256="b"*64)], [dict(r,approved=False)],
++                      [dict(r,to="2025-12-31")], [dict(r,line="unknown")]]:
++            with self.assertRaises(ValueError):
++                allocate(dict(self.b, rules=rules))
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/tests/test_kb_family_access.py b/tests/test_kb_family_access.py
+new file mode 100644
+index 0000000..ea16843
+--- /dev/null
++++ b/tests/test_kb_family_access.py
+@@ -0,0 +1,155 @@
++"""Isolated contract tests. Real route bodies with fake identity, persistence and search."""
++import ast
++import re
++import secrets
++import sys
++import types
++import unittest
++from datetime import datetime
++from pathlib import Path
++from unittest.mock import AsyncMock, patch
++
++from fastapi import HTTPException
++
++ROOT = Path(__file__).resolve().parents[1] / "server"
++INDEX = "slava_audit1c_norms"
++
++
++def load_functions(filename, names, context):
++    tree = ast.parse((ROOT / filename).read_text(encoding="utf-8"))
++    tree.body = [f for f in tree.body if getattr(f, "name", "") in names]
++    for f in tree.body:
++        f.decorator_list = []
++    exec(compile(tree, filename, "exec"), context)
++
++
++class KnowledgeAccess(unittest.IsolatedAsyncioTestCase):
++    def setUp(self):
++        pkg = types.ModuleType("kb_test_server")
++        pkg.__path__ = [str(ROOT)]
++        modules = patch.dict(sys.modules, {pkg.__name__: pkg})
++        modules.start()
++        self.addCleanup(modules.stop)
++        self.config = {}
++
++        async def save(key, value, editor):
++            self.config[key] = value
++
++        self.query = AsyncMock(return_value={"sources": [{"text": "test"}]})
++        pkg.admin_store = types.SimpleNamespace(all=AsyncMock(return_value=self.config), save=save)
++        pkg.tenancy = types.SimpleNamespace(текущий=lambda: "default", ПО_УМОЛЧАНИЮ="default")
++        cols = [INDEX, "slava_fam_finance", "slava_fam_audit", "slava_user_X", "dept_x"]
++        env = dict(re=re)
++        load_functions("slava.py", {"fam_collection"}, env)
++        pkg.slava = types.SimpleNamespace(query=self.query, fam_collection=env["fam_collection"],
++                                         collections=AsyncMock(return_value={
++                                             "collections": [{"name": n} for n in cols]}))
++        from kb_test_server import kb_access
++        self.kb = kb_access
++        self.user = {"department": "finance", "name": "reader"}
++        self.admin = dict(self.user, admin=True)
++
++        def require(u, level):
++            if level == "admin" and not u.get("admin"):
++                raise HTTPException(403)
++
++        self.env = dict(__package__=pkg.__name__, Depends=lambda _: None, user=None, Request=object,
++                        require_level=require, уровень_не_ниже=lambda u, l: u.get("admin"),
++                        access=types.SimpleNamespace(scope_key=lambda **k: "finance",
++                                                     audit_denial=AsyncMock(), can_reach_family=lambda a,b:a==b),
++                        families_store=types.SimpleNamespace(get=AsyncMock(return_value=True),
++                            all=AsyncMock(return_value=[{"id": "finance"}, {"id": "audit"}])),
++                        audit_store=types.SimpleNamespace(record=AsyncMock()), kb_access=kb_access,
++                        slava=pkg.slava, admin_store=pkg.admin_store, HTTPException=HTTPException,
++                        _ИМЯ=re.compile(".+"), ТИРЫ=("M","S","L"), secrets=secrets, datetime=datetime)
++        load_functions("routes/families.py", {"collection_read", "family_collections", "family_query"}, self.env)
++        load_functions("routes/mcp_gateways.py", {"_кто", "_шлюзы", "gateway_create", "gateway_tools"}, self.env)
++        load_functions("run_exec.py", {"_agent_knowledge_fn"}, self.env)
++        self.grant = dict(collection=INDEX, family="finance", read=True)
++        self.gateway = dict(name="Test", tier="M", department="finance", knowledge=[INDEX])
++
++    async def test_roles_and_visibility(self):
++        with self.assertRaises(HTTPException):
++            await self.env["collection_read"](self.grant, self.user)
++        for name in ("slava_fam_audit", "slava_user_X", "dept_x", "unknown"):
++            with self.assertRaises(HTTPException):
++                await self.env["collection_read"](dict(self.grant, collection=name), self.admin)
++        rows = (await self.env["family_collections"](self.user))["collections"]["collections"]
++        self.assertEqual([r["name"] for r in rows], ["slava_fam_finance"])
++
++    async def test_revoke_existing_gateway_and_agent(self):
++        await self.env["collection_read"](self.grant, self.admin)
++        gw = (await self.env["gateway_create"](self.gateway, self.admin))["gateway"]
++        run = self.env["_agent_knowledge_fn"]({"family": "finance"}, "u")
++        self.assertEqual(len(await run("cite", [])), 2)
++        await self.kb.search(gw["id"], "finance", INDEX, "test")
++        await self.env["collection_read"](dict(self.grant, read=False), self.admin)
++        self.query.reset_mock()
++        with self.assertRaises(PermissionError):
++            await self.kb.search(gw["id"], "finance", INDEX, "test")
++        self.assertEqual(len(await run("cite", [])), 1)
++        self.assertEqual(self.query.call_args.args[0], "slava_fam_finance")
++        self.assertEqual(self.query.await_count, 1)
++
++    async def test_forged_source(self):
++        for name in ("slava_fam_audit", "slava_user_X", INDEX):
++            node = {"kind": "source", "corpus": {"collection": name}}
++            run = self.env["_agent_knowledge_fn"]({"family":"finance","graph":{"nodes":[node]}}, "u")
++            self.assertEqual(await run("cite", []), [])
++            with self.assertRaises(HTTPException):
++                await self.env["family_query"](dict(self.grant, collection=name, query="q"), self.user)
++        self.query.assert_not_awaited()
++
++    async def test_clear_and_legacy_put(self):
++        await self.env["collection_read"](self.grant, self.admin)
++        gid = (await self.env["gateway_create"](self.gateway, self.admin))["gateway"]["id"]
++        update = self.env["gateway_tools"]
++        await update(gid, {"tools_mode":"all"}, self.admin)
++        await self.kb.search(gid, "finance", INDEX, "query")
++        await update(gid, {"tools_mode":"all","knowledge":[]}, self.admin)
++        with self.assertRaises(PermissionError):
++            await self.kb.search(gid, "finance", INDEX, "query")
++
++    async def test_gateway_tool(self):
++        class FakeMCP(dict):
++            def __init__(self, title):
++                super().__init__()
++
++            def tool(self, name, description):
++                return lambda fn: self.setdefault(name, fn)
++
++        sys.modules["fastmcp"] = types.SimpleNamespace(FastMCP=FakeMCP)
++        package = sys.modules[self.env["__package__"]]
++        package.mcp_registry = object()
++        package.access = self.env["access"]
++        auth = AsyncMock(return_value=(self.user, "", None))
++        self.env.update(_вызывающий=auth, _запись_журнала=lambda *a: None, _ответ=lambda x: x)
++        load_functions("mcp_server.py", {"собрать_шлюз", "_привязки"}, self.env)
++        build = self.env["собрать_шлюз"]
++        self.assertNotIn("knowledge_search", build(dict(self.gateway, knowledge=[])))
++        await self.env["collection_read"](self.grant, self.admin)
++        gw = (await self.env["gateway_create"](self.gateway, self.admin))["gateway"]
++        search = build(gw)["knowledge_search"]
++        self.assertIn("result", await search(INDEX, "q"))
++        gate = types.SimpleNamespace(проверить=lambda *a, **k: types.SimpleNamespace(allow=False))
++        auth.return_value = (self.user, "", gate)
++        self.assertIn("error", await search(INDEX, "q"))
++        auth.return_value = (self.user, "", None)
++        await self.env["collection_read"](dict(self.grant, read=False), self.admin)
++        self.assertIn("error", await search(INDEX, "q"))
++        self.query.assert_awaited_once()
++
++    async def test_scope_and_tier(self):
++        with self.assertRaises(HTTPException):
++            await self.kb.selection(self.gateway, [INDEX])
++        await self.env["collection_read"](self.grant, self.admin)
++        for changes in ({"tier":"S"}, {"department":"*"}, {"department":"audit"}):
++            with self.assertRaises(HTTPException):
++                await self.kb.selection(dict(self.gateway, **changes), [INDEX])
++        self.kb.tenancy.текущий = lambda: "other"
++        with self.assertRaises(HTTPException):
++            await self.kb.selection(self.gateway, [INDEX])
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/webapp/src/components/McpGateway.dc.html b/webapp/src/components/McpGateway.dc.html
+index 44fc52b..03bb155 100644
+--- a/webapp/src/components/McpGateway.dc.html
++++ b/webapp/src/components/McpGateway.dc.html
+@@ -317,7 +317,16 @@
+           </sc-for>
+         </div>
+         <sc-if value="{{ gCanEdit }}" hint-placeholder-val="{{ false }}">
+-        <div style="font-size: 11.5px; color: var(--w55); line-height: 1.5;">Имя, отдел и уровень фиксируются при создании — здесь меняются только режим и привязка инструментов (<code style="font-family: 'JetBrains Mono', monospace;">PUT /api/mcp/gateways/{gid}/tools</code>).</div>
++        <div style="font-size: 11.5px; color: var(--w55); line-height: 1.5;">Имя, отдел и уровень фиксируются при создании — здесь меняются базы знаний и инструменты (<code style="font-family: 'JetBrains Mono', monospace;">PUT /api/mcp/gateways/{gid}/tools</code>).</div>
++        <div style="display:flex;flex-direction:column;gap:8px;">
++          <h2 style="margin:0;font-size:17px;color:var(--ink);">Подключение базы знаний</h2>
++          <span style="font-size:12px;color:var(--w62);">{{ kbHint }}</span>
++          <div style="display:flex;gap:6px;flex-wrap:wrap;">
++            <sc-for list="{{ kbChoices }}" as="kb" hint-placeholder-count="2">
++              <button type="button" onClick="{{ kb.fn }}" style="padding:7px 10px;border-radius:8px;border:1px solid var(--w14);background:{{ kb.bg }};color:var(--ink);cursor:pointer;">{{ kb.label }}</button>
++            </sc-for>
++          </div>
++        </div>
+         <div style="display: flex; flex-direction: column; gap: 4px;">
+           <h2 style="margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -.25px; color: var(--ink);">Режим инструментов</h2>
+           <p style="margin: 0; font-size: 12.5px; color: var(--w55); line-height: 1.5;">Какие серверы доступны агентам отдела. Возможность запуска зависит от уровня шлюза.</p>
+@@ -397,6 +406,15 @@
+             </button>
+           </sc-for>
+         </div>
++        <div style="display:flex;flex-direction:column;gap:8px;">
++          <h2 style="margin:0;font-size:17px;color:var(--ink);">Подключение базы знаний</h2>
++          <span style="font-size:12px;color:var(--w62);">{{ kbHint }}</span>
++          <div style="display:flex;gap:6px;flex-wrap:wrap;">
++            <sc-for list="{{ kbChoices }}" as="kb" hint-placeholder-count="2">
++              <button type="button" onClick="{{ kb.fn }}" style="padding:7px 10px;border-radius:8px;border:1px solid var(--w14);background:{{ kb.bg }};color:var(--ink);cursor:pointer;">{{ kb.label }}</button>
++            </sc-for>
++          </div>
++        </div>
+         <div style="display: flex; flex-direction: column; gap: 4px;">
+           <h2 style="margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -.25px; color: var(--ink);">Инструменты</h2>
+           <p style="margin: 0; font-size: 12.5px; color: var(--w55); line-height: 1.5;">Какие серверы доступны агентам отдела. Возможность запуска зависит от уровня шлюза.</p>
+@@ -925,12 +943,18 @@ class Component extends DCLogic {
+     s = s || {};
+     return { id: s.id || '', title: s.title || '', url: s.url || '', transport: s.transport || 'http', auth_ref: s.auth_ref || '', scope: (s.scope || []).slice(), note: s.note || '', decnote: '', reason: '' };
+   }
++  _loadKbChoices() {
++    this.setState({ kbCatalog: null });
++    get('/api/family/collections').then(r => this.setState({ kbCatalog: r.ok ? r.j : {} }))
++      .catch(() => this.setState({ kbCatalog: {} }));
++  }
+   _openNewGw() {
++    this._loadKbChoices();
+     const canA = this._canAdmin(), my = this.state.myDept || '', depts = this.state.depts || [];
+     const firstDept = (depts[0] || {}).id || my || '';
+     const dept = canA ? (my || '*') : (my || firstDept);
+     const tier = (this.state.gs && this.state.gs.default_tier) || 'M';
+-    this.setState({ drawer: 'newgw', sel: '', ptab: 'get', f: { name: '', department: dept, tier }, draftMode: 'all', draftTools: [], tcOpen: {}, err: '', pending: '', secret: '' });
++    this.setState({ drawer: 'newgw', draftKb: [], sel: '', ptab: 'get', f: { name: '', department: dept, tier }, draftMode: 'all', draftTools: [], tcOpen: {}, err: '', pending: '', secret: '' });
+   }
+   _openNewSrv() {
+     this.setState({ drawer: 'newsrv', sel: '', ptab: 'get', f: this._srvF({}), err: '', pending: '', secret: '' });
+@@ -946,7 +970,7 @@ class Component extends DCLogic {
+     if (d === 'gw') {
+       if (t === 'edit') {
+         const g = this._gw(id);
+-        if (g) { p.draftMode = this._gwMode(g); p.draftTools = (g.tools || []).map(x => x.server + '|' + x.tool); p.tcOpen = {}; }
++        if (g) { this._loadKbChoices(); p.draftKb = (g.knowledge || []).slice(); p.draftMode = this._gwMode(g); p.draftTools = (g.tools || []).map(x => x.server + '|' + x.tool); p.tcOpen = {}; }
+       }
+     } else if (d === 'srv') {
+       if (t === 'edit') { const s = this._srv(id); if (s) p.f = this._srvF(s); }
+@@ -1013,14 +1037,14 @@ class Component extends DCLogic {
+     const v = e.target.value, ok = new Set();
+     this._visServers(v).forEach(s => (s.tools || []).forEach(t => ok.add(s.id + '|' + t.name)));
+     const nf = Object.assign({}, this.state.f); nf.department = v;
+-    this.setState({ f: nf, draftTools: (this.state.draftTools || []).filter(k => ok.has(k)), tcOpen: {}, err: '' });
++    this.setState({ f: nf, draftKb: [], draftTools: (this.state.draftTools || []).filter(k => ok.has(k)), tcOpen: {}, err: '' });
+   }
+   _createGw() {
+     const f = this.state.f, name = String(f.name || '').trim(), dept = String(f.department || '');
+     if (name.length < 2 || name.length > 120) { this.setState({ err: 'имя шлюза: 2–120 символов' }); return; }
+     if (!dept) { this.setState({ err: 'укажите отдел шлюза' }); return; }
+     const tier = f.tier || (this.state.gs || {}).default_tier || 'M';
+-    send('POST', '/api/mcp/gateways', { name, department: dept, tier }).then(r => {
++    send('POST', '/api/mcp/gateways', { name, department: dept, tier, knowledge: this.state.draftKb || [] }).then(r => {
+       if (!r.ok) { this.setState({ err: whyOf(r.j) }); return; }
+       const gid = String(((r.j || {}).gateway || {}).id || '');
+       const mode = this.state.draftMode === 'selected' ? 'selected' : 'all';
+@@ -1038,7 +1062,7 @@ class Component extends DCLogic {
+     const g = this._gw(this.state.sel); if (!g) return;
+     const mode = this.state.draftMode === 'selected' ? 'selected' : 'all';
+     const tools = mode === 'selected' ? this._toolsPayload() : [];
+-    send('PUT', '/api/mcp/gateways/' + encodeURIComponent(g.id) + '/tools', { tools_mode: mode, tools }).then(r => {
++    send('PUT', '/api/mcp/gateways/' + encodeURIComponent(g.id) + '/tools', { tools_mode: mode, tools, knowledge: this.state.draftKb || [] }).then(r => {
+       if (!r.ok) { this.setState({ err: whyOf(r.j) }); return; }
+       this.setState({ ptab: 'get', err: '', pending: '' });
+       this.loadAll(); this._loadJournal(g.id);
+@@ -1308,6 +1332,20 @@ class Component extends DCLogic {
+     /* ── шлюз: «Настроить» / новый шлюз (общие опции режима) ── */
+     const isGwForm = dGwEdit || dr === 'newgw';
+     const formDept = dr === 'newgw' ? String(f.department || '') : (g ? g.department : '');
++    const cat = st.kbCatalog, picked = st.draftKb || [];
++    const locked = !formDept || formDept === '*' || (dr === 'newgw' ? f.tier : (g || {}).tier) === 'S';
++    const available = locked || !cat || !cat.supported ? [] : ((cat.collections || {}).collections || [])
++      .filter(c => !c.missing && (c.readers || []).includes(formDept)).map(c => c.name);
++    const kbChoices = Array.from(new Set(available.concat(picked))).map(n => {
++      const on = picked.includes(n);
++      return { label: (on ? '✓ ' : '+ ') + n + (available.includes(n) || !cat ? '' : ' · снять'),
++        bg: on ? 'rgba(99,102,241,.24)' : 'var(--w4)',
++        fn: () => this.setState({ draftKb: on ? picked.filter(x => x !== n) : picked.concat(n) }) };
++    });
++    const kbHint = locked ? 'Выберите конкретный отдел и уровень M или L.' : !cat ? 'Загрузка…' :
++      !cat.collections ? 'Каталог недоступен. Сохранённые привязки показаны ниже.' :
++      !available.length ? 'Нет доступных баз. Проверьте раздел «Базы знаний» и контур.' :
++      'Поиск knowledge_search · выбрано ' + picked.length + '. Пустой выбор отключает поиск. Память отдела не передаётся.';
+     const formMode = dr === 'newgw' ? (st.draftMode || 'all') : (st.draftMode || 'all');
+     const visServers = this._visServers(formDept), visCount = this._visCount(formDept);
+     const boundN = formMode === 'selected' ? (st.draftTools || []).length : visCount;
+@@ -1317,7 +1355,7 @@ class Component extends DCLogic {
+     ].map(o => ({ title: o.title, desc: o.desc, fn: o.fn, bg: o.on ? 'rgba(99,102,241,.10)' : 'var(--w4)', bd: o.on ? 'rgba(129,140,248,.55)' : 'var(--w12)', dot: o.on ? '#818cf8' : 'var(--w30)', dotBg: o.on ? '#818cf8' : 'transparent' }));
+     const tierOpts = TIERS.map(t => {
+       const on = (f.tier || 'M') === t;
+-      return { title: 'Уровень ' + t + ' · ' + TIER_SHORT[t], desc: TIER_HINT[t], on, fn: () => { const nf = Object.assign({}, this.state.f); nf.tier = t; this.setState({ f: nf, err: '' }); }, bg: on ? 'rgba(99,102,241,.10)' : 'var(--w4)', bd: on ? 'rgba(129,140,248,.55)' : 'var(--w12)', dot: on ? '#818cf8' : 'var(--w30)', dotBg: on ? '#818cf8' : 'transparent' };
++      return { title: 'Уровень ' + t + ' · ' + TIER_SHORT[t], desc: TIER_HINT[t], on, fn: () => { const nf = Object.assign({}, this.state.f); nf.tier = t; this.setState({ f: nf, draftKb: t === "S" ? [] : this.state.draftKb, err: '' }); }, bg: on ? 'rgba(99,102,241,.10)' : 'var(--w4)', bd: on ? 'rgba(129,140,248,.55)' : 'var(--w12)', dot: on ? '#818cf8' : 'var(--w30)', dotBg: on ? '#818cf8' : 'transparent' };
+     });
+     const deptOptsGw = (() => {
+       const out = [];
+@@ -1442,7 +1480,7 @@ class Component extends DCLogic {
+       gInfo, gName: g ? (g.name || '') : '', gId: g ? g.id : '', gDeptName: this._deptName(formDept),
+       gCanEdit: !!(g && this._gwCanEdit(g)), gNoEdit: !!(g && !this._gwCanEdit(g)),
+       selMode, allMode: !selMode,
+-      modeOpts, tierOpts, deptOpts: deptOptsGw,
++      kbChoices, kbHint, modeOpts, tierOpts, deptOpts: deptOptsGw,
+       setName: this._sv('name'), setDept: (e) => this._setDept(e),
+       toolRows, toolCountN: boundN, visCount, visHas: visServers.length > 0, noVis: selMode && visServers.length === 0,
+       zeroWarn: selMode && visServers.length > 0 && boundN === 0,
+diff --git a/webapp/src/template.html b/webapp/src/template.html
+index ec868d7..21c8d8a 100644
+--- a/webapp/src/template.html
++++ b/webapp/src/template.html
+@@ -2232,6 +2232,7 @@
+                 <span style="width: 8px; height: 8px; border-radius: 9999px; background: {{ passStatusDot }};"></span>в проде: {{ passVersion }} · {{ passStatus }}
+               </span>
+               <span style="font-size: 13px; color: var(--w60);">участок «{{ passArea }}» · {{ passLiveText }}</span>
++              <span style="font-size:12px;color:var(--w72);">Базы знаний · {{ passKb }}</span>
+               <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--w38);">версии: {{ passVersionsText }}</span>
+               <div style="margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap;">
+                 <button sc-camel-on-click="{{ passPause }}" style="padding: 9px 14px; border: 1px solid var(--w14); border-radius: 9px; background: var(--w5); color: var(--ink); font-size: 12px; font-weight: 600;" style-hover="background: var(--w10);">Пауза</button>
+@@ -3271,7 +3272,7 @@
+ 
+             <!-- каталог корпусов: живой список коллекций sLAVA (points = векторы) -->
+             <div id="kb-catalog" style="display: flex; flex-direction: column; gap: 10px;">
+-              <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: var(--w62);">корпуса · что установке есть</span>
++              <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: var(--w62);">Индексы · доступ отделов на чтение</span>
+               <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px;">
+                 <sc-for list="{{ kbRows }}" as="c" hint-placeholder-count="24">
+                   <div style="padding: 16px 18px; border-radius: 14px; background: var(--w5); border: 1px solid var(--w10); display: flex; flex-direction: column; gap: 8px;">
+@@ -3282,6 +3283,12 @@
+                     </div>
+                     <div style="font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: var(--w45);">{{ c.subLine }}</div>
+                     <div style="font-family: 'JetBrains Mono', monospace; font-size: 11.5px; color: var(--w72);">{{ c.ptsLine }}</div>
++                    <span style="font-size:12px;color:var(--w72);">{{ c.readLine }}</span>
++                    <div style="display:flex;gap:6px;flex-wrap:wrap;">
++                      <sc-for list="{{ c.grants }}" as="grant" hint-placeholder-count="2">
++                        <button type="button" onClick="{{ grant.toggle }}" style="cursor:pointer;background:{{ grant.bg }};border:1px solid var(--w14);color:var(--ink);border-radius:8px;padding:6px 9px;">{{ grant.label }}</button>
++                      </sc-for>
++                    </div>
+                   </div>
+                 </sc-for>
+               </div>
+@@ -4724,6 +4731,7 @@ class Component extends DCLogic {
+       var list=d.agents||[]; if(!list.length){ self.setState({agentPassport:null}); return; }
+       fetch('/api/agents/'+encodeURIComponent(list[0].id)).then(function(r){return r.json();}).then(function(a){
+         var sk=((a.graph&&a.graph.nodes)||[]).filter(function(n){return n.kind==='skill';});
++        self.loadKb();
+         self.setState({agentPassport:{id:a.id,can_edit:(a.can_edit!==false),edit_scope:a.edit_scope||'',version:a.version,status:a.status,autonomy:a.autonomy_max,ceiling:c.autonomy||'A0',family:c.family,skills:sk.map(function(n){return n.skill;}),hitl:sk.filter(function(n){return n.hitl;}).length,nodes:(a.graph&&a.graph.nodes)||[],edges:(a.graph&&a.graph.edges)||[]}, ppVersions:list.map(function(x){return {id:x.id,version:x.version,status:x.status,autonomy_max:x.autonomy_max};})});
+       }).catch(function(){});
+     }).catch(function(){});
+@@ -6951,6 +6959,14 @@ class Component extends DCLogic {
+       passProd: {},
+       passLiveText: this.plural((s.runsList||[]).filter(r => r.agent_id === (s.agentPassport||{}).id).length, 'прогон', 'прогона', 'прогонов'),
+       passVersion: ((s.agentPassport||{}).version ? 'v'+(s.agentPassport||{}).version : 'v1'),
++      passKb: (() => {
++        const a = s.agentPassport || {};
++        const selected = (a.nodes || []).filter(n => ['source','doc'].includes(n.kind) && n.corpus)
++          .map(n => n.corpus.collection || (n.corpus.family ? 'slava_fam_' + n.corpus.family : '')).filter(Boolean);
++        if (selected.length) return 'в графе заявлены ' + selected.join(', ') + ' · права проверяются при поиске';
++        const names = (s.kbCols || []).filter(c => (c.readers || []).includes(a.family)).map(c => c.name);
++        return 'по правам отдела · ' + (names.join(', ') || 'нет видимых индексов');
++      })(),
+       passArea: ((s.agentPassport||{}).family || '—'),
+       passStatus: ({published:'актив',active:'актив',draft:'черновик',retired:'выведён'}[(s.agentPassport||{}).status]||'актив') || 'актив',
+       passStatusFg: (depStatus[({published:'актив',active:'актив',draft:'черновик',retired:'выведён'}[(s.agentPassport||{}).status]||'актив')] || depStatus['выведен']).fg,
+@@ -10387,12 +10403,13 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
+       kbEmpty: !(s.kbCols || []).length,
+       kbDocsEmpty: !(s.kbDocs || []).length,
+       goKbScreen: () => this.go('kb'),
+-      kbRows: (function () {
++      kbRows: (() => {
++        const owner = this;
+         var dep = (s.me || {}).department;
+         return (s.kbCols || []).filter(function (c) {
+           var n = c.name || '';
+           if (n.indexOf('ape_stu_') === 0 || n.indexOf('slava_user_') === 0) return false;  // песочницы навыков и чужое личное — не для глаза
+-          return (c.points || 0) > 0 || (n.indexOf('slava_fam_') === 0 && n.slice(10) === dep);  // пустой корпус своей семьи показываем
++          return c.editable || (c.readers || []).length || (c.points || 0) > 0 || (n.indexOf('slava_fam_') === 0 && n.slice(10) === dep);  // пустой корпус своей семьи показываем
+         }).map(function (c) {
+           var n = c.name || '';
+           var fam = n.indexOf('slava_fam_') === 0 ? n.slice(10) : '';
+@@ -10401,6 +10418,12 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
+           var w = p % 10 === 1 && p % 100 !== 11 ? 'вектор' : (p % 10 >= 2 && p % 10 <= 4 && (p % 100 < 12 || p % 100 > 14) ? 'вектора' : 'векторов');
+           return {
+             name: n, pts: p, mine: mine,
++            readLine: (c.missing ? "Индекс отсутствует · " : "") + 'Чтение · ' + ((c.readers || []).join(', ') || 'не выдано') + (c.legacy ? ' · management через граф' : ''),
++            grants: (c.editable ? s.kbFamilies || [] : []).filter(fid => !c.missing || c.readers.includes(fid)).map(function(fid) {
++              var on = (c.readers || []).includes(fid) || (c.legacy && fid === "management");
++              return { label: (on ? '✓ ' : '+ ') + fid, bg: on ? 'rgba(99,102,241,.24)' : 'var(--w4)',
++                toggle: () => owner.changeKbRead(n, fid, !on) };
++            }),
+             ptsLine: p.toLocaleString('ru-RU') + ' ' + w,
+             badge: mine ? 'ваша семья' : (fam ? 'семья' : 'общий'),
+             badgeBg: mine ? 'rgba(99,102,241,.14)' : 'var(--w4)',
+@@ -12633,11 +12656,18 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
+   }
+   // v9 #12 «База знаний»: корпуса sLAVA (/api/family/collections) и личное (/api/me/kb).
+   // sLAVA недоступна → 502 → пустой список: экран честно покажет пусто-стейт, не «заглушку».
++  changeKbRead(collection, family, read) {
++    fetch('/api/family/collections/read', {method:'PUT', headers:{'Content-Type':'application/json'},
++      body:JSON.stringify({collection, family, read})}).then(r => {
++        this.showToast(r.ok ? (read ? 'Чтение выдано' : 'Чтение отозвано') : 'Изменение отклонено · ' + r.status);
++        this.loadKb();
++      }).catch(() => this.showToast('Нет связи. Обновите список баз.'));
++  }
+   loadKb() {
+     var self = this;
+     fetch('/api/family/collections').then(function(r){ return r.ok ? r.json() : null; }).then(function(d){
+-      if (d) self.setState({ kbCols: ((d.collections || {}).collections) || [] });
+-    }).catch(function(){});
++      self.setState({ kbFamilies: (d && d.families) || [], kbCols: (d && d.collections && d.collections.collections) || [] });
++    }).catch(function(){ self.setState({kbFamilies: [], kbCols: []}); });
+     fetch('/api/knowledge/sources').then(function(r){ return r.ok ? r.json() : null; }).then(function(d){
+       if (d) self.setState({ kbSources: d['источники'] || [] });
+     }).catch(function(){});

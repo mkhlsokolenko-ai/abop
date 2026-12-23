@@ -1,0 +1,25 @@
+digraph G {
+graph[bgcolor="white",pad=.15,ranksep=.31,nodesep=.32];node[shape=box,style="filled,rounded",fillcolor="#eff5fa",color="#aac3d4",fontname="DejaVu Sans",fontsize=12,margin=".16,.10"];edge[color="#406180",fontname="DejaVu Sans",fontsize=10,arrowsize=.7];
+n0[label="sLAVA · редакция и пункт"]
+n1[label="Политика организации"]
+n2[label="Методолог и эталонные тесты",fillcolor="#143d5b",fontcolor="white"]
+n3[label="Утверждённый пакет правил"]
+n4[label="План, статьи, проводки, ОСВ"]
+n5[label="Проверка полноты снимка"]
+n6[label="Расчёт кодом без LLM",fillcolor="#143d5b",fontcolor="white"]
+n7[label="Независимая сверка сумм"]
+n8[label="Задача методологу"]
+n9[label="Расшифровка до проводки"]
+n10[label="Подтверждение бухгалтера",fillcolor="#b7f0dd"]
+n0->n2
+n1->n2
+n2->n3
+n4->n5
+n3->n6
+n5->n6[label="полно"]
+n5->n8[label="пробел"]
+n6->n7
+n7->n8[label="конфликт"]
+n7->n9[label="сходится"]
+n9->n10
+}

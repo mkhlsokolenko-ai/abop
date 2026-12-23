@@ -1,0 +1,33 @@
+schema: abop.workflow.draft/v1
+family: finance
+workflow_id: period.reconcile
+version: 1
+entry: [chat, system]
+subject: accounting_snapshot
+scope: [org_id, period, ledger_version]
+steps:
+  - id: coverage
+    input: accounting_snapshot
+    output: verified_ledger
+    gate: FIN_01_04
+  - id: reconcile
+    input: verified_ledger
+    output: finding_register
+    gate: FIN_05_07
+  - id: review
+    input: finding_register
+    output: reviewed_findings
+    gate: accountant_approved
+actions:
+  - operation: mail.send
+    when: missing_document
+    approval: per_payload
+  - operation: tracker.issue.create
+    when: confirmed_discrepancy
+    approval: per_payload
+remember: suggestion_only
+profile_example:
+  mode: test
+  bindings:
+    mail.send: mailpit.email.send
+    tracker.issue.create: redmine.issue.create

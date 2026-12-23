@@ -1,0 +1,4 @@
+current.csv
+__pycache__/
+*.tmp
+progress.local.js

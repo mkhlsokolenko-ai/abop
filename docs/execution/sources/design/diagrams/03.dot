@@ -1,0 +1,25 @@
+digraph G {
+graph[bgcolor="white",pad=.15,ranksep=.31,nodesep=.32];node[shape=box,style="filled,rounded",fillcolor="#eff5fa",color="#aac3d4",fontname="DejaVu Sans",fontsize=12,margin=".16,.10"];edge[color="#406180",fontname="DejaVu Sans",fontsize=10,arrowsize=.7];
+n0[label="Redmine · карточка"]
+n1[label="Чат · заявка"]
+n2[label="pm_intake",fillcolor="#143d5b",fontcolor="white"]
+n3[label="Исследование и источники"]
+n4[label="Скоринг MИРА"]
+n5[label="Запрос уточнения"]
+n6[label="Затраты и три сценария",fillcolor="#143d5b",fontcolor="white"]
+n7[label="Решение владельца"]
+n8[label="Отказ с причиной"]
+n9[label="Постановщик · PRD и истории"]
+n10[label="BookStack → задачи трекера",fillcolor="#b7f0dd"]
+n0->n2
+n1->n2
+n2->n3
+n3->n4
+n4->n5
+n5->n4
+n4->n6
+n6->n7
+n7->n8
+n7->n9
+n9->n10
+}

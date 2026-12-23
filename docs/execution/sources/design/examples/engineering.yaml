@@ -1,0 +1,29 @@
+schema: abop.workflow.draft/v1
+family: engineering
+workflow_id: change.review
+version: 1
+entry: [chat, system]
+subject: approved_spec
+scope: [project_id, issue_ref, revision]
+steps:
+  - id: ready
+    input: approved_spec
+    output: dev_contract
+    gate: dor_approved
+  - id: execute
+    input: dev_contract
+    output: merge_request
+    gate: ci_for_head_sha
+  - id: review
+    input: merge_request
+    output: review_decision
+    gate: human_review
+actions:
+  - operation: tracker.status.update
+    when: review_signed
+    approval: per_payload
+remember: suggestion_only
+profile_example:
+  mode: test
+  bindings:
+    tracker.status.update: unbound
