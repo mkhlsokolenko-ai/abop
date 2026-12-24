@@ -1602,37 +1602,63 @@ async function loadDeptTasks13() {
   liveDeptTasks13 = (р["задачи"] || []).slice(0, 20);
   if (view === "dept") render("dept");
 }
+const productPlans13 = {
+  decision: "Оценка инициативы", idea: "Проработка идеи", weekly: "Недельный отчёт",
+  feature: "Подготовка функции", competition: "Анализ конкурентов", meeting: "Итоги встречи"
+};
 function liveDeptTask13() {
   liveRoute13("teamLive13");
   const текст = String(id("task14") && id("task14").value || draft14[dept] || "").trim();
   display8("Отдать отделу · " + (местоНазвание13() || deptNames[dept]),
     help8("Супервайзер отдела разложит поручение на подзадачи-результаты и поставит их в очередь. Формулировка целиком уходит в задачу.")
+    + (семьяМеста13() === "product" ? "<label>Сценарий<select id='dtPlan'><option value=''>Автовыбор</option>"
+      + Object.entries(productPlans13).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")
+      + "</select></label><label id='dtSubject' hidden>ID существующей заявки<input id='dtIntake' autocomplete='off'></label>" : "")
     + "<label>Поручение отделу<textarea id='dtT' rows='3'>" + esc(текст) + "</textarea></label>"
     + (liveDeptTasks13 && liveDeptTasks13.length
       ? "<b>Последние задачи отдела</b>" + liveDeptTasks13.slice(0, 4).map((т, x) => entry("dtask13:" + x, String(т["текст"] || "задача").slice(0, 80), (т["статус"] || "") + (т["подзадач"] ? " · подзадач: " + т["подзадач"] : ""), "agents")).join("")
       : ""),
     primary("teamGo13", "Отдать отделу") + out("close", "Отмена"));
+  id("dtPlan")?.addEventListener("change", e => { id("dtSubject").hidden = !e.target.value; });
 }
 async function liveDeptTaskGo13() {
-  const текст = String(id("dtT") && id("dtT").value || "").trim();
+  const текст = String(id("dtT")?.value || "").trim();
   if (!текст) { warn("Напишите поручение — супервайзер декомпозирует его"); return; }
   const fam = семьяМеста13();
+  const цепочка = id("dtPlan")?.value;
+  const intake_id = id("dtIntake")?.value.trim();
+  if (цепочка && (!intake_id || fam !== "product" || !Object.hasOwn(productPlans13, цепочка))) {
+    warn("Выберите сценарий продукта и укажите ID существующей заявки"); return;
+  }
+  await sendDeptTask13(fam, цепочка ? { текст, цепочка, предмет: { intake_id } } : { текст });
+}
+async function sendDeptTask13(fam, body) {
   notify12("Отдаю отделу — супервайзер раскладывает на подзадачи, это до минуты");
   document.querySelector("#dlg")?.close();
-  const р = await api("/api/modules/agents/departments/" + encodeURIComponent(fam) + "/tasks", { method: "POST", body: JSON.stringify({ текст }) }).catch((e) => e);
-  if (р && р.ok) {
-    notify12("Задача у супервайзера · подзадач: " + ((р["подзадачи"] || []).length) + " — поехали в очередь");
+  const р = await api("/api/modules/agents/departments/" + encodeURIComponent(fam) + "/tasks", { method: "POST", body: JSON.stringify(body) }).catch((e) => e);
+  if (р?.задача?.id && р.ok !== false) {
+    const шаги = р.подзадачи || [];
+    const стоп = шаги.find(s => s.статус === "эскалация");
+    notify12(стоп ? "Задача сохранена · требуется вмешательство: " + (стоп.причины?.[0] || стоп.навык || "проверьте карточку")
+      : шаги.length ? "Задача принята · подзадач: " + шаги.length
+      : "Задача сохранена без запуска: " + (р.почему_пусто || "уточните поручение"));
     await loadDeptTasks13(); render(view);
-  } else notify12("Отдать не удалось: " + (р && р.message || "сеть"));
+  } else notify12("Проверьте последние задачи перед повтором: " + (р?.message || р?.error || "нет подтверждения"));
 }
 async function liveDeptTaskCard13(x) {
   const т = (liveDeptTasks13 || [])[x]; if (!т) return;
   const р = await api("/api/modules/agents/departments/" + encodeURIComponent(семьяМеста13()) + "/tasks/" + encodeURIComponent(т.id)).catch(() => null);
-  const под = (р && р["подзадачи"]) || [];
+  if (!Array.isArray(р?.подзадачи)) { warn("Не удалось загрузить карточку задачи. Обновите список и попробуйте снова."); return; }
+  const под = р.подзадачи;
   liveRoute13("dtask13");
   display8("Задача отдела",
     help8(String(т["текст"] || ""))
-    + row10(tag(т["статус"] || "") + sp + tag("подзадач: " + (под.length || т["подзадач"] || 0)))
+    + row10(tag(р.задача?.статус || т.статус || "") + sp + tag("подзадач: " + под.length))
+    + под.map(s => (s.ошибка_уточнения ? help8("Не удалось загрузить уточнения: " + s.ошибка_уточнения) : "")
+      + Object.values(s.уточнения || {}).map(q => help8([q.текст, q.отдел, q.статус].filter(Boolean).join(" · "))).join("")).join("")
+    + (р.ответы?.length ? "<b>Ответы отделов</b>" + р.ответы.map(x => help8(String(x.результат))).join("") : "")
+    + (р.результаты?.length ? "<b>Отчёты по этапам</b>" + р.результаты.map(x =>
+      /^[\w.-]+$/.test(x.run_id || "") ? out("pdf13:" + x.run_id, esc(x.номер + ". " + x.навык + " · PDF"), "download") : "").join("") : "")
     + (под.length ? "<b>Подзадачи</b>" + под.map((s) => help8((s["вид"] || s["навык"] || "подзадача") + " · " + (s["статус"] || "")
       + (s["критерии"] ? " — " + String(s["критерии"]).slice(0, 120) : ""))).join("") : help8("Подзадач нет — супервайзер вернётся с вопросом или человек уточнит предмет.")),
     out("close", "Закрыть"));
@@ -3599,6 +3625,10 @@ function liveAct(key) {
   }
   if (a === "schedInfo" && liveSchedules && liveSchedules[+n]) { liveSchedCard13(+n); return true; }
   // Меню исполнителя: живое (по семьям, с сбросом контекста), пока A живая
+  if (a === "pick" && WEB && !liveAgents13) {
+    notify12("Каталог исполнителей пока недоступен. Попробуйте позже или обновите страницу.");
+    return true;
+  }
   if (a === "pick" && liveAgents13) { livePick13(); return true; }
   if (a === "use" && liveAgents13 && n === "-1") {
     // «Спросить без агента» (слово владельца 14.12: «нужен чистый ллм вызов»):
