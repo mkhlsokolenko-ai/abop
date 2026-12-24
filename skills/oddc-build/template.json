@@ -53,6 +53,31 @@
       "join": "документ"
     }
   ],
+  "computed_schema": {
+    "type": "object",
+    "properties": {
+      "спорное": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "документ": {"type": "string"},
+            "сумма": {"type": "string"},
+            "почему": {"type": "string"}
+          }
+        }
+      },
+      "расшифровка": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "основание": {"type": "string"}
+          }
+        }
+      }
+    }
+  },
   "json_schema": {
     "type": "object",
     "additionalProperties": false,
