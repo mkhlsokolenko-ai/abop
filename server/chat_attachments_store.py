@@ -221,6 +221,20 @@ async def положить_файл(владелец: str, thread_id: int, им�
     # Полный текст, без среза: «Карточка счета 51» — 2.4 млн знаков, и обрезать документ при
     # приёме незачем (сайдкар тоже хранит целиком); в контекст всё равно идёт голова (БЮДЖЕТ).
     карточка = await _записать(владелец, thread_id, имя, текст, raw)
+    signals = None
+    if имя.lower().endswith((".xls", ".xlsx")):
+        header = " ".join(текст[:4096].lower().replace("ё", "е").replace("_", " ").split())
+        signals = [kind for kind, terms in (
+            ("card", ("период", "документ", "аналитика дт", "аналитика кт")),
+            ("balance", ("дебет | кредит | дебет | кредит | дебет | кредит",)),
+        ) if all(term in header for term in terms)]
+        if "вид движения" in header and ("наименование" in header or "статья ддс" in header):
+            signals.append("articles")
+        if ("дата" in header and ("вид операции" in header or "тип операции" in header)
+                and any(k in header for k in ("банковский счет", "расчетный счет", "счет организации"))):
+            signals.append("bank")
+    if signals is not None:
+        карточка = dict(карточка, signals=signals)
     return карточка, None
 
 

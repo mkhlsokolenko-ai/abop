@@ -2,7 +2,7 @@
  "recipe": "oddc_form_rules",
  "entity": "oddc_rule",
  "status": "опубликован",
- "version": 1,
+ "version": 2,
  "source": {
   "kind": "json",
   "path": "/app/verticals/oddc/data/oddc_rules.json"
@@ -16,7 +16,11 @@
   "чего_не_хватает": {"col": "чего_не_хватает"},
   "условие": {"col": "условие"},
   "поле": {"col": "поле"},
-  "статьи": {"col": "статьи"}
+  "статьи": {"col": "статьи"},
+  "направление": {"col": "направление"},
+  "корр_счета": {"col": "корр_счета"},
+  "операции": {"col": "операции"},
+  "код": {"col": "код"}
  },
  "rules": [],
  "emit": {"schema": "oddc_rule", "schema_version": "1.0", "ttl_sec": 0},

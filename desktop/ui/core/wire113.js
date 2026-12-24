@@ -1,5 +1,6 @@
 // core/wire113.js — живой слой мокап-оболочки v11.3 (разворот 14.12, слово владельца:
 // «взять мокап полностью и прикрутить ручки там, где они есть»).
+import { intake, intakeQuestion } from "./documentIntake.js";
 import { printDocument } from "./print.js";
 import { evidence09, evidenceSections09, evidenceText09, safeSource09 } from "./evidence09.js";
 //
@@ -191,7 +192,7 @@ function toMessages(list) {
     }
     if (m.role === "user") out.push({ ...база, id: m.id, q: String(m.content || ""), plain13: 1 });
     else if (ra) {
-      const пр = { tools13: журналПрогона13(ra), runState: ra.verdict && ra.verdict.ok === true ? "clean" : ra.verdict && ra.verdict.ok === false ? "partial" : null,
+      const пр = { oddcReview: ra.oddc_review, tools13: журналПрогона13(ra), runState: ra.verdict && ra.verdict.ok === true ? "clean" : ra.verdict && ra.verdict.ok === false ? "partial" : null,
         cost: +(ra.cost_rub || 0), i: Math.max(aIndexOf(ra.agent_name || ra.agent_id), 0) };
       const цель = out.length && !out.at(-1).answer ? out.at(-1) : null;   // ответ на своё поручение
       const idСообщ = цель ? цель.id : m.id;
@@ -223,7 +224,7 @@ ready12 = (m) => m.plain13
     // личная база повлияла на ответ — говорим это прямо, а не оставляем догадываться
     + (m.kb13 ? '<div class="thin" style="padding:1px 0 8px">Личная база · в контексте '
       + m.kb13 + " " + скл13(m.kb13, "кусок", "куска", "кусков") + " поиска</div>" : "")
-    + (String(m.answer || "").trim().length
+    + (!m.column13 && !m.intake13 && !m.intakeBlocked13 && String(m.answer || "").trim().length
       ? '<div class="acts13">'
         + b("copyMsg13:" + m.id, "", "copy", "", "Скопировать ответ")
         + b("regen13:" + m.id, "", "refresh", "", "Регенерировать: отправить поручение заново")
@@ -240,10 +241,66 @@ ready12 = (m) => m.plain13
 // слово владельца: «растянуто на весь экран — плохо, ширина как у ответа модели»; прежде было
 // на всю ширину окна). Каркас карточки остаётся у прогонов агентов.
 const superChatCard = chatCard;
-chatCard = (m) => m.pick13 ? (m.pick13.закрыта ? "" : livePickCard13(m))
+chatCard = (m) => (m.intakeNotes13?.length ? '<div class="msg12"><div class="details"><b>Данные и ограничения</b><br>'
+  + m.intakeNotes13.map(esc).join("<br>") + "</div></div>" : "") + (m.pick13 ? (m.pick13.закрыта ? "" : livePickCard13(m))
   : m.plain13 ? livePlainCard13(m)
   : m.status === "running" ? liveRunCard13(m)
-  : superChatCard(m);
+  : superChatCard(m)) + (m.oddcReview ? reviewCard13(m) : "");
+
+function reviewCard13(m) {
+  const q = m.oddcQuestion;
+  const button = (action, label) => b(action + ":" + m.id, label, "", "link", label);
+  let html = "";
+  if (m.oddcBusy) html = "Проверяю решения…";
+  else if (!q) html = button("oddcOpen", "Разобрать спорные операции ОДДС");
+  else {
+    const d = q.conditions;
+    html = `<b>${esc(q.date)} · ${esc(q.document)} · ${esc(q.amount)} руб.</b><br>`
+      + [d.организация, d.направление, d.статья, d.контрагент, d.назначение,
+        `Счёт ${d.счёт}, корр. ${d.счёт_контрагента}`, d.банк_счёт, d.банк || "Без вида операции банка"].map(esc).join(" · ");
+    if (!m.oddcCode) {
+      html += "<p>К какой строке формы отнести операцию?</p>" + Object.entries(q.options).map(([code, name], i) =>
+        b(`oddcPick:${m.id}:${i}`, esc(code + " — " + name), "", "link", "Выбрать строку")).join("<br>");
+    } else {
+      html += `<p>Запомнить для меня строку ${esc(m.oddcCode)} — ${esc(q.options[m.oddcCode])}? `
+        + "В следующих расчётах должны совпасть все показанные условия, кроме даты, документа и суммы. Готовый отчёт не изменится.</p>"
+        + button("oddcSave", "Подтвердить и запомнить") + button("oddcBack", "Назад");
+    }
+    html += button("oddcSkip", "Оставить спорной");
+  }
+  return '<div class="msg12"><div class="details">' + esc(m.oddcNote || "") + "<br>" + html + "</div></div>";
+}
+
+async function reviewAction13(m, action, index) {
+  if (!m || m.oddcBusy) return;
+  const run_id = liveMsgRun13.get(m.id)?.run_id;
+  if (!run_id) return;
+  const q = m.oddcQuestion;
+  if (action === "oddcPick") m.oddcCode = Object.keys(q.options)[index];
+  else if (action === "oddcBack") m.oddcCode = null;
+  else {
+    m.oddcBusy = true;
+    render("chat");
+    try {
+      if (action !== "oddcSkip") {
+        const save = action === "oddcSave";
+        const data = await api(M + "/oddc-review", { method: "POST", body: JSON.stringify({ run_id,
+          ...(save ? { key: q.key, code: m.oddcCode, remember: true } : {}) }) });
+        if (save && data?.version) m.oddcNote = `Сохранена версия №${data.version}. Для применения запустите расчёт заново.`;
+        else if (!save && Array.isArray(data?.questions)) m.oddcQueue = data.questions;
+        else throw Error(data?.error || "Проверьте доступ и актуальность решения.");
+      }
+      m.oddcCode = null;
+      m.oddcQuestion = m.oddcQueue.shift();
+      if (!m.oddcQuestion) {
+        m.oddcReview = false;
+        notify12(m.oddcNote || "Нет новых решений. Отчёт не изменён.");
+      }
+    } catch (e) { m.oddcNote = "Не удалось завершить действие. " + e.message; }
+    finally { m.oddcBusy = false; }
+  }
+  render("chat");
+}
 function liveRunCard13(m) {        // агент работает: запрос-плашка + строка размышления во всю ширину
   return '<div class="msg12" id="msg12-' + m.id + '"><div class="reply">' + esc(m.q) + "</div>"
     + '<div class="bleed13">' + stepView(m) + "</div></div>";
@@ -342,7 +399,8 @@ function викторинаКарточка13(m) {
       b("quiz13:" + i + ":" + m.id, "<b>" + esc(в.буква) + ")</b><span>" + md13(в.текст) + "</span>", "", "qOpt13",
         "Ответить: " + в.текст)).join("") + "</div>"
     + (вид.хвост ? '<p class="details qTail13">' + md13(вид.хвост) + "</p>" : "")
-    + (активен ? '<div class="qOwn13">'
+    + (активен && m.column13 ? b("columnCancel13:" + m.id, "Отменить расчёт", "", "link", "Отменить") : "")
+    + (активен && !m.column13 ? '<div class="qOwn13">'
       + b("quizOwn13:" + m.id, "Свой вариант — написать в поле ответа", "", "link", "Написать свой ответ") + "</div>" : "")
     + "</div>";
 }
@@ -3653,6 +3711,10 @@ function liveAct(key) {
     return true;
   }
   // ── ручки карточки живого прогона в чате (id сообщения → прогон) ──
+  if (["oddcOpen", "oddcPick", "oddcSave", "oddcSkip", "oddcBack"].includes(a)) {
+    void reviewAction13(c.messages.find(m => m.id === +n && m.oddcReview), a, +k);
+    return true;
+  }
   if (liveMsgRun13.has(+n)) {
     if (a === "detail" || a === "result") { void liveRunCard(liveMsgRun13.get(+n).run_id); return true; }
     if (a === "export") { void livePdf13(liveMsgRun13.get(+n).run_id); return true; }
@@ -3914,12 +3976,24 @@ function liveAct(key) {
     return true;
   }
   // вопрос викториной: выбранный вариант уходит ответом текстом («Б) …») — букву разгадывать не нужно
+  if (a === "columnCancel13") {
+    const m = c.messages.at(-1);
+    if (m?.column13 && m.id === +n && quizАктивен13(m)) {
+      delete m.column13;
+      m.answer = "Расчёт отменён до запуска. Вложения остались в чате.";
+      render("chat");
+    }
+    return true;
+  }
   if (a === "quiz13") {
     const т = c.messages.find((x) => x.id === +k);
     const вид = т && quiz13(т.answer);
     const в = вид && вид.варианты[+n];
     if (в && quizАктивен13(т)) {
       if ((c.draft || "").trim()) notify12("Поле ответа не пустое — отправьте свой текст или очистите поле");
+      else if (т.column13) void columnReply13(т, c, +n);
+      else if (т.intake13 && т.intake13 !== intake(c.attachments13 || [], "").key)
+        notify12("Состав файлов изменился. Нажмите «Отправить» для новой проверки");
       else { c.draft = в.буква + ") " + в.текст; void liveSend(); }
     }
     return true;
@@ -4071,6 +4145,7 @@ async function openThread(i) {
   const t = threads[i];
   if (!t) return;
   const id = liveIds.get(t);
+  if (t.messages.at(-1)?.column13 || t.messages.at(-1)?.intake13 || t.messages.at(-1)?.intakeBlocked13) { c = t; render("chat"); return; }
   // переход, начавший открытие: пока нить грузится по сети, человек может уйти в другой
   // экран/чат — поздний render не должен перетирать его выбор (жалоба 14.12 «не всегда
   // открывается то, на что кликнул»)
@@ -4087,7 +4162,7 @@ async function openThread(i) {
   // вложения нити = то, что сейчас в контексте разговора (чипы в композере)
   if (Array.isArray(файлы) && !t.uploading13 && !preparing13.has(t)) {
     const known = new Map((t.attachments13 || []).filter(x => x.id != null).map(x => [x.id, x]));
-    t.attachments13 = [...файлы.map(f => known.get(f.id) || { name: f.name, id: f.id, state: "Принят" }), ...(pendFiles13.get(t) || [])];
+    t.attachments13 = [...файлы.map(f => known.get(f.id) || { name: f.name, id: f.id, chars: f.chars, state: "Принят" }), ...(pendFiles13.get(t) || [])];
     t.files = t.attachments13.map(x => x.name);
   }
   c = t; render("chat");
@@ -4098,14 +4173,67 @@ let _seq = 900000;                     // живые id сообщений — �
 // ── запуск живого агента из чата (главная возвращённая ручка) ────────────────────────────────────
 // Через очередь ABOP: run-agent → 202 job_id → поллинг run-job (место в очереди, отмена),
 // готовая карточка дописывается в тред сервером. Старый ABOP отвечает done сразу.
+function columnPrompt13(question) {
+  const clean = text => String(text).replace(/[\r\n|*_`<>\[\]]/g, " ").trim();
+  return [question.can_save ? "Вопрос 1 из 2 · Выбор колонки" : "Вопрос 1 из 1 · Выбор колонки",
+    `Файл «${clean(question.file)}». Какую колонку использовать для поля «${clean(question.field)}»?`,
+    ...question.options.map((o, i) => `${String.fromCharCode(65 + i)}) Столбец ${o.index} — ${clean(o.label)}`),
+    question.can_save ? "Затем выберите, запомнить ли решение." : "Решение действует только для этого вложения в текущем чате."].join("\n");
+}
+async function columnReply13(m, t, index) {
+  const pending = m.column13;
+  if (!pending || !quizАктивен13(m)) return;
+  if (pending.files !== intake(t.attachments13 || [], "").key || t.uploading13) {
+    delete m.column13;
+    m.answer = "Состав файлов изменился. Отправьте поручение заново.";
+    if (!t.draft) t.draft = m.q;
+    render("chat");
+    return;
+  }
+  const option = pending.question.options[index];
+  if (!option) return notify12("Выберите один из предложенных столбцов");
+  if (pending.question.can_save && !pending.selected) {
+    pending.selected = option;
+    pending.question = { key: pending.question.key, options: [{index: 1}, {index: 2}] };
+    m.answer = ["Вопрос 2 из 2 · Память выбора", `Столбец ${option.index}. Где применять этот выбор?`,
+      "A) Только для этих вложений в текущем чате", "B) Запомнить для меня для следующих файлов с такими же заголовками"].join("\n");
+    render("chat");
+    return;
+  }
+  delete m.column13;
+  const answer = pending.selected ? { index: pending.selected.index, remember: index === 1 } : option.index;
+  t.columnMemory13 = { files: pending.files, choices: { ...pending.choices, [pending.question.key]: answer } };
+  m.status = "running"; m.started = Date.now(); m.answer = ""; m.plain13 = 0;
+  liveThinkStart13(m);
+  render("chat");
+  try { await liveRun13(m, t, pending.request); }
+  catch (e) { failRun13(m, e.message || "сеть"); }
+}
 async function liveRun13(m, t, { agent_id, context, no_cache, handover_run_id }) {
   liveARemember13(agent_id);         // агент использован — поднимаем в «Быстром старте»
   const thread_id = liveIds.get(t);
   // handover_run_id: «Передать агенту» — сервер кладёт результат этого прогона в контекст поручения
+  const files = intake(t.attachments13 || [], "").key;
+  const choices = t.columnMemory13?.files === files ? t.columnMemory13.choices : {};
   const r = await api(M + "/threads/" + thread_id + "/run-agent", {
     method: "POST", body: JSON.stringify({ agent_id, context, no_cache: !!no_cache, deliver: "", scope: {},
+      ...(t.attachments13?.length ? { column_quiz: true, column_choices: choices } : {}),
       ...(handover_run_id ? { handover_run_id } : {}) }),
   }).catch((e) => ({ ok: false, error: e && e.message }));
+  if (r?.column_question) {
+    liveThinkStop13(m);
+    m.status = "done"; m.plain13 = 1;
+    m.column13 = { question: r.column_question, choices, files, request: { agent_id, context, no_cache, handover_run_id } };
+    m.answer = columnPrompt13(r.column_question);
+    if (view === "chat" && c === t) render("chat");
+    return;
+  }
+  if (r?.job_id || r?.run) {
+    // Повтор прогона не должен заново сохранять отозванное правило.
+    if (t.columnMemory13?.choices === choices) {
+      t.columnMemory13.choices = Object.fromEntries(Object.entries(choices).filter(([, v]) => !v?.remember));
+    }
+  }
   if (r && r.done && r.run) return finishRun13(m, r.run);
   if (!r || (!r.ok && !r.job_id)) return failRun13(m, (r && r.error) || "сеть");
   if (r.deduped) notify12("Такой прогон уже в очереди — присоединяюсь к нему");
@@ -4142,6 +4270,7 @@ function finishRun13(m, run) {
   m.tokens = run.tokens ?? null;      // сколько токенов израсходовано — в карточку прогона
   m.длит13 = m.started ? Date.now() - m.started : 0;
   liveThinkStop13(m);
+  m.oddcReview = run.oddc_review;
   m.answer = runText13(run);
   m.tools13 = журналПрогона13(run);
   if (run.run_id) liveMsgRun13.set(m.id, { run_id: run.run_id, agent_id: run.agent_id, agent_name: run.agent_name });
@@ -4240,6 +4369,8 @@ async function flushFiles13(t) {
         });
         if (!r?.ok || r.id == null) throw new Error((r && r.error) || "нет подтверждения");
         if (summaryFile13(item.name) && item.file) summaryOriginals13.set(item, item.file);
+        item.chars = r.chars; item.signals = r.signals;
+        item.originalMissing = r.original_missing === true;
         item.id = r.id; item.state = "Принят"; delete item.file; delete item.error;
       } catch (e) { item.state = "Не загрузился"; item.error = (e && e.message) || ""; }
     }
@@ -4739,9 +4870,28 @@ async function livePickBuild13(mid) {
 async function liveSend() {
   const t = c;
   if (preparing13.has(t) || t.uploading13) return notify12("Дождитесь загрузки файлов");
-  const q = (c.draft || "").trim();
+  const draft = (c.draft || "").trim();
+  let q = draft;
   if (/^\/(report|отчет|отчёт)$/i.test(q)) {    // «/отчёт» — PDF последнего живого прогона
     c.draft = ""; render("chat"); return liveLastReport13();
+  }
+  const previous = t.messages.at(-1);
+  const files = t.attachments13 || [];
+  if (previous?.column13 && quizАктивен13(previous)) {
+    const i = previous.column13.question.options.findIndex((o, j) => q === String(o.index) || q.toUpperCase() === String.fromCharCode(65 + j));
+    if (i < 0) return notify12("Выберите колонку кнопкой или укажите её номер. Для другой задачи отмените расчёт");
+    t.draft = "";
+    return columnReply13(previous, t, i);
+  }
+  let intakeNotes, chatOnly = false;
+  const plan = files.length ? intake(files, q, A[t.agent]?.[0] || "") : null;
+  const answering = plan && previous?.intake13 === plan.key;
+  const fresh = plan && (t.intakeKey13 !== plan.key || !q);
+  if (answering) {
+    if (!q) return notify12("Выберите действие или напишите свой вариант");
+    const choice = previous.options13.find((text, i) => q === "АБВГД"[i] + ") " + text || q.toUpperCase() === "АБВГД"[i]);
+    if (choice && !choice.startsWith("Подготовь ОДДС")) chatOnly = true;
+    q = [choice || q, previous.original13].filter(Boolean).join(". ");
   }
   // выбрана цепочка («Ваши цепочки» чипом): отправка запускает ЕЁ — текст уходит контекстом,
   // чип снимается; параллельные поручения не трогаем (цепочка — режим этого поля)
@@ -4778,11 +4928,36 @@ async function liveSend() {
         t.projectDraft13 = null;
       }
     }
-    if (!await flushFiles13(t) || c !== t || (t.draft || "").trim() !== q) {
+    if (!await flushFiles13(t) || c !== t || (t.draft || "").trim() !== draft) {
       if (!threads.includes(t)) { t.title ||= q.slice(0, 48) || "Черновик"; threads.unshift(t); refreshChBlock13(); }
       return;
     }
     preparing13.delete(t);
+    if (plan) {
+      const checked = intake(files, q, A[t.agent]?.[0] || "");
+      if (checked.blocked && !chatOnly) {
+        const title = q.slice(0, 48);
+        t.messages.push({ id: ++_seq, plain13: 1, status: "done", title, q, files: [...t.files],
+          answer: ["Расчёт ОДДС не запущен. Прикрепите карточку и отправьте поручение повторно.", ...checked.notes].join("\n"),
+          intakeBlocked13: true });
+        if (!threads.includes(t)) { t.title = title; threads.unshift(t); }
+        if (view === "chat") render("chat");
+        return;
+      }
+      if (fresh && !answering && checked.ask) {
+        if (t.messages.some(x => x.status === "running")) return notify12("Дождитесь ответа или укажите действие с документами");
+        const title = q || t.files.join(", ");
+        if (!threads.includes(t)) { t.title = title.slice(0, 48); threads.unshift(t); }
+        const prompt = { id: ++_seq, plain13: 1, status: "done", title, q: title, files: [...t.files],
+          answer: intakeQuestion(checked), intake13: checked.key, original13: q, options13: checked.options };
+        t.messages.push(prompt);
+        t.draft = "";
+        if (view === "chat") render("chat");
+        return;
+      }
+      t.intakeKey13 = checked.key;
+      if (fresh || answering || /оддс/i.test(q)) intakeNotes = checked.notes;
+    }
     // живой агент выбран → настоящий прогон; «Без агента»/супервайзер → ответ модели стримом
     const jагент = (!c.team && c.agent >= 0 && liveAIds13[c.agent] != null) ? c.agent : -1;
     const m = { id: ++_seq, i: Math.max(jагент, 0), org: c.org, per: c.per, src: [...(c.src || [])],
@@ -4790,6 +4965,7 @@ async function liveSend() {
       team: false, dept: dept, stage: 0, title: (q || c.files.join(", ")).slice(0, 55), cost: 0,
       started: Date.now(), phase13: 0, step13: (q || "").slice(0, 48) };
     sent13 = m;
+    m.intakeNotes13 = intakeNotes;
     c.messages.push(m);
     liveThinkStart13(m);               // таймер тонкой строки размышления (без полного рендера)
     if (c.messages.length === 1) c.title = m.title;
@@ -4804,6 +4980,7 @@ async function liveSend() {
     const передача = (c.handoverRun13 && /Проверь результат/.test(q)) ? c.handoverRun13 : null;
     m.handoverRun13 = передача;
     c.handoverRun13 = null;
+    if (chatOnly) return await liveStream13(m, t, передача);
     if (jагент >= 0) {                          // ── прогон агента (очередь ABOP) ──
       await liveRun13(m, c, { agent_id: liveAIds13[jагент], context: контекст, no_cache: false, handover_run_id: передача });
       return;
@@ -4813,7 +4990,7 @@ async function liveSend() {
     // Кроме двух случаев, когда вопрос — разговор с методикой нити: слово вызова навыка («прожарь
     // меня») и открытая викторина (клик «А) …» — подбор уводил их в прогон агента.
     const последний = c.messages.at(-2);            // m уже в списке — допросом был предыдущий ответ
-    const викторина = !!(последний && последний.status === "done" && последний.answer && quiz13(последний.answer));
+    const викторина = !!(последний && !последний.intake13 && последний.status === "done" && последний.answer && quiz13(последний.answer));
     const по_слову = (c.agent < 0 && !c.team && q) ? liveSkillByWord13(q) : null;
     if (по_слову) {
       await liveSkillAttach13(по_слову);

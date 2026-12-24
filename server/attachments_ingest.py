@@ -27,7 +27,10 @@ from __future__ import annotations
 
 import asyncio
 import fnmatch
+import hashlib
+import json
 import re
+import uuid
 
 try:
     from cli import ape
@@ -139,11 +142,13 @@ def разобрать_период(текст: str) -> dict:
 
 def разобрать_контекст(user_context: str, вложения: list[dict]) -> dict:
     """Период из поручения; чего не хватает — из имён файлов (стандартные имена выгрузок 1С)."""
+    if "ПРИЛОЖЕННЫЕ ДОКУМЕНТЫ" in user_context:
+        user_context = user_context.rsplit(chr(10) * 2, 1)[-1]
     res = разобрать_период(user_context)
     for a in вложения or []:
         if all(k in res for k in ("начало", "конец", "на_дату")):
             break
-        из_имени = разобрать_период(str(a.get("name") or ""))
+        из_имени = разобрать_период(str(a.get("name") or "").replace("_", " "))
         for к, v in из_имени.items():
             res.setdefault(к, v)
     if "на_дату" not in res and res.get("начало"):
@@ -157,7 +162,7 @@ def _период_из_данных(сущности: set[str]) -> dict:
     даты: list[str] = []
     for e in sorted(сущности):
         try:
-            записи = ape.записи_без_демо(e, None, 5000)
+            записи = ape.записи_без_демо(e, None, 100000)
         except Exception:  # noqa: BLE001 — нет сущности/API — пропускаем
             continue
         for з in записи:
@@ -302,13 +307,106 @@ def _запустить(name: str, параметры: dict | None = None) -> tu
 
 
 async def _в_потоке(name: str, параметры: dict | None = None) -> tuple:
-    loop = asyncio.get_event_loop()
-    return await loop.run_in_executor(None, _запустить, name, параметры)
+    # Все стадии пакета должны видеть одного арендатора, включая справочники.
+    return await asyncio.to_thread(_запустить, name, параметры)
+
+
+def _образец_excel(path: str) -> list:
+    """Только шапка первого листа: проверяем позиции до записи в Data Plane."""
+    with open(path, "rb") as f:
+        xls = f.read(4) == bytes.fromhex("d0cf11e0")
+    if xls:
+        import xlrd
+        with xlrd.open_workbook(path, on_demand=True) as book:
+            sheet = book.sheet_by_index(0)
+            return [sheet.row_values(i, 0, 128) for i in range(min(12, sheet.nrows))]
+    else:
+        import openpyxl
+        book = openpyxl.load_workbook(path, read_only=True, data_only=True)
+        try:
+            return list(book.worksheets[0].iter_rows(max_row=12, max_col=128, values_only=True))
+        finally:
+            book.close()
+
+
+def _шапка_1с(образец: list) -> dict:
+    if len(образец) < 2 or not образец[1]:
+        return {}
+    rows = [row[0] if row else None for row in образец[:2]]
+    title = str(rows[1] or "")
+    account = re.search(r"сч[её]т[ау]?\s+(\d+(?:\.\d+)*)", title, re.I)
+    if not account:
+        return {}
+    period = разобрать_период(title)
+    return {"организация": str(rows[0] or "").strip(), "счёт": account[1],
+            "начало_источника": period.get("начало", ""), "конец_источника": period.get("конец", "")}
+
+
+def уточнить_колонки(файлы, ответы, правила=None, сохранить=None):
+    """До очереди, только для уже проверенных по владельцу оригиналов. Номера с единицы."""
+    if not isinstance(ответы, dict) or len(ответы) > 64:
+        raise ValueError("Некорректный выбор колонок")
+    рецепты = _карта_рецептов()
+    назначено = set()
+    for файл in файлы:
+        if not файл["name"].lower().endswith((".xls", ".xlsx")):
+            continue
+        образец = _образец_excel(файл["path"])
+        for имя, рецепт in рецепты.items():
+            признаки = (рецепт.get("вложения") or {}).get("сигнатура") or {}
+            src = рецепт.get("source") or {}
+            if not признаки.get("колонки") or src.get("kind") != "xlsx" or имя in ape._ДЕМО_РЕЦЕПТЫ:
+                continue
+            выбор = {}
+            while True:
+                try:
+                    ape.сопоставить_колонки(образец, dict(src, выбор_колонок=выбор), признаки)
+                except ape.ВыборКолонки as вопрос:
+                    строка = образец[int(src.get("header_row", 0))]
+                    ключ = hashlib.sha256(json.dumps([файл["id"], имя, признаки, строка, вопрос.поле],
+                                                      default=str, sort_keys=True).encode()).hexdigest()
+                    шаблон = hashlib.sha256(json.dumps([имя, рецепт.get("version"), признаки, строка, вопрос.поле],
+                                                       default=str, sort_keys=True).encode()).hexdigest()
+                    правило = (правила or {}).get(шаблон)
+                    if правило and (ключ not in ответы or правило["scope"] == "organization"):
+                        if ключ in ответы:
+                            назначено.add(ключ)
+                        выбор[вопрос.поле] = правило["number"]
+                        файл.setdefault("версии_колонок", {}).setdefault(имя, {})[вопрос.поле] = правило["version"]
+                        continue
+                    if ключ not in ответы:
+                        if len(вопрос.номера) > 26:
+                            raise ValueError("Слишком много одинаковых колонок; уточните заголовки в таблице")
+                        return {"key": ключ, "file": файл["name"], "field": вопрос.поле, "can_save": сохранить is not None,
+                                "options": [{"index": i, "label": str(строка[i - 1])[:100]} for i in вопрос.номера]}
+                    ответ = ответы[ключ]
+                    номер = ответ.get("index") if isinstance(ответ, dict) else ответ
+                    if type(номер) is not int or номер not in вопрос.номера:
+                        raise ValueError("Выбранная колонка не подходит для этого поля")
+                    if isinstance(ответ, dict) and ответ.get("remember") is True:
+                        if сохранить is None:
+                            raise ValueError("Постоянное сохранение недоступно")
+                        if not правило or правило["number"] != номер:
+                            сохранить.append(dict(layout=шаблон, recipe=имя, field=вопрос.поле, number=номер,
+                                                 label=str(строка[номер - 1])[:100]))
+                    назначено.add(ключ)
+                    выбор[вопрос.поле] = номер
+                    continue
+                except ValueError:
+                    if выбор:
+                        raise
+                    break
+                if выбор:
+                    файл.setdefault("выбор_колонок", {})[имя] = выбор
+                break
+    if set(ответы) != назначено:
+        raise ValueError("Файлы или заголовки изменились. Повторите выбор колонок")
+    return None
 
 
 async def загрузить_вложения(agent: dict, user_context: str = "",
                              вложения: list[dict] | None = None,
-                             нужные_сущности: set[str] | None = None) -> dict:
+                             нужные_сущности: set[str] | None = None, *, автор: str = "") -> dict:
     """Загрузить внешние файлы чата рецептами, объявившими `вложения`, и пересчитать производные.
 
     Возвращает сводку `{загружено, обновлено, ошибки, пропущено}` — её пишет журнал прогона.
@@ -325,7 +423,10 @@ async def загрузить_вложения(agent: dict, user_context: str = "
         _лог("info", "attachments.no_recipes", files=len(файлы))
         return сводка
     контекст = разобрать_контекст(user_context, файлы)
-    контекст["текст"] = str(user_context or "")
+    контекст["текст"] = (user_context.rsplit(chr(10) * 2, 1)[-1] if "ПРИЛОЖЕННЫЕ ДОКУМЕНТЫ" in user_context else user_context) or ""
+    пакет = uuid.uuid4().hex
+    образцы, причины = {}, {}
+    сводка["ограничения"] = []
 
     # 1) подготовительные рецепты (справочники формы и т.п.) — один раз, до файлов
     задачи: list[tuple[str, dict, dict]] = []
@@ -336,13 +437,55 @@ async def загрузить_вложения(agent: dict, user_context: str = "
             continue
         маски = вл.get("маски") or вл.get("маска") or []
         for a in файлы:
-            if not _подходит(str(a.get("name") or ""), маски):
+            path = a["path"]
+            название = str(a.get("name") or "")
+            if вл.get("сигнатура") and r.get("source", {}).get("kind") == "xlsx":
+                if not название.lower().endswith((".xls", ".xlsx")):
+                    continue
+                if path not in образцы:
+                    try:
+                        образцы[path] = await asyncio.to_thread(_образец_excel, path)
+                    except Exception:  # нечитаемая книга не должна отменять остальные документы
+                        образцы[path] = []
+                try:
+                    выбор = (a.get("выбор_колонок") or {}).get(имя, {})
+                    ape.сопоставить_колонки(образцы[path], dict(r["source"], выбор_колонок=выбор), вл["сигнатура"])
+                except ValueError as exc:
+                    if _подходит(название, маски) or isinstance(exc, ape.ВыборКолонки):
+                        причины.setdefault(path, str(exc))
+                    continue
+            elif not _подходит(название, маски):
                 continue
             параметры = _параметры(вл, a, контекст)
+            if (a.get("выбор_колонок") or {}).get(имя):
+                параметры["выбор_колонок"] = a["выбор_колонок"][имя]
+                if (a.get("версии_колонок") or {}).get(имя):
+                    параметры["версии_колонок"] = a["версии_колонок"][имя]
+            if имя in ("oddc_bank_1c", "oddc_dds_articles"):
+                параметры["пакет"] = пакет
+            if имя in ("oddc_card", "oddc_osv_balance", "oddc_osv_turnover"):
+                if path not in образцы:
+                    образцы[path] = await asyncio.to_thread(_образец_excel, path)
+                шапка = _шапка_1с(образцы[path])
+                параметры.update(шапка, пакет=пакет)
+                if шапка.get("начало_источника"):
+                    if имя == "oddc_osv_balance":
+                        параметры["на_дату"] = шапка["начало_источника"]
+                    if имя == "oddc_card":
+                        контекст.setdefault("начало", шапка["начало_источника"])
+                        контекст.setdefault("конец", шапка["конец_источника"])
             задачи.append((имя, r, {"файл": a, "параметры": параметры}))
             for p in (вл.get("подготовить") or []):
                 if str(p) not in подготовить:
                     подготовить.append(str(p))
+    распознаны = {ctx["файл"]["path"] for _, _, ctx in задачи}
+    for a in файлы:
+        if a["path"] not in распознаны:
+            причина = причины.get(a["path"], "нет подходящего рецепта или не совпали заголовки")
+            сводка["ограничения"].append(f"{a.get('name')}: {причина}; в расчёт не включён.")
+    if sum(name == "oddc_bank_1c" for name, _, _ in задачи) > 1:
+        сводка["ошибки"].append("Для сверки ОДДС нужна одна объединённая банковская выгрузка")
+        return сводка
     if not задачи:
         _лог("info", "attachments.no_match", files=len(файлы))
         return сводка
@@ -410,7 +553,7 @@ async def загрузить_вложения(agent: dict, user_context: str = "
                 контекст["на_дату"] = контекст["начало"]
         for задача in отложенные:
             имя, r, ctx = задача
-            ctx["параметры"] = _параметры(r.get("вложения") or {}, ctx["файл"], контекст)
+            ctx["параметры"] = {**_параметры(r.get("вложения") or {}, ctx["файл"], контекст), **ctx["параметры"]}
             await _выполнить(задача)
 
     # 4) производные computed-рецепты от загруженных сущностей (денежные слои и т.п.)
@@ -464,6 +607,9 @@ async def загрузить_вложения(agent: dict, user_context: str = "
             if нужные_сущности is not None and entity and entity not in нужные_сущности:
                 continue
             параметры = _параметры(вл, None, контекст)
+            if имя == "oddc_form_report":
+                параметры["пакет"] = пакет
+                сводка["пакет_оддс"] = пакет
             required = [str(p) for p in (r.get("требуемые_параметры") or [])]
             нет = [p for p in required if str(параметры.get(p) or "").strip() == ""]
             if нет:
@@ -473,7 +619,21 @@ async def загрузить_вложения(agent: dict, user_context: str = "
                                             "почему": "нет параметров: " + ", ".join(нет)})
                 continue
             try:
-                entity_out, записано, _, _ = await _в_потоке(имя, параметры)
+                if имя == "oddc_form_report" and автор:
+                    from . import oddc_rules
+                    вопросы = {}
+                    решения, версии = await oddc_rules.активные(автор)
+                    token = ape.оддс_решения.set((решения, вопросы))
+                    try:
+                        # to_thread переносит контекст именно этого запуска в поток расчёта.
+                        entity_out, записано, _, _ = await _в_потоке(имя, параметры)
+                    finally:
+                        ape.оддс_решения.reset(token)
+                    if oddc_rules.доступно() and записано:
+                        сводка["oddc_questions"] = [dict(q, revision=версии.get(k, 0))
+                                                      for k, q in вопросы.items()]
+                else:
+                    entity_out, записано, _, _ = await _в_потоке(имя, параметры)
             except Exception as ex:  # noqa: BLE001
                 _лог("warn", "attachments.after_failed", recipe=имя, error=str(ex)[:200])
                 сводка["ошибки"].append(f"{имя}: {str(ex)[:160]}")
@@ -484,5 +644,20 @@ async def загрузить_вложения(agent: dict, user_context: str = "
                                         "итоговый": True})
             _лог("info", "attachments.after_done", recipe=имя, entity=entity_out, records=записано)
 
+    for z in сводка["загружено"]:
+        if z.get("невалидно"):
+            сводка["ограничения"].append(f"{z['рецепт']}: не прошли проверку {z['невалидно']} строк.")
+    for z in сводка["пропущено"]:
+        сводка["ограничения"].append(f"{z['рецепт']}: {z['почему']}.")
+    if сводка.get("пакет_оддс"):
+        есть = {z["рецепт"] for z in сводка["загружено"] if z.get("записей")}
+        for рецепт, причина in (
+            ("oddc_card", "Нет движений по карточке денежного счёта: расчёт ОДДС невозможен."),
+            ("oddc_osv_balance", "Нет остатков ОСВ: начальный и конечный остатки нельзя подтвердить."),
+            ("oddc_dds_articles", "Нет справочника статей ДДС текущей загрузки: часть статей может остаться спорной."),
+            ("oddc_bank_1c", "Нет банковских операций: вид платежа с банком не сверялся."),
+        ):
+            if рецепт not in есть:
+                сводка["ограничения"].append(причина)
     сводка["обновлено"] = sorted(обновлено)
     return сводка

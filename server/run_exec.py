@@ -1292,10 +1292,12 @@ import datetime as _dt
 _ОДДС_РАЗДЕЛЫ = ("текущие", "инвестиционные", "финансовые")
 
 
-def _оддс_из_данных() -> tuple[dict, int]:
+def _оддс_из_данных(пакет: str = "") -> tuple[dict, int]:
     """Детерминированные блоки отчёта ОДДС из Data Plane. Пусто — значит адаптер не отработал."""
     try:
-        строки = ape.записи_без_демо("oddc_report_line", None, 5000)
+        строки = ape.записи_без_демо("oddc_report_line", None, 100000)
+        if пакет:
+            строки = [r for r in строки if ((r.get("provenance") or {}).get("параметры") or {}).get("пакет") == пакет]
     except Exception as ex:  # noqa: BLE001 — нет данных не должно валить прогон
         obs.log_event("warning", "oddc.rows_failed", error=f"{type(ex).__name__}: {str(ex)[:200]}")
         return {}, 0
@@ -1332,6 +1334,7 @@ def _оддс_из_данных() -> tuple[dict, int]:
                          for r in по_виду.get("свёртка", [])]
     блоки["расшифровка"] = [
         {"код": str(r.get("код") or ""), "строка_формы": str(r.get("наименование") or ""),
+         "основание": str(r.get("основание") or ""),
          "документ": str(r.get("документ") or ""), "дата": str(r.get("дата") or ""),
          "счёт": str(r.get("счёт") or ""), "контрагент": str(r.get("контрагент") or ""),
          "статья_ддс": str(r.get("статья_ддс") or ""), "сумма": str(r.get("отчётный") or ""),
@@ -1340,6 +1343,10 @@ def _оддс_из_данных() -> tuple[dict, int]:
          "дт": str(r.get("дт") or ""), "кт": str(r.get("кт") or ""),
          "пров_uuid": str(r.get("пров_uuid") or ""), "проводок": str(r.get("проводок") or "")}
         for r in по_виду.get("расшифровка", [])]
+    блоки["спорное"] = [
+        {"документ": str(r.get("документ") or ""), "сумма": str(r.get("отчётный") or ""),
+         "почему": str(r.get("почему") or "")}
+        for r in по_виду.get("спорное", [])]
     блоки["дозаполнить"] = [
         {"документ": str(r.get("документ") or ""), "дата": str(r.get("дата") or ""),
          "счёт": str(r.get("счёт") or ""), "сумма": str(r.get("отчётный") or ""),
@@ -2461,14 +2468,26 @@ def _план_подменить(result: dict) -> None:
             % "; ".join(расхождения[:2]))
 
 
-def _оддс_подменить(result: dict) -> None:
+def _оддс_подменить(result: dict, пакет: str = "", ограничения=()) -> None:
     """Заменить в выводе навыка `oddc-build` всё счётное и связи — данными раскладки."""
     находки = [f for f in (result.get("findings") or [])
                if isinstance(f, dict) and f.get("skill") == "oddc-build"
                and isinstance(f.get("structured"), dict)]
     if not находки:
         return
-    блоки, всего = _оддс_из_данных()
+    блоки, всего = _оддс_из_данных(пакет) if пакет else _оддс_из_данных()
+    итоги = блоки.get("итоги") or {}
+    if ограничения and блоки:
+        блоки["пояснения"] = "Ограничения загрузки: " + " ".join(ограничения) + "\n" + блоки.get("пояснения", "")
+        result.setdefault("soft_errors", []).extend(ограничения)
+        result.setdefault("verdict", {})["ok"] = False
+    if (not блоки.get("отчётный_период") or итоги.get("предупреждение") or
+            блоки.get("дозаполнить") or (блоки.get("увязка") or {}).get("расхождение") != "0" or
+            any(not str(итоги.get(k) or "").replace(".", "", 1).lstrip("-").isdigit()
+                for k in ("остаток_начало_4450", "остаток_конец_4500"))):
+        result.setdefault("verdict", {})["ok"] = False
+    if пакет and not блоки.get("отчётный_период"):
+        raise ValueError("ОДДС: раскладка текущей загрузки недоступна или неполна")
     if not блоки:
         obs.log_event("warning", "oddc.substitute_skipped", reason="нет записей oddc_report_line")
         return
@@ -2701,13 +2720,15 @@ async def _execute_agent_run(agent: dict, contract: dict, started_by: str, *, st
     # Свежесть эфемерных источников: перед прогоном сами гоним рецепты почты/REST, чтобы агент читал
     # актуальные письма/вложения без ручного data_run (владелец 2026-09-24: «надо гонять рецепт»). Best-effort.
     _нуж_сущности = await _нужные_сущности(agent)
+    _сводка_вл = {}
     if вложения:
         # Внешние файлы из чата: рецепты сами объявляют, какие файлы читают и откуда берут параметры
         # (`вложения` в рецепте); после загрузки пересчитываются производные и итоговые раскладки.
         try:
             from . import attachments_ingest as _att_ingest
             _сводка_вл = await _att_ingest.загрузить_вложения(
-                agent, user_context=user_context, вложения=вложения, нужные_сущности=_нуж_сущности)
+                agent, user_context=user_context, вложения=вложения, нужные_сущности=_нуж_сущности,
+                автор=started_by_sub)
             obs.log_event("info", "run.attachments_ingested",
                           files=len(вложения), loaded=len(_сводка_вл.get("загружено") or []),
                           updated=_сводка_вл.get("обновлено") or [],
@@ -3090,7 +3111,15 @@ async def _execute_agent_run(agent: dict, contract: dict, started_by: str, *, st
                           error=f"{type(_bex).__name__}: {str(_bex)[:200]}")
     await _push_progress("доставка и отчёт")
     # ОДДС: суммы, исключения и расшифровка — из данных раскладки (модель их только пересказывает)
-    _оддс_подменить(result)
+    if вложения and "oddc-build" in _skills and not any(
+            z.get("рецепт") == "oddc_form_report" and z.get("записей") for z in _сводка_вл.get("загружено", [])):
+        причины = _сводка_вл.get("ограничения", [])
+        raise ValueError("ОДДС: нет раскладки текущей загрузки; проверьте период, карточку и рецепты. " + " ".join(причины))
+    if "oddc-build" in _skills and not any(
+            f.get("skill") == "oddc-build" and isinstance(f.get("structured"), dict)
+            for f in (result.get("findings") or []) if isinstance(f, dict)):
+        result.setdefault("verdict", {})["ok"] = False
+    _оддс_подменить(result, _сводка_вл.get("пакет_оддс", ""), _сводка_вл.get("ограничения", []))
     # График: смещение, резервы и критический путь — из расчёта; модели остаётся объяснение
     _план_подменить(result)
     # Портфель: свод по проектам — оттуда же, иначе портфельная цифра разойдётся с проектной
@@ -3198,6 +3227,11 @@ async def _execute_agent_run(agent: dict, contract: dict, started_by: str, *, st
     except Exception as ex:  # noqa: BLE001
         result["delivery_error"] = (result.get("delivery_error") or "") + f" templates: {type(ex).__name__}: {ex}"
     result["started_by"] = started_by
+    # Только факты из адаптера текущего пакета, никогда из ответа модели.
+    result.pop("oddc_questions", None)
+    if started_by_sub and _сводка_вл.get("oddc_questions") and "oddc-build" in _skills:
+        result["started_by_sub"] = started_by_sub
+        result["oddc_questions"] = _сводка_вл["oddc_questions"]
     # Отдел прогона — факт о прогоне, а не вывод из текущей карточки агента: агента могут перевести
     # в другую семью, и прошлые прогоны «переехали» бы вместе с ним (ADR-065).
     result["family"] = agent.get("family") or ""
