@@ -1,0 +1,35 @@
+{
+  "name": "Диаграмма C4 как код (отдел продукта)",
+  "contract_audit_id": "product-c4-diagram-2026",
+  "graph": {
+    "nodes": [
+      {
+        "id": "c4-diagram",
+        "kind": "skill",
+        "skill": "c4-diagram",
+        "autonomy": "A1",
+        "hitl": true,
+        "title": "Проверить границы системы и связность схемы"
+      },
+      {
+        "id": "out",
+        "kind": "out",
+        "title": "Диаграмма C4 как код",
+        "out": {
+          "channel": "pdf",
+          "to": "product",
+          "format": "pdf",
+          "run": false,
+          "hitl": true
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "c4-diagram",
+        "to": "out"
+      }
+    ]
+  },
+  "зачем": "Проверить границы системы и связность схемы"
+}

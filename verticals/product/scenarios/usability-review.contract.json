@@ -1,0 +1,45 @@
+{
+  "capability_request": {
+    "schema": "luda.capability_request/1.0",
+    "audit_id": "product-usability-review-2026",
+    "family": "product",
+    "segment": "Юзабилити-ревью прототипа",
+    "skills": [
+      {
+        "id": "usability-review"
+      }
+    ],
+    "modules": [
+      {
+        "id": "Данные · pm_intake",
+        "access": "read"
+      }
+    ],
+    "evidence": []
+  },
+  "deployment_contract": {
+    "schema": "luda.deployment_contract/1.0",
+    "audit_id": "product-usability-review-2026",
+    "segment": "Юзабилити-ревью прототипа",
+    "autonomy_level": "A1",
+    "criticality": "T2",
+    "limiting_axis": "Проверить препятствия в пользовательском сценарии",
+    "hitl_points": [
+      {
+        "id": "approve-usability-review"
+      }
+    ],
+    "boundaries": [
+      "Не публиковать и не изменять внешние системы без подтверждения человека",
+      "Не подменять отсутствующие факты предположениями"
+    ]
+  },
+  "baseline_measurement": {
+    "schema": "luda.baseline_measurement/1.0",
+    "audit_id": "product-usability-review-2026",
+    "methodology_version": "2026.12-usability-review",
+    "metrics": {},
+    "как_измерено": "До первого прогона базовая линия не измерена"
+  },
+  "evidence_pack": []
+}

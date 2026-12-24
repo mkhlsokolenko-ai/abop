@@ -1,0 +1,35 @@
+{
+  "name": "Юзабилити-ревью прототипа (отдел продукта)",
+  "contract_audit_id": "product-usability-review-2026",
+  "graph": {
+    "nodes": [
+      {
+        "id": "usability-review",
+        "kind": "skill",
+        "skill": "usability-review",
+        "autonomy": "A1",
+        "hitl": true,
+        "title": "Проверить препятствия в пользовательском сценарии"
+      },
+      {
+        "id": "out",
+        "kind": "out",
+        "title": "Юзабилити-ревью прототипа",
+        "out": {
+          "channel": "pdf",
+          "to": "product",
+          "format": "pdf",
+          "run": false,
+          "hitl": true
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "usability-review",
+        "to": "out"
+      }
+    ]
+  },
+  "зачем": "Проверить препятствия в пользовательском сценарии"
+}

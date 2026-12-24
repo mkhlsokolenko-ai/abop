@@ -1,0 +1,24 @@
+{
+  "name": "Трудозатраты и смета разработки",
+  "instruction": "Разложи поставку на работы по ролям. В каждой строке три оценки суммарных человеко-часов, основание и риск. Используй имена ролей заказчика. Если объём не определён, задай вопросы вместо выдуманных чисел. Не вычисляй итоги, ставки или сроки.",
+  "tool_steps": 0,
+  "max_tokens": 6000,
+  "inputs": {"required": [{"from": "context", "note": "границы поставки, объёмы и роли команды"}]},
+  "json_schema": {
+    "type": "object", "additionalProperties": false,
+    "required": ["работы", "вопросы", "исключения"],
+    "properties": {
+      "работы": {"type": "array", "maxItems": 60, "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["работа", "роль", "минимум", "вероятно", "максимум", "основание", "риск"],
+        "properties": {
+          "работа": {"type": "string"}, "роль": {"type": "string"},
+          "минимум": {"type": "number"}, "вероятно": {"type": "number"}, "максимум": {"type": "number"},
+          "основание": {"type": "string"}, "риск": {"type": "string"}
+        }
+      }},
+      "вопросы": {"type": "array", "items": {"type": "string"}},
+      "исключения": {"type": "array", "items": {"type": "string"}}
+    }
+  }
+}

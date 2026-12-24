@@ -1,0 +1,35 @@
+{
+  "name": "Карта пути клиента — Customer Journey Map (отдел продукта)",
+  "contract_audit_id": "product-cjm-2026",
+  "graph": {
+    "nodes": [
+      {
+        "id": "cjm",
+        "kind": "skill",
+        "skill": "cjm",
+        "autonomy": "A1",
+        "hitl": true,
+        "title": "Проверить путь клиента на наблюдаемых данных"
+      },
+      {
+        "id": "out",
+        "kind": "out",
+        "title": "Карта пути клиента — Customer Journey Map",
+        "out": {
+          "channel": "pdf",
+          "to": "product",
+          "format": "pdf",
+          "run": false,
+          "hitl": true
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "cjm",
+        "to": "out"
+      }
+    ]
+  },
+  "зачем": "Проверить путь клиента на наблюдаемых данных"
+}

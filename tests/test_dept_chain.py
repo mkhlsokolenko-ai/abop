@@ -323,3 +323,191 @@ def test_межотдельный_возврат(стенд, monkeypatch):
         assert card['ответы'] == [{'поручение': out['задача'], 'результат': 'сверено', 'run_id': 'r2'}]
         assert fact['author'] == 'sup-product'
     asyncio.run(check())
+
+
+def test_карта_уточнений():
+    from server.dept_consult import карта
+    выход = {'находки': [ФАКТ, dict(ФАКТ, класс='гипотеза')],
+             'уточнения': [dict(вопрос=f'Q{i}', компетенция='право', находка=n, остаток='')
+                           for i, n in [(1, 1), (2, 2), (3, 10), (99, 1)]],
+             'пробелы': ['Чем подтвердить: ПРАВА?', 'Новый', ' новый?']}
+    результат = карта(['каталог', 'права', 'договор', 'срок'], выход)
+    assert list(результат) == ['Q1', 'Q2', 'Q3', 'Q4', 'G2']
+    assert [x['отдел'] for x in результат.values()] == ['закрыто', 'legal', 'legal', 'разбор', 'разбор']
+
+
+@pytest.mark.parametrize('старый', [True, False])
+def test_консультация_аналитика(стенд, monkeypatch, старый):
+    async def check():
+        tid, sid = await уточнение(стенд)
+        поля = {'пробелы': ['права использования'], 'находки': [ФАКТ]}
+        if not старый:
+            поля['уточнения'] = [dict(вопрос='Q1', компетенция='рынок', находка=1, остаток=''),
+                                 dict(вопрос='Q2', компетенция='исследование', находка=0, остаток='')]
+        await стенд.done(3, 'researcher', поля=поля, entity='pm_opportunity', ids=['opp-a'])
+        card = await api.task_card('product', tid, стенд.u)
+        шаг = next(s for s in card['подзадачи'] if s['id'] == sid)
+        assert шаг['уточнения']['Q1']['отдел'] == ('разбор' if старый else 'закрыто')
+        assert len(стенд.jobs) == 3
+
+        async def запрос(**kw):
+            return await api.subtask_feedback('product', tid, sid, dict(job_id='3', **kw), стенд.u)
+
+        body = dict(консультация='Q2', компетенция='исследование')
+        with pytest.raises(HTTPException):
+            await запрос(**body)
+        агент = dict(id='analyst', role='pm-analyst', family='product', status='deployed',
+                     graph={'nodes': [{'kind': 'skill', 'skill': 'deep-research', 'autonomy': 'A1', 'hitl': True},
+                                      {'kind': 'out', 'out': {'hitl': True, 'run': False}}]})
+        monkeypatch.setattr(supervisor, '_агенты_исполнители', AsyncMock(return_value=[агент]))
+        выбор = supervisor._исполнитель_для
+
+        async def исполнитель(fid, skill):
+            return агент if skill == 'deep-research' else await выбор(fid, skill)
+
+        monkeypatch.setattr(supervisor, '_исполнитель_для', исполнитель)
+        результаты = await asyncio.gather(запрос(**body), запрос(**body), return_exceptions=True)
+        assert sum(isinstance(x, HTTPException) for x in результаты) == 1, результаты
+        assert len(стенд.jobs) == 4 and 'права использования' in стенд.jobs['4']['payload']['user_context']
+        with pytest.raises(HTTPException):
+            await запрос(ответ='ответ', источник='акт')
+        await стенд.done(4, 'deep-research', поля={'находки': [dict(ФАКТ, подвопрос='Q2', доказательство='новое свидетельство')], 'пробелы': []})
+        await supervisor.событие_завершения(стенд.jobs['4'])
+        if старый:
+            assert len(стенд.jobs) == 4
+            стенд.jobs['4']['run_id'] = 'чужой'
+            with pytest.raises(HTTPException):
+                await запрос(ответ='ответ', источник='акт')
+            стенд.jobs['4']['run_id'] = 'r4'
+            await запрос(ответ='ответ', источник='акт')
+        assert len(стенд.jobs) == 5
+        контекст = стенд.jobs['5']['payload']['user_context']
+        assert 'новое свидетельство' in контекст and 'r4' in контекст and 'ответы специалистов' in контекст
+    asyncio.run(check())
+
+
+@pytest.mark.parametrize('числа', [(None, 5, 1), (10, 20, 1), (10, 5, -1), (10, 5, True)])
+def test_неподтверждённый_размер_рынка(числа):
+    from server.dept_consult import свидетельства
+    рынок = dict(zip(('tam', 'sam', 'som'), числа), валюта='RUB', год='2026')
+    данные = {'размер_рынка': рынок, 'множители_расчёта': [dict(ФАКТ, значение='5')], 'пробелы': []}
+    with pytest.raises(ValueError):
+        свидетельства(данные, 'market-sizing')
+    рынок.update(tam=10, sam=5, som=1)
+    assert данные['множители_расчёта'] == свидетельства(данные, 'market-sizing')
+
+
+@pytest.mark.parametrize('отдел,роль,навык,тема', [
+    ('legal', 'legal-analyst', 'legal-review', 'право'),
+    ('architecture', 'solution-architect', 'architecture-review', 'техника'),
+    ('finance', 'controller', 'financial-review', 'финансы'),
+])
+@pytest.mark.parametrize('повтор', [False, True])
+def test_профильная_консультация(стенд, monkeypatch, отдел, роль, навык, тема, повтор):
+    import json
+    from pathlib import Path
+    from server import consult_sources as sources
+
+    async def check():
+        tid, sid = await уточнение(стенд)
+        await стенд.done(3, 'researcher', поля={'пробелы': ['детали'], 'находки': [ФАКТ]},
+                         entity='pm_opportunity', ids=['opp-a'])
+        agent_path = Path(__file__).resolve().parents[1] / 'server' / 'consultants' / (навык + '.json')
+        a = json.loads(agent_path.read_text(encoding='utf8'))
+        a.update(id='expert', family=отдел, role=роль, status='deployed')
+        выбор = supervisor._исполнитель_для
+
+        async def выбрать(fid, skill):
+            return a if skill == навык else await выбор(fid, skill)
+
+        monkeypatch.setattr(supervisor, '_исполнитель_для', выбрать)
+        docs = [dict(x, doc_id=k) for k, _, x in sources.документы(отдел)]
+        monkeypatch.setattr(sources, 'подборка', AsyncMock(return_value=docs))
+        u = dict(стенд.u, families=['product', отдел])
+
+        async def запрос(body, user=u):
+            return await api.subtask_feedback('product', tid, sid, dict(job_id='3', **body), user)
+
+        body = dict(консультация='Q2', компетенция=тема, ключ='brief')
+        with pytest.raises(HTTPException):
+            await запрос(body)
+        brief = dict(вопрос='Q2', отдел=отдел, текст='Согласованная выдержка')
+        await blackboard.put_fact(blackboard.family_scope('product'), 'brief', brief,
+                                  author='owner', run_id='r3', слой='cross')
+        with pytest.raises(HTTPException):
+            await запрос(body, dict(u, families=['product']))
+        with pytest.raises(HTTPException) as exc:
+            await запрос(dict(body, ответ='Уточнение', источник='Акт'))
+        assert exc.value.status_code == 422 and len(стенд.jobs) == 3
+        with pytest.raises(HTTPException) as exc:
+            await запрос(dict(body, ответ='Уточнение', источник='Акт'))
+        assert exc.value.status_code == 422 and len(стенд.jobs) == 3
+        action = await запрос(body)
+        text = стенд.jobs['4']['payload']['user_context']
+        assert 'Согласованная выдержка' in text and 'права использования' not in text
+        assert 'проверить каталог' not in text and docs[0]['документ'] in text
+        assert not стенд.jobs['4']['payload']['data_scope']
+        if повтор:
+            child, = await dept_tasks.подзадачи(action['задача'])
+            await стенд.done(4, навык, поля={'пробелы': ['нет основания']})
+
+            async def retry(user=u):
+                return await api.subtask_retry(отдел, action['задача'], child['id'], user)
+
+            with pytest.raises(HTTPException) as exc:
+                await retry(dict(u, sub='other'))
+            assert 'назначение' in exc.value.detail
+            for layer, value in [('working', brief), ('cross', dict(brief, текст='Подмена')), ('cross', brief)]:
+                await blackboard.put_fact(blackboard.family_scope('product'), 'brief', value,
+                                          author='owner', run_id='r3', слой=layer)
+                if layer != 'cross' or value != brief:
+                    with pytest.raises(HTTPException) as exc:
+                        await retry()
+                    assert exc.value.status_code == 409
+            sources.подборка.return_value = []
+            with pytest.raises(HTTPException) as exc:
+                await retry()
+            assert 'источники' in exc.value.detail
+            assert len(стенд.jobs) == 4
+            sources.подборка.return_value = docs
+            sources.подборка.reset_mock()
+            await retry()
+            sources.подборка.assert_awaited_once_with(отдел)
+            with pytest.raises(HTTPException):
+                await retry()
+            assert len(стенд.jobs) == 5
+            return
+        ref = docs[0]
+        fields = dict(вопрос='Q2', вывод='Проверено', пробелы=[], основания=[dict(
+            документ=ref['документ'], пункт=ref['пункт'], цитата=ref['текст'], применение='Обоснование')])
+        await стенд.done(4, навык, поля=fields)
+        accept = dict(принять='Q2', задача=action['задача'], ключ='reply')
+        with pytest.raises(HTTPException):
+            await запрос(accept)
+        answer = стенд.runs['r4']['skill_outputs'][0]['structured']
+        for value in (dict(answer, вывод='Подмена'), answer):
+            await blackboard.put_fact(blackboard.family_scope(отдел), 'reply', value,
+                                      author='expert', run_id='r4', слой='cross')
+            if value != answer:
+                with pytest.raises(HTTPException):
+                    await запрос(accept)
+        assert (await запрос(accept))['статус'] == 'вопрос'
+        with pytest.raises(HTTPException):
+            await запрос(accept)
+        for value in (dict(answer, вывод='Подмена после приёма'), answer):
+            await blackboard.put_fact(blackboard.family_scope(отдел), 'reply', value,
+                                      author='expert', run_id='r4', слой='cross')
+            if value != answer:
+                with pytest.raises(HTTPException) as exc:
+                    await запрос(dict(ответ='Уточнение', источник='Акт'))
+                assert exc.value.status_code == 409
+        sources.подборка.return_value = []
+        with pytest.raises(HTTPException) as exc:
+            await запрос(dict(ответ='Уточнение', источник='Акт'))
+        assert exc.value.status_code == 409 and 'источников' in exc.value.detail
+        sources.подборка.return_value = docs
+        assert len(стенд.jobs) == 4
+        await запрос(dict(ответ='Уточнение', источник='Акт'))
+        text = стенд.jobs['5']['payload']['user_context']
+        assert ref['doc_id'] in text and 'Обоснование' in text and 'Подмена' not in text
+    asyncio.run(check())

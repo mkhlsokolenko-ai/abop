@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Подбор на НАСТОЯЩЕМ каталоге: шесть запросов, шесть ожидаемых исполнителей.
+"""Подбор на настоящем каталоге: запросы и ожидаемые исполнители.
 
 Правила подбора проверяются рядом на игрушечном каталоге из четырёх навыков — там видно, какое
 правило сработало. Здесь проверяется другое: что на всех 59 навыках поставки знакомые запросы
@@ -21,7 +21,7 @@ from server import planner
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 # Сущности, в которых на стенде есть данные: без них навык считается невыполнимым и в план не идёт.
-ENTITIES = {"doc1c", "ref1c", "email", "issue", "customer", "transaction",
+ENTITIES = {"doc1c", "ref1c", "email", "issue", "customer", "document", "transaction",
             "roadmap_item", "contractor_report", "acceptance", "project"}
 
 CASES = [
@@ -32,6 +32,14 @@ CASES = [
     ("оформи решение о выборе архитектуры как ADR", "adr-writer"),
     ("примени лимитную политику к кредитной заявке", "limit_policy_enforcement"),
     ("оцени размер рынка под гипотезу и конкурентов", "market-sizing"),
+    ("подготовь недельную сводку статусов проектов отдела", "weekly-update"),
+    ("сверь проводки главной книги с банковской выпиской", "ledger_reconciliation"),
+    ("разбери причины отклонения фактических расходов от бюджета", "variance_explanation"),
+    ("сравни workflow и агента для выбора архитектуры сервиса", "architecture-chooser"),
+    ("подготовь тестовые примеры и грейдеры для оценки качества модели", "eval-generator"),
+    ("подбери архитектуру сервиса по заданным требованиям и ограничениям", "architecture-chooser"),
+    ("составь смету разработки в человеко-часах по ролям", "effort-estimator"),
+    ("посчитай стоимость LLM-вызовов по токенам и тарифам моделей", "cost-estimator"),
 ]
 
 
@@ -51,6 +59,22 @@ def _catalog() -> dict:
 
 
 CATALOG = _catalog()
+
+
+def test_формы_прибыли_и_убытков():
+    assert planner._words("P&L") == planner._words("P & L") == planner._words("PnL") == {"pnl"}
+
+
+def test_сверка_без_документов_неисполнима():
+    task = 'сверь проводки главной книги с банковской выпиской'
+    plan = planner.plan(task, CATALOG, entities=ENTITIES - {'document'}, slots=set(), max_steps=4)
+    assert 'ledger_reconciliation' not in [step['skill'] for step in plan.get('steps', [])]
+
+
+def test_сверка_без_документов_неисполнима():
+    task = 'сверь проводки главной книги с банковской выпиской'
+    plan = planner.plan(task, CATALOG, entities=ENTITIES - {'document'}, slots=set(), max_steps=4)
+    assert 'ledger_reconciliation' not in [step['skill'] for step in plan.get('steps', [])]
 
 
 def test_каталог_собрался():

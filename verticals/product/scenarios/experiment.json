@@ -1,0 +1,35 @@
+{
+  "name": "Дизайн эксперимента и разбор результата (отдел продукта)",
+  "contract_audit_id": "product-experiment-2026",
+  "graph": {
+    "nodes": [
+      {
+        "id": "experiment",
+        "kind": "skill",
+        "skill": "experiment",
+        "autonomy": "A1",
+        "hitl": true,
+        "title": "Проверить дизайн и критерий остановки эксперимента"
+      },
+      {
+        "id": "out",
+        "kind": "out",
+        "title": "Дизайн эксперимента и разбор результата",
+        "out": {
+          "channel": "pdf",
+          "to": "product",
+          "format": "pdf",
+          "run": false,
+          "hitl": true
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "experiment",
+        "to": "out"
+      }
+    ]
+  },
+  "зачем": "Проверить дизайн и критерий остановки эксперимента"
+}

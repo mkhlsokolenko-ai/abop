@@ -1,0 +1,35 @@
+{
+  "name": "Глубокое исследование (отдел продукта)",
+  "contract_audit_id": "product-deep-research-2026",
+  "graph": {
+    "nodes": [
+      {
+        "id": "deep-research",
+        "kind": "skill",
+        "skill": "deep-research",
+        "autonomy": "A1",
+        "hitl": true,
+        "title": "Проверить спорные тезисы по первоисточникам"
+      },
+      {
+        "id": "out",
+        "kind": "out",
+        "title": "Глубокое исследование",
+        "out": {
+          "channel": "pdf",
+          "to": "product",
+          "format": "pdf",
+          "run": false,
+          "hitl": true
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "deep-research",
+        "to": "out"
+      }
+    ]
+  },
+  "зачем": "Проверить спорные тезисы по первоисточникам"
+}

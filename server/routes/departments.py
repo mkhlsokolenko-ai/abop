@@ -187,6 +187,33 @@ async def task_card(fid: str, tid: str, u: dict = Depends(user)) -> dict:
         # У цепочек проверка может запустить следующий платный шаг. GET только читает.
         if not s.get("маршрут") and s["статус"] in ("в очереди", "возврат") and s.get("прогон"):
             s = await supervisor.проверить_подзадачу(s)
+        if (fid == 'product' and s['статус'] == 'вопрос' and s['навык'] == 'researcher'
+                and (s.get('маршрут') or {}).get('план') == 'decision'):
+            from .. import dept_consult
+            try:
+                карта = await dept_consult.разбор(s)
+                for qid, пункт in карта.items():
+                    запись = s['маршрут'].get('консультации', {}).get(qid)
+                    if запись:
+                        пункт['статус'] = 'ответ получен' if запись.get('ответ') else 'назначено'
+                        child = запись['связь'].get('задача')
+                        if child and not запись.get('ответ'):
+                            задача = await dept_tasks.задача(child)
+                            if (задача and задача['отдел'] == запись['связь']['отдел']
+                                    and can_see_family(u, задача['отдел'])):
+                                дети = await dept_tasks.подзадачи(child)
+                                if len(дети) == 1 and дети[0]['маршрут'].get('консультация') == запись['связь']:
+                                    статус = дети[0]['статус']
+                                    if статус == 'выполнено' and задача['отдел'] != fid:
+                                        статус = 'ожидается подтверждение опубликованного ответа'
+                                    пункт['статус'] = статус
+                    elif пункт['отдел'] in ('legal', 'architecture', 'finance'):
+                        пункт['статус'] = 'требуется межотдельная передача опубликованного факта'
+                    elif пункт['отдел'] == 'человек':
+                        пункт['статус'] = 'вопрос руководителю'
+                s = dict(s, уточнения=карта)
+            except ValueError as ex:
+                s = dict(s, ошибка_уточнения=str(ex))
         под.append(s)
     return {"задача": t, "подзадачи": под, **await dept_chain.итоги(t, под)}
 
@@ -207,11 +234,24 @@ async def subtask_feedback(fid: str, tid: str, sid: str, body: dict, u: dict = D
     m = шаг['маршрут']
     if not шаг.get('прогон') or body.get('job_id') != шаг['прогон']:
         raise HTTPException(409, 'прогон изменился')
+    if sum(k in body for k in ('консультация', 'принять', 'ответ')) + (body.get('восстановить') is True) > 1:
+        raise HTTPException(422, 'укажите одно действие для шага решения')
+    if sum(k in body for k in ('консультация', 'принять', 'ответ')) + (body.get('восстановить') is True) > 1:
+        raise HTTPException(422, 'укажите одно действие для шага решения')
     try:
         if (шаг['статус'] == 'возврат' and шаг['навык'] == 'idea-scorer' and not m.get('история')
                 and body.get('восстановить') is True and 'остановка по оценке: нет вердикта' in шаг['причины']):
             итог = await dept_feedback.восстановить(шаг, sub)
+        elif 'консультация' in body or 'принять' in body:
+            from .. import dept_consult
+            действие = dept_consult.принять if 'принять' in body else dept_consult.поручить
+            итог = await действие(шаг, body, sub, lambda отдел: can_see_family(u, отдел))
+            if not итог:
+                raise HTTPException(409, 'консультация уже обработана')
+            await audit_store.record(sub, 'dept.decision.consult', sid, итог)
         elif шаг['статус'] == 'вопрос' and not m.get('ответ'):
+            from .. import dept_consult
+            await dept_consult.ответы(шаг)
             ответ = body.get('ответ')
             источник = body.get('источник')
             if not all(isinstance(x, str) and 0 < len(x.strip()) <= 5000 for x in (ответ, источник)):
@@ -244,6 +284,15 @@ async def subtask_retry(fid: str, tid: str, sid: str, u: dict = Depends(user)) -
         raise HTTPException(404, "подзадачи нет в этой задаче")
     if под.get("маршрут") and под["статус"] not in ("эскалация", "возврат"):
         raise HTTPException(409, "шаг не возвращён на доработку")
+    маршрут = под.get('маршрут') or {}
+    if маршрут.get('план') == 'consult':
+        from .. import dept_consult
+        if u.get('bot_id') or u.get('service') or not _sub(u) or not can_see_family(u, 'product'):
+            raise HTTPException(403, 'нет прав повторной консультации')
+        try:
+            await dept_consult.проверить_запуск(под, _sub(u))
+        except ValueError as ex:
+            raise HTTPException(409, str(ex)) from ex
     итог = await supervisor.возобновить(под, fid, t.get("предмет") or {},
                                         u.get("name") or u.get("sub") or "dev", _sub(u))
     await audit_store.record(u.get("name") or u.get("sub") or "dev", "dept.subtask.retry", sid,

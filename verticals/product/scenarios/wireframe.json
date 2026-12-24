@@ -1,0 +1,35 @@
+{
+  "name": "Каркас экрана и потока (отдел продукта)",
+  "contract_audit_id": "product-wireframe-2026",
+  "graph": {
+    "nodes": [
+      {
+        "id": "wireframe",
+        "kind": "skill",
+        "skill": "wireframe",
+        "autonomy": "A1",
+        "hitl": true,
+        "title": "Проверить состояния и переходы экрана"
+      },
+      {
+        "id": "out",
+        "kind": "out",
+        "title": "Каркас экрана и потока",
+        "out": {
+          "channel": "pdf",
+          "to": "product",
+          "format": "pdf",
+          "run": false,
+          "hitl": true
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "wireframe",
+        "to": "out"
+      }
+    ]
+  },
+  "зачем": "Проверить состояния и переходы экрана"
+}

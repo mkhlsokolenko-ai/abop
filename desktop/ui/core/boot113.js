@@ -113,7 +113,7 @@ brandMark();
 id('head').innerHTML=b('fold','','right','mobile','Открыть меню')+b('model','<span class="dot"></span>'+models[model],'','model','Маршрут модели и обработка данных')+'<span class="demo">ДЕМО</span>'+sp+b('budget','<span class="meter10">184 / 400 ₽<i></i></span>','ruble','desktop','Расходы · 184 из 400 рублей')+b('theme','',document.body.dataset.theme==='dark'?'sun':'moon','','Сменить тему')+b('context','','filter','','Контекст чата')
 }
 function modeBtn13(){let tt='Режим ответа: '+(chatDeep13?'усиленный · лимит ответа и рассуждения втрое больше':'обычный · встроенный лимит ответа и рассуждения');return b('mode13','',chatDeep13?'deep':'flash','modeBtn13'+(chatDeep13?' on':''),tt)}
-function inputBox(){return '<div class="compose"><div class="row wrap">'+(c.pipeName13?b('pipeOff13',esc(c.pipeName13)+' ×','chain','on','Выбрана цепочка — отправка запустит её шаги, текст уйдёт контекстом'):'')+c.files.map((f,i)=>b('rm:'+i,esc(f+(c.attachments13?.[i]?.state?' · '+c.attachments13[i].state:''))+' ×','clip','outline')).join('')+(c.attachments13?.some(x=>x.state==='Не загрузился')?b('retryFiles13','Повторить загрузку','','outline'):'')+'</div><textarea id="prompt" rows="5" aria-label="Поручение" placeholder="Опишите задачу · @ агент, / навык, # источник">'+esc(c.draft)+'</textarea><div class="row wrap">'+b('file','','clip','outline','Прикрепить файлы')+b('pick','','agents',c.agent<0?'outline':'on','Исполнитель: '+(c.team?'Супервайзер · '+deptNames[c.dept]:c.agent<0?'Автовыбор':name(c.agent)))+b('sources','Источники'+(source111().length?' · '+source111().length:''),'link',c.src.length?'on':'outline')+modeBtn13()+(c.messages.length?b('tools','Ещё','control','quiet','Возможности чата'):'')+sp+b('send','','send','primary','Отправить')+'</div>'+(true?'<div class="row wrap" style="margin-top:10px">'+b('context',esc(orgs[c.org])+' · '+periods[c.per],'filter','link')+'<small>'+source111().map(i=>sources[i]).join(' · ')+'</small></div>':'')+'</div>'}
+function inputBox(){return '<div class="compose"><div class="row wrap">'+(c.pipeName13?b('pipeOff13',esc(c.pipeName13)+' ×','chain','on','Выбрана цепочка — отправка запустит её шаги, текст уйдёт контекстом'):'')+c.files.map((f,i)=>b('rm:'+i,esc(f+(c.attachments13?.[i]?.state?' · '+c.attachments13[i].state:''))+' ×','clip','outline')).join('')+(c.attachments13?.some(x=>x.state==='Не загрузился')?b('retryFiles13','Повторить загрузку','','outline'):'')+'</div><textarea id="prompt" rows="5" aria-label="Поручение" placeholder="Опишите задачу · @ агент, $ команды, / навык, # источник">'+esc(c.draft)+'</textarea><div class="row wrap">'+b('file','','clip','outline','Прикрепить файлы')+b('pick','','agents',c.agent<0?'outline':'on','Исполнитель: '+(c.team?'Супервайзер · '+deptNames[c.dept]:c.agent<0?'Автовыбор':name(c.agent)))+b('sources','Источники'+(source111().length?' · '+source111().length:''),'link',c.src.length?'on':'outline')+modeBtn13()+(c.messages.length?b('tools','Ещё','control','quiet','Возможности чата'):'')+sp+b('send','','send','primary','Отправить')+'</div>'+(true?'<div class="row wrap" style="margin-top:10px">'+b('context',esc(orgs[c.org])+' · '+periods[c.per],'filter','link')+'<small>'+source111().map(i=>sources[i]).join(' · ')+'</small></div>':'')+'</div>'}
 function chat(){
 if(!c.messages.length){
 let picks=groups[dept]
@@ -181,7 +181,30 @@ case 'normRecheck':{legacy('new');c.agent=0;c.src=[0,1];c.manual=true;c.draft='�
 }}
 document.onclick=e=>{let el=e.target.closest('[data-a]');if(el){origin12=el;try{act(el.dataset.a)}finally{origin12=null}}else if(!e.target.closest('nav'))document.body.classList.remove('open')}
 modal.onclick=e=>{let r=modal.getBoundingClientRect();if(e.target===modal&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))modal.close()}
-document.oninput=e=>{let t=e.target;if(t.id==='prompt'){c.draft=t.value;resize();if((e.data==='/'||e.data==='#')&&/(^|\s)[#\/]$/.test(t.value)){if(e.data==='/'){clearTimeout(t.slash);t.slash=setTimeout(()=>{if(t.isConnected&&t.value.endsWith('/')&&document.activeElement===t){c.draft=t.value=t.value.slice(0,-1);resize();act('skills')}},450)}else{c.draft=t.value=t.value.slice(0,-1);resize();act('sources')}}if(e.data==='@'&&/(^|\s)@$/.test(t.value)){c.draft=t.value=t.value.slice(0,-1);resize();act('pick')}}if(t.id==='lookup')searchChats();if(t.id==='find'){search=t.value;cards()}}
+const agentCommands13=[
+ ['Задача','Выполни задачу: '],
+ ['План','Составь пошаговый план и укажи, какие данные нужны: '],
+ ['Проверка','Проверь факты и укажи источники и пробелы: '],
+ ['Уточнение','Задай только те уточняющие вопросы, на которые нет ответа в доступных материалах. '],
+ ['Итог','Подведи итог работы и предложи следующий шаг. ']
+]
+function agentCommands13Menu(){
+ display8('Команды агенту',help8('Выберите поручение, дополните текст и отправьте его сами.')+
+ agentCommands13.map(([title,text],i)=>entry('agentDraft13:'+i,title,text,'chat')).join('')+
+ entry('lastReport','$отчёт','Скачать PDF последнего прогона','download'))
+}
+function promptShortcut13(t,e){
+ clearTimeout(t.shortcut13)
+ if(e.isComposing||e.inputType==='insertFromPaste'||t.selectionStart!==t.value.length||!/(^|\s)[@#\/$]$/.test(t.value))return
+ const key=e.data,action=({'@':'pick','#':'sources','/':'skills','$':'agentCommands13'})[key]
+ if(!action||!t.value.endsWith(key))return
+ const open=()=>{
+  if(!t.isConnected||document.activeElement!==t||t.selectionStart!==t.value.length||!t.value.endsWith(key))return
+  c.draft=t.value=t.value.slice(0,-1);resize();act(action)
+ }
+ if(key==='/'||key==='$')t.shortcut13=setTimeout(open,450);else open()
+}
+document.oninput=e=>{let t=e.target;if(t.id==='prompt'){c.draft=t.value;resize();promptShortcut13(t,e)}if(t.id==='lookup')searchChats();if(t.id==='find'){search=t.value;cards()}}
 document.onchange=async e=>{let t=e.target;if(t.id==='upload'){c.files.push(...[...t.files].map(f=>f.name));t.value='';focusChat()}if(t.id==='import'&&t.files.length){try{let data=JSON.parse(await t.files[0].text());if(!Array.isArray(data)||data.some(d=>typeof(d?.title??d?.name)!=='string'))throw Error();box=data.map(d=>d.title??d.name);docIds13=data.map(d=>d.id);sourceSet=true;modal.close();act('go:decisions:2');flash13('go:decisions:2','Входящие ЭДО','Загружено документов · '+box.length,'blue13')}catch{id('err8').textContent='Нужен JSON-массив документов с title или name.'}}}
 document.onkeydown=e=>{if(e.ctrlKey&&e.code==='KeyK'){e.preventDefault();act('search');return}if(e.altKey&&e.code==='KeyN'){e.preventDefault();act('new');return}if(e.key==='Escape'){if(modal.open)return;if(chOpen13&&!chPinned13)return chShow13(false);if(chDropped){chCollapse13();return}if(opened13&&!pinned13)return;if(document.body.classList.contains('open'))document.body.classList.remove('open');return}if(modal.open)return;if(e.key==='Enter'&&e.target.id==='prompt'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send()}}
 const $=s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s)), deptNames=['Менеджмент','Аудит','Финансы'],groups=[[1,3,4],[0,2,4],[2,0,1]],jobs=['Подготовить сводку по срокам и назначить ответственных','Проверить комплектность первичных документов и подтвердить основания','Сверить платежи и подготовить финансовое заключение'],flags=['Свободная загрузка команды','Проверка оснований','Денежный эффект']
@@ -241,7 +264,7 @@ render();if(!near||view!=='chat')page.scrollTop=y;if(field&&id(field)){id(field)
 function run(m){wake13(m);flash13('detail:'+m.id,'Прогон запущен',m.title,'purple13');m.status='running';m.started=Date.now();let runToken=Symbol();m.token=runToken;m.stage=0;[1,2,3,4,5].forEach((j)=>setTimeout(()=>{if(m.token!==runToken||m.status!=='running')return;queueMicrotask(sync13);if(j===5)finish(m);else m.stage=j;if(view==='chat'&&c!==m.thread&&!modal.open)chrome();else refresh10()},j*1200))}
 function lastReport12(){let r=c.messages.at(-1);if(!r||!ready(r))return notify12(r?'Последний прогон ещё не дал результата.':'В чате пока нет прогонов.');pdf12(r)}
 function send(){
-if(/^\/(report|отчет|отчёт)$/i.test(c.draft.trim())){c.draft='';id('prompt').value='';resize();return lastReport12()}
+if(/^[\/$](report|отчет|отчёт)$/i.test(c.draft.trim())){c.draft='';id('prompt').value='';resize();return lastReport12()}
 
 let q=[c.step?.title,c.draft.trim()].filter(Boolean).join('\n')||c.files.join(', ');if(!q)return
 if((c.team&&(!permitted111(c.dept)||c.dept!==dept))||(!c.team&&c.agent>=0&&!allAgents111(c.agent)))return display8('Проверьте исполнителя',help8('В переписке выбран другой отдел. Выберите исполнителя для следующего поручения.'),primary('pick','Исполнитель'))
@@ -323,9 +346,9 @@ case 'pin':if(pins.has(i))pins.delete(i);else pins.add(i);chrome();act('agent:'+
 /* v11 §2.4 · происхождение знаний — узел «корпус → агент», селектор — ярлык узла */
 case 'build':legacy(key);id('err8').insertAdjacentHTML('beforebegin','<label>Корпус знаний'+select('kb',['Без корпуса','Outline','База отдела'],0)+'</label><div id="kbNode13" class="corpusNode13"></div>');kbNode13();id('kb').addEventListener('change',kbNode13);break
 case 'create':{let old=A.length,v=+id('kb').value;if(v===1)$$('.src')[1].checked=true;legacy(key);if(A.length>old)A.at(-1)[7]=['Не задан','Outline','База отдела'][v];break}
-case 'tools':display8('Возможности чата',entry('skills','Навыки','Быстрый вызов через /','play')+entry('toolList','Инструменты отдела','9 инструментов · MCP','control')+entry('templates','Шаблоны поручений','Личные и готовые','doc')+entry('projectPick','Проект',projectNames[c.project]||'Связать диалог','cabinet')+entry('context','Контекст','Клиент и период','filter'));break
+case 'tools':display8('Возможности чата',entry('agentCommands13','Команды агенту','Быстрый вызов через $','chat')+entry('skills','Навыки','Быстрый вызов через /','play')+entry('toolList','Инструменты отдела','9 инструментов · MCP','control')+entry('templates','Шаблоны поручений','Личные и готовые','doc')+entry('projectPick','Проект',projectNames[c.project]||'Связать диалог','cabinet')+entry('context','Контекст','Клиент и период','filter'));break
 case 'toolList':legacy('tools');modal.querySelector('.row')?.insertAdjacentHTML('afterbegin','');break
-case 'skills':display8('Навыки',(c.messages.length&&ready(c.messages.at(-1))?entry('lastReport','/отчёт','PDF последнего прогона','download'):'')+skills.map((t,x)=>!allAgents111(skIds[x])?'':entry('skill:'+x,t,name(skIds[x]),'play')).join(''),'','tools');break
+case 'skills':display8('Навыки',skills.map((t,x)=>!allAgents111(skIds[x])?'':entry('skill:'+x,t,name(skIds[x]),'play')).join(''),'','tools');break
 case 'skill':choose(skIds[i]);c.step={kind:'Навык',title:skills[i],icon:'play'};draft8(skills[i]);break
 case 'templates':display8('Шаблоны',tpl.map((r,x)=>entry('tpl:'+x,r.q,curr(r),'doc')).join('')+A.slice(0,5).map((r,x)=>!allAgents111(x)?'':entry('start:'+x,r[5],r[0],'doc')).join(''),'','tools');break
 case 'saveTpl':if(!tpl.includes(m))tpl.push(m);act('templates');break
@@ -796,6 +819,11 @@ function act(key){
  }
  }}
 function dispatch111(key){
+ if(key==='agentCommands13')return agentCommands13Menu()
+ if(key.startsWith('agentDraft13:')){
+  const item=agentCommands13[Number(key.split(':')[1])];if(!item)return
+  c.draft=item[1]+c.draft;modal.close();focusChat();return
+ }
  if(key==='toggleMetrics')return toggleMetrics(metricsDept!==dept)
  if(key.startsWith('metric:'))return selectMetric(key.split(':')[1])
  if(metricsDept!==-1)toggleMetrics(false,true)

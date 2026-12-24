@@ -1,0 +1,49 @@
+{
+  "capability_request": {
+    "schema": "luda.capability_request/1.0",
+    "audit_id": "product-roadmap-update-2026",
+    "family": "product",
+    "segment": "Обновление дорожной карты",
+    "skills": [
+      {
+        "id": "roadmap-update"
+      }
+    ],
+    "modules": [
+      {
+        "id": "Данные · pm_roadmap",
+        "access": "read"
+      },
+      {
+        "id": "Данные · pm_assessment",
+        "access": "read"
+      }
+    ],
+    "evidence": []
+  },
+  "deployment_contract": {
+    "schema": "luda.deployment_contract/1.0",
+    "audit_id": "product-roadmap-update-2026",
+    "segment": "Обновление дорожной карты",
+    "autonomy_level": "A1",
+    "criticality": "T2",
+    "limiting_axis": "Сформировать изменения к конкретной версии плана",
+    "hitl_points": [
+      {
+        "id": "approve-roadmap-update"
+      }
+    ],
+    "boundaries": [
+      "Не публиковать и не изменять внешние системы без подтверждения человека",
+      "Не подменять отсутствующие факты предположениями"
+    ]
+  },
+  "baseline_measurement": {
+    "schema": "luda.baseline_measurement/1.0",
+    "audit_id": "product-roadmap-update-2026",
+    "methodology_version": "2026.12-roadmap-update",
+    "metrics": {},
+    "как_измерено": "До первого прогона базовая линия не измерена"
+  },
+  "evidence_pack": []
+}

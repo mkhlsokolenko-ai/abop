@@ -1,0 +1,40 @@
+{
+  "capability_request": {
+    "schema": "luda.capability_request/1.0",
+    "audit_id": "legal-legal-review-2026",
+    "family": "legal",
+    "segment": "Юридическая проверка",
+    "skills": [
+      {
+        "id": "legal-review"
+      }
+    ],
+    "modules": [],
+    "evidence": []
+  },
+  "deployment_contract": {
+    "schema": "luda.deployment_contract/1.0",
+    "audit_id": "legal-legal-review-2026",
+    "segment": "Юридическая проверка",
+    "autonomy_level": "A1",
+    "criticality": "T2",
+    "limiting_axis": "Проверь применимость нормы к субъекту, юрисдикции и дате. Не переноси требования к данным физлиц на юрлиц без оснований. Не выводи право на обработку из одной цели. Отсутствие нужного акта, редакции или даты действия — пробел, не разрешение. Итог предварительный, решение принимает юрист.",
+    "hitl_points": [
+      {
+        "id": "approve-legal-review"
+      }
+    ],
+    "boundaries": [
+      "Не публиковать и не изменять внешние системы без подтверждения человека",
+      "Не подменять отсутствующие факты предположениями"
+    ]
+  },
+  "baseline_measurement": {
+    "schema": "luda.baseline_measurement/1.0",
+    "audit_id": "legal-legal-review-2026",
+    "methodology_version": "2026.12-legal-review",
+    "metrics": {},
+    "как_измерено": "До первого прогона базовая линия не измерена"
+  },
+  "evidence_pack": []
+}

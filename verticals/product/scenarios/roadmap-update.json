@@ -1,0 +1,35 @@
+{
+  "name": "Обновление дорожной карты (отдел продукта)",
+  "contract_audit_id": "product-roadmap-update-2026",
+  "graph": {
+    "nodes": [
+      {
+        "id": "roadmap-update",
+        "kind": "skill",
+        "skill": "roadmap-update",
+        "autonomy": "A1",
+        "hitl": true,
+        "title": "Сформировать изменения к конкретной версии плана"
+      },
+      {
+        "id": "out",
+        "kind": "out",
+        "title": "Обновление дорожной карты",
+        "out": {
+          "channel": "pdf",
+          "to": "product",
+          "format": "pdf",
+          "run": false,
+          "hitl": true
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "roadmap-update",
+        "to": "out"
+      }
+    ]
+  },
+  "зачем": "Сформировать изменения к конкретной версии плана"
+}

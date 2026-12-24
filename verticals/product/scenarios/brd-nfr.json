@@ -1,0 +1,35 @@
+{
+  "name": "Бизнес-требования и нефункциональные требования (отдел продукта)",
+  "contract_audit_id": "product-brd-nfr-2026",
+  "graph": {
+    "nodes": [
+      {
+        "id": "brd-nfr",
+        "kind": "skill",
+        "skill": "brd-nfr",
+        "autonomy": "A1",
+        "hitl": true,
+        "title": "Связать требования с целями и проверками"
+      },
+      {
+        "id": "out",
+        "kind": "out",
+        "title": "Бизнес-требования и нефункциональные требования",
+        "out": {
+          "channel": "pdf",
+          "to": "product",
+          "format": "pdf",
+          "run": false,
+          "hitl": true
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "brd-nfr",
+        "to": "out"
+      }
+    ]
+  },
+  "зачем": "Связать требования с целями и проверками"
+}

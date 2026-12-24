@@ -1,0 +1,40 @@
+{
+  "capability_request": {
+    "schema": "luda.capability_request/1.0",
+    "audit_id": "product-c4-diagram-2026",
+    "family": "product",
+    "segment": "Диаграмма C4 как код",
+    "skills": [
+      {
+        "id": "c4-diagram"
+      }
+    ],
+    "modules": [],
+    "evidence": []
+  },
+  "deployment_contract": {
+    "schema": "luda.deployment_contract/1.0",
+    "audit_id": "product-c4-diagram-2026",
+    "segment": "Диаграмма C4 как код",
+    "autonomy_level": "A1",
+    "criticality": "T2",
+    "limiting_axis": "Проверить границы системы и связность схемы",
+    "hitl_points": [
+      {
+        "id": "approve-c4-diagram"
+      }
+    ],
+    "boundaries": [
+      "Не публиковать и не изменять внешние системы без подтверждения человека",
+      "Не подменять отсутствующие факты предположениями"
+    ]
+  },
+  "baseline_measurement": {
+    "schema": "luda.baseline_measurement/1.0",
+    "audit_id": "product-c4-diagram-2026",
+    "methodology_version": "2026.12-c4-diagram",
+    "metrics": {},
+    "как_измерено": "До первого прогона базовая линия не измерена"
+  },
+  "evidence_pack": []
+}

@@ -1,0 +1,40 @@
+{
+  "capability_request": {
+    "schema": "luda.capability_request/1.0",
+    "audit_id": "architecture-architecture-review-2026",
+    "family": "architecture",
+    "segment": "Архитектурная проверка",
+    "skills": [
+      {
+        "id": "architecture-review"
+      }
+    ],
+    "modules": [],
+    "evidence": []
+  },
+  "deployment_contract": {
+    "schema": "luda.deployment_contract/1.0",
+    "audit_id": "architecture-architecture-review-2026",
+    "segment": "Архитектурная проверка",
+    "autonomy_level": "A1",
+    "criticality": "T2",
+    "limiting_axis": "Проверь семантику операций, повторов и частичных отказов. Разделяй требования стандарта и рекомендации проектировщика. Не гарантируй отсутствие дублирования платежей или запросов без механизма защиты. Для нагрузки, задержки и SLA нужны измерения.",
+    "hitl_points": [
+      {
+        "id": "approve-architecture-review"
+      }
+    ],
+    "boundaries": [
+      "Не публиковать и не изменять внешние системы без подтверждения человека",
+      "Не подменять отсутствующие факты предположениями"
+    ]
+  },
+  "baseline_measurement": {
+    "schema": "luda.baseline_measurement/1.0",
+    "audit_id": "architecture-architecture-review-2026",
+    "methodology_version": "2026.12-architecture-review",
+    "metrics": {},
+    "как_измерено": "До первого прогона базовая линия не измерена"
+  },
+  "evidence_pack": []
+}

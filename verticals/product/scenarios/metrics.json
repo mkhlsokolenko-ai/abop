@@ -1,0 +1,35 @@
+{
+  "name": "Дерево метрик и KPI (отдел продукта)",
+  "contract_audit_id": "product-metrics-tree-2026",
+  "graph": {
+    "nodes": [
+      {
+        "id": "metrics",
+        "kind": "skill",
+        "skill": "metrics",
+        "autonomy": "A1",
+        "hitl": true,
+        "title": "Проверить измеримость дерева метрик"
+      },
+      {
+        "id": "out",
+        "kind": "out",
+        "title": "Дерево метрик и KPI",
+        "out": {
+          "channel": "pdf",
+          "to": "product",
+          "format": "pdf",
+          "run": false,
+          "hitl": true
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "metrics",
+        "to": "out"
+      }
+    ]
+  },
+  "зачем": "Проверить измеримость дерева метрик"
+}

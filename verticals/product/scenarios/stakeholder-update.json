@@ -1,0 +1,35 @@
+{
+  "name": "Апдейт для стейкхолдеров (отдел продукта)",
+  "contract_audit_id": "product-stakeholder-update-2026",
+  "graph": {
+    "nodes": [
+      {
+        "id": "stakeholder-update",
+        "kind": "skill",
+        "skill": "stakeholder-update",
+        "autonomy": "A1",
+        "hitl": true,
+        "title": "Подготовить проверяемый статус для аудитории"
+      },
+      {
+        "id": "out",
+        "kind": "out",
+        "title": "Апдейт для стейкхолдеров",
+        "out": {
+          "channel": "pdf",
+          "to": "product",
+          "format": "pdf",
+          "run": false,
+          "hitl": true
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "stakeholder-update",
+        "to": "out"
+      }
+    ]
+  },
+  "зачем": "Подготовить проверяемый статус для аудитории"
+}

@@ -106,7 +106,9 @@ def without_links(text: str) -> str:
 
 
 def _raw_words(text: str) -> set[str]:
-    return {w for w in re.findall(r"[а-яёa-z0-9-]{3,}", without_links(text).lower()) if w not in _STOP}
+    # Не теряем P&L как две однобуквенные части; PnL — та же форма отчёта.
+    normalized = re.sub(r"\bp\s*&\s*l\b", "pnl", without_links(text).lower())
+    return {w for w in re.findall(r"[а-яёa-z0-9-]{3,}", normalized) if w not in _STOP}
 
 
 def _words(text: str) -> set[str]:
@@ -236,6 +238,14 @@ _OUTCOMES = ("отчёт", "отчет", "задач", "тикет", "письм
 _OUTCOME_CONCEPTS = {_stem(sc.canonical(w)) for w in _OUTCOMES}
 
 
+def _requested_concepts(text: str) -> set[str]:
+    # «По требованиям» — основание выбора, а не заказ документа с требованиями.
+    # В словарном счёте исходный текст остаётся целиком.
+    return _concepts(re.sub(
+        r"\b(?:под|по|с уч[её]том|на основе|согласно)\s+(?:(?:заданн|наш|эт|указанн)\w*\s+)?"
+        r"требовани(?:я|ям|й)\b(?:\s+и\s+ограничени(?:я|ям|й)\b)?", " ", text, flags=re.I))
+
+
 def _match_score(task_words: set[str], sid: str, meta: dict, index: dict | None = None,
                  task_concepts: set[str] | None = None) -> float:
     """Насколько навык похож на задачу: доля ВЕСА слов задачи, найденного в методике навыка."""
@@ -289,7 +299,11 @@ def _match_score(task_words: set[str], sid: str, meta: dict, index: dict | None 
     direct = 0.35 if sid.lower() in " ".join(task_words) else 0.0
     # Название навыка — то, как его зовут люди. При равном счёте по методикам выигрывает тот, чьё имя
     # звучит в задаче: иначе ничью решал алфавитный порядок идентификатора.
-    title_hit = 0.1 if (task_words & _words(str((meta or {}).get("title") or ""))) else 0.0
+    title = str((meta or {}).get("title") or "")
+    title_hit = 0.1 if task_words & _words(title) else 0.0
+    # Явное имя-аббревиатура (ADR, PRD) столь же конкретно, как идентификатор.
+    if re.fullmatch(r"[A-Z]{3,4}", title) and title.lower() in task_words:
+        direct = 0.35
     # Однострочное назначение — самый выверенный текст о навыке: «план → тикеты» против «письма →
     # задачи» различает их там, где обе методики упоминают и то и другое.
     short_w = _words(str((meta or {}).get("short") or ""))
@@ -618,7 +632,7 @@ def plan(task: str, catalog: dict, *, entities: set[str], slots: set[str],
         return 0.25 if ents & named else 0.0
 
     def rank_for(text: str) -> list[tuple[float, str]]:
-        tw, tc = _words(text), _concepts(text)
+        tw, tc = _words(text), _requested_concepts(text)
         targets = _named_targets(text)
         # Источники считаем ПО ЭТАПУ: в задаче «разбери письма и напиши ответ» почта названа
         # источником только в первом этапе, и штрафовать навык-письмо во втором было бы неверно.
@@ -798,7 +812,7 @@ def plan(task: str, catalog: dict, *, entities: set[str], slots: set[str],
     # Достраиваем по словам УКАЗАНИЯ. Слово из приложенного материала — не просьба: в тексте
     # владельца «дайджест в Telegram/Email» стояло внутри чужого абзаца, и в план попадал
     # черновик письма, которого никто не просил.
-    task_concepts = _concepts(work)
+    task_concepts = _requested_concepts(work)
     have_concepts: set[str] = set()
     for st in chosen:
         for it in sc.produces_list((catalog.get(st["skill"]) or {}).get("produces")):
@@ -841,7 +855,7 @@ def plan(task: str, catalog: dict, *, entities: set[str], slots: set[str],
         """Кандидаты-продолжения: (счёт, навык, от кого принимает)."""
         out: list[tuple[float, str, str]] = []
         have = {st["skill"] for st in chosen}
-        tw, tc = _words(work), _concepts(work)
+        tw, tc = _words(work), _requested_concepts(work)
         # Кого просят выбранные навыки «сверху»: необязательный вход от навыка — это объявленная
         # связь, просто не обязательная для исполнимости. Для СБОРКИ она значит ровно то же: без
         # неё цепочка начинается с середины. У финансовой цепочки первым звеном стоит модель, от

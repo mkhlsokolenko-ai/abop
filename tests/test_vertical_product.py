@@ -82,7 +82,10 @@ def _все_сценарии() -> list[tuple[dict, dict, dict]]:
 
 
 ДОПОЛНИТЕЛЬНЫЕ = {"business-canvas", "competitive-analysis", "report-editor", "flow-metrics",
-                  "weekly-update", "prd-writer", "acceptance-criteria", "meeting-action-items"}
+                  "weekly-update", "prd-writer", "acceptance-criteria", "meeting-action-items",
+                  "deep-research", "market-sizing", "experiment", "metrics", "metrics-review", "okr",
+                  "stakeholder-update", "c4-diagram", "mlsdd-writer", "brd-nfr", "cjm", "summarize-interview",
+                  "usability-review", "wireframe", "roadmap-update", "wsjf"}
 СЦЕНАРИИ = {"основной", "researcher", "economist", "planner", "spec-writer", "analyst", "roadmap"} | ДОПОЛНИТЕЛЬНЫЕ
 
 
@@ -138,6 +141,7 @@ def test_каждый_сценарий_под_свой_контракт_и_ро�
         роль = set(ape.AGENT_FAMILIES["product"]["members"][с["роль"]][1])
         # У роли есть и другие навыки: канва запускает только согласованный сценарий.
         сценарные = {
+            "economist": ["cost-estimator", "unit-economics-checker"],
             "planner": ["infra-planner", "rag-architect", "adr-writer"],
             "spec-writer": ["bft-draft", "user-stories", "spec-reviewer", "agent-design-writer", "to-tickets"],
             "analyst": ["dashboard-builder", "status-report"],
@@ -155,7 +159,10 @@ def test_каждый_сценарий_под_свой_контракт_и_ро�
                   if m["access"] == "write"}
         пишет = {"product-discovery": {"pm_opportunity"}, "product-economist": {"pm_scenario"},
                  "initiative-assessor": {"pm_assessment"}, "ai-infra-planner": {"pm_infra_plan"}}
-        assert запись == пишет.get(с["роль"], set()), где
+        if где in ДОПОЛНИТЕЛЬНЫЕ:
+            assert all(m['access'] == 'read' for m in контракт['capability_request']['modules']), где
+        else:
+            assert запись == пишет.get(с["роль"], set()), где
 
 
 def test_стоимость_llm_переходит_от_оценщика_стоимости_к_экономисту():
@@ -374,7 +381,7 @@ def test_рецепт_заявок_читает_том_данных_а_не_об
     м = _манифест()
     assert set(м["содержит"]["рецепты"]) == {"product_intake", "ref_infra_benchmarks", "ref_fx_rates"}
     assert set(м["требует"]["адаптеры"]) == {"intake", "json", "fx_rates"}
-    assert "ref_fx_rate" in м["требует"]["сущности"] and м["версия"] == "1.3.0"
+    assert "ref_fx_rate" in м["требует"]["сущности"] and м["версия"] == "1.4.0"
 
 
 def test_установка_ставит_контракты_рецепты_и_черновики_агентов():
@@ -409,7 +416,8 @@ def test_установка_ставит_контракты_рецепты_и_ч
         assert агенты["economist"]["роль"] == "product-economist" and агенты["economist"]["id"]
         assert {с["id"] for с in по_виду["контракт"]} == {
             "product-assess-2026", "product-discovery-2026", "product-econ-2026", "product-infra-2026",
-            "product-spec-2026", "product-metrics-2026", "product-roadmap-2026"} | {f"product-{s}-2026" for s in ДОПОЛНИТЕЛЬНЫЕ}
+            "product-spec-2026", "product-metrics-2026", "product-roadmap-2026", "product-metrics-tree-2026"} | {
+                f"product-{s}-2026" for s in ДОПОЛНИТЕЛЬНЫЕ - {"metrics"}}
         карточка = TestClient(web_api.app).get("/api/verticals/product").json()
         по_id = {с["id"]: с for с in карточка["сценарии"]}
         assert set(по_id) == СЦЕНАРИИ
