@@ -72,7 +72,7 @@ def run_pg(body):
         try:
             await families_store.init()
             async with pool.connection() as c:
-                await c.execute("TRUNCATE families RESTART IDENTITY")
+                await c.execute("TRUNCATE kb_collection_grants, families RESTART IDENTITY")
             await families_store.init()  # идемпотентно: повторные ALTER и индекс не падают
             await body(pool)
         finally:

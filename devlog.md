@@ -351,3 +351,29 @@
 
 ## Next steps
 - При продолжении — расширенная регрессия в изоляции. Живую индексацию, платные прогоны, коммит и выкат не выполнять без разрешения. Перед релизом сверить актуальную базу: после 5da681b на сервер выкатывали карту офиса.
+
+## 2026-12-24 15:43 · session-20261224-1543.md
+
+### Решения
+- Изолированный PG :56439, кластер WIN1251 и тестовая БД UTF8. C:/Temp/abopops/diag38_025b061.py:16. Не включать ABOP_OFFICE_EDITORS глобально в pytest: ранний пул Office Map переживает цикл. Глобальный Selector ломает подпроцессы ACP.
+
+### Исправления
+- tests/test_families_registry.py:75 — TRUNCATE вместе с kb_collection_grants из-за FK. skills/researcher/template.json:260 — вместо несовместимого pattern описание ID вопроса.
+- reports/index.json:6156, reports/consultation.html:1, reports/effort.html:1 — формы четырёх навыков, удалён дубль, добавлены источники, методика, оговорки и подписи.
+
+### Саммери
+# Сессия abop-38 · 2026-12-24 15:43
+
+## Goal
+Продолжить тестирование продуктового отдела поверх Office Map в C:/Temp/abopops/product38-integrated, release/product38-integrated, HEAD 025b061.
+
+## Done
+- C:/Temp/abopops/p38-025b061.DFYcjE4e/upgrade.log:16 — миграция 3b72f00 → 025b061, 84 таблицы. startup.log:17 — 84.
+- suite38-hvtw91zg.log:163 — 4564 passed, 3 failed на экспорте. После правок на рабочей копии suite38-is3_rda5.log:146 — 4582 passed, 2 skipped, 1 xfailed, 3 failed только по новым формам.
+- После доработки форм 86 passed за 3,58 с: tests/test_report_blank_render.py:159, tests/test_report_blanks.py:150 и tests/test_report_forms.py:81, запуск владельцем.
+
+## In progress
+- Правки не закоммичены. Финальный полный прогон после доработки форм не подтверждён. Bash периодически блокирует лимит классификатора, владелец согласен запускать вручную. Прод не трогали.
+
+## Next steps
+- Проверить наличие нового suite38-*.log в C:/Temp/abopops/p38-025b061.DFYcjE4e. Если ещё не запущено: git diff --check && python -u C:/Temp/abopops/diag38_025b061.py из product38-integrated (~11 минут). Проверить итог и git status, включая новые HTML. Без коммита, push и выката до разрешения.
