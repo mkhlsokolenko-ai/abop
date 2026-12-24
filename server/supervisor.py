@@ -187,6 +187,11 @@ async def запустить_подзадачу(отдел: str, task_id: str, �
             if (not actor_sub or исп.get("family") != отдел or исп.get("role") == "supervisor"
                     or not (await gates.run_allowed("run_start", actor_sub, исп)).allow):
                 raise ValueError("нет права запуска исполнителя")
+            if под['маршрут'].get('план') == 'consult':
+                from . import dept_consult
+                if (not dept_consult.подходит(исп, под['навык'], отдел)
+                        or исп['id'] != под['маршрут']['консультация']['исполнитель']):
+                    raise ValueError('изменился сценарий консультации')
             контекст += await dept_chain.контекст(под)
         except ValueError as ex:
             await dept_tasks.обновить_подзадачу(под["id"], статус="эскалация", причины=[str(ex)])
@@ -245,7 +250,7 @@ async def проверить_подзадачу(под: dict) -> dict:
     заново в очередь; две исчерпаны — эскалация человеку с причинами. Человек решает: довести
     руками, поправить исполнителя или закрыть задачу — все исходы законны.
     """
-    if (под.get('маршрут') or {}).get('план') == 'decision' and под['статус'] != 'в очереди':
+    if (под.get('маршрут') or {}).get('план') in ('decision', 'consult') and под['статус'] != 'в очереди':
         return под
     job_id = под.get("прогон") or ""
     if not job_id:
@@ -273,6 +278,16 @@ async def проверить_подзадачу(под: dict) -> dict:
             from . import dept_chain
             try:
                 данные = dept_chain.результат(под, full, проверка=True)
+                if под['маршрут'].get('план') == 'consult':
+                    from . import dept_consult
+                    if (full.get('verdict') or {}).get('ok') is not True:
+                        raise ValueError('нет подтверждённого результата консультации')
+                    c = под['маршрут']['консультация']
+                    if c['отдел'] == 'product':
+                        dept_consult.свидетельства(данные['результат'], под['навык'])
+                    else:
+                        from . import consult_sources
+                        consult_sources.проверить(данные['результат'], c['вопрос'], под['маршрут']['факт']['документы'])
                 if под['маршрут'].get('план') == 'decision' and (
                         данные.get('вердикт') in ('доработать', 'no-go') or
                         под['навык'] == 'researcher' and под['маршрут'].get('история')):
@@ -283,7 +298,7 @@ async def проверить_подзадачу(под: dict) -> dict:
                 причины.append(str(ex))
         if причины:
             причины.append("run_id: " + (run_id or "—"))
-    decision = (под.get('маршрут') or {}).get('план') == 'decision'
+    decision = (под.get('маршрут') or {}).get('план') in ('decision', 'consult')
     if not причины:
         if decision:
             row = await dept_tasks.переход(под, статус='выполнено', причины=[])
@@ -291,7 +306,13 @@ async def проверить_подзадачу(под: dict) -> dict:
                 return под
         else:
             row = await dept_tasks.обновить_подзадачу(под["id"], статус="выполнено", причины=[])
-        if под.get("маршрут"):
+        if (под.get('маршрут') or {}).get('план') == 'consult':
+            try:
+                if под['маршрут']['консультация']['отдел'] == 'product':
+                    await dept_consult.завершить(row)
+            except ValueError as ex:
+                return await dept_tasks.переход(row, статус='эскалация', причины=[str(ex)]) or row
+        elif под.get("маршрут"):
             await dept_chain.следующий(под, job)
         await audit_store.record("супервайзер", "dept.dod.ok", под["id"],
                                  {"задача": под["task_id"], "прогон": job_id})

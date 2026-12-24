@@ -1,0 +1,35 @@
+{
+  "name": "Проектный документ AI-инициативы, ML System Design Doc (отдел продукта)",
+  "contract_audit_id": "product-mlsdd-writer-2026",
+  "graph": {
+    "nodes": [
+      {
+        "id": "mlsdd-writer",
+        "kind": "skill",
+        "skill": "mlsdd-writer",
+        "autonomy": "A1",
+        "hitl": true,
+        "title": "Проверить валидацию и условия запуска модели"
+      },
+      {
+        "id": "out",
+        "kind": "out",
+        "title": "Проектный документ AI-инициативы, ML System Design Doc",
+        "out": {
+          "channel": "pdf",
+          "to": "product",
+          "format": "pdf",
+          "run": false,
+          "hitl": true
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "mlsdd-writer",
+        "to": "out"
+      }
+    ]
+  },
+  "зачем": "Проверить валидацию и условия запуска модели"
+}

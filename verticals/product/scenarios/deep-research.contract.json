@@ -1,0 +1,45 @@
+{
+  "capability_request": {
+    "schema": "luda.capability_request/1.0",
+    "audit_id": "product-deep-research-2026",
+    "family": "product",
+    "segment": "Глубокое исследование",
+    "skills": [
+      {
+        "id": "deep-research"
+      }
+    ],
+    "modules": [
+      {
+        "id": "Данные · pm_intake",
+        "access": "read"
+      }
+    ],
+    "evidence": []
+  },
+  "deployment_contract": {
+    "schema": "luda.deployment_contract/1.0",
+    "audit_id": "product-deep-research-2026",
+    "segment": "Глубокое исследование",
+    "autonomy_level": "A1",
+    "criticality": "T2",
+    "limiting_axis": "Проверить спорные тезисы по первоисточникам",
+    "hitl_points": [
+      {
+        "id": "approve-deep-research"
+      }
+    ],
+    "boundaries": [
+      "Не публиковать и не изменять внешние системы без подтверждения человека",
+      "Не подменять отсутствующие факты предположениями"
+    ]
+  },
+  "baseline_measurement": {
+    "schema": "luda.baseline_measurement/1.0",
+    "audit_id": "product-deep-research-2026",
+    "methodology_version": "2026.12-deep-research",
+    "metrics": {},
+    "как_измерено": "До первого прогона базовая линия не измерена"
+  },
+  "evidence_pack": []
+}

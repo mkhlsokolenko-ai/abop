@@ -2598,8 +2598,10 @@ async def _execute_agent_run(agent: dict, contract: dict, started_by: str, *, st
     _ops_прогона = await seat_ops(agent) if trigger else []
     blocked, data_denied = await _gate_agent_data(agent, fam_key, started_by)  # ABAC на данных
     # КЭШ результатов (multi-user): тот же агент+данные+конфиг → отдаём сохранённый вывод без LLM/доставки.
-    if вложения:
-        use_cache = False   # вложения ещё не разобраны в данные — кэш по старому отпечатку недопустим
+    _estimate = any((n.get('skill') or n.get('title')) == 'effort-estimator'
+                    for n in (agent.get('graph') or {}).get('nodes') or [])
+    if вложения or _estimate:
+        use_cache = False   # ни вложения, ни текущие ставки не входят в старый отпечаток
     _cache_key = None
     if use_cache and os.getenv("ABOP_RUN_CACHE", "1") != "0":
         try:
@@ -2906,7 +2908,7 @@ async def _execute_agent_run(agent: dict, contract: dict, started_by: str, *, st
     # Ключ частей — задание, а у шага цепочки — задание+шаг: параллельные ветви одной цепочки
     # делят job_id, и без разделения ветви затирали бы части друг друга (одинаковый навык,
     # разные входы), а завершение любой ветви гасило бы кэш соседних ещё работающих.
-    _pk = parts_key or job_id
+    _pk = None if _estimate else (parts_key or job_id)
     if _pk:
         _rev = run_parts_store.rev_of(agent)
         try:

@@ -1,0 +1,35 @@
+{
+  "name": "Ревью метрик план/факт (отдел продукта)",
+  "contract_audit_id": "product-metrics-review-2026",
+  "graph": {
+    "nodes": [
+      {
+        "id": "metrics-review",
+        "kind": "skill",
+        "skill": "metrics-review",
+        "autonomy": "A1",
+        "hitl": true,
+        "title": "Сверить план и факт на сопоставимых данных"
+      },
+      {
+        "id": "out",
+        "kind": "out",
+        "title": "Ревью метрик план/факт",
+        "out": {
+          "channel": "pdf",
+          "to": "product",
+          "format": "pdf",
+          "run": false,
+          "hitl": true
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "metrics-review",
+        "to": "out"
+      }
+    ]
+  },
+  "зачем": "Сверить план и факт на сопоставимых данных"
+}

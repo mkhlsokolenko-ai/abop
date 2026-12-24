@@ -1,0 +1,35 @@
+{
+  "name": "Разбор интервью клиента (отдел продукта)",
+  "contract_audit_id": "product-summarize-interview-2026",
+  "graph": {
+    "nodes": [
+      {
+        "id": "summarize-interview",
+        "kind": "skill",
+        "skill": "summarize-interview",
+        "autonomy": "A1",
+        "hitl": true,
+        "title": "Отделить свидетельства интервью от интерпретаций"
+      },
+      {
+        "id": "out",
+        "kind": "out",
+        "title": "Разбор интервью клиента",
+        "out": {
+          "channel": "pdf",
+          "to": "product",
+          "format": "pdf",
+          "run": false,
+          "hitl": true
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "summarize-interview",
+        "to": "out"
+      }
+    ]
+  },
+  "зачем": "Отделить свидетельства интервью от интерпретаций"
+}

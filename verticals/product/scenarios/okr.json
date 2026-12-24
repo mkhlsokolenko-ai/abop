@@ -1,0 +1,35 @@
+{
+  "name": "Цели и ключевые результаты OKR (отдел продукта)",
+  "contract_audit_id": "product-okr-2026",
+  "graph": {
+    "nodes": [
+      {
+        "id": "okr",
+        "kind": "skill",
+        "skill": "okr",
+        "autonomy": "A1",
+        "hitl": true,
+        "title": "Проверить измеримость ключевых результатов"
+      },
+      {
+        "id": "out",
+        "kind": "out",
+        "title": "Цели и ключевые результаты OKR",
+        "out": {
+          "channel": "pdf",
+          "to": "product",
+          "format": "pdf",
+          "run": false,
+          "hitl": true
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "okr",
+        "to": "out"
+      }
+    ]
+  },
+  "зачем": "Проверить измеримость ключевых результатов"
+}

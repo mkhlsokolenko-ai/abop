@@ -946,7 +946,20 @@ async def run_live(agent: dict, contract: dict, safety_of, *, data_query, skill_
                             struct, miss, model = _s2, _m2, _resp2.get("model", model)
                     except Exception as _ex:  # noqa: BLE001 — повтор необязателен, прогон не валим
                         pass
-                if struct:
+                if sid == 'effort-estimator':
+                    from . import effort, effort_rates
+                    try:
+                        draft = struct
+                        struct = effort.estimate(draft)
+                        if struct.get('работы'):
+                            card = await effort_rates.load(agent.get('family'), actor)
+                            if card:
+                                struct = effort.estimate(draft, card)
+                        txt = _render_struct(struct)
+                    except ValueError as exc:
+                        struct = None
+                        txt = err = f'Смета не рассчитана: {exc}'
+                elif struct:
                     txt = _render_struct(struct) if _custom else _render_findings(struct)
                 elif _STRUCTURED and raw and ('"наблюдени' in raw or '"находки"' in raw):
                     # JSON битый/обрезан (модель оборвала ответ по лимиту токенов) → салвадж наблюдений

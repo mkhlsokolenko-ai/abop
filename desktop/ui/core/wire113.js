@@ -3688,7 +3688,7 @@ function liveAct(key) {
     }
   }
   if (key === "schedGo13" && liveSchedInfo13) { void liveSchedGo13(); return true; }
-  if (key === "lastReport" && liveMsgRun13.size) { liveLastReport13(); return true; }
+  if (key === "lastReport") { modal.close(); liveLastReport13(); return true; }
   if (a === "pdf13") { void livePdf13(n); return true; }   // был key==="pdf13": ключ с идом (pdf13:run-…) не матчился — кнопка молчала
   if (a === "runsLive13") { void loadRuns().then(() => render(view)); return true; }   // клик по бегущей строке — свежие статусы
   if (a === "runCancel13") { void liveRunCancel13(n); return true; }
@@ -4269,7 +4269,7 @@ async function livePdf13(run_id) {
   // мостом Electron (жалоба 15.12: «ПДФ не открывается сразу после скачивания»)
   try { if (window.ape && window.ape.openFile && r.path) window.ape.openFile(r.path); } catch (e) {}
 }
-function liveLastReport13() {                   // «/отчёт» и навык — по последнему живому прогону чата
+function liveLastReport13() {                   // «$отчёт» и прежний «/отчёт» — по последнему живому прогону чата
   for (let i = c.messages.length - 1; i >= 0; i--) {
     const info = liveMsgRun13.get(c.messages[i].id);
     if (info) { void livePdf13(info.run_id); return; }
@@ -4739,7 +4739,7 @@ async function liveSend() {
   const t = c;
   if (preparing13.has(t) || t.uploading13) return notify12("Дождитесь загрузки файлов");
   const q = (c.draft || "").trim();
-  if (/^\/(report|отчет|отчёт)$/i.test(q)) {    // «/отчёт» — PDF последнего живого прогона
+  if (/^[\/$](report|отчет|отчёт)$/i.test(q)) {    // «$отчёт» — PDF последнего живого прогона
     c.draft = ""; render("chat"); return liveLastReport13();
   }
   // выбрана цепочка («Ваши цепочки» чипом): отправка запускает ЕЁ — текст уходит контекстом,

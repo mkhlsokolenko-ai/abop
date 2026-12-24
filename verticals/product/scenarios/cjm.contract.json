@@ -1,0 +1,49 @@
+{
+  "capability_request": {
+    "schema": "luda.capability_request/1.0",
+    "audit_id": "product-cjm-2026",
+    "family": "product",
+    "segment": "Карта пути клиента — Customer Journey Map",
+    "skills": [
+      {
+        "id": "cjm"
+      }
+    ],
+    "modules": [
+      {
+        "id": "Данные · pm_opportunity",
+        "access": "read"
+      },
+      {
+        "id": "Данные · pm_metric",
+        "access": "read"
+      }
+    ],
+    "evidence": []
+  },
+  "deployment_contract": {
+    "schema": "luda.deployment_contract/1.0",
+    "audit_id": "product-cjm-2026",
+    "segment": "Карта пути клиента — Customer Journey Map",
+    "autonomy_level": "A1",
+    "criticality": "T2",
+    "limiting_axis": "Проверить путь клиента на наблюдаемых данных",
+    "hitl_points": [
+      {
+        "id": "approve-cjm"
+      }
+    ],
+    "boundaries": [
+      "Не публиковать и не изменять внешние системы без подтверждения человека",
+      "Не подменять отсутствующие факты предположениями"
+    ]
+  },
+  "baseline_measurement": {
+    "schema": "luda.baseline_measurement/1.0",
+    "audit_id": "product-cjm-2026",
+    "methodology_version": "2026.12-cjm",
+    "metrics": {},
+    "как_измерено": "До первого прогона базовая линия не измерена"
+  },
+  "evidence_pack": []
+}

@@ -1,0 +1,45 @@
+{
+  "capability_request": {
+    "schema": "luda.capability_request/1.0",
+    "audit_id": "product-wireframe-2026",
+    "family": "product",
+    "segment": "Каркас экрана и потока",
+    "skills": [
+      {
+        "id": "wireframe"
+      }
+    ],
+    "modules": [
+      {
+        "id": "Данные · pm_intake",
+        "access": "read"
+      }
+    ],
+    "evidence": []
+  },
+  "deployment_contract": {
+    "schema": "luda.deployment_contract/1.0",
+    "audit_id": "product-wireframe-2026",
+    "segment": "Каркас экрана и потока",
+    "autonomy_level": "A1",
+    "criticality": "T2",
+    "limiting_axis": "Проверить состояния и переходы экрана",
+    "hitl_points": [
+      {
+        "id": "approve-wireframe"
+      }
+    ],
+    "boundaries": [
+      "Не публиковать и не изменять внешние системы без подтверждения человека",
+      "Не подменять отсутствующие факты предположениями"
+    ]
+  },
+  "baseline_measurement": {
+    "schema": "luda.baseline_measurement/1.0",
+    "audit_id": "product-wireframe-2026",
+    "methodology_version": "2026.12-wireframe",
+    "metrics": {},
+    "как_измерено": "До первого прогона базовая линия не измерена"
+  },
+  "evidence_pack": []
+}

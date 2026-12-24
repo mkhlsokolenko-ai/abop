@@ -1,7 +1,7 @@
 {
  "id": "product",
  "название": "Продуктовый менеджмент: от заявки до решения об инициативе",
- "версия": "1.3.0",
+ "версия": "1.4.0",
  "область": "product",
  "описание": "Отдел продукта отвечает владельцу и руководителю на вопрос, что строить и стоит ли: проблема доказана источником, баллы и деньги посчитаны кодом (MCP-сервер mira-calc — оригинальные формулы калькуляторов pmhucks), допущения названы явно, решение остаётся за человеком. Заявка идёт по цепочке «возможность → оценка → план инфраструктуры → сценарии → риски»: каждый шаг читает вход из сущности предыдущего и оставляет артефакт расчёта с версией модели и датой справочников. Пакет ставит контракт отдела, семь ролей исполнителей и 15 сценариев: Оценщик, Исследователь, Планировщик инфраструктуры, Экономист, Постановщик, Аналитик и Хранитель роадмапа (каждый сценарий под свой контракт), справочники стоимости инфраструктуры и курсов валют (курсы — по расписанию, без модели).",
  "автор": "вендор",
@@ -32,12 +32,16 @@
    "market-research",
    "jtbd-formulator",
    "icp-interviewer",
-   "cost-estimator",
+   "cost-estimator", "effort-estimator",
    "unit-economics-checker",
    "infra-planner", "rag-architect", "adr-writer",
    "bft-draft", "user-stories", "spec-reviewer", "agent-design-writer", "to-tickets",
    "dashboard-builder", "status-report", "roadmap-fact", "plan-portfolio", "plan-shift",
-   "business-canvas", "competitive-analysis", "report-editor", "flow-metrics", "weekly-update", "prd-writer", "acceptance-criteria", "meeting-action-items"
+   "business-canvas", "competitive-analysis", "report-editor", "flow-metrics", "weekly-update", "prd-writer", "acceptance-criteria", "meeting-action-items",
+   "deep-research", "market-sizing", "experiment", "metrics", "metrics-review", "okr", "stakeholder-update",
+   "c4-diagram", "mlsdd-writer",
+   "brd-nfr", "cjm", "summarize-interview", "usability-review", "wireframe",
+   "roadmap-update", "wsjf"
   ]
  },
  "содержит": {
@@ -67,7 +71,23 @@
    {"id":"weekly-update","роль":"pm-analyst","агент":"scenarios/weekly-update.json","контракт":"scenarios/weekly-update.contract.json"},
    {"id":"prd-writer","роль":"pm-spec-writer","агент":"scenarios/prd-writer.json","контракт":"scenarios/prd-writer.contract.json"},
    {"id":"acceptance-criteria","роль":"pm-spec-writer","агент":"scenarios/acceptance-criteria.json","контракт":"scenarios/acceptance-criteria.contract.json"},
-   {"id":"meeting-action-items","роль":"pm-spec-writer","агент":"scenarios/meeting-action-items.json","контракт":"scenarios/meeting-action-items.contract.json"}
+   {"id":"meeting-action-items","роль":"pm-spec-writer","агент":"scenarios/meeting-action-items.json","контракт":"scenarios/meeting-action-items.contract.json"},
+   {"id":"deep-research","роль":"pm-analyst","агент":"scenarios/deep-research.json","контракт":"scenarios/deep-research.contract.json"},
+   {"id":"market-sizing","роль":"pm-analyst","агент":"scenarios/market-sizing.json","контракт":"scenarios/market-sizing.contract.json"},
+   {"id":"experiment","роль":"pm-analyst","агент":"scenarios/experiment.json","контракт":"scenarios/experiment.contract.json"},
+   {"id":"metrics","роль":"pm-analyst","агент":"scenarios/metrics.json","контракт":"scenarios/metrics.contract.json"},
+   {"id":"metrics-review","роль":"pm-analyst","агент":"scenarios/metrics-review.json","контракт":"scenarios/metrics-review.contract.json"},
+   {"id":"okr","роль":"pm-analyst","агент":"scenarios/okr.json","контракт":"scenarios/okr.contract.json"},
+   {"id":"stakeholder-update","роль":"pm-analyst","агент":"scenarios/stakeholder-update.json","контракт":"scenarios/stakeholder-update.contract.json"},
+   {"id":"c4-diagram","роль":"ai-infra-planner","агент":"scenarios/c4-diagram.json","контракт":"scenarios/c4-diagram.contract.json"},
+   {"id":"mlsdd-writer","роль":"ai-infra-planner","агент":"scenarios/mlsdd-writer.json","контракт":"scenarios/mlsdd-writer.contract.json"},
+   {"id":"brd-nfr","роль":"pm-spec-writer","агент":"scenarios/brd-nfr.json","контракт":"scenarios/brd-nfr.contract.json"},
+   {"id":"cjm","роль":"pm-spec-writer","агент":"scenarios/cjm.json","контракт":"scenarios/cjm.contract.json"},
+   {"id":"summarize-interview","роль":"pm-spec-writer","агент":"scenarios/summarize-interview.json","контракт":"scenarios/summarize-interview.contract.json"},
+   {"id":"usability-review","роль":"pm-spec-writer","агент":"scenarios/usability-review.json","контракт":"scenarios/usability-review.contract.json"},
+   {"id":"wireframe","роль":"pm-spec-writer","агент":"scenarios/wireframe.json","контракт":"scenarios/wireframe.contract.json"},
+   {"id":"roadmap-update","роль":"pm-roadmap","агент":"scenarios/roadmap-update.json","контракт":"scenarios/roadmap-update.contract.json"},
+   {"id":"wsjf","роль":"pm-roadmap","агент":"scenarios/wsjf.json","контракт":"scenarios/wsjf.contract.json"}
   ],
   "правила": [],
   "рецепты": [

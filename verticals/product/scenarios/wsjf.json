@@ -1,0 +1,35 @@
+{
+  "name": "Приоритизация инициатив по WSJF (отдел продукта)",
+  "contract_audit_id": "product-wsjf-2026",
+  "graph": {
+    "nodes": [
+      {
+        "id": "wsjf",
+        "kind": "skill",
+        "skill": "wsjf",
+        "autonomy": "A1",
+        "hitl": true,
+        "title": "Проверить ранжирование и чувствительность приоритетов"
+      },
+      {
+        "id": "out",
+        "kind": "out",
+        "title": "Приоритизация инициатив по WSJF",
+        "out": {
+          "channel": "pdf",
+          "to": "product",
+          "format": "pdf",
+          "run": false,
+          "hitl": true
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "wsjf",
+        "to": "out"
+      }
+    ]
+  },
+  "зачем": "Проверить ранжирование и чувствительность приоритетов"
+}

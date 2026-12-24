@@ -1,0 +1,45 @@
+{
+  "capability_request": {
+    "schema": "luda.capability_request/1.0",
+    "audit_id": "product-summarize-interview-2026",
+    "family": "product",
+    "segment": "Разбор интервью клиента",
+    "skills": [
+      {
+        "id": "summarize-interview"
+      }
+    ],
+    "modules": [
+      {
+        "id": "Данные · pm_opportunity",
+        "access": "read"
+      }
+    ],
+    "evidence": []
+  },
+  "deployment_contract": {
+    "schema": "luda.deployment_contract/1.0",
+    "audit_id": "product-summarize-interview-2026",
+    "segment": "Разбор интервью клиента",
+    "autonomy_level": "A1",
+    "criticality": "T2",
+    "limiting_axis": "Отделить свидетельства интервью от интерпретаций",
+    "hitl_points": [
+      {
+        "id": "approve-summarize-interview"
+      }
+    ],
+    "boundaries": [
+      "Не публиковать и не изменять внешние системы без подтверждения человека",
+      "Не подменять отсутствующие факты предположениями"
+    ]
+  },
+  "baseline_measurement": {
+    "schema": "luda.baseline_measurement/1.0",
+    "audit_id": "product-summarize-interview-2026",
+    "methodology_version": "2026.12-summarize-interview",
+    "metrics": {},
+    "как_измерено": "До первого прогона базовая линия не измерена"
+  },
+  "evidence_pack": []
+}
