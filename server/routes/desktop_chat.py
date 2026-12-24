@@ -75,6 +75,7 @@ def _сводка_прогона(agent_id: str, run: dict) -> dict:
         "agent_id": agent_id,
         "agent_name": (run.get("agent") or {}).get("name") if isinstance(run.get("agent"), dict) else run.get("agent_name"),
         "run_id": run.get("run_id") or run.get("id") or (run.get("saved") or {}).get("id"),
+        "oddc_review": bool(run.get("oddc_questions")),
         "trace_id": run.get("trace_id"),
         "cached": run.get("cached"),
         "summary": [str(x)[:400] for x in (run.get("summary_lines") or [])][:4],
@@ -212,6 +213,13 @@ async def вложение_убрать_веб(thread_id: int, att_id: int, за
     return _json_ответ({"ok": True})
 
 
+@router.post("/api/modules/chat/oddc-review")
+async def oddc_review(тело: dict, запрос: Request, u: dict = Depends(user)) -> Response:
+    код, данные = await _json("POST", "/api/runs/oddc-review", запрос,
+                              тело=_тело_как_json(тело), параметры={})
+    return _отказ_200(код, данные) if код >= 400 else _json_ответ(данные)
+
+
 @router.post("/api/modules/chat/threads/{thread_id}/run-agent")
 async def прогон_из_чата_веб(thread_id: int, тело: dict, запрос: Request, u: dict = Depends(user)) -> Response:
     """Запуск агента из чата — через очередь платформы (202 + job_id; UI поллит run-job). Контекст —
@@ -254,6 +262,8 @@ async def прогон_из_чата_веб(thread_id: int, тело: dict, за
         файлы_нити = []
     if файлы_нити:
         тело_платформы["attachments"] = [a["id"] for a in файлы_нити]
+    if тело.get("column_quiz") and (файлы_нити or тело.get("column_choices")):
+        тело_платформы.update(column_quiz=True, column_choices=тело.get("column_choices", {}))
     for ключ in ("no_cache", "deliver"):
         if тело.get(ключ):
             тело_платформы[ключ] = тело[ключ]
@@ -264,6 +274,8 @@ async def прогон_из_чата_веб(thread_id: int, тело: dict, за
     код, данные = await _json("POST", "/api/runs", запрос, параметры={"async": "1"}, тело=_тело_как_json(тело_платформы))
     if код >= 400:
         return _отказ_200(код, данные)
+    if данные.get("column_question"):
+        return _json_ответ(данные)
     if данные.get("run_id") and not данные.get("job_id"):
         сводка = _сводка_прогона(агент, данные)
         await _карточку_в_тред(запрос, thread_id, агент, сводка)

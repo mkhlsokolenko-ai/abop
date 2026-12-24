@@ -89,6 +89,8 @@ class AgentsIn(BaseModel):
 
 
 class RunAgentIn(BaseModel):
+    column_quiz: bool = False
+    column_choices: dict = {}
     agent_id: str               # реальный ABOP-агент (mailtasks/invest1c/bft/authored…)
     context: str = ""           # подсказка из треда (задача / выделенный текст / ссылка)
     no_cache: bool = False
@@ -307,6 +309,14 @@ def _agent_card(a: dict) -> dict:
             "description": desc, "owner": bool(a.get("owner")), "systems": sorted(set(systems))}
 
 
+@router.post("/oddc-review")
+def oddc_review(body: dict) -> dict:
+    try:
+        return abop._req("POST", "/api/runs/oddc-review", body, timeout=30)
+    except abop.AbopError as e:
+        raise HTTPException(502, e.detail)
+
+
 @router.post("/agents-match")
 def agents_match(body: dict) -> dict:
     """Живой подбор ABOP (/api/agents/match: лексика + семантика + ABAC) для «Автовыбора»
@@ -421,6 +431,7 @@ def _run_summary(agent_id: str, run: dict) -> dict:
         "agent_id": agent_id,
         "agent_name": (run.get("agent") or {}).get("name") if isinstance(run.get("agent"), dict) else run.get("agent_name"),
         "run_id": run.get("run_id") or run.get("id") or (run.get("saved") or {}).get("id"),
+        "oddc_review": bool(run.get("oddc_questions")),
         "trace_id": run.get("trace_id"),
         "cached": run.get("cached"),
         # Что прогон СКАЗАЛ: для навыка, отдающего документ или оценку, находок нет вовсе, и
@@ -537,12 +548,15 @@ def run_agent(thread_id: int, body: RunAgentIn) -> dict:
         if вложения_ид:
             r = abop.run_async(agent_id=body.agent_id, context=full_ctx, no_cache=body.no_cache,
                                deliver=body.deliver, scope=body.scope,
-                               attachments=вложения_ид)
+                               attachments=вложения_ид,
+                               **({"column_choices": body.column_choices} if body.column_quiz else {}))
         else:
             r = abop.run_async(agent_id=body.agent_id, context=full_ctx, no_cache=body.no_cache,
                                deliver=body.deliver, scope=body.scope)
     except abop.AbopError as e:
         return {"ok": False, "error": str(e)}
+    if isinstance(r, dict) and r.get("column_question"):
+        return r
     if isinstance(r, dict) and r.get("done"):
         summary = _run_summary(body.agent_id, r["run"])
         _persist_run(thread_id, body.agent_id, summary)
@@ -873,8 +887,20 @@ def attach_file(thread_id: int, body: AttachFileIn) -> dict:
             f.write(raw)
     except Exception:  # noqa: BLE001 — кэш не критичен: контекст уже записан
         путь = ""
+    signals = None
+    if body.name.lower().endswith((".xls", ".xlsx")):
+        header = " ".join(text[:4096].lower().replace("ё", "е").replace("_", " ").split())
+        signals = [kind for kind, terms in (
+            ("card", ("период", "документ", "аналитика дт", "аналитика кт")),
+            ("balance", ("дебет | кредит | дебет | кредит | дебет | кредит",)),
+        ) if all(term in header for term in terms)]
+        if "вид движения" in header and ("наименование" in header or "статья ддс" in header):
+            signals.append("articles")
+        if ("дата" in header and ("вид операции" in header or "тип операции" in header)
+                and any(k in header for k in ("банковский счет", "расчетный счет", "счет организации"))):
+            signals.append("bank")
     return {"ok": True, "id": aid, "indexed": 0, "name": body.name, "chars": len(text),
-            "raw_cached": bool(путь)}
+            "raw_cached": bool(путь), "original_missing": not bool(путь), "signals": signals}
 
 
 @router.get("/threads/{thread_id}/files")

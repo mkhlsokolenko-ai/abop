@@ -43,6 +43,38 @@ from .agents import agent_slots
 
 router = APIRouter()
 
+
+@router.get("/api/runs/oddc-rules")
+async def oddc_history(u: dict = Depends(user)):
+    from .. import oddc_rules
+    return await oddc_rules.история(u)
+
+
+@router.post("/api/runs/oddc-rules/{version}/{action}")
+async def oddc_action(version: int, action: str, u: dict = Depends(user)):
+    from .. import oddc_rules
+    return {"version": await oddc_rules.изменить(u, version, action)}
+
+
+@router.post("/api/runs/oddc-review")
+async def oddc_review(body: dict, u: dict = Depends(user)):
+    from .. import oddc_rules
+    run = await _run_visible(str(body.pop("run_id", "")), u)
+    return await oddc_rules.ответ(run, u.get("sub"), body)
+
+
+@router.get("/api/runs/column-rules")
+async def column_history(u: dict = Depends(user)):
+    from .. import column_rules
+    return await column_rules.история(u)
+
+
+@router.post("/api/runs/column-rules/{version}/{action}")
+async def column_action(version: int, action: str, u: dict = Depends(user)):
+    from .. import column_rules
+    return {"version": await column_rules.изменить(u, version, action)}
+
+
 # Потолок контекста, который прогон берёт из чата/API (задача, вложения, ссылки). Было 20000:
 # 22.12 владелец попросил поднять — большие выгрузки не влезали и модель видела только голову.
 _КОНТЕКСТ_ПОЛЬЗОВАТЕЛЯ_МАКС = 100000
@@ -344,6 +376,25 @@ async def run_start(body: dict, u: dict = Depends(user),
             _вложения_файлы = await _cas.файлы(_sub(u), ids=ид_вложений)
         except Exception:  # noqa: BLE001 — без вложений прогон идёт обычным путём
             _вложения_файлы = []
+    if body.get("column_quiz") and any(n.get("skill") == "oddc-build" for n in (agent.get("graph") or {}).get("nodes", [])):
+        from ..attachments_ingest import уточнить_колонки
+        from .. import column_rules
+        sub = u.get("sub")
+        новые = [] if sub and column_rules.доступно() else None
+        правила = await column_rules.активные(sub)
+        if set(ид_вложений) != {f["id"] for f in _вложения_файлы}:
+            raise HTTPException(422, "Не все оригиналы доступны. Проверьте вложения")
+        try:
+            вопрос = await _aio.to_thread(уточнить_колонки, _вложения_файлы, body.get("column_choices", {}),
+                                          правила, новые)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        except Exception as exc:
+            raise HTTPException(422, "Не удалось прочитать заголовки Excel. Проверьте формат книги") from exc
+        if вопрос:
+            return JSONResponse({"column_question": вопрос})
+        if новые:
+            await column_rules.сохранить(sub, новые)
     # У3 подтверждается В НАЧАЛЕ сценария (PRD, 2.3). Подтверждать последний шаг многосоставной
     # цепочки бессмысленно: к этому моменту всё остальное уже произошло, и «нет» ничего не отменит.
     # Поэтому агент с объявленным необратимым действием не запускается напрямую — рождается заявка

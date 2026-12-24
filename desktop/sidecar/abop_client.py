@@ -460,7 +460,8 @@ def run(agent_id: str = "", scenario: str = "", context: str = "", no_cache: boo
 
 
 def run_async(agent_id: str, context: str = "", no_cache: bool = False, deliver: str = "",
-              scope: dict | None = None, attachments: list[int] | None = None) -> dict:
+              scope: dict | None = None, attachments: list[int] | None = None,
+              column_choices: dict | None = None) -> dict:
     """Поставить прогон в очередь ABOP (202): {job_id, status, position}. Старый ABOP без очереди
     отвечает 201 с готовым результатом — возвращаем его как {done:true, run:{…}}.
     scope — предмет работы структурой, см. `_scope`."""
@@ -475,6 +476,8 @@ def run_async(agent_id: str, context: str = "", no_cache: bool = False, deliver:
     if пр:
         body["scope"] = пр
     _attachments_body(body, attachments)
+    if column_choices is not None:
+        body.update(column_quiz=True, column_choices=column_choices)
     r = _req("POST", "/api/runs?async=1", body, timeout=60)
     if isinstance(r, dict) and r.get("run_id") and not r.get("job_id"):
         return {"done": True, "run": r}
