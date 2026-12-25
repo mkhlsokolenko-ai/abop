@@ -1573,10 +1573,6 @@
 ],
 [
 "POST",
-"/api/departments/{fid}/tasks/{tid}/subtasks/{sid}/quiz"
-],
-[
-"POST",
 "/api/departments/{fid}/tasks/{tid}/subtasks/{sid}/retry"
 ],
 [

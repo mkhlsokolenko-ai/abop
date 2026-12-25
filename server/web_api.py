@@ -1080,19 +1080,6 @@ import time as _time
 
 
 
-def _граф_только(graph: dict, имена) -> dict:
-    """Граф с подмножеством навыков: узлы-навыки вне списка убираются, рёбра — по оставшимся.
-    Нужен отделу: допрос grill-me идёт отдельным прогоном, затем оценка idea-scorer."""
-    хотеть = {str(x) for x in (имена or []) if str(x)}
-    узлы = [n for n in (graph.get("nodes") or [])
-            if not (isinstance(n, dict) and n.get("kind") == "skill"
-                    and str(n.get("skill") or "") not in хотеть)]
-    ids = {n.get("id") for n in узлы if isinstance(n, dict)}
-    рёбра = [e for e in (graph.get("edges") or [])
-             if isinstance(e, dict) and e.get("from") in ids and e.get("to") in ids]
-    return dict(graph, nodes=узлы, edges=рёбра)
-
-
 async def _handle_job(job: dict) -> dict:
     """Воркер очереди: kind=run → execute_agent_run; kind=pipeline → шаги цепочки с чекпоинтом."""
     if (job.get("kind") or "run") == "pipeline":
@@ -1106,8 +1093,6 @@ async def _handle_job(job: dict) -> dict:
     agent = await agent_store.get(job["agent_id"])
     if not agent:
         raise RuntimeError("агент не найден")
-    if p.get("only_skills"):
-        agent = dict(agent, graph=_граф_только(agent.get("graph") or {}, p.get("only_skills") or []))
     contract = await _contract_for_agent(agent, p.get("contract_audit_id") or "")
     out = await execute_agent_run(agent, contract, job["actor"],
                                   started_by_sub=str(p.get("actor_sub") or job.get("actor_sub") or ""),
