@@ -22,7 +22,7 @@ import time
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 
-from .. import audit_store, bot_links, kc_admin, mail, tenancy
+from .. import audit_store, bot_links, coder_spaces, kc_admin, mail, tenancy
 from .. import observability as obs
 from ..deps import _role_level, _sub, require_level, user
 from .scim import _роли_пользователя
@@ -253,6 +253,9 @@ async def подтвердить(invite: str, body: dict, request: Request,
             return {"ok": False, "code": "activation_failed",
                     "message": "Вход не подтверждён. Попросите администратора проверить учётную запись."}
         итог["activated"] = True
+        # пространство (воркспейс Coder) — по роли, в фоне: мост не должен держать ответ бота,
+        # а его сбой — не ломать активацию (причину человек увидит в карточке «Пространство»)
+        coder_spaces.обеспечить_фоном(uid, str(кто.get("email") or ""), кто.get("level"))
     await audit_store.record(f"telegram:{тг}", "bot.bind", f"telegram:{тг}",
                              {"sub": кто.get("sub"), "tg_id": тг, "level": кто.get("level"),
                               "scopes": итог.get("scopes") or [], "activated": bool(итог.get("activated"))})

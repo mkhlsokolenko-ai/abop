@@ -783,6 +783,9 @@ def _правила():
     добавить("GET", r"/api/admin/workspaces", "admin_users")
     добавить("POST", r"/api/admin/workspaces", "admin_users")
     добавить("DELETE", rf"/api/admin/workspaces/{ID}", "admin_users")
+    # пространства (воркспейсы Coder по роли)
+    добавить("GET", r"/api/me/space", "me")
+    добавить("POST", r"/api/admin/spaces", "admin_users")
     # приглашения в бота
     добавить("GET", r"/api/bot/invites", "admin_invites")
     добавить("POST", r"/api/bot/invites", "admin_invites")

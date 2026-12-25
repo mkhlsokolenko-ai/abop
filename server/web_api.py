@@ -320,6 +320,12 @@ from .routes import workspaces as _routes_workspaces  # noqa: E402
 
 app.include_router(_routes_workspaces.router)
 
+# Пространства сотрудников — воркспейсы Coder по роли (слово владельца 25.12): заводит SSO-мост
+# Coder по просьбе платформы (routes/spaces.py, стор server/coder_spaces.py).
+from .routes import spaces as _routes_spaces  # noqa: E402
+
+app.include_router(_routes_spaces.router)
+
 # Личный доступ (§5.11): сессии, смена своего пароля, 2FA и срок жизни входа — всё в
 # Keycloak, здесь витрина и ручки-мосты. Отзыв сессий юзера админом — в routes/admin.py.
 from .routes import access as _routes_access  # noqa: E402
@@ -508,6 +514,7 @@ app.include_router(_routes_channels.router)
 # Личный бот ABOP: приглашения, одноразовый пароль привязки, узкий токен `abopbt_`
 # (см. шапку `server/bot_links.py`).
 from . import bot_links as _bot_links  # noqa: E402
+from . import coder_spaces as _coder_spaces  # noqa: E402
 from .routes import bot as _routes_bot  # noqa: E402
 
 app.include_router(_routes_bot.router)
@@ -734,6 +741,7 @@ async def _startup() -> None:
     await canon_store.init()             # canon: ревизии норм по ключу НСИ (фаза 4 §5.14)
     await channel_tokens.init()          # привязки внешних каналов (бот в мессенджере) и их коды
     await _bot_links.init()              # приглашения и привязки личного бота (токены abopbt_)
+    await _coder_spaces.init()           # пространства сотрудников (воркспейсы Coder)
     # Прогон должен считать по ТОЙ же версии набора, что видна в интерфейсе. Поэтому снимок правок
     # поднимаем на старте и инжектим в ядро — иначе после рестарта правила снова стали бы файловыми.
     await rules_store.refresh()
@@ -1072,6 +1080,19 @@ import time as _time
 
 
 
+def _граф_только(graph: dict, имена) -> dict:
+    """Граф с подмножеством навыков: узлы-навыки вне списка убираются, рёбра — по оставшимся.
+    Нужен отделу: допрос grill-me идёт отдельным прогоном, затем оценка idea-scorer."""
+    хотеть = {str(x) for x in (имена or []) if str(x)}
+    узлы = [n for n in (graph.get("nodes") or [])
+            if not (isinstance(n, dict) and n.get("kind") == "skill"
+                    and str(n.get("skill") or "") not in хотеть)]
+    ids = {n.get("id") for n in узлы if isinstance(n, dict)}
+    рёбра = [e for e in (graph.get("edges") or [])
+             if isinstance(e, dict) and e.get("from") in ids and e.get("to") in ids]
+    return dict(graph, nodes=узлы, edges=рёбра)
+
+
 async def _handle_job(job: dict) -> dict:
     """Воркер очереди: kind=run → execute_agent_run; kind=pipeline → шаги цепочки с чекпоинтом."""
     if (job.get("kind") or "run") == "pipeline":
@@ -1085,6 +1106,8 @@ async def _handle_job(job: dict) -> dict:
     agent = await agent_store.get(job["agent_id"])
     if not agent:
         raise RuntimeError("агент не найден")
+    if p.get("only_skills"):
+        agent = dict(agent, graph=_граф_только(agent.get("graph") or {}, p.get("only_skills") or []))
     contract = await _contract_for_agent(agent, p.get("contract_audit_id") or "")
     out = await execute_agent_run(agent, contract, job["actor"],
                                   started_by_sub=str(p.get("actor_sub") or job.get("actor_sub") or ""),

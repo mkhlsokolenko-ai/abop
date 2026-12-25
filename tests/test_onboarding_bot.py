@@ -87,13 +87,16 @@ class ФейкПлатформа:
         self.requests: list[dict] = []
         self._seq = 1
         self.users: list[dict] = []
-        self.workspace_ответ: dict = {"uid": "uid-1", "url": "http://5.129.192.63:9100/",
-                                      "login": "ws", "password": "ab12cd34ef56",
-                                      "port": 9100, "exists": False}
-        self.my_workspace_ответ: dict = {"exists": True, "configured": True,
-                                         "uid": "sub-1", "url": "http://5.129.192.63:9105/",
-                                         "login": "ws", "password": "fe98dc76ba54",
-                                         "port": 9105}
+        self.space_ответ: dict = {"exists": True, "configured": True, "owner": "p-petrov",
+                                  "name": "manager", "template": "manager",
+                                  "url": "http://5.129.192.63:7080/@p-petrov/manager",
+                                  "login_url": "http://5.129.192.63:7081/?next=/@p-petrov/manager",
+                                  "status": "running"}
+        self.admin_space_ответ: dict = {"exists": True, "configured": True, "owner": "uid-1",
+                                        "name": "manager", "template": "manager",
+                                        "url": "http://5.129.192.63:7080/@uid-1/manager",
+                                        "login_url": "http://5.129.192.63:7081/?next=/@uid-1/manager",
+                                        "status": "starting"}
         self.invites = {"приглашения": [], "привязки": []}
         self.invite_ответ: dict | None = None
         self.invite_error: Exception | None = None
@@ -224,10 +227,10 @@ class ФейкПлатформа:
             return {"ok": True, "id": uid, "username": ю.get("username"),
                     "roles": [{"role": ю.get("level")}], "totp": ю.get("totp"),
                     "rights_changed": True, "sessions_killed": 0, "bot_revoked": 0}
-        if path == "/api/me/workspace-access":
-            return _глуб(self.my_workspace_ответ)
-        if path == "/api/admin/workspaces":
-            return _глуб(self.workspace_ответ)
+        if path == "/api/me/space":
+            return _глуб(self.space_ответ)
+        if path == "/api/admin/spaces":
+            return _глуб(self.admin_space_ответ)
         if path == "/api/bot/invites":
             if method == "POST":
                 if self.invite_error:
@@ -573,39 +576,46 @@ def test_рабочий_стол_счётчики_и_кнопки(среда):
     assert ("Пригласить", "iv:new") in кб and ("Приглашения", "inv") in кб
 
 
-def test_моё_рабочее_место(среда):
+def test_моё_пространство(среда):
     п = среда.платформа
     среда.привязать()
     b.обработать_callback(нажатие("menu"))
     кб = кнопки_из(разметка_последнего(среда.tg))
-    assert ("Рабочее место", "wsm") in кб
+    assert ("Пространство", "space") in кб
     клиент = ("Открыть тонкий клиент", b.ABOP_WEB + "/desktop-ui/")
     assert клиент in кб
-    assert not вызовы_платформы(п, "GET", "/api/me/workspace-access")
+    assert not any("workspace" in str(x) for x in вызовы_платформы(п, "GET", "/api/me/"))
 
     среда.tg.очистить()
-    b.обработать_callback(нажатие("wsm"))
+    b.обработать_callback(нажатие("space"))
     т = текст_последнего(среда.tg)
-    assert "Рабочее место" in т and "http://5.129.192.63:9105/" in т
-    assert "fe98dc76ba54" in т and "удалите сообщение" in т
-    assert вызовы_платформы(п, "GET", "/api/me/workspace-access")[-1]["token"] == ТОКЕН
+    assert "Пространство" in т and "p-petrov/manager" in т and "запущено" in т
+    assert "http://5.129.192.63:7081/?next=/@p-petrov/manager" in т
+    assert вызовы_платформы(п, "GET", "/api/me/space")[-1]["token"] == ТОКЕН
     кб = кнопки_из(разметка_последнего(среда.tg))
-    assert ("Открыть рабочее место", "http://5.129.192.63:9105/") in кб
-    assert ("Обновить", "wsm") in кб
+    assert ("Открыть пространство", "http://5.129.192.63:7081/?next=/@p-petrov/manager") in кб
+    assert клиент in кб and ("Обновить", "space") in кб
 
     среда.tg.очистить()
     b.обработать_callback(нажатие("profile"))
-    assert ("Рабочее место", "wsm") in кнопки_из(разметка_последнего(среда.tg))
+    assert ("Пространство", "space") in кнопки_из(разметка_последнего(среда.tg))
 
-    п.my_workspace_ответ = {"exists": False, "configured": True,
-                            "reason": "рабочее место ещё не создано — попросите администратора ABOP"}
+    п.space_ответ = {"exists": False, "configured": True,
+                     "reason": "Пространство пока не готово: мост Coder недоступен"}
     среда.tg.очистить()
-    b.обработать_callback(нажатие("wsm"))
+    b.обработать_callback(нажатие("space"))
     т = текст_последнего(среда.tg)
-    assert "Рабочее место" in т and "ещё не создано" in т
+    assert "Пространство" in т and "не готово" in т and "мост Coder недоступен" in т
     assert клиент in кнопки_из(разметка_последнего(среда.tg))
     assert "Пароль" not in т
-    assert ("Повторить", "wsm") in кнопки_из(разметка_последнего(среда.tg))
+    assert ("Повторить", "space") in кнопки_из(разметка_последнего(среда.tg))
+
+    # аналитику пространства не заводят — платформа объясняет почему, бот повторяет
+    п.space_ответ = {"exists": False, "configured": True,
+                     "reason": "Пространство положено уровням manager и выше — вашей роли его не заводят."}
+    среда.tg.очистить()
+    b.обработать_callback(нажатие("space"))
+    assert "manager и выше" in текст_последнего(среда.tg)
 
 
 def test_входящие_карточка(среда):
@@ -1233,10 +1243,12 @@ def test_админ_карточка_действия(среда):
     assert "Сессии погашены" in текст_последнего(среда.tg)
 
     среда.tg.очистить()
-    b.обработать_callback(нажатие("uw:uid-1"))
+    b.обработать_callback(нажатие("us:uid-1"))
+    assert вызовы_платформы(п, "POST", "/api/admin/spaces")[-1]["body"] == {"sub": "uid-1"}
     т = текст_последнего(среда.tg)
-    assert "Рабочее место" in т and "http://5.129.192.63:9100/" in т
-    assert "удалите это сообщение" in т
+    assert "Пространство" in т and "uid-1/manager" in т and "собирается" in т
+    assert "http://5.129.192.63:7081/?next=/@uid-1/manager" in т
+    assert ("◀ Карточка", "u:uid-1") in кнопки_из(разметка_последнего(среда.tg))
 
     среда.tg.очистить()
     b.обработать_callback(нажатие("uk:uid-1"))

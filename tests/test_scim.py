@@ -11,6 +11,7 @@ import json
 import os
 import re
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -318,13 +319,19 @@ def test_приглашение_при_создании(client, kc, monkeypatch)
 def test_активация_кодом(client, kc, monkeypatch, изменение):
     from server.routes import bot
     from server import bot_links as links
-    письма = []
+    from server import coder_spaces
+    письма, пространства = [], []
 
     async def send(to, subject, html):
         письма.append(html)
         return True, ''
 
+    async def обеспечить(sub, email, уровень):
+        пространства.append((sub, email, уровень))
+        return {'exists': True, 'configured': True}
+
     monkeypatch.setattr(bot.mail, 'отправить', send)
+    monkeypatch.setattr(coder_spaces, 'обеспечить', обеспечить)
     monkeypatch.setattr(bot, '_СЕКРЕТ', 'test-bot')
     monkeypatch.setattr(links, '_есть_pg', lambda: False)
     for key in ('_МЕМ_ПРИГЛАШЕНИЯ', '_МЕМ_ПРИВЯЗКИ', '_МЕМ_ТОКЕНЫ'):
@@ -362,6 +369,12 @@ def test_активация_кодом(client, kc, monkeypatch, изменени
         assert not any(not x['revoked'] for x in links._МЕМ_ПРИВЯЗКИ.values())
     else:
         assert result['activated'] and result['user']['sub'] == uid
+    # пространство менеджера заводится фоном после активации — и только после неё
+    for _ in range(100):
+        if пространства or изменение:
+            break
+        time.sleep(0.02)
+    assert пространства == ([] if изменение else [(uid, 'pilot@example.org', 'manager')])
     assert not client.post(url + '/verify', json=data, headers=headers).json()['ok']
 
 
