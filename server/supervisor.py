@@ -196,7 +196,11 @@ async def запустить_подзадачу(отдел: str, task_id: str, �
         except ValueError as ex:
             await dept_tasks.обновить_подзадачу(под["id"], статус="эскалация", причины=[str(ex)])
             return {"статус": "эскалация", "почему": str(ex)}
+    вход = None
     if отдел == "product":
+        # Ссылки из методички — не документы, приложенные автором задания.
+        вход = {"задача_отдела": task_id, "длина_задания": len(контекст),
+                "план": (под.get("маршрут") or {}).get("план")}
         from . import dept_memory
         контекст += await dept_memory.инструкции(отдел, под["навык"])
     репо = str((предмет or {}).get("репо") or (предмет or {}).get("repo") or "").strip()
@@ -230,6 +234,7 @@ async def запустить_подзадачу(отдел: str, task_id: str, �
                                           # артефактов — слои доски по точному ключу (шаг 4),
                                           # а не кэш прогонов.
                                           "user_context": контекст,
+                                          **({"dept_input": вход} if вход else {}),
                                           "deliver_filter": "",
                                           "data_scope": _data_scope_отдела(предмет) or None,
                                           "budget": None, "limits": None,

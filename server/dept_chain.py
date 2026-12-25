@@ -4,6 +4,40 @@ import json
 from . import blackboard, dept_tasks, run_queue, run_store, tenancy
 
 
+async def статусы_задач(задачи):
+    """Статус для чтения: решение по доставке меняется уже после DoD шага."""
+    готовые = {t['id']: [s['прогон'] for s in шаги] for t, шаги in задачи
+               if шаги and all(s.get('прогон') and s['статус'] == 'выполнено' for s in шаги)}
+    ids = list({j for jobs in готовые.values() for j in jobs})
+    if not ids:
+        return {}
+    доставки = {}
+    if dept_tasks._has_pg():
+        from .db import _conn
+        async with _conn() as conn:
+            cur = await conn.execute("""SELECT j.id, r.payload->'delivery' FROM run_jobs j
+                JOIN runs r ON r.id=j.run_id AND r.tenant=%s
+                WHERE j.id=ANY(%s) AND j.status='done'""", (tenancy.текущий(), ids))
+            доставки = dict(await cur.fetchall())
+    else:
+        for jid in ids:
+            job = await run_queue.get(jid)
+            if job and job.get('status') == 'done' and job.get('run_id'):
+                run = await run_store.get(job['run_id'])
+                if run:
+                    доставки[jid] = run.get('delivery')
+    статусы = {}
+    for tid, jobs in готовые.items():
+        режимы = {d.get('mode') for j in jobs for d in доставки.get(j) or [] if isinstance(d, dict)}
+        if 'awaiting_hitl' in режимы:
+            статусы[tid] = 'ждёт решения человека'
+        elif 'rejected' in режимы:
+            статусы[tid] = 'доставка отклонена'
+        elif all(j in доставки for j in jobs):
+            статусы[tid] = 'выполнено'
+    return статусы
+
+
 async def итоги(задача, шаги):
     """В карточке — ссылки на проверенные прогоны и одобренные ответы смежников."""
     tid = задача['id']

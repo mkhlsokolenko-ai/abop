@@ -522,7 +522,7 @@ def _apply_scope(rows: list, scope: dict) -> list:
 async def run_live(agent: dict, contract: dict, safety_of, *, data_query, skill_sources,
                    load_body, chat_fn, blocked_entities=None, knowledge_fn=None, personal_fn=None,
                    data_scope=None,
-                   findings_context=None, user_context="", skill_schemas=None, should_cancel=None,
+                   findings_context=None, user_context="", skill_schemas=None, should_cancel=None, meeting_notes=False,
                    tool_loop=None, actor: str = "", trace_id: str = "", on_progress=None,
                    budget: dict | None = None, board=None, data_snapshot: dict | None = None,
                    arbiter_ask=None, limits: dict | None = None,
@@ -759,7 +759,7 @@ async def run_live(agent: dict, contract: dict, safety_of, *, data_query, skill_
         # строгие («ничего не выдумывай») снова уместны. Блок кладёт сервер, рантайм узнаёт его по
         # заголовку — сети у рантайма нет и не будет.
         _has_docs = "=== ДОКУМЕНТЫ ПО ССЫЛКЕ" in (user_context or "")
-        _has_sources = (bool(entities and any(data.values()))
+        _has_sources = (meeting_notes or bool(entities and any(data.values()))
                         or bool(know_block or up_block or board_block or run_block) or _has_docs)
         _has_material = bool((user_context or "").strip()) or bool(personal_block)
         _knowledge_mode = not _has_sources

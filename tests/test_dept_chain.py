@@ -511,3 +511,44 @@ def test_профильная_консультация(стенд, monkeypatch, 
         text = стенд.jobs['5']['payload']['user_context']
         assert ref['doc_id'] in text and 'Обоснование' in text and 'Подмена' not in text
     asyncio.run(check())
+
+
+def test_meeting_delivery(стенд):
+    async def check():
+        res = await стенд.start('meeting')
+        tid = res['задача']['id']
+
+        async def статус(ожидаемый):
+            card = await api.task_card('product', tid, стенд.u)
+            список = await api.tasks_list('product', стенд.u)
+            assert card['задача']['статус'] == список['задачи'][0]['статус'] == ожидаемый
+
+        await статус('в работе')
+        await стенд.done(1, 'meeting-action-items')
+        for mode, ожидаемый in [('awaiting_hitl', 'ждёт решения человека'), ('real', 'выполнено'),
+                                ('rejected', 'доставка отклонена')]:
+            стенд.runs['r1']['delivery'] = [{'mode': mode}]
+            await статус(ожидаемый)
+        assert len(стенд.jobs) == 1
+    asyncio.run(check())
+
+
+def test_meeting_sources(стенд, monkeypatch):
+    from html import escape
+    from server import dept_memory, report_context, run_exec
+    monkeypatch.setattr(dept_memory, 'инструкции', AsyncMock(return_value=' Методы https://www.w3.org/TR/dwbp/'))
+    asyncio.run(стенд.start('meeting'))
+    payload = стенд.jobs['1']['payload']
+    agent = {'family': 'product', 'graph': {'nodes': [{'kind': 'skill', 'skill': 'meeting-action-items'}]}}
+    ctx = payload['user_context']
+    assert 'w3.org' in ctx
+    text, notes = run_exec._вход_отдела(agent, ctx, payload['dept_input'])
+    assert notes and 'исходная задача' in text and 'w3.org' not in text
+    assert run_exec._вход_отдела(agent, ctx, None) == (ctx, False)
+    result = {'run_metrics': {'meeting_notes': True, 'documents': [
+        {'url': 'https://example.org/notes', 'ok': True}]}}
+    html = report_context._sources_html(result, lambda value: escape(str(value)))
+    assert 'заметки встречи' in html and 'example.org/notes' in html
+    assert not run_exec._build_run_trace(agent, result)[0]['data_sources']
+    agent['graph']['nodes'].append({'kind': 'source', 'entity': 'meeting'})
+    assert not run_exec._вход_отдела(agent, ctx, payload['dept_input'])[1]

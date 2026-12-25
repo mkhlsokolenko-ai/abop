@@ -1022,7 +1022,9 @@ def _build_run_trace(agent: dict, result: dict) -> list:
             continue
         sid = n.get("skill") or n.get("id")
         f = findings.get(sid) or {}
-        ents = f.get("entities") or [ds.get("entity") for ds in (ape.skill_datasources_resolved(sid) or []) if ds.get("entity")]
+        ents = f.get("entities") or []
+        if not ents and not (result.get("run_metrics") or {}).get("meeting_notes"):
+            ents = [ds.get("entity") for ds in (ape.skill_datasources_resolved(sid) or []) if ds.get("entity")]
         sources = [_prov(e) for e in ents if e]
         steps.append({
             "skill": sid,
@@ -1261,6 +1263,18 @@ async def авто_память_прогона(saved: dict, result: dict, agent:
 # Сколько входного блока храним в записи прогона: достаточно, чтобы увидеть, с чем работал агент,
 # и не столько, чтобы журнал превратился в свалку.
 _INPUT_KEEP = 20000
+
+
+def _вход_отдела(agent, user_context, src):
+    """Текст для чтения ссылок без внутренних методик; явный источник на канве приоритетнее."""
+    if not src or not src.get("задача_отдела") or agent.get("family") != "product":
+        return user_context, False
+    текст = user_context[:src["длина_задания"]]
+    узлы = (agent.get("graph") or {}).get("nodes") or []
+    встреча = (src.get("план") == "meeting" and bool(текст.strip())
+               and [n.get("skill") for n in узлы if n.get("kind") == "skill"] == ["meeting-action-items"]
+               and not any(n.get("kind") in ("source", "doc") for n in узлы))
+    return текст, встреча
 
 
 def _input_received(user_context: str, src: dict | None) -> dict | None:
@@ -2721,7 +2735,8 @@ async def _execute_agent_run(agent: dict, contract: dict, started_by: str, *, st
             return {"saved": saved, "result": result}
     # Свежесть эфемерных источников: перед прогоном сами гоним рецепты почты/REST, чтобы агент читал
     # актуальные письма/вложения без ручного data_run (владелец 2026-09-24: «надо гонять рецепт»). Best-effort.
-    _нуж_сущности = await _нужные_сущности(agent)
+    текст_входа, встреча_из_текста = _вход_отдела(agent, user_context, input_from)
+    _нуж_сущности = set() if встреча_из_текста else await _нужные_сущности(agent)
     _сводка_вл = {}
     if вложения:
         # Внешние файлы из чата: рецепты сами объявляют, какие файлы читают и откуда берут параметры
@@ -2845,7 +2860,7 @@ async def _execute_agent_run(agent: dict, contract: dict, started_by: str, *, st
                                  + (банк.get("находки") or []) + (пары.get("находки") or []),
                                  прогон=_ид_прогона, агент=agent.get("id") or "",
                                  отдел=agent.get("family") or "",
-                                 вход=_data_fingerprint(agent))
+                                 вход=_data_fingerprint({} if встреча_из_текста else agent))
                 # Строки актов ВОЗВРАЩАЕМ, а не пишем в `result`: он создаётся позже, и запись в
                 # него отсюда валила весь расчёт находок с NameError. Прогон при этом считался
                 # успешным, а отчёт уходил без единой посчитанной находки — только с прозой
@@ -2918,7 +2933,7 @@ async def _execute_agent_run(agent: dict, contract: dict, started_by: str, *, st
     # Что агент получил на вход от предыдущего шага — часть провенанса, наравне со снимком
     # данных: иначе «на основании чего он так решил» отвечается только логом, который
     # живёт недолго.
-    _recv = _input_received(user_context, input_from)
+    _recv = _input_received(текст_входа, input_from)
     # Долгие области доски — личная память человека и память отдела. Права решаются ЗДЕСЬ: рантайм не
     # знает ни JWT, ни семей, и выдумывать их ему нельзя. Читаем только то, что навыки объявили: если
     # ни один не просил долгую доску, в базу не ходим вовсе.
@@ -2944,8 +2959,8 @@ async def _execute_agent_run(agent: dict, contract: dict, started_by: str, *, st
     # происхождением, а что не прочитано — честной строкой: молча проглоченная ссылка хуже отказа,
     # человек будет думать, что документ учтён.
     _docs: list = []
-    if user_context:
-        _urls = doclink.links_in(user_context)
+    if текст_входа:
+        _urls = doclink.links_in(текст_входа)
         if _urls:
             try:
                 _allow = doclink.trusted_hosts(await systems_store.all())
@@ -3048,7 +3063,7 @@ async def _execute_agent_run(agent: dict, contract: dict, started_by: str, *, st
     # F11: снимок входов прогона — набор версий сущностей, по которым судили. Идёт в
     # результат: «почему вывод другой» решается сравнением снимков, а не памятью.
     try:
-        _снимок_входов = _входы_прогона(agent)
+        _снимок_входов = {} if встреча_из_текста else _входы_прогона(agent)
     except Exception:  # noqa: BLE001 — снимок не должен ронять прогон
         _снимок_входов = {}
     _skill_records: list[dict] = []
@@ -3061,7 +3076,8 @@ async def _execute_agent_run(agent: dict, contract: dict, started_by: str, *, st
 
     result = await runner.run_live(agent, contract, ape.skill_safety,
                                    data_query=ape.data_query,
-                                   skill_sources=ape.skill_datasources_resolved,
+                                   skill_sources=(lambda sid: []) if встреча_из_текста else ape.skill_datasources_resolved,
+                                   meeting_notes=встреча_из_текста,
                                    load_body=ape.load_skill_body,
                                    chat_fn=_chat_прогон, blocked_entities=blocked, data_scope=data_scope,
                                    budget=budget,
@@ -3081,7 +3097,9 @@ async def _execute_agent_run(agent: dict, contract: dict, started_by: str, *, st
     # F11: снимок входов в результате — {сущность: сигнатура версии}; отпечаток тот же, что
     # инвалидирует кэш, так что числа прогона и снимок согласны всегда.
     result["входы"] = _снимок_входов
-    result["fingerprint"] = _data_fingerprint(agent)
+    result["fingerprint"] = _data_fingerprint({} if встреча_из_текста else agent)
+    if встреча_из_текста:
+        result.setdefault("run_metrics", {})["meeting_notes"] = True
     if _resume_metrics and job_id:
         # FR-11: экономия возобновления видна в карточке прогона (RunMetrics.resume)
         result.setdefault("run_metrics", {})["resume"] = _resume_metrics["resume"]

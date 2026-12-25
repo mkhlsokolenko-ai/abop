@@ -1089,6 +1089,7 @@ async def _handle_job(job: dict) -> dict:
     out = await execute_agent_run(agent, contract, job["actor"],
                                   started_by_sub=str(p.get("actor_sub") or job.get("actor_sub") or ""),
                                   use_cache=bool(p.get("use_cache", False)),
+                                  input_from=p.get("dept_input"),
                                   user_context=p.get("user_context") or "", deliver_filter=p.get("deliver_filter") or "",
                                   вложения=p.get("attachments") or None,
                                   data_scope=p.get("data_scope") or None,   # предмет работы едет с заданием

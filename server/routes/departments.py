@@ -164,12 +164,13 @@ async def tasks_list(fid: str, u: dict = Depends(user)) -> dict:
     if not can_see_family(u, fid):
         raise HTTPException(403, "отдел другого отдела")
     задачи = []
-    for t in await dept_tasks.задачи_отдела(fid):
-        под = await dept_tasks.подзадачи(t["id"])
+    пары = [(t, await dept_tasks.подзадачи(t["id"])) for t in await dept_tasks.задачи_отдела(fid)]
+    статусы = await dept_chain.статусы_задач(пары)
+    for t, под in пары:
         по_статусу: dict = {}
         for s in под:
             по_статусу[s["статус"]] = по_статусу.get(s["статус"], 0) + 1
-        задачи.append(dict(t, подзадач=len(под), по_статусу=по_статусу))
+        задачи.append(dict(t, статус=статусы.get(t["id"], t["статус"]), подзадач=len(под), по_статусу=по_статусу))
     return {"задачи": задачи, "отдел": fid}
 
 
@@ -215,7 +216,9 @@ async def task_card(fid: str, tid: str, u: dict = Depends(user)) -> dict:
             except ValueError as ex:
                 s = dict(s, ошибка_уточнения=str(ex))
         под.append(s)
-    return {"задача": t, "подзадачи": под, **await dept_chain.итоги(t, под)}
+    статусы = await dept_chain.статусы_задач([(t, под)])
+    return {"задача": dict(t, статус=статусы.get(tid, t["статус"])),
+            "подзадачи": под, **await dept_chain.итоги(t, под)}
 
 
 @router.post('/api/departments/{fid}/tasks/{tid}/subtasks/{sid}/feedback')

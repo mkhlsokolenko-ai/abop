@@ -134,11 +134,10 @@ def _sources_html(result: dict, esc) -> str:
     docs = [d for d in ((result.get("run_metrics") or {}).get("documents") or []) if d.get("ok")]
     doc_bits = [f"<b>{esc(str(d.get('url'))[:120])}</b> ({esc(d.get('kind') or 'документ')}, "
                 f"знаков {esc(d.get('chars') or 0)})" for d in docs[:6]]
+    if (result.get("run_metrics") or {}).get("meeting_notes"):
+        doc_bits.insert(0, "<b>заметки встречи из текста поручения отдела</b>")
     if not ents:
-        # Молчание здесь — худший из вариантов: документ без строки источника выглядит так же
-        # убедительно, как документ по выгрузке из 1С, хотя стоит за ним только текст задачи и общие
-        # знания модели. Говорим прямо и называем, чего не хватило, — тогда читатель знает цену
-        # выводам, а автор знает, что приложить в следующий раз.
+        # Отчёт без выгрузки не должен выглядеть как результат проверки по данным.
         if doc_bits:
             return "<div class='line'>Источник данных: " + " · ".join(doc_bits) + "</div>"
         km = [str(x) for x in ((result.get("run_metrics") or {}).get("knowledge_mode") or [])]
