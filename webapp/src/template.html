@@ -2390,6 +2390,7 @@
                 <label style="flex: 1; display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">роль<select value="{{ invRole }}" onChange="{{ setInvRole }}" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px;"><sc-for list="{{ invRoles }}" as="lv" hint-placeholder-count="4"><option value="{{ lv.v }}">{{ lv.label }}</option></sc-for></select></label>
                 <label style="flex: 1; display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--w55);">группа / отдел<select value="{{ invDept }}" onChange="{{ setInvDept }}" style="padding: 9px 11px; border: 1px solid var(--w14); border-radius: 9px; background: var(--s70); color: var(--ink); font-size: 12.5px;"><sc-for list="{{ invDeptOptions }}" as="d" hint-placeholder-count="6"><option value="{{ d.v }}">{{ d.label }}</option></sc-for></select></label>
               </div>
+              <label style="font-size: 13px;"><input type="checkbox" onChange="{{ setInvBot }}" /> Включить доступ только после кода в @ABOPs_bot (нужна почта)</label>
               <div style="display: flex; gap: 10px; justify-content: flex-end;">
                 <button sc-camel-on-click="{{ closeDlg7 }}" style="padding: 9px 16px; border: 1px solid var(--w14); border-radius: 10px; background: var(--w5); color: var(--ink); font-size: 12.5px; font-weight: 600;">Отмена</button>
                 <button sc-camel-on-click="{{ saveInvite }}" style="padding: 9px 16px; border: none; border-radius: 10px; background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff; font-size: 12.5px; font-weight: 600;">Пригласить</button>
@@ -5764,14 +5765,18 @@ class Component extends DCLogic {
   saveInvite() {
     var self = this, d = this.state.inviteDraft;
     if (!d || !d.username) { this.showToast('Нужен логин'); return; }
+    if (d.inviteBot && !(d.email || '').trim()) { this.showToast('Для приглашения в Telegram нужна почта'); return; }
     fetch('/api/admin/users', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: d.username, email: d.email || undefined, role: d.role, department: d.department || undefined, active: true })
+      body: JSON.stringify({ username: d.username, email: d.email || undefined, role: d.role, department: d.department || undefined, active: true, invite_bot: !!d.inviteBot })
     }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
       .then(function (x) {
         if (!x.ok) throw new Error((x.j && x.j.detail) || 'сервер отказал');
         var pw = (x.j && x.j.password) || '';
-        self.showToast('Приглашение создано: ' + d.username + (pw ? ' · пароль: ' + pw + ' — покажите один раз; смена в профиле' : ''));
+        var mail = !d.inviteBot ? '' : x.j.bot_invite && x.j.bot_invite.mail_ok
+          ? ' · приглашение в Telegram отправлено на почту'
+          : ' · отправка не подтверждена, проверьте приглашение в карточке сотрудника';
+        self.showToast('Сотрудник создан: ' + d.username + mail + (pw ? ' · пароль: ' + pw + ' — покажите один раз; смена в профиле' : ''));
         self.setState({ modal: null, inviteDraft: null });
         self.loadAdmin();
       })
@@ -5787,8 +5792,9 @@ class Component extends DCLogic {
   inviteBot() {
     var self = this, d = this.state.accDlg;
     if (!d || !d.id || this.state.botInviteBusy) return;
+    if (d.enabled === false && !window.confirm('Разрешить включение учётной записи ' + d.username + ' после подтверждения кода из почты в Telegram?')) return;
     this.setState({ botInviteBusy: true, botInviteLink: '' });
-    fetch('/api/bot/invites', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sub: d.id }) })
+    fetch('/api/bot/invites', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: d.enabled === false ? JSON.stringify({ sub: d.id, activate_after_code: true }) : JSON.stringify({ sub: d.id }) })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j || {} }; }); })
       .then(function (x) {
         self.setState({ botInviteBusy: false });
@@ -10771,6 +10777,7 @@ agentTabs: [['work', 'В работе (' + s.agentsList.length + ')'], ['limbo',
       setInvUser: (e) => this.setState({ inviteDraft: Object.assign({}, s.inviteDraft, { username: e.target.value }) }),
       invEmail: (s.inviteDraft || {}).email || '',
       setInvEmail: (e) => this.setState({ inviteDraft: Object.assign({}, s.inviteDraft, { email: e.target.value }) }),
+      setInvBot: (e) => this.setState({ inviteDraft: Object.assign({}, s.inviteDraft, { inviteBot: e.target.checked }) }),
       invRole: (s.inviteDraft || {}).role || 'analyst',
       setInvRole: (e) => this.setState({ inviteDraft: Object.assign({}, s.inviteDraft, { role: e.target.value }) }),
       invDept: (s.inviteDraft || {}).department || '',

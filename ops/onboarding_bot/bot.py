@@ -43,6 +43,7 @@ import httpx
 
 ABOP = os.getenv("ABOP_URL", "http://127.0.0.1:8091").rstrip("/")
 ABOP_WEB = os.getenv("ABOP_WEB_URL", ABOP).rstrip("/")
+ТОНКИЙ_КЛИЕНТ = ("Открыть тонкий клиент", ABOP_WEB + "/desktop-ui/", "url")
 BOT_TOKEN = os.getenv("ABOP_BOT_TOKEN", "")
 BOT_SECRET = os.getenv("ABOP_BOT_SECRET", "")
 BOT_PASS = os.getenv("ABOP_BOT_PASS", "")
@@ -975,6 +976,7 @@ def _отказ_привязки(chat: str, итог: dict, invite: str, ник:
         "used": "Приглашение уже использовано.",
         "expired": "Срок ссылки истёк — приглашение действует 72 часа.",
         "locked_other": "Ссылка уже открыта в другом Telegram-аккаунте.",
+        "activation_failed": "Активация не подтверждена. Администратору нужно проверить учётную запись.",
     }
     сбросить_состояние(chat)
     if код in постоянные:
@@ -1060,10 +1062,11 @@ def _ввести_пароль(chat: str, msg: dict, сд: dict) -> None:
         имя = п.get("name") or п.get("display") or п.get("username") or "пользователь"
         текст = ("<b>ABOP · Аккаунт привязан</b>\n\n"
                  f"{esc(имя)}\n{esc(_роль(п.get('level')))} · {esc(_отдел(п.get('department')))}")
+        текст += "\n\nВ тонком клиенте используйте логин и пароль ABOP, не код из письма. Coder не требуется."
         if mid:
-            edit(chat, mid, текст)
+            edit(chat, mid, текст, kb([ТОНКИЙ_КЛИЕНТ]))
         else:
-            say(chat, текст)
+            say(chat, текст, kb([ТОНКИЙ_КЛИЕНТ]))
         прив = привязка(chat)
         if прив:
             прив["term"] = итог.get("term") if isinstance(итог.get("term"), dict) else None
@@ -1439,6 +1442,7 @@ def _рабочий_стол(chat: str, mid=None, прив: dict | None = None) 
     ряды: list[list[tuple]] = [
         [("Ждёт решения · " + str(решений), "in:home"), ("Прогоны · " + str(прогонов), "runs")],
         [("Права · " + str(заявок), "rights"), ("Профиль", "profile")],
+        [ТОНКИЙ_КЛИЕНТ],
         [("Рабочее место", "wsm"), ("Отчёты", "reports")],
         [("Уведомления", "notify"), ("Помощь", "help")],
     ]
@@ -4095,8 +4099,8 @@ def _моё_рабочее_место(chat: str, mid, прив: dict) -> None:
         причина = str(ws.get("reason") or "рабочее место ещё не создано — попросите администратора ABOP")
         текст = ("<b>Рабочее место</b>\n\n"
                  f"{esc(причина)}.\n\n"
-                 "Когда рабочее место появится, откройте эту карточку ещё раз.")
-        разметка = kb([("Повторить", "wsm"), ("Рабочий стол", "menu")])
+                 "Тонкий клиент доступен без рабочего места. Войдите с логином и паролем ABOP.")
+        разметка = kb([ТОНКИЙ_КЛИЕНТ], [("Повторить", "wsm"), ("Рабочий стол", "menu")])
         if mid:
             edit(chat, mid, текст, разметка)
         else:

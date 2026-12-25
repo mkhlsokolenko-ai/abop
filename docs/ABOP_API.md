@@ -53,8 +53,10 @@ web_api НЕ дублирует логику — только выставляе
 - Ошибки — в формате SCIM (`urn:…:api:messages:2.0:Error`, `scimType`), тип
   `application/scim+json`.
 
+При `invite_bot: true` в POST создания сотрудника нужен email. Keycloak создаёт выключенную запись до проверки кода из второго письма. Повторная отправка для отключённой учётки требует явного согласия веб-администратора (`activate_after_code: true` в POST `/api/bot/invites`). После назначения роли сервер запрашивает отправку приглашения на почту из Keycloak. `bot_invite.mail_ok: false` — сотрудник уже создан, проверить и повторить **только приглашение** из карточки. Без флага письма нет. Код из второго письма привязывает Telegram, не заменяет пароль Keycloak.
+
 **Онбординг из админки** (пока IdP не подключён): `POST /api/admin/users`
-`{username,email,name,department,role,password?}` и `PATCH /api/admin/users/{uid}` — только
+`{username,email,name,department,role,password?,invite_bot?}` и `PATCH /api/admin/users/{uid}` — только
 `admin`, каждое действие пишется в аудит. Без переданного пароля сервер генерирует
 действующий и возвращает его ОДИН раз (в БД/аудит значение не попадает; НЕ временный —
 password grant с required action не пускает, смена — `/api/me/password`). PATCH понимает

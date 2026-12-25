@@ -101,6 +101,7 @@ CREATE TABLE IF NOT EXISTS bot_invites (
     pw_sent_at    DOUBLE PRECISION,
     binding_id    TEXT NOT NULL DEFAULT ''
 );
+ALTER TABLE bot_invites ADD COLUMN IF NOT EXISTS activate_user BOOLEAN NOT NULL DEFAULT FALSE;
 CREATE TABLE IF NOT EXISTS bot_bindings (
     id            TEXT PRIMARY KEY,
     token_hash    TEXT NOT NULL,
@@ -269,7 +270,7 @@ def _цель_поля(цель: dict) -> dict:
     }
 
 
-async def создать_приглашение(цель: dict, *, кем: str, отправитель=None) -> dict:
+async def создать_приглашение(цель: dict, *, кем: str, отправитель=None, activate_user: bool = False) -> dict:
     """Приглашение + письмо №1. Старые неиспользованные приглашения человека гасятся."""
     from . import mail as _mail
     отпр = отправитель or _mail.отправить
@@ -281,7 +282,7 @@ async def создать_приглашение(цель: dict, *, кем: str, 
     ид = ид_приглашения(токен)
     сейчас = time.time()
     запись = {
-        "id": ид, **ц, "created_by": str(кем or ""), "created_at": сейчас,
+        "id": ид, **ц, "activate_user": activate_user, "created_by": str(кем or ""), "created_at": сейчас,
         "expires_at": сейчас + ПРИГЛАШЕНИЕ_ЖИВЁТ, "used_at": None, "revoked": False,
         "locked_tg_id": "", "tg_username": "", "pw_hash": "", "pw_expires_at": None,
         "pw_attempts": 0, "pw_sent_at": None, "binding_id": "", "tenant": тен,
@@ -295,11 +296,11 @@ async def создать_приглашение(цель: dict, *, кем: str, 
             await conn.execute(
                 "INSERT INTO bot_invites(id,sub,username,display,email,level,department,created_by,"
                 "created_at,expires_at,used_at,revoked,locked_tg_id,tg_username,pw_hash,"
-                "pw_expires_at,pw_attempts,pw_sent_at,binding_id,tenant) "
-                "VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,NULL,FALSE,'','','',NULL,0,NULL,'',%s)",
+                "pw_expires_at,pw_attempts,pw_sent_at,binding_id,tenant,activate_user) "
+                "VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,NULL,FALSE,'','','',NULL,0,NULL,'',%s,%s)",
                 (запись["id"], ц["sub"], ц["username"], ц["display"], ц["email"], ц["level"],
                  ц["department"], запись["created_by"], запись["created_at"],
-                 запись["expires_at"], тен))
+                 запись["expires_at"], тен, activate_user))
     else:
         for з in _МЕМ_ПРИГЛАШЕНИЯ.values():
             if (з["sub"] == ц["sub"] and з["tenant"] == тен
@@ -318,7 +319,7 @@ async def создать_приглашение(цель: dict, *, кем: str, 
 _ПОЛЯ_ПРИГЛАШЕНИЯ = (
     "id", "sub", "username", "display", "email", "level", "department", "created_by", "created_at",
     "expires_at", "used_at", "revoked", "locked_tg_id", "tg_username", "pw_hash", "pw_expires_at",
-    "pw_attempts", "pw_sent_at", "binding_id", "tenant")
+    "pw_attempts", "pw_sent_at", "binding_id", "tenant", "activate_user")
 
 
 def _приглашение_из_строки(r) -> dict:
@@ -337,7 +338,7 @@ async def _найти_приглашение(ид: str) -> dict | None:
             cur = await conn.execute(
                 "SELECT id,sub,username,display,email,level,department,created_by,created_at,"
                 "expires_at,used_at,revoked,locked_tg_id,tg_username,pw_hash,pw_expires_at,"
-                "pw_attempts,pw_sent_at,binding_id,tenant "
+                "pw_attempts,pw_sent_at,binding_id,tenant,activate_user "
                 "FROM bot_invites WHERE id=%s", (ид,))
             строка = await cur.fetchone()
         return _приглашение_из_строки(строка) if строка else None
@@ -592,7 +593,8 @@ async def подтвердить_привязку(токен: str, tg_id, пар
             cur = await conn.execute(
                 "UPDATE bot_invites SET used_at=%s, binding_id=%s, pw_hash='', pw_expires_at=NULL, "
                 "pw_attempts=0 WHERE id=%s AND tenant=%s AND revoked=FALSE AND used_at IS NULL "
-                "AND locked_tg_id=%s RETURNING id", (сейчас, ид_привязки, ид, тен, тг))
+                "AND locked_tg_id=%s AND pw_hash=%s AND pw_expires_at >= %s AND expires_at >= %s RETURNING id",
+                    (сейчас, ид_привязки, ид, тен, тг, з["pw_hash"], сейчас, сейчас))
             if not await cur.fetchone():
                 return {"ok": False, "code": "conflict",
                         "message": "Приглашение уже использовано. Запросите новое у администратора."}

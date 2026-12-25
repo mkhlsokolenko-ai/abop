@@ -289,6 +289,82 @@ def test_группы_это_уровни_и_членство(client, kc):
                        headers=ЗАГОЛОВОК).status_code == 501
 
 
+def test_приглашение_при_создании(client, kc, monkeypatch):
+    from server.routes import bot
+    calls = []
+
+    async def invite(uid, email, actor):
+        assert not kc.пользователи[uid]["enabled"]
+        calls.append((uid, kc.роли_людей(uid)))
+        if len(calls) == 2:
+            raise RuntimeError('недоступно')
+        return {'mail_ok': True, 'id': 'inv-1'}
+
+    monkeypatch.setattr(bot, 'пригласить_нового', invite)
+    body = {'username': 'pilot', 'role': 'manager', 'invite_bot': True}
+    assert client.post('/api/admin/users', json=body).status_code == 422
+    body['email'] = 'pilot@example.org'
+    assert client.post('/api/admin/users', json={**body, 'active': False}).status_code == 422
+    created = client.post('/api/admin/users', json=body).json()
+    assert created['bot_invite'] == {'mail_ok': True, 'id': 'inv-1'}
+    assert calls == [(created['id'], ['manager'])]
+    body.update(username='pilot2', email='pilot2@example.org')
+    partial = client.post('/api/admin/users', json=body).json()
+    assert partial['ok'] and partial['password'] and partial['bot_invite'] == {'mail_ok': False}
+    assert len(calls) == 2
+
+
+@pytest.mark.parametrize('изменение', ['', 'email', 'отзыв', 'сбой'])
+def test_активация_кодом(client, kc, monkeypatch, изменение):
+    from server.routes import bot
+    from server import bot_links as links
+    письма = []
+
+    async def send(to, subject, html):
+        письма.append(html)
+        return True, ''
+
+    monkeypatch.setattr(bot.mail, 'отправить', send)
+    monkeypatch.setattr(bot, '_СЕКРЕТ', 'test-bot')
+    monkeypatch.setattr(links, '_есть_pg', lambda: False)
+    for key in ('_МЕМ_ПРИГЛАШЕНИЯ', '_МЕМ_ПРИВЯЗКИ', '_МЕМ_ТОКЕНЫ'):
+        monkeypatch.setattr(links, key, {})
+    user = client.post('/api/admin/users', json={'username': 'pilot', 'role': 'manager',
+                       'email': 'pilot@example.org', 'invite_bot': True}).json()
+    uid = user['id']
+    assert user['bot_invite']['mail_ok'] and not kc.пользователи[uid]['enabled']
+    assert user['password'] not in письма[0]
+    url = '/api/bot/invites/' + re.search(r'start=([\w-]+)', письма[0])[1]
+    headers = {'X-Bot-Secret': 'test-bot'}
+    data = {'tg_id': '108'}
+    assert client.post(url + '/begin', json=data, headers=headers).json()['ok']
+    data['password'] = 'wrong'
+    assert not client.post(url + '/verify', json=data, headers=headers).json()['ok']
+    assert not kc.пользователи[uid]['enabled']
+    data['password'] = re.search(r'>([A-Z0-9]{5}-[A-Z0-9]{5})<', письма[1])[1]
+    if изменение == 'email':
+        kc.пользователи[uid]['email'] = 'other@example.org'
+    elif изменение == 'отзыв':
+        assert client.post('/api/bot/invites/' + user['bot_invite']['id'] + '/revoke').is_success
+    elif изменение == 'сбой':
+        original = kc.call
+
+        async def fail(method, *args, **kwargs):
+            if method == 'PUT':
+                return kc_admin.Resp(503, {})
+            return await original(method, *args, **kwargs)
+
+        monkeypatch.setattr(kc_admin, 'call', fail)
+    result = client.post(url + '/verify', json=data, headers=headers).json()
+    assert kc.пользователи[uid]['enabled'] == (not изменение)
+    if изменение:
+        assert not result['ok'] and 'token' not in result
+        assert not any(not x['revoked'] for x in links._МЕМ_ПРИВЯЗКИ.values())
+    else:
+        assert result['activated'] and result['user']['sub'] == uid
+    assert not client.post(url + '/verify', json=data, headers=headers).json()['ok']
+
+
 def test_админка_заводит_и_правит_пользователя(client, kc):
     r = client.post("/api/admin/users", json={"username": "petr", "email": "petr@example.ru",
                                               "name": "Пётр Сидоров", "department": "finance",

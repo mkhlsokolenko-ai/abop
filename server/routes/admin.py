@@ -203,7 +203,7 @@ async def _id_созданного(r, username: str) -> str:
 @router.post("/api/admin/users")
 async def admin_user_create(body: dict, u: dict = Depends(user)) -> dict:
     """Завести человека в Keycloak (admin+). Тело: {username, email?, name?|firstName+lastName?,
-    department?, role?, active?, password?}. Пароль — временный (required action), IdP его заменит.
+    department?, role?, active?, password?, invite_bot?}. При приглашении вход закрыт до проверки кода.
 
     Дублирует не SCIM, а первичную настройку: когда IdP ещё не подключён, отдел заводится отсюда.
     После подключения SCIM источником правды остаётся IdP — ручное заведение не мешает ему.
@@ -220,6 +220,11 @@ async def admin_user_create(body: dict, u: dict = Depends(user)) -> dict:
     payload: dict = {"username": username, "enabled": bool(b.get("active", True)),
                      "firstName": given, "lastName": family}
     email = str(b.get("email") or "").strip()
+    invite_bot = b.get("invite_bot") is True
+    if invite_bot and (not payload["enabled"] or not email):
+        raise HTTPException(422, "Для приглашения в Telegram нужны почта и активная учётная запись")
+    if invite_bot:
+        payload["enabled"] = False
     if email:
         payload["email"] = email
     attrs: dict[str, list[str]] = {}
@@ -254,7 +259,17 @@ async def admin_user_create(body: dict, u: dict = Depends(user)) -> dict:
     editor = u.get("name") or u.get("sub") or "dev"
     await audit_store.record(editor, "admin.user.create", username,
                              {"department": str(b.get("department") or ""), "role": role})
-    return {"ok": True, "id": uid, "username": username, "role": role or "analyst",
+    extra = {}
+    if invite_bot:
+        from .bot import пригласить_нового
+        # KC уже создал сотрудника. Повторять нужно только приглашение, не создание.
+        try:
+            invite = await пригласить_нового(uid, email, u)
+            extra["bot_invite"] = {"mail_ok": invite["mail_ok"], "id": invite["id"]}
+        except Exception as exc:
+            obs.log_event("warning", "admin.user.invite_failed", uid=uid, error=type(exc).__name__)
+            extra["bot_invite"] = {"mail_ok": False}
+    return {**extra, "ok": True, "id": uid, "username": username, "role": role or "analyst",
             "password": пароль_сгенерирован or str(b.get("password") or ""),
             "generated": bool(пароль_сгенерирован),
             "note": "действующий пароль — показывается один раз; сменит сам в профиле платформы"

@@ -71,7 +71,7 @@ def _тг_id(тело: dict) -> str:
     return тг
 
 
-async def _пользователь_kc(тело: dict) -> dict:
+async def _пользователь_kc(тело: dict, *, первичный=False) -> dict:
     """Цель приглашения из Keycloak: sub | username | email → поля привязки."""
     b = тело or {}
     sub = str(b.get("sub") or b.get("user_id") or "").strip()
@@ -107,8 +107,8 @@ async def _пользователь_kc(тело: dict) -> dict:
     uid = str(usr.get("id") or "")
     if not uid:
         raise HTTPException(502, "Keycloak не вернул id пользователя")
-    if usr.get("enabled") is False:
-        raise HTTPException(422, "учётная запись отключена — приглашение не создаётся")
+    if (usr.get("enabled") is False) != первичный:
+        raise HTTPException(422, "Статус сотрудника не допускает это приглашение")
     почта = str(usr.get("email") or "").strip()
     if not почта:
         raise HTTPException(422, "у пользователя нет email в Keycloak — приглашение не отправлено, "
@@ -131,9 +131,25 @@ async def _пользователь_kc(тело: dict) -> dict:
 async def пригласить(тело: dict, u: dict = Depends(user)) -> dict:
     """Создать приглашение в бота и отправить письмо №1 (admin)."""
     require_level(u, "admin")
-    ц = await _пользователь_kc(тело)
+    первичный = тело.get("activate_after_code") is True
+    if первичный and u.get("bot_id"):
+        raise HTTPException(403, "Подтверждение активации доступно в веб-админке")
+    ц = await _пользователь_kc(тело, первичный=первичный)
+    if первичный:
+        await bot_links.погасить_привязки(ц["sub"], tenancy.текущий())
+    return await _отправить(ц, u, первичный)
+
+
+async def пригласить_нового(uid: str, email: str, u: dict) -> dict:
+    ц = await _пользователь_kc({"sub": uid}, первичный=True)
+    if ц["email"].casefold() != email.casefold():
+        raise HTTPException(422, "Почта в Keycloak не совпадает с заявкой")
+    return await _отправить(ц, u, True)
+
+
+async def _отправить(ц: dict, u: dict, первичный: bool) -> dict:
     итог = await bot_links.создать_приглашение(ц, кем=str(u.get("name") or _sub(u)),
-                                               отправитель=mail.отправить)
+                                               отправитель=mail.отправить, activate_user=первичный)
     await audit_store.record(str(u.get("name") or _sub(u)), "bot.invite.create", ц["sub"],
                              {"invite": итог["id"], "email": ц["email"],
                               "mail_ok": bool(итог["mail_ok"])})
@@ -210,15 +226,36 @@ async def подтвердить(invite: str, body: dict, request: Request,
         bot_links.срок_в_днях(term)
     except ValueError as ex:
         raise HTTPException(422, str(ex))
+    запись = await bot_links._найти_приглашение(ид)
     итог = await bot_links.подтвердить_привязку(invite, тг, пароль, term=term)
     if not итог.get("ok"):
         obs.log_event("warning", "bot.bind_failed", invite=ид, tg_id=тг,
                       code=str(итог.get("code") or ""))
         return итог
     кто = итог["user"]
+    if запись and запись.get("activate_user"):
+        uid = кто["sub"]
+        try:
+            актуальный = await _пользователь_kc({"sub": uid}, первичный=True)
+            if any(актуальный[k] != запись[k] for k in ("email", "level", "department", "username")):
+                raise ValueError("Карточка сотрудника изменилась")
+            # Не активировать по приглашению, погашенному администратором во время проверки.
+            привязка = await bot_links.настройки(итог["binding_id"], кто["tenant"])
+            if not привязка:
+                raise ValueError("Привязка отозвана")
+            ответ = await kc_admin.call("PUT", f"/admin/realms/{kc_admin.realm()}/users/{uid}",
+                                        json={"enabled": True})
+            if ответ.status not in (200, 204):
+                raise RuntimeError("Keycloak не подтвердил активацию")
+        except Exception as exc:
+            await bot_links.отвязать(итог["binding_id"], кто["tenant"])
+            obs.log_event("warning", "bot.activation_failed", uid=uid, error=type(exc).__name__)
+            return {"ok": False, "code": "activation_failed",
+                    "message": "Вход не подтверждён. Попросите администратора проверить учётную запись."}
+        итог["activated"] = True
     await audit_store.record(f"telegram:{тг}", "bot.bind", f"telegram:{тг}",
                              {"sub": кто.get("sub"), "tg_id": тг, "level": кто.get("level"),
-                              "scopes": итог.get("scopes") or []})
+                              "scopes": итог.get("scopes") or [], "activated": bool(итог.get("activated"))})
     obs.log_event("info", "bot.bind", who=кто.get("username") or кто.get("sub"), tg_id=тг,
                   user_level=кто.get("level"))
     return итог
